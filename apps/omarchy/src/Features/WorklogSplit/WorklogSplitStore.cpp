@@ -1,6 +1,7 @@
 #include "Features/WorklogSplit/WorklogSplitStore.h"
 
 #include <QPointer>
+#include <algorithm>
 
 #include "Contracts/TrackerGateway.h"
 #include "Features/WorklogHistory/WorklogHistoryStore.h"
@@ -28,9 +29,11 @@ QDateTime lastMinuteBefore(const QDateTime &value) {
 // The split time the dialog starts with. It lies inside the worklog whenever a whole minute does.
 QDateTime offeredSplit(const WorklogItem &worklog, const QDateTime &now) {
     // The current time rounded down. At an exact minute that is the one before, because the
-    // split time must be earlier than now.
+    // split time must be earlier than now. A worklog that started less than a minute ago has
+    // no such minute yet, so the offer is the first one after the start. It becomes valid
+    // once the clock passes it.
     if (!worklog.end) {
-        return lastMinuteBefore(now);
+        return std::max(lastMinuteBefore(now), firstMinuteAfter(worklog.start));
     }
     // The middle, rounded to the nearest minute.
     const qint64 start = worklog.start.toMSecsSinceEpoch();

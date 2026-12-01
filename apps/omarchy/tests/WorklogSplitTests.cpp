@@ -313,23 +313,31 @@ private slots:
         QVERIFY(f.store.valid());
     }
 
-    void aRunningWorklogThatJustStartedCannotBeSplitYet() {
+    void aRunningWorklogThatJustStartedOffersTheFirstMinuteAfterTheStart() {
         SplitFixture f(only("2026-11-20T11:59:30.000Z"));
+        f.now = utc("2026-11-20T11:59:40.000Z");
         QVERIFY(f.store.begin("w1"));
 
+        QCOMPARE(f.store.splitTime(), QStringLiteral("13:00"));
         QVERIFY(!f.store.valid());
         QVERIFY(!f.store.canSplit());
         QCOMPARE(f.store.validationMessage(),
                  QStringLiteral("No full minute lies between the start and now, so this worklog can't be split yet."));
+        QSignalSpy canSplitChanged(&f.store, &WorklogSplitStore::canSplitChanged);
 
+        // The offered minute lies inside the worklog once the clock passes it, without typing.
         f.now = utc("2026-11-20T12:00:10.000Z");
         f.clock.tick();
-        // A minute has passed inside the worklog; the offered time stays before it.
-        QCOMPARE(f.store.validationMessage(), QStringLiteral("Choose a time from 13:00 to 13:00."));
-        QVERIFY(!f.store.canSplit());
 
-        f.store.setSplitTime("13:00");
+        QCOMPARE(f.store.splitTime(), QStringLiteral("13:00"));
+        QCOMPARE(f.store.splitAt(), utc("2026-11-20T12:00:00.000Z"));
+        QVERIFY(f.store.valid());
+        QVERIFY(f.store.validationMessage().isEmpty());
         QVERIFY(f.store.canSplit());
+        QCOMPARE(canSplitChanged.count(), 1);
+        QCOMPARE(f.store.earlierRange(), QStringLiteral("12:59 to 13:00"));
+        QCOMPARE(f.store.laterRange(), QStringLiteral("13:00 to now"));
+        QCOMPARE(f.store.laterSeconds(), qint64(10));
     }
 
     void aRunningPreviewFollowsTheClockAndACompletedOneDoesNot() {

@@ -84,7 +84,7 @@ public:
     QString error() const { return error_; }
 
     // Captures the worklog from the shown history and offers a split time: the middle of a
-    // completed worklog, or the current minute of a running one. False when the worklog is
+    // completed worklog, or the last full minute of a running one. False when the worklog is
     // not there any more.
     Q_INVOKABLE bool begin(const QString &worklogId);
     // Drops the draft. An answer to a split that is still open only triggers the refresh.
