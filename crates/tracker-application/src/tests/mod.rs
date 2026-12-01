@@ -22,6 +22,7 @@ struct Data {
     hide_next_active_read: bool,
     list_reads: usize,
     move_writes: usize,
+    split_writes: usize,
     deletion_writes: usize,
     inactive_preview_request: Option<(DateTime<Utc>, InactivityPeriod)>,
     inactive_archive_request: Option<(DateTime<Utc>, InactivityPeriod)>,
@@ -599,6 +600,79 @@ impl TrackerRepository for MemoryRepository {
         })
     }
 
+    fn compare_and_split_worklog(
+        &self,
+        expected_task_id: TaskId,
+        expected: WorklogTimes,
+        earlier: &Worklog,
+        later: &Worklog,
+    ) -> Result<WorklogSplit, RepositoryError> {
+        self.0.borrow_mut().split_writes += 1;
+        let id = earlier.id();
+        if let Some(error) = self.take_write_failure() {
+            return Err(error);
+        }
+        let mut data = self.0.borrow_mut();
+        let index = data
+            .worklogs
+            .iter()
+            .position(|worklog| worklog.id() == id)
+            .ok_or(RepositoryError::WorklogNotFound { id })?;
+        let stored = &data.worklogs[index];
+        if stored.task_id() != expected_task_id || stored.times() != expected {
+            return Err(RepositoryError::WorklogChanged { id });
+        }
+        for half in [earlier, later] {
+            let task = data
+                .tasks
+                .iter()
+                .find(|item| item.task.id() == half.task_id())
+                .ok_or(RepositoryError::TaskNotFound { id: half.task_id() })?;
+            if task.task.is_archived() {
+                return Err(RepositoryError::TaskArchived { id: half.task_id() });
+            }
+        }
+        if data
+            .worklogs
+            .iter()
+            .any(|worklog| worklog.id() == later.id())
+        {
+            return Err(RepositoryError::WorklogAlreadyExists { id: later.id() });
+        }
+        for half in [earlier, later] {
+            if has_same_task_overlap(&data.worklogs, half, Some(id)) {
+                return Err(RepositoryError::SameTaskWorklogOverlap { id: half.id() });
+            }
+        }
+        data.worklogs[index] = earlier.clone();
+        data.worklogs.push(later.clone());
+        for task_id in [expected_task_id, earlier.task_id(), later.task_id()] {
+            Self::bump_revision(&mut data, task_id);
+        }
+        let latest = |task_id: TaskId| {
+            data.worklogs
+                .iter()
+                .filter(|worklog| worklog.task_id() == task_id)
+                .map(Worklog::start)
+                .max()
+        };
+        let active_worklog = data
+            .worklogs
+            .iter()
+            .find(|worklog| worklog.is_active())
+            .cloned();
+        Ok(WorklogSplit {
+            earlier: earlier.clone(),
+            later: later.clone(),
+            earlier_task_latest_work_start: latest(earlier.task_id()),
+            later_task_latest_work_start: latest(later.task_id()),
+            active_task_latest_work_start: active_worklog
+                .as_ref()
+                .and_then(|active| latest(active.task_id())),
+            active_worklog,
+        })
+    }
+
     fn compare_and_set_worklog_times(
         &self,
         id: WorklogId,
@@ -982,6 +1056,7 @@ mod error;
 mod model;
 mod reports;
 mod service;
+mod splits;
 mod tasks;
 mod tracking;
 mod worklogs;

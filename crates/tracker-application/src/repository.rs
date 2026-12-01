@@ -12,7 +12,9 @@
 //! preserve identity, task, and active or completed state. Completed worklog
 //! deletion uses an exact match on identity, task, start, and end; active
 //! worklogs cannot be deleted. A move uses the same exact match and changes
-//! only the task. The task-list read model carries each task's latest
+//! only the task. A split uses the same exact match, shortens the stored
+//! worklog to its earlier half and inserts the later half in one
+//! transaction. The task-list read model carries each task's latest
 //! worklog start as a per-task `MAX(start)` aggregate, without loading full
 //! worklogs.
 
@@ -141,6 +143,20 @@ pub struct WorklogMove {
     pub active_task_latest_work_start: Option<DateTime<Utc>>,
 }
 
+/// The committed result of splitting a worklog.
+///
+/// The aggregate values and active row come from the split transaction, so
+/// the application adopts them without a post-commit read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorklogSplit {
+    pub earlier: Worklog,
+    pub later: Worklog,
+    pub earlier_task_latest_work_start: Option<DateTime<Utc>>,
+    pub later_task_latest_work_start: Option<DateTime<Utc>>,
+    pub active_worklog: Option<Worklog>,
+    pub active_task_latest_work_start: Option<DateTime<Utc>>,
+}
+
 /// Persistence contract for the application and its repository test adapters.
 pub trait TrackerRepository {
     /// Reads one task and its latest-work aggregate without loading the catalog.
@@ -216,6 +232,17 @@ pub trait TrackerRepository {
         expected: WorklogTimes,
         destination_task_id: TaskId,
     ) -> Result<WorklogMove, RepositoryError>;
+
+    /// Atomically replaces the stored worklog with `earlier` and inserts
+    /// `later` when the stored task and timestamps exactly match the caller's
+    /// expected values. `earlier` carries the stored worklog's identity.
+    fn compare_and_split_worklog(
+        &self,
+        expected_task_id: TaskId,
+        expected: WorklogTimes,
+        earlier: &Worklog,
+        later: &Worklog,
+    ) -> Result<WorklogSplit, RepositoryError>;
 
     /// Atomically replaces a worklog's timestamps when its stored timestamps
     /// exactly match `expected`.

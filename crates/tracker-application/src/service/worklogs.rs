@@ -1,7 +1,7 @@
 //! Worklog history queries and commands.
 
 use chrono::{DateTime, Utc};
-use tracker_domain::{TaskId, Worklog, WorklogId, WorklogTimes};
+use tracker_domain::{TaskId, Worklog, WorklogId, WorklogSplitMove, WorklogTimes};
 
 use super::{TrackerApplication, canonical_timestamp, canonical_worklog_times};
 use crate::{
@@ -131,6 +131,47 @@ impl<R: TrackerRepository> TrackerApplication<R> {
             Err(error) => return Err(self.recover_after_worklog_move(error)),
         };
         self.adopt_worklog_move(expected_source_task_id, movement)
+    }
+
+    /// Splits the reviewed worklog at `at` and optionally moves one half.
+    ///
+    /// The reviewed worklog carries the identity, task and timestamps the
+    /// caller saw; the write fails when the stored row differs. The earlier
+    /// half keeps the identity and the later half gets `later_id`. Timestamps
+    /// are canonicalized to UTC microseconds. Stale and failed writes reload
+    /// authoritative state before returning an error.
+    pub fn split_worklog(
+        &mut self,
+        reviewed: &Worklog,
+        at: DateTime<Utc>,
+        later_id: WorklogId,
+        movement: Option<WorklogSplitMove>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<(Worklog, Worklog), ApplicationError> {
+        let id = reviewed.id();
+        let expected = canonical_worklog_times(reviewed.times());
+        // Stored rows are canonical, so reviewed times that lose their
+        // positive duration in canonical form can't match the stored row.
+        let Ok(reviewed) = Worklog::new(id, reviewed.task_id(), expected.start(), expected.end())
+        else {
+            return Err(self.recover_after_worklog_split(RepositoryError::WorklogChanged { id }));
+        };
+        let (earlier, later) = reviewed.split_at(
+            canonical_timestamp(at),
+            later_id,
+            canonical_timestamp(occurred_at),
+            movement,
+        )?;
+        let split = match self.repository.compare_and_split_worklog(
+            reviewed.task_id(),
+            expected,
+            &earlier,
+            &later,
+        ) {
+            Ok(split) => split,
+            Err(error) => return Err(self.recover_after_worklog_split(error)),
+        };
+        self.adopt_worklog_split(split)
     }
 
     pub fn correct_worklog(
