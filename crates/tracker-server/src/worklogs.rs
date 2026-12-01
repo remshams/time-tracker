@@ -5,10 +5,11 @@ use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path as RoutePath, Query, State};
 use serde::Deserialize;
 use tracker_application::{GlobalWorklogCursor, WorklogCursor};
-use tracker_domain::WorklogTimes;
+use tracker_domain::{Worklog, WorklogSplitHalf, WorklogSplitMove, WorklogTimes};
 use tracker_protocol::{
-    DeleteWorklogRequest, MutationDto, MutationResultDto, WorklogChangeRequest, WorklogCursorError,
-    WorklogDto, WorklogPageDto, parse_worklog_cursor,
+    DeleteWorklogRequest, MutationDto, MutationResultDto, SplitWorklogRequest,
+    WorklogChangeRequest, WorklogCursorError, WorklogDto, WorklogPageDto, WorklogSplitHalfDto,
+    parse_worklog_cursor,
 };
 
 use crate::core::{Shared, lock};
@@ -105,6 +106,52 @@ pub(super) async fn change_worklog(
             )?,
         };
         Ok(MutationResultDto::Worklog(WorklogDto::from(&worklog)))
+    })?;
+    Ok(Json(response))
+}
+
+pub(super) async fn split_worklog(
+    State(shared): State<Shared>,
+    RoutePath(raw_id): RoutePath<String>,
+    input: Result<Json<SplitWorklogRequest>, JsonRejection>,
+) -> ApiResult<MutationDto> {
+    let request = payload(input)?;
+    let id = worklog_id(&raw_id)?;
+    let key = fingerprint(&format!("POST /v1/worklogs/{raw_id}/split"), &request)?;
+    let reviewed = Worklog::new(
+        id,
+        task_id(&request.expected_task_id)?,
+        request.expected_start,
+        request.expected_end,
+    )
+    .map_err(|error| ApiError::invalid(&error.to_string()))?;
+    let later_id = worklog_id(&request.later_worklog_id)?;
+    let movement = request
+        .movement
+        .as_ref()
+        .map(|movement| {
+            Ok::<_, ApiError>(WorklogSplitMove {
+                half: match movement.half {
+                    WorklogSplitHalfDto::Earlier => WorklogSplitHalf::Earlier,
+                    WorklogSplitHalfDto::Later => WorklogSplitHalf::Later,
+                },
+                destination_task_id: task_id(&movement.destination_task_id)?,
+            })
+        })
+        .transpose()?;
+    let mut core = lock(&shared)?;
+    let response = core.execute(&request.guard, key, |app| {
+        let (earlier, later) = app.split_worklog(
+            &reviewed,
+            request.split_at,
+            later_id,
+            movement,
+            request.occurred_at,
+        )?;
+        Ok(MutationResultDto::WorklogSplit {
+            earlier: WorklogDto::from(&earlier),
+            later: WorklogDto::from(&later),
+        })
     })?;
     Ok(Json(response))
 }
