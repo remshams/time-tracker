@@ -11,9 +11,6 @@ struct WorklogSplitSheet: View {
             errorIdentifier: "worklog-split.error", isBusy: split.isSubmitting
         ) {
             DialogSection {
-                if let original = split.original, let start = parseTimestamp(original.start) {
-                    WorklogSplitOriginal(start: start, end: parseTimestamp(original.end))
-                }
                 LabeledContent {
                     DatePicker(
                         "Split at",
@@ -23,8 +20,13 @@ struct WorklogSplitSheet: View {
                     .labelsHidden()
                     .accessibilityIdentifier("worklog-split.time")
                 } label: {
-                    // The date picker speaks its own label, so VoiceOver reads this one only once.
-                    Text("Split at").accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                        // The date picker speaks its own label, so VoiceOver reads this one only once.
+                        Text("Split at").accessibilityHidden(true)
+                        if let original = split.original, let start = parseTimestamp(original.start) {
+                            WorklogSplitOriginal(start: start, end: parseTimestamp(original.end))
+                        }
+                    }
                 }
             } footer: {
                 if let message = split.validationMessage {
@@ -68,8 +70,8 @@ struct WorklogSplitSheet: View {
     }
 }
 
-/// The worklog being split, as its day and time range. The sheet has no span bar, because the halves and the
-/// destination list already fill the sheet's height.
+/// The worklog being split, as its day and time range under the split time. The sheet has no span bar, because the
+/// halves and the destination list already fill the sheet's height.
 private struct WorklogSplitOriginal: View {
     let start: Date
     /// `nil` while the worklog runs.
@@ -80,15 +82,17 @@ private struct WorklogSplitOriginal: View {
         var calendar = Calendar.autoupdatingCurrent
         calendar.timeZone = timeZone
         let span = WorklogSpan(start: start, end: end, now: .now, calendar: calendar)
-        return LabeledContent(span.day) {
-            Text(span.range)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-        }
+        return Text("\(span.day), \(span.range)")
+            .font(TextRole.detail)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-/// One half of the preview: its times, the task it belongs to and its duration. VoiceOver reads them as one line.
+/// One half of the preview on one line: which half, its times, the task it belongs to and its duration. VoiceOver
+/// reads them as one line.
 private struct WorklogSplitHalfRow: View {
     let half: WorklogSplitHalf
     let preview: WorklogSplitHalfPreview
@@ -102,24 +106,38 @@ private struct WorklogSplitHalfRow: View {
     private var taskName: String { preview.taskName ?? "No task selected" }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.medium) {
-            VStack(alignment: .leading, spacing: Spacing.xxSmall) {
-                Text("\(half.title) · \(range)")
-                    .monospacedDigit()
-                Text(taskName)
-                    .font(TextRole.detail)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .help(taskName)
-            }
-            Spacer()
+        HStack(spacing: Spacing.medium) {
+            Text(half.title)
+                .frame(width: WorklogSplitLayout.halfTitleWidth, alignment: .leading)
+            Text(taskName)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help("\(taskName), \(range)")
+            Spacer(minLength: Spacing.small)
+            Text(range)
+                .font(TextRole.detail)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize()
             DurationLabel(duration: preview.duration)
                 .font(TextRole.duration(.body))
+                .fixedSize()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(half.title), \(range), \(taskName), \(spokenDuration(preview.seconds))")
         .accessibilityIdentifier("worklog-split.preview.\(half.rawValue)")
     }
+}
+
+/// Fixed sizes of the Split sheet, in points. They keep the sheet inside the smallest window that the native UI tests
+/// get, which is 674 points high.
+private enum WorklogSplitLayout {
+    /// Wide enough for "Earlier", so both halves start their task names at the same place.
+    static let halfTitleWidth: CGFloat = 52
+    /// Three rows of the destination list.
+    static let destinationsHeight: CGFloat = 72
 }
 
 /// The optional move of one half: the switch, the half to move and the destination search.
@@ -128,29 +146,30 @@ private struct WorklogSplitMoveSection: View {
 
     var body: some View {
         DialogSection {
+            // The half to move sits beside the switch, so turning the move on doesn't add a row.
             LabeledContent("Move one half to another task") {
-                Toggle(
-                    "Move one half to another task",
-                    isOn: Binding(get: { split.movesHalf }, set: { split.setMovesHalf($0) })
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .accessibilityIdentifier("worklog-split.move")
-            }
-            if split.movesHalf {
-                LabeledContent("Half to move") {
-                    Picker(
-                        "Half to move",
-                        selection: Binding(get: { split.movedHalf }, set: { split.setMovedHalf($0) })
-                    ) {
-                        ForEach(WorklogSplitHalf.allCases) { half in
-                            Text(half.title).tag(half)
+                HStack(spacing: Spacing.medium) {
+                    if split.movesHalf {
+                        Picker(
+                            "Half to move",
+                            selection: Binding(get: { split.movedHalf }, set: { split.setMovedHalf($0) })
+                        ) {
+                            ForEach(WorklogSplitHalf.allCases) { half in
+                                Text(half.title).tag(half)
+                            }
                         }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .fixedSize()
+                        .accessibilityIdentifier("worklog-split.half")
                     }
+                    Toggle(
+                        "Move one half to another task",
+                        isOn: Binding(get: { split.movesHalf }, set: { split.setMovesHalf($0) })
+                    )
                     .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                    .accessibilityIdentifier("worklog-split.half")
+                    .toggleStyle(.switch)
+                    .accessibilityIdentifier("worklog-split.move")
                 }
             }
         }
@@ -164,7 +183,8 @@ private struct WorklogSplitMoveSection: View {
                     get: { split.selectedTaskID },
                     set: { if let taskID = $0 { split.select(taskID: taskID) } }),
                 candidates: split.candidates, isSearching: split.isSearching, isEnabled: split.canEdit,
-                resultsHeight: 110, moveSelection: { split.moveSelection(by: $0) }, submit: { split.submit() },
+                resultsHeight: WorklogSplitLayout.destinationsHeight, moveSelection: { split.moveSelection(by: $0) },
+                submit: { split.submit() },
                 reload: split.searchError != nil && split.canEdit ? { split.retryCandidates() } : nil)
 
             if let searchError = split.searchError {
