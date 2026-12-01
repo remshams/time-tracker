@@ -5,11 +5,10 @@ use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path as RoutePath, Query, State};
 use serde::Deserialize;
 use tracker_application::{GlobalWorklogCursor, WorklogCursor};
-use tracker_domain::{Worklog, WorklogSplitHalf, WorklogSplitMove, WorklogTimes};
+use tracker_domain::{Worklog, WorklogSplitMove, WorklogTimes};
 use tracker_protocol::{
     DeleteWorklogRequest, MutationDto, MutationResultDto, SplitWorklogRequest,
-    WorklogChangeRequest, WorklogCursorError, WorklogDto, WorklogPageDto, WorklogSplitHalfDto,
-    parse_worklog_cursor,
+    WorklogChangeRequest, WorklogCursorError, WorklogDto, WorklogPageDto, parse_worklog_cursor,
 };
 
 use crate::core::{Shared, lock};
@@ -131,10 +130,7 @@ pub(super) async fn split_worklog(
         .as_ref()
         .map(|movement| {
             Ok::<_, ApiError>(WorklogSplitMove {
-                half: match movement.half {
-                    WorklogSplitHalfDto::Earlier => WorklogSplitHalf::Earlier,
-                    WorklogSplitHalfDto::Later => WorklogSplitHalf::Later,
-                },
+                half: movement.half.into(),
                 destination_task_id: task_id(&movement.destination_task_id)?,
             })
         })
