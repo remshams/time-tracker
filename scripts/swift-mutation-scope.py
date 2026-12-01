@@ -124,9 +124,6 @@ TEST_PRODUCTION = {
     "Features/GlobalShortcuts/GlobalShortcutsTests.swift": [
         GLOBAL_SHORTCUTS, DEPENDENCIES,
     ],
-    "Features/ProgressPresentation/DelayedProgressPresentationTests.swift": [
-        "Features/ProgressPresentation/DelayedProgressPresentation.swift",
-    ],
     "Features/TaskArchiving/TaskArchivingTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, ARCHIVING, CATALOG, TRACKING, HISTORY, CREATION, RENAME, CORRECTION,
         MOVE, CONNECTION, DELETION, BULK_ARCHIVING,
@@ -208,6 +205,7 @@ TEST_PRODUCTION = {
         CORRECTION, MOVE, DELETION, TRACKING, CATALOG, HISTORY, CONNECTION,
     ],
     "Shared/DisplayClockTests.swift": [DISPLAY_CLOCK],
+    "Shared/DelayedProgressPresentationTests.swift": ["Shared/DelayedProgressPresentation.swift"],
     "Shared/TimeFormattingTests.swift": [TIME_FORMATTING],
     "Support/FixtureCleanupTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, TRACKING, CATALOG, HISTORY, CONNECTION,
@@ -351,6 +349,8 @@ SUPPORT_PRODUCTION = {
 # deleted file's role. Remove the entry once its PR has merged, since main no
 # longer has the deleted file.
 REVIEWED_REPLACEMENTS: dict[str, str] = {
+    "Tests/TrackerClientTests/Features/ProgressPresentation/DelayedProgressPresentationTests.swift":
+        "Tests/TrackerClientTests/Shared/DelayedProgressPresentationTests.swift",
     "Sources/TrackerClient/Features/MenuBar/MenuTaskClipboard.swift":
         "Sources/TrackerClient/Features/TaskCopying/TaskCopying.swift",
     "Tests/TrackerClientTests/Features/MenuBar/MenuTaskClipboardTests.swift":
