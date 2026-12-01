@@ -12,14 +12,10 @@ public final class WorklogMoveStore {
     }
     public private(set) var original: WorklogItem?
     public private(set) var sourceTaskName = ""
-    public private(set) var query = ""
-    public private(set) var candidates: [WorklogMoveCandidate] = []
-    public private(set) var selectedTaskID: String?
-    public private(set) var isSearching = false
     public private(set) var isSubmitting = false
-    public private(set) var error: String?
-    private var revision = 0
+    private var writeError: String?
 
+    private let search: WorklogDestinationSearch
     private let client: any TrackerClient
     private let connection: ConnectionStore
     private let catalog: TaskCatalogStore
@@ -34,6 +30,7 @@ public final class WorklogMoveStore {
         reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
+        search = WorklogDestinationSearch(client: client)
         self.connection = connection
         self.catalog = catalog
         self.history = history
@@ -46,37 +43,40 @@ public final class WorklogMoveStore {
     public var canEdit: Bool { isPresented && !isSubmitting }
     public var canSubmit: Bool { canEdit && !isSearching && selectedTaskID != nil }
 
+    public var query: String { search.query }
+    public var candidates: [WorklogMoveCandidate] { search.candidates }
+    public var selectedTaskID: String? { search.selectedTaskID }
+    public var isSearching: Bool { search.isSearching }
+    /// The failure of the last write, or of the destination search.
+    public var error: String? { writeError ?? search.error }
+
     public func open(worklogID: String) {
-        guard canOpen, let worklog = worklog(withID: worklogID) else { return }
+        guard canOpen, let worklog = history.worklog(withID: worklogID, tracking: tracking) else { return }
         original = worklog
         sourceTaskName = catalog.tasks.first { $0.id == worklog.taskId }?.name ?? "Unknown task"
-        query = ""
-        candidates = []
+        search.reset()
         isPresented = true
-        search()
+        startSearch()
     }
 
     public func setQuery(_ value: String) {
-        guard canEdit, value != query else { return }
-        query = value
-        search()
+        guard canEdit else { return }
+        if search.setQuery(value, source: searchSource) { writeError = nil }
     }
 
     public func retryCandidates() {
         guard canEdit else { return }
-        search()
+        startSearch()
     }
 
     public func select(taskID: String) {
-        guard canEdit, !isSearching, candidates.contains(where: { $0.id == taskID }) else { return }
-        selectedTaskID = taskID
-        error = nil
+        guard canEdit, search.select(taskID: taskID) else { return }
+        writeError = nil
     }
 
     public func moveSelection(by offset: Int) {
-        guard canEdit, !isSearching, !candidates.isEmpty else { return }
-        let index = candidates.firstIndex { $0.id == selectedTaskID } ?? 0
-        select(taskID: candidates[min(max(index + offset, 0), candidates.count - 1)].id)
+        guard canEdit, search.moveSelection(by: offset) else { return }
+        writeError = nil
     }
 
     public func cancel() {
@@ -87,54 +87,26 @@ public final class WorklogMoveStore {
     public func submit() {
         guard canSubmit, let original, let selectedTaskID else { return }
         isSubmitting = true
-        error = nil
+        writeError = nil
         Task { [weak self] in
             guard let self else { return }
             do {
                 _ = try await client.moveWorklog(expected: original, destinationTaskID: selectedTaskID)
                 isPresented = false
             } catch {
-                self.error = writeFailure(error).localizedDescription
+                self.writeError = writeFailure(error).localizedDescription
             }
             isSubmitting = false
             await reloadAfterWrite()
         }
     }
 
-    /// Starts a new search revision. Results for older revisions are dropped.
-    private func search() {
-        guard let sourceTaskID = original?.taskId else { return }
-        revision += 1
-        selectedTaskID = nil
-        error = nil
-        isSearching = true
-        Task { [weak self, revision, query] in
-            guard let self else { return }
-            do {
-                let values = try await client.moveCandidates(sourceTaskID: sourceTaskID, query: query)
-                acceptCandidates(values, revision: revision)
-            } catch {
-                failSearch(error, revision: revision)
-            }
-        }
+    private func startSearch() {
+        writeError = nil
+        search.start(source: searchSource)
     }
 
-    private func acceptCandidates(_ values: [WorklogMoveCandidate], revision: Int) {
-        guard isPresented, revision == self.revision else { return }
-        candidates = values.filter { $0.id != original?.taskId }
-        selectedTaskID = candidates.first?.id
-        isSearching = false
-    }
-
-    private func failSearch(_ failure: Error, revision: Int) {
-        guard isPresented, revision == self.revision else { return }
-        candidates = []
-        isSearching = false
-        error = failure.localizedDescription
-    }
-
-    /// A worklog from the shown history, or the running one, which the history may not have loaded.
-    private func worklog(withID id: String) -> WorklogItem? {
-        history.worklogs.first { $0.id == id } ?? (tracking.active?.id == id ? tracking.active : nil)
+    private var searchSource: @MainActor () -> String? {
+        { [weak self] in self?.isPresented == true ? self?.original?.taskId : nil }
     }
 }
