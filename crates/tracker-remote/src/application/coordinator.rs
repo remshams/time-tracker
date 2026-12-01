@@ -3,11 +3,12 @@ use super::{
     ClearActiveTaskOutcome, CreateTaskRequest, DateTime, DeleteWorklogRequest, GlobalWorklogCursor,
     GlobalWorklogPage, InactiveTaskPreview, InactivityPeriod, MoveCandidate, Recovery, RemoteError,
     RemoteFailureKind, RemoteSession, ReportDto, ReportsClient, SetActiveTaskOutcome,
-    SetTrackingRequest, Task, TaskChangeRequest, TaskId, TaskListItem, TaskListStateDto, TaskName,
-    TaskOrdering, TaskResourceDto, TasksClient, TrackingClient, TrackingState, Utc, Worklog,
-    WorklogChangeRequest, WorklogCursor, WorklogId, WorklogPage, WorklogTimes, WorklogsClient,
-    WriteGuard, active_id, canonical, creation_needs_recovery, decode_task_list_state,
-    map_application_error, protocol_failure,
+    SetTrackingRequest, SplitWorklogRequest, Task, TaskChangeRequest, TaskId, TaskListItem,
+    TaskListStateDto, TaskName, TaskOrdering, TaskResourceDto, TasksClient, TrackingClient,
+    TrackingState, Utc, Worklog, WorklogChangeRequest, WorklogCursor, WorklogId, WorklogPage,
+    WorklogSplitHalf, WorklogSplitHalfDto, WorklogSplitMove, WorklogSplitMoveDto, WorklogTimes,
+    WorklogsClient, WriteGuard, active_id, canonical, creation_needs_recovery,
+    decode_task_list_state, map_application_error, protocol_failure,
 };
 
 /// Coordinates remote tracker workflows across resource clients.
@@ -513,6 +514,55 @@ impl RemoteApplication {
         let result = self
             .worklogs
             .move_worklog(&mut self.session, id, expected, destination_task_id, &body)
+            .await;
+        self.finish_mutation(result, Recovery::Tracking).await
+    }
+
+    /// Splits the reviewed worklog at `at` and optionally moves one half.
+    ///
+    /// The halves are validated locally before the request and the receipt
+    /// must return exactly those halves.
+    pub async fn split_worklog(
+        &mut self,
+        reviewed: &Worklog,
+        at: DateTime<Utc>,
+        later_id: WorklogId,
+        movement: Option<WorklogSplitMove>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<(Worklog, Worklog), ApplicationError> {
+        self.session.begin_command();
+        let id = reviewed.id();
+        // Stored rows are canonical, so reviewed times that lose their
+        // positive duration in canonical form can't match the stored row.
+        let Ok(reviewed) = Worklog::new(
+            id,
+            reviewed.task_id(),
+            canonical(reviewed.start()),
+            reviewed.end().map(canonical),
+        ) else {
+            return Err(tracker_application::RepositoryError::WorklogChanged { id }.into());
+        };
+        let expected =
+            reviewed.split_at(canonical(at), later_id, canonical(occurred_at), movement)?;
+        let body = SplitWorklogRequest {
+            expected_task_id: reviewed.task_id().to_string(),
+            expected_start: reviewed.start(),
+            expected_end: reviewed.end(),
+            split_at: expected.1.start(),
+            later_worklog_id: later_id.to_string(),
+            movement: movement.map(|movement| WorklogSplitMoveDto {
+                half: match movement.half {
+                    WorklogSplitHalf::Earlier => WorklogSplitHalfDto::Earlier,
+                    WorklogSplitHalf::Later => WorklogSplitHalfDto::Later,
+                },
+                destination_task_id: movement.destination_task_id.to_string(),
+            }),
+            occurred_at: canonical(occurred_at),
+            guard: Self::guard(),
+        };
+        let result = self
+            .worklogs
+            .split_worklog(&mut self.session, &expected, &body)
             .await;
         self.finish_mutation(result, Recovery::Tracking).await
     }

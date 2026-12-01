@@ -30,6 +30,14 @@ pub(super) fn map_application_error(
         if let Ok(dto) = serde_json::from_slice::<ErrorDto>(body) {
             return map_server_error(dto, worklog_id);
         }
+        // An older server has no route for a newer command and answers with a
+        // bare 404 instead of an error body.
+        if *status == StatusCode::NOT_FOUND {
+            return ApplicationError::semantic_failure(
+                ApplicationFailureCategory::General,
+                "The tracker server doesn't support this command. Update the server.",
+            );
+        }
         if *status == StatusCode::CONFLICT {
             return ApplicationError::semantic_failure(
                 ApplicationFailureCategory::General,
