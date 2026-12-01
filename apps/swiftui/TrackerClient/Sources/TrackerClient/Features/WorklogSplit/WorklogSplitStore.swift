@@ -136,7 +136,7 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     }
 
     public func setQuery(_ value: String) {
-        guard canEdit, search.setQuery(value, source: searchSource) else { return }
+        guard canEdit, movesHalf, search.setQuery(value, source: searchSource) else { return }
         error = nil
     }
 
@@ -147,12 +147,12 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     }
 
     public func select(taskID: String) {
-        guard canEdit, search.select(taskID: taskID) else { return }
+        guard canEdit, movesHalf, search.select(taskID: taskID) else { return }
         error = nil
     }
 
     public func moveSelection(by offset: Int) {
-        guard canEdit, search.moveSelection(by: offset) else { return }
+        guard canEdit, movesHalf, search.moveSelection(by: offset) else { return }
         error = nil
     }
 
