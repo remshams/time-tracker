@@ -109,10 +109,12 @@ fn split_can_move_either_half_to_another_task() {
         );
         assert_eq!(repository.active_worklog().unwrap(), Some(later));
         let moved_earlier = half == WorklogSplitHalf::Earlier;
-        assert_eq!(
-            history_revision(&repository, source.id()),
-            i64::from(moved_earlier)
-        );
+        for task_id in [source.id(), destination.id()] {
+            assert_eq!(
+                history_revision(&repository, task_id),
+                i64::from(moved_earlier)
+            );
+        }
     }
 }
 
@@ -295,4 +297,47 @@ fn the_repository_port_maps_split_errors() {
         )
         .is_ok()
     );
+}
+
+#[test]
+fn every_split_of_an_archived_tasks_worklog_is_rejected() {
+    let repository = repo();
+    let archived = named_task(1, "archived");
+    let destination = named_task(2, "destination");
+    for task in [&archived, &destination] {
+        repository.create_task(task.clone()).unwrap();
+    }
+    let original = Worklog::new(worklog_id(1), archived.id(), at(100), Some(at(200))).unwrap();
+    repository.insert_worklog(&original).unwrap();
+    repository.archive_task(archived.id(), at(300)).unwrap();
+
+    for half in [
+        None,
+        Some(WorklogSplitHalf::Earlier),
+        Some(WorklogSplitHalf::Later),
+    ] {
+        let (earlier, later) = original
+            .split_at(
+                at(150),
+                worklog_id(99),
+                at(10_000),
+                half.map(|half| WorklogSplitMove {
+                    half,
+                    destination_task_id: destination.id(),
+                }),
+            )
+            .unwrap();
+        assert!(
+            matches!(
+                repository.compare_and_split_worklog(archived.id(), original.times(), &earlier, &later),
+                Err(StorageError::TaskArchived { id }) if id == archived.id()
+            ),
+            "{half:?}"
+        );
+    }
+    assert_eq!(
+        repository.find_worklog(original.id()).unwrap(),
+        Some(original)
+    );
+    assert_eq!(repository.find_worklog(worklog_id(99)).unwrap(), None);
 }
