@@ -2071,3 +2071,79 @@ async fn split_errors_keep_their_status_codes_and_change_nothing() {
     let (_, history) = call(&router, Method::GET, "/v1/worklogs", None).await;
     assert_eq!(history["worklogs"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test]
+async fn split_rejects_unusable_destinations_running_times_and_reused_request_ids() {
+    let temp = TempDir::new().unwrap();
+    let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
+    let task = create_fixture_task(&router, "Split task").await;
+    let archived = create_fixture_task(&router, "Archived task").await;
+    let destination = create_fixture_task(&router, "Destination").await;
+    write(
+        &router,
+        Method::PATCH,
+        &format!("/v1/tasks/{archived}"),
+        json!({"action":"archive","occurred_at":at(50)}),
+    )
+    .await;
+    let original = completed_worklog(&router, &task, 100, 200).await;
+    let route = format!("/v1/worklogs/{original}/split");
+    let moving = |half: &str, destination: &str| {
+        let mut request = split_request(&task, 100, Some(200), 150);
+        request["movement"] = json!({"half":half,"destination_task_id":destination});
+        request
+    };
+    let missing = Uuid::now_v7().to_string();
+
+    for (request, status, code) in [
+        (
+            moving("earlier", &archived),
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+        ),
+        (
+            moving("later", &missing),
+            StatusCode::NOT_FOUND,
+            "not_found",
+        ),
+    ] {
+        let (actual, body) =
+            call(&router, Method::POST, &route, Some(merge(request, guard()))).await;
+        assert_eq!(actual, status, "{body}");
+        assert_eq!(body["code"], code, "{body}");
+    }
+
+    let running = Uuid::now_v7().to_string();
+    write(
+        &router,
+        Method::PUT,
+        "/v1/tracking",
+        json!({"task_id":task,"worklog_id":running,"expected_active":null,"occurred_at":at(500)}),
+    )
+    .await;
+    let mut at_now = split_request(&task, 500, None, 600);
+    at_now["occurred_at"] = json!(at(600));
+    let (status, body) = call(
+        &router,
+        Method::POST,
+        &format!("/v1/worklogs/{running}/split"),
+        Some(merge(at_now, guard())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    let request_guard = guard();
+    let first = merge(moving("earlier", &destination), request_guard.clone());
+    let (status, body) = call(&router, Method::POST, &route, Some(first)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let receipt: MutationDto = serde_json::from_value(body).unwrap();
+    assert!(matches!(
+        &receipt.result,
+        MutationResultDto::WorklogSplit { earlier, later }
+            if earlier.id == original && earlier.task_id == destination
+                && later.task_id == task
+    ));
+    let reused = merge(split_request(&task, 100, Some(200), 120), request_guard);
+    let (status, body) = call(&router, Method::POST, &route, Some(reused)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+}
