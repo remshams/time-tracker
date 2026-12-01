@@ -219,6 +219,27 @@ class SwiftMutationScopeTests(unittest.TestCase):
                        scope.WRITE_FAILURE):
             self.assertIn(source, sources)
 
+    def test_move_and_split_suites_both_exercise_the_destination_search(self):
+        for suite in ("Features/WorklogMove/WorklogMoveTests.swift", "Features/WorklogSplit/WorklogSplitTests.swift"):
+            with self.subTest(suite=suite):
+                self.assertIn(scope.DESTINATION_SEARCH, scope.test_production(suite))
+                self.git("reset", "--hard", self.base)
+                self.git("clean", "-fd")
+                self.write(scope.PACKAGE + scope.TESTS + suite, "func testDestinationSearch() {}\n")
+                self.commit("Change destination search assertions")
+
+                result = self.select()
+
+                self.assertEqual(result["status"], "focused", result["review_reasons"])
+                self.assertIn(scope.SOURCES + scope.DESTINATION_SEARCH, result["files"])
+
+    def test_destination_search_change_selects_only_that_file(self):
+        name = scope.SOURCES + scope.DESTINATION_SEARCH
+        self.write(scope.PACKAGE + name, "final class WorklogDestinationSearch {}\n")
+        self.commit("Change the destination search")
+
+        self.assertEqual(self.select()["files"], [name])
+
     def test_docs_only_change_records_explicit_empty_scope(self):
         self.write("README.md", "Updated documentation\n")
         self.write(scope.PACKAGE + "README.md", "Package documentation\n")

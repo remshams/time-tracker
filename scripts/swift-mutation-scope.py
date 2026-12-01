@@ -222,9 +222,9 @@ TEST_PRODUCTION = {
 # suite mapped to TRACKING runs them. The observable stores assign through the
 # shared change-guarded helper. The dialog stores and the tracking error claim the
 # presentation gate. The tracking, daily totals and menu bar stores drive the display
-# clock, and the split dialog follows its ticks. The daily totals store builds the shares and the last tracked text. The
-# menu sources build every menu duration text. A direct change to a key file still
-# selects only that file.
+# clock, and the split dialog follows its ticks. The daily totals store builds the
+# shares and the last tracked text. The menu sources build every menu duration text.
+# A direct change to a key file still selects only that file.
 TEST_PRODUCTION_COMPANIONS = {
     TRACKING: (TIME_FORMATTING, CHANGE_GUARD, PRESENTATION_GATE, DISPLAY_CLOCK),
     **{store: (CHANGE_GUARD,) for store in (CATALOG, HISTORY, CONNECTION, AUTOMATION)},
