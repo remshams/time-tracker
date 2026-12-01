@@ -30,14 +30,6 @@ pub(super) fn map_application_error(
         if let Ok(dto) = serde_json::from_slice::<ErrorDto>(body) {
             return map_server_error(dto, worklog_id);
         }
-        // An older server has no route for a newer command and answers with a
-        // bare 404 instead of an error body.
-        if *status == StatusCode::NOT_FOUND {
-            return ApplicationError::semantic_failure(
-                ApplicationFailureCategory::General,
-                "The tracker server doesn't support this command. Update the server.",
-            );
-        }
         if *status == StatusCode::CONFLICT {
             return ApplicationError::semantic_failure(
                 ApplicationFailureCategory::General,
@@ -46,6 +38,24 @@ pub(super) fn map_application_error(
         }
     }
     ApplicationError::RemoteProtocol(error.to_string())
+}
+
+/// Maps a failed write. A server that passed the health check but has no
+/// route for a newer command answers with a 404 and no error body.
+pub(super) fn map_write_error(
+    error: &RemoteError,
+    worklog_id: Option<WorklogId>,
+) -> ApplicationError {
+    if let RemoteError::Http { status, body } = error
+        && *status == StatusCode::NOT_FOUND
+        && serde_json::from_slice::<ErrorDto>(body).is_err()
+    {
+        return ApplicationError::semantic_failure(
+            ApplicationFailureCategory::General,
+            "The tracker server doesn't support this command. Update the server.",
+        );
+    }
+    map_application_error(error, worklog_id)
 }
 
 pub(super) fn map_server_error(dto: ErrorDto, worklog_id: Option<WorklogId>) -> ApplicationError {
@@ -88,5 +98,40 @@ pub(super) fn safe_message(message: &str) -> String {
         "Server rejected the request".to_owned()
     } else {
         cleaned
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tracker_application::ApplicationFailureSource;
+
+    fn not_found(body: &[u8]) -> RemoteError {
+        RemoteError::Http {
+            status: StatusCode::NOT_FOUND,
+            body: body.to_vec(),
+        }
+    }
+
+    #[test]
+    fn only_a_write_without_an_error_body_asks_for_a_server_update() {
+        let update = "The tracker server doesn't support this command. Update the server.";
+        assert_eq!(
+            map_write_error(&not_found(b""), None).failure().message(),
+            update
+        );
+        assert_eq!(
+            map_application_error(&not_found(b""), None)
+                .failure()
+                .source(),
+            ApplicationFailureSource::RemoteProtocol
+        );
+        let with_body = br#"{"code":"not_found","message":"Worklog not found"}"#;
+        assert_eq!(
+            map_write_error(&not_found(with_body), None)
+                .failure()
+                .message(),
+            "Worklog not found"
+        );
     }
 }

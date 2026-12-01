@@ -1,7 +1,7 @@
 use super::{
     ApplicationError, HealthDto, Instant, Method, MutationDto, MutationResultDto, RemoteError,
     RemoteFailureKind, Transport, WorklogId, WriteGuard, classify_error, map_application_error,
-    protocol_failure,
+    map_write_error, protocol_failure,
 };
 
 /// Shared connection state and HTTP transport. Validates command receipts.
@@ -103,7 +103,7 @@ impl RemoteSession {
             Ok(_) => Err(protocol_failure("invalid command receipt")),
             Err(error) => {
                 self.record_error(error.clone());
-                Err(map_application_error(&error, worklog_id))
+                Err(map_write_error(&error, worklog_id))
             }
         }
     }
