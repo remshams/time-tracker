@@ -193,14 +193,7 @@ fn missing_and_deleted_global_anchors_require_a_fresh_first_page() {
             [cursor.id.to_string()],
         )
         .unwrap();
-    cursor.revision = repository
-        .connection()
-        .query_row(
-            "SELECT revision FROM global_worklog_revision WHERE id = 1",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
+    cursor.revision = global_revision(&repository);
     assert!(matches!(
         repository.global_worklog_page(Some(&cursor)),
         Err(StorageError::GlobalWorklogHistoryChanged)

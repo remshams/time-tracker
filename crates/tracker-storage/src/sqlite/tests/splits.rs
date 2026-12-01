@@ -2,17 +2,6 @@
 
 use super::*;
 
-fn global_revision(repository: &SqliteRepository) -> i64 {
-    repository
-        .connection()
-        .query_row(
-            "SELECT revision FROM global_worklog_revision WHERE id = 1",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap()
-}
-
 fn halves(original: &Worklog, at_seconds: i64) -> (Worklog, Worklog) {
     original
         .split_at(at(at_seconds), worklog_id(99), at(10_000), None)
