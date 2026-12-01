@@ -662,8 +662,6 @@ impl TrackerRepository for MemoryRepository {
             .find(|worklog| worklog.is_active())
             .cloned();
         Ok(WorklogSplit {
-            earlier: earlier.clone(),
-            later: later.clone(),
             earlier_task_latest_work_start: latest(earlier.task_id()),
             later_task_latest_work_start: latest(later.task_id()),
             active_task_latest_work_start: active_worklog
