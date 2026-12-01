@@ -60,6 +60,9 @@ private struct Scenario {
     var showsHover = false
     /// Opens a dialog once the window has loaded. The capture then shows the sheet over the window.
     var sheet: ((TrackerFeatures) -> Void)? = nil
+    /// Also renders the sheet in the window that the native UI tests get on the CI runner, and fails the run when the
+    /// sheet's bottom edge comes closer to that window's bottom edge than `sheetFitMargin`.
+    var mustFitUITestWindow = false
 }
 
 private let scenarios: [Scenario] = [
@@ -123,7 +126,7 @@ private let scenarios: [Scenario] = [
         sheet: { $0.worklogMove.open(worklogID: "w-run") }),
     Scenario(
         name: "sheet-worklog-split", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogSplit.open(worklogID: "w2") }),
+        sheet: { $0.worklogSplit.open(worklogID: "w2") }, mustFitUITestWindow: true),
     Scenario(
         name: "sheet-worklog-split-move", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
@@ -131,7 +134,39 @@ private let scenarios: [Scenario] = [
             features.worklogSplit.setMovesHalf(true)
             features.worklogSplit.setMovedHalf(.later)
             features.worklogSplit.select(taskID: "t2")
-        }),
+        }, mustFitUITestWindow: true),
+    Scenario(
+        name: "sheet-worklog-split-running", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { $0.worklogSplit.open(worklogID: "w-run") }, mustFitUITestWindow: true),
+    // The tallest states: a running worklog with the destination list and the note about the running timer.
+    Scenario(
+        name: "sheet-worklog-split-running-move", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.worklogSplit.open(worklogID: "w-run")
+            features.worklogSplit.setMovesHalf(true)
+            features.worklogSplit.setMovedHalf(.later)
+            features.worklogSplit.select(taskID: "t2")
+        }, mustFitUITestWindow: true),
+    // The fixture client rejects every write, so confirming shows the dialog's error.
+    Scenario(
+        name: "sheet-worklog-split-running-move-error", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.worklogSplit.open(worklogID: "w-run")
+            features.worklogSplit.setMovesHalf(true)
+            features.worklogSplit.setMovedHalf(.later)
+            // The search selects its first result once it has loaded, and a split needs that selection.
+            Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { _ in
+                MainActor.assumeIsolated { features.worklogSplit.submit() }
+            }
+        }, mustFitUITestWindow: true),
+    // The split time lies outside the worklog, so the validation message replaces both halves.
+    Scenario(
+        name: "sheet-worklog-split-running-move-invalid", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.worklogSplit.open(worklogID: "w-run")
+            features.worklogSplit.setMovesHalf(true)
+            features.worklogSplit.setSplitAt(Date().addingTimeInterval(-3 * hour))
+        }, mustFitUITestWindow: true),
 ]
 
 private struct FixtureClient: TrackerClient, ReportClient {
@@ -237,9 +272,17 @@ private func spinRunLoop(_ seconds: TimeInterval) {
 /// The app's default window size and the minimum content size that `TrackerWindow` allows.
 private let windowSizes = [NSSize(width: 1100, height: 760), NSSize(width: 760, height: 480)]
 
-/// Returns the PNG and whether it's flat: drawn in-process without glass because the screen was locked.
+/// The window that the native UI tests get on the CI runner. A sheet can't be taller than its window.
+private let uiTestWindowSize = NSSize(width: 1024, height: 674)
+
+/// The least gap, in points, between a sheet's bottom edge and its window's bottom edge in `uiTestWindowSize`, so a
+/// larger system font or one more line of text doesn't push the footer buttons out of the window.
+private let sheetFitMargin: CGFloat = 24
+
+/// Returns the PNG, whether it's flat (drawn in-process without glass because the screen was locked) and the gap
+/// between the sheet's bottom edge and the window's bottom edge, or `nil` without a sheet.
 private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: NSSize, to directory: URL) throws
-    -> (url: URL, flat: Bool)
+    -> (url: URL, flat: Bool, sheetGap: CGFloat?)
 {
     let client = FixtureClient(tasks: scenario.tasks, active: scenario.active)
     let features = TrackerFeatures(
@@ -289,6 +332,12 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         sheet(features)
         spinRunLoop(1.5)
     }
+    let sheetGap = window.attachedSheet.map { $0.frame.minY - window.frame.minY }
+    if let attached = window.attachedSheet, let sheetGap {
+        let report = "fit: \(scenario.name) window \(Int(window.frame.width))x\(Int(window.frame.height)) "
+            + "sheet \(Int(attached.frame.width))x\(Int(attached.frame.height)) bottom gap \(Int(sheetGap))"
+        print(report)
+    }
 
     // The check after the capture catches a screen that locked during it, which leaves the image blank.
     let lockedBefore = isScreenLocked()
@@ -333,7 +382,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     window.orderOut(nil)
     window.close()
     features.sync.setWindowVisible(false)
-    return (url, flat)
+    return (url, flat, sheetGap)
 }
 
 /// A Quick Track dialog state to render: the running worklog, the typed query and the arrow presses after it.
@@ -500,6 +549,7 @@ struct DesignSnapshots {
         let directory = URL(fileURLWithPath: arguments.count > 1 ? arguments[1] : "design-snapshots")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var flatFiles: [URL] = []
+        var misfits: [String] = []
         // A later capture can fail, and the agent still needs to know which checks the earlier flat ones skip.
         defer { if !flatFiles.isEmpty { reportFlatSnapshots(flatFiles) } }
         let onlyQuickTrack = arguments.count > 2 && arguments[2] == "--quick-track"
@@ -514,13 +564,26 @@ struct DesignSnapshots {
         if onlyQuickTrack { return }
         for scenario in scenarios where scenario.name.hasPrefix(filter) {
             for appearance in [NSAppearance.Name.aqua, .darkAqua] {
-                // A sheet looks the same at both window sizes, so its scenarios use the default size only.
-                for size in scenario.sheet == nil ? windowSizes : [windowSizes[0]] {
-                    let (url, flat) = try render(
+                // A sheet looks the same at the window sizes, so its scenarios use the default size only, plus the UI test window
+                // when they must fit it.
+                let sizes =
+                    scenario.sheet == nil
+                    ? windowSizes : scenario.mustFitUITestWindow ? [windowSizes[0], uiTestWindowSize] : [windowSizes[0]]
+                for size in sizes {
+                    let (url, flat, sheetGap) = try render(
                         scenario, appearance: appearance, size: size, to: directory)
                     if flat { flatFiles.append(url) }
+                    if size == uiTestWindowSize, let sheetGap, sheetGap < sheetFitMargin {
+                        misfits.append("\(url.lastPathComponent): the sheet ends \(Int(sheetGap)) pt above the bottom")
+                    }
                 }
             }
+        }
+        if !misfits.isEmpty {
+            throw BridgeFailure(
+                message: "These sheets come closer than \(Int(sheetFitMargin)) pt to the bottom of the "
+                    + "\(Int(uiTestWindowSize.width))x\(Int(uiTestWindowSize.height)) UI test window:\n"
+                    + misfits.joined(separator: "\n"))
         }
     }
 }
