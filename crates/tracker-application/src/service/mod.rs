@@ -525,15 +525,13 @@ impl<R: TrackerRepository> TrackerApplication<R> {
 
     fn adopt_worklog_split(
         &mut self,
+        earlier: &Worklog,
+        later: &Worklog,
         split: WorklogSplit,
-    ) -> Result<(Worklog, Worklog), ApplicationError> {
-        self.set_latest_work_start(
-            split.earlier.task_id(),
-            split.earlier_task_latest_work_start,
-        );
-        self.set_latest_work_start(split.later.task_id(), split.later_task_latest_work_start);
-        self.adopt_active_worklog(split.active_worklog, split.active_task_latest_work_start)?;
-        Ok((split.earlier, split.later))
+    ) -> Result<(), ApplicationError> {
+        self.set_latest_work_start(earlier.task_id(), split.earlier_task_latest_work_start);
+        self.set_latest_work_start(later.task_id(), split.later_task_latest_work_start);
+        self.adopt_active_worklog(split.active_worklog, split.active_task_latest_work_start)
     }
 
     fn adopt_worklog_deletion(&mut self, deletion: WorklogDeletion) -> Worklog {

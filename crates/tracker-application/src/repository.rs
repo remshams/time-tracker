@@ -143,14 +143,12 @@ pub struct WorklogMove {
     pub active_task_latest_work_start: Option<DateTime<Utc>>,
 }
 
-/// The committed result of splitting a worklog.
+/// The aggregates and active row a committed split leaves behind.
 ///
-/// The aggregate values and active row come from the split transaction, so
-/// the application adopts them without a post-commit read.
+/// They come from the split transaction, so the application adopts them
+/// without a post-commit read. The halves are the ones the caller passed in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorklogSplit {
-    pub earlier: Worklog,
-    pub later: Worklog,
     pub earlier_task_latest_work_start: Option<DateTime<Utc>>,
     pub later_task_latest_work_start: Option<DateTime<Utc>>,
     pub active_worklog: Option<Worklog>,

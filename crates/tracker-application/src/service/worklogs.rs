@@ -4,6 +4,7 @@ use chrono::{DateTime, Utc};
 use tracker_domain::{TaskId, Worklog, WorklogId, WorklogSplitMove, WorklogTimes};
 
 use super::{TrackerApplication, canonical_timestamp, canonical_worklog_times};
+use crate::timestamps::canonical_worklog;
 use crate::{
     ApplicationError, GlobalWorklogCursor, GlobalWorklogPage, MoveCandidate, RepositoryError,
     TaskListItem, TaskOrdering, TrackerRepository, WorklogCursor, WorklogPage,
@@ -148,12 +149,8 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         movement: Option<WorklogSplitMove>,
         occurred_at: DateTime<Utc>,
     ) -> Result<(Worklog, Worklog), ApplicationError> {
-        let id = reviewed.id();
-        let expected = canonical_worklog_times(reviewed.times());
-        // Stored rows are canonical, so reviewed times that lose their
-        // positive duration in canonical form can't match the stored row.
-        let Ok(reviewed) = Worklog::new(id, reviewed.task_id(), expected.start(), expected.end())
-        else {
+        let Some(reviewed) = canonical_worklog(reviewed) else {
+            let id = reviewed.id();
             return Err(self.recover_after_worklog_split(RepositoryError::WorklogChanged { id }));
         };
         let (earlier, later) = reviewed.split_at(
@@ -164,14 +161,15 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         )?;
         let split = match self.repository.compare_and_split_worklog(
             reviewed.task_id(),
-            expected,
+            reviewed.times(),
             &earlier,
             &later,
         ) {
             Ok(split) => split,
             Err(error) => return Err(self.recover_after_worklog_split(error)),
         };
-        self.adopt_worklog_split(split)
+        self.adopt_worklog_split(&earlier, &later, split)?;
+        Ok((earlier, later))
     }
 
     pub fn correct_worklog(

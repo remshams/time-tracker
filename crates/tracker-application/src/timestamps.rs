@@ -1,7 +1,7 @@
 //! Timestamp precision shared by application services and client adapters.
 
 use chrono::{DateTime, Utc};
-use tracker_domain::WorklogTimes;
+use tracker_domain::{Worklog, WorklogTimes};
 
 /// Discards sub-microsecond digits before validation or comparison.
 ///
@@ -17,6 +17,15 @@ pub fn canonical_worklog_times(times: WorklogTimes) -> WorklogTimes {
         canonical_timestamp(times.start()),
         times.end().map(canonical_timestamp),
     )
+}
+
+/// Normalizes a reviewed worklog's boundaries.
+///
+/// Returns `None` when they lose their positive duration. Stored rows are
+/// canonical, so such a reviewed worklog can't match any stored row.
+pub fn canonical_worklog(worklog: &Worklog) -> Option<Worklog> {
+    let times = canonical_worklog_times(worklog.times());
+    Worklog::new(worklog.id(), worklog.task_id(), times.start(), times.end()).ok()
 }
 
 #[cfg(test)]
@@ -45,6 +54,42 @@ mod tests {
                 instant.timestamp_micros()
             );
         }
+    }
+
+    /// A reviewed worklog keeps its identity and loses only sub-microsecond digits,
+    /// unless that leaves it without a positive duration.
+    #[test]
+    fn reviewed_worklogs_normalize_or_collapse() {
+        let id = tracker_domain::WorklogId::from_uuid(uuid::Uuid::from_u128(1));
+        let task_id = tracker_domain::TaskId::from_uuid(uuid::Uuid::from_u128(2));
+        let start = DateTime::from_timestamp(100, 100).unwrap();
+        let worklog = Worklog::new(
+            id,
+            task_id,
+            start,
+            Some(DateTime::from_timestamp(200, 900).unwrap()),
+        )
+        .unwrap();
+        assert_eq!(
+            canonical_worklog(&worklog),
+            Some(
+                Worklog::new(
+                    id,
+                    task_id,
+                    DateTime::from_timestamp(100, 0).unwrap(),
+                    Some(DateTime::from_timestamp(200, 0).unwrap()),
+                )
+                .unwrap()
+            )
+        );
+        let collapsed = Worklog::new(
+            id,
+            task_id,
+            start,
+            Some(DateTime::from_timestamp(100, 900).unwrap()),
+        )
+        .unwrap();
+        assert_eq!(canonical_worklog(&collapsed), None);
     }
 
     /// Sub-microsecond differences collapse before order validation, while open ends stay open.
