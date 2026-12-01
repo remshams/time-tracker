@@ -58,3 +58,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0043](0043-use-design-tokens-for-spacing-type-and-opacity-in-the-omarchy-app.md) | Use design tokens for spacing, type and opacity in the Omarchy app | Proposed |
 | [0044](0044-show-quick-track-in-a-non-activating-panel.md) | Show Quick Track in a non-activating panel | Accepted |
 | [0045](0045-enforce-feature-dependencies-with-a-checked-graph.md) | Enforce feature dependencies with a checked graph | Proposed |
+| [0046](0046-split-a-worklog-in-one-write.md) | Split a worklog in one write | Accepted |

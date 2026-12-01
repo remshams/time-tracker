@@ -18,11 +18,14 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   [ADR 0009](adr/0009-task-search.md)).
 - **Worklog**: a recorded interval owned by one task; without an end it is
   active. Intervals include their start and exclude their end, must have a
-  positive duration and can't overlap within one task. Owner:
+  positive duration and can't overlap within one task. A split cuts one
+  worklog into two adjacent ones at an instant; the earlier half keeps the ID
+  and either half can move to another task in the same write. Owner:
   [worklog model](../../crates/tracker-domain/src/worklog.rs)
   ([ADR 0005](adr/0005-worklog-correction.md),
   [ADR 0007](adr/0007-completed-worklog-deletion.md),
-  [ADR 0008](adr/0008-move-worklogs-between-tasks.md)).
+  [ADR 0008](adr/0008-move-worklogs-between-tasks.md),
+  [ADR 0046](adr/0046-split-a-worklog-in-one-write.md)).
 - **Active tracking**: the tracker is idle or runs one worklog across the
   database. Switching stops the old worklog and starts the new one atomically;
   closing a client leaves tracking running. Stopping ends the worklog; starting
@@ -457,8 +460,8 @@ local and remote mode.
 | Per-task history counter | `history_order_revision` on each task | Continuing a task's history after a worklog start changed or a worklog moved |
 | Global history counter | One `global_worklog_revision` row | Continuing the all-worklogs history after any worklog write |
 
-**Reviewed values.** Correction compares the original worklog times; move and
-deletion also compare the original task. A mismatch returns HTTP 409
+**Reviewed values.** Correction compares the original worklog times; move,
+split and deletion also compare the original task. A mismatch returns HTTP 409
 `worklog_changed`. Start and switch compare the expected active worklog; stop
 rejects a replacement timer and succeeds when no timer remains. Rename and archive
 compare `expected_name` when the request carries it. A changed timer or name
@@ -483,7 +486,9 @@ write, including writes from other local processes. A continuation checks the
 counter, resolves its anchor by ID and reads the next rows in one transaction; a
 changed counter or missing anchor returns HTTP 409 `worklog_history_changed` and
 needs a fresh first page. Renames, archiving, inserts, deletions and end-only
-edits leave the task counter unchanged, because existing rows keep their order. The global
+edits leave the task counter unchanged, because existing rows keep their order.
+A split is an end-only edit plus an insert, unless it moves the earlier half to
+another task. The global
 counter changes on every worklog write.
 
 The guards coexist because they cover different things: counters cover history

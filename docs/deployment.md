@@ -42,6 +42,7 @@ Upgrade the server and every client together for each protocol change; mismatche
 - **Migration 7 and protocol 4.** Migration 7 deletes completed worklogs with zero duration, which cover no time. It refuses databases containing negative durations and rolls back without changing any history; those need an explicit database repair or a valid backup. Back up the database before upgrading. Protocol 4 removes timestamp and task fields from cursors, so regenerate saved history and preview tokens. See [ADR 0024](architecture/adr/0024-id-only-worklog-cursors-and-positive-durations.md).
 - **Protocol 5.** Adds `expected_name` to task rename and archive requests. No database migration is needed, and saved history tokens keep working. Regenerate saved remote archive previews. See [ADR 0027](architecture/adr/0027-check-reviewed-task-names-on-the-server.md).
 - **Protocol 6.** See [Protocol 6 cutover](#protocol-6-cutover).
+- **Worklog split route.** Adds `POST /v1/worklogs/{id}/split` and keeps protocol 6, so older `tt` and `tt-cli` clients keep working. Upgrade the server before the macOS app and `tt-desktop`; until then, splitting in those apps reports that the server needs an update. No database migration is needed. See [ADR 0046](architecture/adr/0046-split-a-worklog-in-one-write.md).
 
 ## Protocol 6 cutover
 
