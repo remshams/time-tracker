@@ -28,10 +28,10 @@ uses = [
 ]
 
 [targets.TimeTrackerSwiftUI.nodes."Features/BulkTaskArchiving"]
-uses = ["Features/ProgressPresentation"]
+uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/Connection"]
-uses = ["Features/ProgressPresentation"]
+uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/DailyTotals"]
 uses = []
@@ -41,9 +41,6 @@ uses = ["Infrastructure/Preferences", "Infrastructure/System"]
 
 [targets.TimeTrackerSwiftUI.nodes."Features/MenuBar"]
 uses = ["Features/TaskCopying", "Infrastructure/Preferences"]
-
-[targets.TimeTrackerSwiftUI.nodes."Features/ProgressPresentation"]
-uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/QuickTrack"]
 uses = ["Features/TaskCopying"]
@@ -58,7 +55,7 @@ uses = [
 ]
 
 [targets.TimeTrackerSwiftUI.nodes."Features/TaskArchiving"]
-uses = ["Features/ProgressPresentation"]
+uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/TaskCatalog"]
 uses = [
@@ -74,7 +71,7 @@ uses = []
 uses = ["Features/TaskEditing"]
 
 [targets.TimeTrackerSwiftUI.nodes."Features/TaskEditing"]
-uses = ["Features/ProgressPresentation"]
+uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/TaskRename"]
 uses = ["Features/TaskEditing"]
@@ -83,16 +80,16 @@ uses = ["Features/TaskEditing"]
 uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/WorklogCorrection"]
-uses = ["Features/ProgressPresentation", "Features/WorklogHistory"]
+uses = ["Features/WorklogHistory"]
 
 [targets.TimeTrackerSwiftUI.nodes."Features/WorklogDeletion"]
-uses = ["Features/ProgressPresentation", "Features/WorklogHistory"]
+uses = ["Features/WorklogHistory"]
 
 [targets.TimeTrackerSwiftUI.nodes."Features/WorklogHistory"]
-uses = ["Features/ProgressPresentation"]
+uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/WorklogMove"]
-uses = ["Features/ProgressPresentation", "Features/WorklogHistory"]
+uses = ["Features/WorklogHistory"]
 
 [targets.TimeTrackerSwiftUI.nodes."Infrastructure/MacLifecycle"]
 uses = ["Infrastructure/System"]
