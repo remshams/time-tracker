@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use tracker_application::{
     ApplicationError, GlobalWorklogCursor, GlobalWorklogPage, WorklogCursor, WorklogPage,
 };
-use tracker_domain::{TaskId, Worklog, WorklogId, WorklogTimes};
+use tracker_domain::{TaskId, Worklog, WorklogId, WorklogSplitMove, WorklogTimes};
 
 impl TrackerBackend {
     pub async fn worklogs_for_task(
@@ -41,6 +41,27 @@ impl TrackerBackend {
             Self::Remote(application) => {
                 application
                     .move_worklog(id, expected_source, expected, destination)
+                    .await
+            }
+        }
+    }
+
+    /// Splits the reviewed worklog at `at`; the later half gets `later_id`.
+    pub async fn split_worklog(
+        &mut self,
+        reviewed: &Worklog,
+        at: DateTime<Utc>,
+        later_id: WorklogId,
+        movement: Option<WorklogSplitMove>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<(Worklog, Worklog), ApplicationError> {
+        match self {
+            Self::Local(application) => {
+                application.split_worklog(reviewed, at, later_id, movement, occurred_at)
+            }
+            Self::Remote(application) => {
+                application
+                    .split_worklog(reviewed, at, later_id, movement, occurred_at)
                     .await
             }
         }
