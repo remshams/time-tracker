@@ -373,6 +373,19 @@ impl SqliteRepository {
     ) -> Result<WorklogSplit, StorageError> {
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
         shorten_to_earlier_half_on(&transaction, expected_task_id, expected, earlier)?;
+        // The insert trigger rejects an archived task for a later half that
+        // stays. Checking the source keeps every split of its worklogs
+        // rejected alike, including one that moves the later half away.
+        let archived: bool = transaction.query_row(
+            "SELECT archived FROM tasks WHERE id = ?1",
+            [expected_task_id.to_string()],
+            |row| row.get(0),
+        )?;
+        if archived {
+            return Err(StorageError::TaskArchived {
+                id: expected_task_id,
+            });
+        }
         insert_worklog_on(&transaction, later)?;
         split_worklog_result(transaction, earlier, later)
     }
