@@ -14,5 +14,6 @@ pub use inactivity::{InactivityPeriod, InactivityPeriodError};
 pub use task::{Task, TaskError, TaskName, TaskNameError};
 pub use tracking::{SwitchedWorklogs, Tracker, TrackingError, TrackingState};
 pub use worklog::{
-    ActiveWorklog, Worklog, WorklogCorrectionError, WorklogError, WorklogMoveError, WorklogTimes,
+    ActiveWorklog, Worklog, WorklogCorrectionError, WorklogError, WorklogMoveError,
+    WorklogSplitError, WorklogSplitHalf, WorklogSplitMove, WorklogTimes,
 };

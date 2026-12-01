@@ -136,6 +136,40 @@ pub enum WorklogMoveError {
     DestinationUnchanged,
 }
 
+/// Why a worklog split was rejected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum WorklogSplitError {
+    /// The split time is not later than the worklog start.
+    #[error("the split time must be later than the worklog start")]
+    AtOrBeforeStart,
+    /// The split time is not earlier than the end of a completed worklog.
+    #[error("the split time must be earlier than the worklog end")]
+    AtOrAfterEnd,
+    /// The split time of an active worklog is not earlier than the operation
+    /// timestamp.
+    #[error("the split time of a running worklog must be earlier than occurred_at")]
+    NotBeforeOccurredAt,
+    /// The half to move already belongs to the destination task.
+    #[error("a split half must move to a different task")]
+    DestinationUnchanged,
+}
+
+/// One half of a split worklog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorklogSplitHalf {
+    /// The half from the original start to the split time.
+    Earlier,
+    /// The half from the split time to the original end.
+    Later,
+}
+
+/// Assigns one half of a split worklog to another task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorklogSplitMove {
+    pub half: WorklogSplitHalf,
+    pub destination_task_id: TaskId,
+}
+
 impl Worklog {
     /// Builds a worklog from stored values, requiring positive completed duration.
     pub fn new(
@@ -242,6 +276,55 @@ impl Worklog {
             start: self.start,
             end: self.end,
         })
+    }
+
+    /// Splits this worklog at `at` into two adjacent worklogs.
+    ///
+    /// The earlier half keeps this worklog's identity and ends at `at`. The
+    /// later half gets `later_id`, starts at `at` and keeps the original end,
+    /// so it stays active when this worklog is active. `at` must lie strictly
+    /// inside the interval; for an active worklog it must also be earlier than
+    /// `occurred_at`. With `movement`, the chosen half belongs to the
+    /// destination task. Repository implementations enforce that the
+    /// destination exists, accepts worklogs and has no overlapping worklog.
+    pub fn split_at(
+        &self,
+        at: DateTime<Utc>,
+        later_id: WorklogId,
+        occurred_at: DateTime<Utc>,
+        movement: Option<WorklogSplitMove>,
+    ) -> Result<(Self, Self), WorklogSplitError> {
+        if at <= self.start {
+            return Err(WorklogSplitError::AtOrBeforeStart);
+        }
+        match self.end {
+            Some(end) if at >= end => return Err(WorklogSplitError::AtOrAfterEnd),
+            None if at >= occurred_at => return Err(WorklogSplitError::NotBeforeOccurredAt),
+            _ => {}
+        }
+        let mut earlier = Self {
+            id: self.id,
+            task_id: self.task_id,
+            start: self.start,
+            end: Some(at),
+        };
+        let mut later = Self {
+            id: later_id,
+            task_id: self.task_id,
+            start: at,
+            end: self.end,
+        };
+        if let Some(movement) = movement {
+            if movement.destination_task_id == self.task_id {
+                return Err(WorklogSplitError::DestinationUnchanged);
+            }
+            let moved = match movement.half {
+                WorklogSplitHalf::Earlier => &mut earlier,
+                WorklogSplitHalf::Later => &mut later,
+            };
+            moved.task_id = movement.destination_task_id;
+        }
+        Ok((earlier, later))
     }
 }
 
@@ -491,6 +574,126 @@ mod tests {
         assert_eq!(
             worklog.moved_to(task_id(1)),
             Err(WorklogMoveError::DestinationUnchanged)
+        );
+    }
+
+    #[test]
+    fn split_keeps_the_identity_on_the_earlier_half_and_the_end_on_the_later_half() {
+        let completed = Worklog::new(worklog_id(1), task_id(1), at(100), Some(at(200))).unwrap();
+        let (earlier, later) = completed
+            .split_at(at(150), worklog_id(2), at(300), None)
+            .unwrap();
+        assert_eq!(
+            earlier,
+            Worklog::new(worklog_id(1), task_id(1), at(100), Some(at(150))).unwrap()
+        );
+        assert_eq!(
+            later,
+            Worklog::new(worklog_id(2), task_id(1), at(150), Some(at(200))).unwrap()
+        );
+    }
+
+    #[test]
+    fn split_of_an_active_worklog_keeps_the_later_half_active() {
+        let active = Worklog::begin(worklog_id(1), task_id(1), at(100));
+        let (earlier, later) = active
+            .split_at(at(150), worklog_id(2), at(151), None)
+            .unwrap();
+        assert_eq!(earlier.times(), WorklogTimes::new(at(100), Some(at(150))));
+        assert_eq!(later, Worklog::begin(worklog_id(2), task_id(1), at(150)));
+    }
+
+    #[test]
+    fn split_rejects_times_outside_the_interval() {
+        let completed = Worklog::new(worklog_id(1), task_id(1), at(100), Some(at(200))).unwrap();
+        for (split, expected) in [
+            (at(99), WorklogSplitError::AtOrBeforeStart),
+            (at(100), WorklogSplitError::AtOrBeforeStart),
+            (at(200), WorklogSplitError::AtOrAfterEnd),
+            (at(201), WorklogSplitError::AtOrAfterEnd),
+        ] {
+            assert_eq!(
+                completed.split_at(split, worklog_id(2), at(300), None),
+                Err(expected)
+            );
+        }
+        assert!(
+            completed
+                .split_at(at(101), worklog_id(2), at(300), None)
+                .is_ok()
+        );
+        assert!(
+            completed
+                .split_at(at(199), worklog_id(2), at(300), None)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn split_of_an_active_worklog_must_be_earlier_than_occurred_at() {
+        let active = Worklog::begin(worklog_id(1), task_id(1), at(100));
+        for occurred_at in [at(150), at(149)] {
+            assert_eq!(
+                active.split_at(at(150), worklog_id(2), occurred_at, None),
+                Err(WorklogSplitError::NotBeforeOccurredAt)
+            );
+        }
+        assert_eq!(
+            active.split_at(at(100), worklog_id(2), at(200), None),
+            Err(WorklogSplitError::AtOrBeforeStart)
+        );
+    }
+
+    #[test]
+    fn split_moves_only_the_chosen_half() {
+        let active = Worklog::begin(worklog_id(1), task_id(1), at(100));
+        let movement = |half| {
+            Some(WorklogSplitMove {
+                half,
+                destination_task_id: task_id(2),
+            })
+        };
+        let (earlier, later) = active
+            .split_at(
+                at(150),
+                worklog_id(2),
+                at(200),
+                movement(WorklogSplitHalf::Earlier),
+            )
+            .unwrap();
+        assert_eq!(
+            (earlier.task_id(), later.task_id()),
+            (task_id(2), task_id(1))
+        );
+        let (earlier, later) = active
+            .split_at(
+                at(150),
+                worklog_id(2),
+                at(200),
+                movement(WorklogSplitHalf::Later),
+            )
+            .unwrap();
+        assert_eq!(
+            (earlier.task_id(), later.task_id()),
+            (task_id(1), task_id(2))
+        );
+        assert!(later.is_active());
+    }
+
+    #[test]
+    fn split_rejects_moving_a_half_to_the_current_task() {
+        let completed = Worklog::new(worklog_id(1), task_id(1), at(100), Some(at(200))).unwrap();
+        assert_eq!(
+            completed.split_at(
+                at(150),
+                worklog_id(2),
+                at(300),
+                Some(WorklogSplitMove {
+                    half: WorklogSplitHalf::Later,
+                    destination_task_id: task_id(1),
+                }),
+            ),
+            Err(WorklogSplitError::DestinationUnchanged)
         );
     }
 
