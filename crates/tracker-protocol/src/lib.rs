@@ -473,6 +473,22 @@ mod tests {
     const ID: &str = "00000000-0000-7000-8000-000000000001";
 
     #[test]
+    fn task_list_items_keep_their_latest_work_start() {
+        let at = DateTime::from_timestamp(100, 0).unwrap();
+        let task = Task::create(
+            tracker_domain::TaskId::generate(),
+            tracker_domain::TaskName::new("Review").unwrap(),
+            at,
+        );
+        let item = TaskListItem {
+            task: task.clone(),
+            latest_work_start: Some(at),
+        };
+        assert_eq!(TaskDto::from(&item).latest_work_start, Some(at));
+        assert_eq!(TaskDto::from(&task).latest_work_start, None);
+    }
+
+    #[test]
     fn worklog_cursors_accept_valid_ids_with_nonnegative_revisions() {
         for revision in [0, 7] {
             let (id, parsed) = parse_worklog_cursor(ID, revision).unwrap();
