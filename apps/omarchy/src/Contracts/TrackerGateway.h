@@ -53,6 +53,12 @@ public:
     virtual void moveCandidates(const QString &sourceTaskId, const QString &query, Callback done) = 0;
     virtual void moveWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,
                              const QString &expectedEnd, const QString &destinationTaskId, Callback done) = 0;
+    // Splits a worklog at `splitAt` into an earlier half, which keeps the id, and a later one.
+    // An empty `movedHalf` keeps both on the task; "earlier" or "later" moves that half to
+    // `destinationTaskId`. The answer is {earlier, later}.
+    virtual void splitWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,
+                              const QString &expectedEnd, const QDateTime &splitAt, const QString &movedHalf,
+                              const QString &destinationTaskId, const QDateTime &at, Callback done) = 0;
     virtual void deleteWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,
                                const QString &expectedEnd, Callback done) = 0;
 };

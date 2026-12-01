@@ -21,6 +21,7 @@ uses = [
     "Features/WorklogDeletion",
     "Features/WorklogHistory",
     "Features/WorklogMove",
+    "Features/WorklogSplit",
 ]
 
 [nodes."Bridge"]
@@ -67,3 +68,7 @@ uses = ["Features/DailyTotals", "Features/TaskCatalog", "Features/Tracking"]
 
 [nodes."Features/WorklogMove"]
 uses = ["Features/TaskCatalog", "Features/WorklogHistory"]
+
+# Picks the destination of a moved half with the move's task search.
+[nodes."Features/WorklogSplit"]
+uses = ["Features/TaskCatalog", "Features/WorklogHistory", "Features/WorklogMove"]

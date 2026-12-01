@@ -21,6 +21,7 @@ Item {
     signal clicked
     signal editTimesRequested
     signal moveRequested
+    signal splitRequested
     signal deleteRequested
 
     height: Tokens.size.worklogRowHeight
@@ -131,6 +132,10 @@ Item {
         MenuItem {
             text: qsTr("Move to task")
             onTriggered: row.moveRequested()
+        }
+        MenuItem {
+            text: qsTr("Split")
+            onTriggered: row.splitRequested()
         }
         MenuItem {
             text: qsTr("Delete")

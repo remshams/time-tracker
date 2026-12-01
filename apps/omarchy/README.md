@@ -40,6 +40,7 @@ The settings live in `~/.config/tt-desktop/tt-desktop.conf`.
 | `A` | Archive inactive tasks |
 | `t` | Edit the selected worklog's times |
 | `m` | Move the selected worklog to another task |
+| `x` | Split the selected worklog at a time, and optionally move one half to another task |
 | `d` | Delete the selected worklog |
 | `r` | Reload |
 | `,` | Settings |

@@ -17,6 +17,7 @@ Item {
     signal selected(string key)
     signal editTimesRequested(string id)
     signal moveRequested(string id)
+    signal splitRequested(string id)
     signal deleteRequested(string id)
 
     // The hour axis above the rows.
@@ -130,6 +131,7 @@ Item {
                     onClicked: root.selected(modelData.rowKey)
                     onEditTimesRequested: root.editTimesRequested(modelData.worklogId)
                     onMoveRequested: root.moveRequested(modelData.worklogId)
+                    onSplitRequested: root.splitRequested(modelData.worklogId)
                     onDeleteRequested: root.deleteRequested(modelData.worklogId)
                 }
             }

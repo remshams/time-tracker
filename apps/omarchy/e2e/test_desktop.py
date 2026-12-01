@@ -202,6 +202,24 @@ class WorklogTests(DesktopTestCase):
         self.assertEqual(self.data.worklogs(self.task), [])
         self.assertEqual([row["id"] for row in self.data.worklogs(destination)], [self.worklog])
 
+    def test_x_splits_the_selected_worklog_into_two_halves(self) -> None:
+        app = self.launch()
+        app.wait_for("list item", contains="10:00 to 11:00")
+
+        app.key("l", "x")
+        app.wait_for("heading", name="Split worklog")
+        # The time field has the focus and the offered middle is selected, so typing replaces it.
+        app.wait_focused("Split time")
+        app.type("10:20")
+        app.wait_for("label", contains="10:20 to 11:00")
+        app.wait_enabled("Split")
+        app.key("Return")
+
+        app.wait_gone("heading", name="Split worklog")
+        app.wait_for("list item", contains="10:00 to 10:20")
+        app.wait_for("list item", contains="10:20 to 11:00")
+        app.wait_gone("list item", contains="10:00 to 11:00")
+
     def test_d_deletes_the_selected_worklog_after_confirming(self) -> None:
         app = self.launch()
         app.wait_for("list item", contains="10:00 to 11:00")

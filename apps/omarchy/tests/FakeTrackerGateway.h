@@ -103,6 +103,14 @@ public:
         record("moveWorklog", {worklogId, expectedTaskId, expectedStart, expectedEnd, destinationTaskId},
                std::move(done));
     }
+    void splitWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,
+                      const QString &expectedEnd, const QDateTime &splitAt, const QString &movedHalf,
+                      const QString &destinationTaskId, const QDateTime &at, Callback done) override {
+        record("splitWorklog",
+               {worklogId, expectedTaskId, expectedStart, expectedEnd, stamp(splitAt), movedHalf, destinationTaskId,
+                stamp(at)},
+               std::move(done));
+    }
     void deleteWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,
                        const QString &expectedEnd, Callback done) override {
         record("deleteWorklog", {worklogId, expectedTaskId, expectedStart, expectedEnd}, std::move(done));

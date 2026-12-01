@@ -15,6 +15,7 @@
 #include "Features/WorklogDeletion/WorklogDeletionStore.h"
 #include "Features/WorklogHistory/WorklogHistoryStore.h"
 #include "Features/WorklogMove/WorklogMoveStore.h"
+#include "Features/WorklogSplit/WorklogSplitStore.h"
 #include "Shared/DisplayClock.h"
 #include "Shared/Format.h"
 #include "Shared/Theme.h"
@@ -34,6 +35,7 @@ AppController::AppController(TrackerGateway *gateway, Theme *theme, QObject *par
       bulkArchiving_(new BulkTaskArchivingStore(gateway_, clock_, this)),
       correction_(new WorklogCorrectionStore(gateway_, history_, clock_, this)),
       move_(new WorklogMoveStore(gateway_, history_, this)),
+      split_(new WorklogSplitStore(gateway_, history_, clock_, this)),
       deletion_(new WorklogDeletionStore(gateway_, history_, clock_, this)) {
     // Every write is followed by a read, whether it worked or not, so the window shows what the core kept.
     const auto refreshAfterWrites = [this](auto *store) {
@@ -46,6 +48,7 @@ AppController::AppController(TrackerGateway *gateway, Theme *theme, QObject *par
     refreshAfterWrites(bulkArchiving_);
     refreshAfterWrites(correction_);
     refreshAfterWrites(move_);
+    refreshAfterWrites(split_);
     refreshAfterWrites(deletion_);
 }
 
@@ -64,6 +67,7 @@ void AppController::expose(QQmlContext *context) {
     context->setContextProperty(QStringLiteral("bulkArchiving"), bulkArchiving_);
     context->setContextProperty(QStringLiteral("worklogCorrection"), correction_);
     context->setContextProperty(QStringLiteral("worklogMove"), move_);
+    context->setContextProperty(QStringLiteral("worklogSplit"), split_);
     context->setContextProperty(QStringLiteral("worklogDeletion"), deletion_);
 }
 

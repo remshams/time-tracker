@@ -12,6 +12,7 @@ import "../Features/TaskArchiving"
 import "../Features/BulkTaskArchiving"
 import "../Features/WorklogCorrection"
 import "../Features/WorklogMove"
+import "../Features/WorklogSplit"
 import "../Features/WorklogDeletion"
 
 ApplicationWindow {
@@ -147,6 +148,9 @@ ApplicationWindow {
             case "m":
                 window.worklogAction(moveDialog)
                 return
+            case "x":
+                window.worklogAction(splitDialog)
+                return
             case "d":
                 window.worklogAction(deletionDialog)
                 return
@@ -210,6 +214,7 @@ ApplicationWindow {
                     onCreateRequested: createDialog.openNew()
                     onEditTimesRequested: id => correctionDialog.openFor(id)
                     onMoveRequested: id => moveDialog.openFor(id)
+                    onSplitRequested: id => splitDialog.openFor(id)
                     onDeleteRequested: id => deletionDialog.openFor(id)
                 }
             }
@@ -251,6 +256,10 @@ ApplicationWindow {
     }
     WorklogMoveDialog {
         id: moveDialog
+        onClosed: window.refocus()
+    }
+    WorklogSplitDialog {
+        id: splitDialog
         onClosed: window.refocus()
     }
     WorklogDeletionDialog {

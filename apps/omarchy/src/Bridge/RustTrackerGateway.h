@@ -38,6 +38,9 @@ public:
     void moveCandidates(const QString &sourceTaskId, const QString &query, Callback done) override;
     void moveWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,
                      const QString &expectedEnd, const QString &destinationTaskId, Callback done) override;
+    void splitWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,
+                      const QString &expectedEnd, const QDateTime &splitAt, const QString &movedHalf,
+                      const QString &destinationTaskId, const QDateTime &at, Callback done) override;
     void deleteWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,
                        const QString &expectedEnd, Callback done) override;
 
