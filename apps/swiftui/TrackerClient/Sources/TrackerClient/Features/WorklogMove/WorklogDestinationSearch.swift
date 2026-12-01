@@ -23,7 +23,9 @@ final class WorklogDestinationSearch {
         self.client = client
     }
 
+    /// Clears the search and drops the results of every search still running.
     func reset() {
+        revision += 1
         query = ""
         candidates = []
         selectedTaskID = nil

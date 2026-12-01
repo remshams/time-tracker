@@ -735,6 +735,27 @@ final class WorklogMoveTests: XCTestCase {
     }
 
     @MainActor
+    func testReplyFromAnEarlierOpeningIsDroppedWhileTheReopenedSearchRuns() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
+        fixture.worklogMove.open(worklogID: activeWorklog.id)
+        let first = try await fixture.client.next()
+        fixture.worklogMove.cancel()
+        fixture.worklogMove.open(worklogID: activeWorklog.id)
+        let second = try await fixture.client.next()
+
+        first.candidates([WorklogMoveCandidate(id: "obsolete", name: "Obsolete")])
+        await deliverDroppedReply()
+
+        XCTAssertTrue(fixture.worklogMove.isSearching)
+        XCTAssertEqual(fixture.worklogMove.candidates, [])
+        try await loadCandidates(fixture, second)
+        XCTAssertEqual(fixture.worklogMove.candidates, [candidate])
+        XCTAssertEqual(fixture.worklogMove.selectedTaskID, candidate.id)
+    }
+
+    @MainActor
     func testCancelledOpeningIgnoresALateSearchFailure() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }

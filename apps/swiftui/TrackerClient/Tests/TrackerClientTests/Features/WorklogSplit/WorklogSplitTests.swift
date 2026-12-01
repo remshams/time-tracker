@@ -659,6 +659,83 @@ final class WorklogSplitTests: XCTestCase {
     }
 
     @MainActor
+    func testRetryWithoutAMoveSendsNothingAndKeepsTheWriteError() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let log = try await open(fixture)
+        let split = fixture.worklogSplit
+        try await rejectSplit(fixture, with: BridgeFailure(message: "Rejected"), log: log)
+        XCTAssertEqual(split.error, "Rejected")
+
+        split.retryCandidates()
+
+        XCTAssertEqual(searches(fixture), 0)
+        XCTAssertFalse(split.isSearching)
+        XCTAssertEqual(split.error, "Rejected")
+    }
+
+    @MainActor
+    func testRetryClearsTheWriteError() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let log = try await open(fixture)
+        let split = fixture.worklogSplit
+        try await enableMove(fixture)
+        try await rejectSplit(fixture, with: BridgeFailure(message: "Rejected"), log: log)
+        XCTAssertEqual(split.error, "Rejected")
+
+        split.retryCandidates()
+
+        XCTAssertNil(split.error)
+        XCTAssertTrue(split.isSearching)
+        let retry = try await fixture.client.next()
+        XCTAssertEqual(retry.operation, .candidates(source: firstTask.id, query: ""))
+        try await loadCandidates(fixture, retry)
+    }
+
+    @MainActor
+    func testRetryIsIgnoredWhileTheDialogIsClosed() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        _ = try await open(fixture)
+        try await enableMove(fixture)
+        fixture.worklogSplit.cancel()
+        let before = searches(fixture)
+
+        fixture.worklogSplit.retryCandidates()
+
+        XCTAssertEqual(searches(fixture), before)
+    }
+
+    @MainActor
+    func testSearchReplyThatArrivesAfterCloseAndReopenIsDropped() async throws {
+        for failure in [false, true] {
+            let fixture = Fixture()
+            defer { fixture.cleanup() }
+            _ = try await open(fixture)
+            let split = fixture.worklogSplit
+            split.setMovesHalf(true)
+            let stale = try await fixture.client.next()
+            split.cancel()
+            split.open(worklogID: precise.id)
+            XCTAssertFalse(split.movesHalf)
+            XCTAssertFalse(split.isSearching)
+
+            if failure {
+                stale.fail(BridgeFailure(message: "Stale failure"))
+            } else {
+                stale.candidates([candidate])
+            }
+            await deliverDroppedReply()
+
+            XCTAssertEqual(split.candidates, [], "failure: \(failure)")
+            XCTAssertNil(split.selectedTaskID, "failure: \(failure)")
+            XCTAssertNil(split.searchError, "failure: \(failure)")
+            XCTAssertFalse(split.isSearching, "failure: \(failure)")
+        }
+    }
+
+    @MainActor
     func testKeyboardSelectionMovesFromTheSelectedCandidateAndStopsAtTheBounds() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
