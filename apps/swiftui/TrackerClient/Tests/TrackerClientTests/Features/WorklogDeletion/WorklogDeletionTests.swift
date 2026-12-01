@@ -371,11 +371,13 @@ final class WorklogDeletionTests: XCTestCase {
         fixture.sync.sleep()
         fixture.worklogDeletion.submit()
         let command = try await command(fixture)
+        let deletion = fixture.client.operations.count - 1
         try await fixture.update("the deletion result") {
             command.deleted(worklog: precise, resources: resources)
         } until: {
+            // The history request can follow the refresh at any time, so the refresh needn't be the last request.
             !fixture.worklogDeletion.isPresented
-                && fixture.client.operations.last == .refresh(fixture.features.connection.settings)
+                && fixture.client.operations[deletion...].contains(.refresh(fixture.features.connection.settings))
         }
         XCTAssertEqual(fixture.features.worklogHistory.worklogs, [precise, oldWorklog])
 
