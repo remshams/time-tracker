@@ -27,14 +27,14 @@ use tracker_application::{
 };
 use tracker_domain::{
     ActiveWorklog, InactivityPeriod, Task, TaskId, TaskName, Tracker, TrackingState, Worklog,
-    WorklogId, WorklogSplitHalf, WorklogSplitMove, WorklogTimes,
+    WorklogId, WorklogSplitMove, WorklogTimes,
 };
 use tracker_protocol::{
     ArchiveInactiveTasksRequest, CreateTaskRequest, DailyOverviewDto, DeleteWorklogRequest,
     ErrorCode, ErrorDto, HealthDto, InactiveTaskPreviewDto, MutationDto, MutationResultDto,
     ReportDto, SetTrackingRequest, SplitWorklogRequest, TaskChangeRequest, TaskDto,
     TaskListStateDto, TaskResourceDto, TasksDto, TrackingDto, WorklogChangeRequest, WorklogDto,
-    WorklogPageDto, WorklogSplitHalfDto, WorklogSplitMoveDto, WriteGuard,
+    WorklogPageDto, WorklogSplitMoveDto, WriteGuard,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
