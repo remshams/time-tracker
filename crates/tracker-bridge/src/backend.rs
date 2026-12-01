@@ -353,6 +353,11 @@ impl Backend {
         ));
         self.record_write_completion();
         result.map_err(|error| match movement {
+            // The remote client rejects an invalid split before sending it,
+            // so the cached state is still current.
+            _ if matches!(error, ApplicationError::InvalidWorklogSplit(_)) => {
+                error.failure().message().to_owned().into()
+            }
             Some(movement) => self.move_error(error, movement.destination_task_id),
             None if self.application.is_remote() => self.remote_write_error(error, move_error_kind),
             None => move_error(error),

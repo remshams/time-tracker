@@ -195,6 +195,9 @@ pub unsafe extern "C" fn tt_bridge_split_worklog_at(
             let end = read_optional_text(expected_end, "Invalid original end timestamp")?;
             let split_at = read_text(split_at, "Invalid split timestamp")?;
             let moved_half = read_optional_text::<String>(moved_half, "Invalid split half")?;
+            if moved_half.is_none() && !destination_task_id.is_null() {
+                return Err("A destination task needs a split half".to_owned().into());
+            }
             let movement = moved_half
                 .map(|half| {
                     let half = match half.as_str() {
@@ -210,7 +213,7 @@ pub unsafe extern "C" fn tt_bridge_split_worklog_at(
                     })
                 })
                 .transpose()?;
-            let occurred_at = read_text(occurred_at, "Invalid split timestamp")?;
+            let occurred_at = read_text(occurred_at, "Invalid operation timestamp")?;
             let reviewed = Worklog::new(id, task, start, end)
                 .map_err(|error| BridgeError::from(error.to_string()))?;
             let (earlier, later) =

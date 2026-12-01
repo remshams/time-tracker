@@ -213,6 +213,12 @@ fn split_rejects_invalid_arguments_before_writing() {
             None,
             "Invalid destination task ID",
         ),
+        (
+            inside.as_str(),
+            None,
+            Some(task),
+            "A destination task needs a split half",
+        ),
     ] {
         let result = split(&mut bridge, &original, split_at, half, destination);
         assert_eq!(result["error"], message, "{result}");
@@ -237,6 +243,24 @@ fn split_rejects_invalid_arguments_before_writing() {
         )
     });
     assert_eq!(reversed["error"], "worklog end must not precede its start");
+    let start = CString::new(timestamp(at(100))).unwrap();
+    let end = CString::new(timestamp(at(200))).unwrap();
+    let not_a_time = CString::new("not a time").unwrap();
+    // SAFETY: The bridge and all strings remain live, with exclusive bridge access.
+    let bad_now = response(unsafe {
+        tt_bridge_split_worklog_at(
+            &mut bridge,
+            id.as_ptr(),
+            task_text.as_ptr(),
+            start.as_ptr(),
+            end.as_ptr(),
+            split_at.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            not_a_time.as_ptr(),
+        )
+    });
+    assert_eq!(bad_now["error"], "Invalid operation timestamp");
     // SAFETY: A null bridge is rejected before any argument is read.
     let closed = response(unsafe {
         tt_bridge_split_worklog_at(
@@ -306,6 +330,7 @@ fn remote_split_round_trips_and_classifies_conflicts() {
         result["error"],
         "a split half must move to a different task"
     );
+    assert_eq!(result["requiresRefresh"], false, "{result}");
 }
 
 #[test]
