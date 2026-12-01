@@ -121,6 +121,17 @@ private let scenarios: [Scenario] = [
     Scenario(
         name: "sheet-worklog-move-running", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { $0.worklogMove.open(worklogID: "w-run") }),
+    Scenario(
+        name: "sheet-worklog-split", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { $0.worklogSplit.open(worklogID: "w2") }),
+    Scenario(
+        name: "sheet-worklog-split-move", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.worklogSplit.open(worklogID: "w2")
+            features.worklogSplit.setMovesHalf(true)
+            features.worklogSplit.setMovedHalf(.later)
+            features.worklogSplit.select(taskID: "t2")
+        }),
 ]
 
 private struct FixtureClient: TrackerClient, ReportClient {
