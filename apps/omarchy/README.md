@@ -47,6 +47,8 @@ The settings live in `~/.config/tt-desktop/tt-desktop.conf`.
 | `?` | Show every key |
 | `q` or `Ctrl+Q` | Quit. Tracking keeps running. |
 
+The Split dialog cuts one worklog in two at a time you choose. The split time starts in the middle of a completed worklog, or at the last full minute of a running one. The date field appears only when the worklog spans more than one day. The earlier half keeps the worklog, and the later half of a running worklog keeps running. You can also move one half to another task, using the same search as Move.
+
 Right-click a task, a worklog or the tracking strip for the same actions. Double-click a task to start it, or a worklog to edit its times.
 
 ## How it's built
