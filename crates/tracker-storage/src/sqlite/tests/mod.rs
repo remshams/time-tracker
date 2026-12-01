@@ -24,7 +24,8 @@ use tracker_application::{
     TaskOrdering, TrackerApplication, WORKLOG_PAGE_SIZE, WorklogCursor,
 };
 use tracker_domain::{
-    ActiveWorklog, Task, TaskId, TaskName, Tracker, TrackingState, Worklog, WorklogId, WorklogTimes,
+    ActiveWorklog, Task, TaskId, TaskName, Tracker, TrackingState, Worklog, WorklogId,
+    WorklogSplitHalf, WorklogSplitMove, WorklogTimes,
 };
 
 fn at(seconds: i64) -> DateTime<Utc> {
@@ -283,5 +284,6 @@ mod history;
 mod migrations;
 mod moves;
 mod reports;
+mod splits;
 mod tasks;
 mod tracking;

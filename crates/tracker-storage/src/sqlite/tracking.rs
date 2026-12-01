@@ -23,7 +23,7 @@ pub(crate) fn active_worklog_on(conn: &Connection) -> Result<Option<Worklog>, St
         .transpose()
 }
 
-fn insert_worklog_on(conn: &Connection, worklog: &Worklog) -> Result<(), StorageError> {
+pub(crate) fn insert_worklog_on(conn: &Connection, worklog: &Worklog) -> Result<(), StorageError> {
     conn.execute(
         "INSERT INTO worklogs (id, task_id, start_us, end_us) VALUES (?1, ?2, ?3, ?4)",
         rusqlite::params![
