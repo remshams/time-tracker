@@ -173,6 +173,21 @@ impl Backend {
         }
     }
 
+    /// Maps a failed remote worklog write, keeping the operation's own kind
+    /// when `kind` recognizes the failure.
+    fn remote_write_error(
+        &mut self,
+        error: ApplicationError,
+        kind: fn(&ApplicationError) -> Option<&'static str>,
+    ) -> BridgeError {
+        let kind = kind(&error);
+        let mut mapped = self.operation_error(error, true);
+        if let Some(kind) = kind {
+            mapped.kind = kind;
+        }
+        mapped
+    }
+
     fn task_operation_error(&mut self, error: ApplicationError) -> BridgeError {
         let kind = task_operation_error_kind(&error);
         let mut mapped = self.operation_error(error, true);
@@ -300,12 +315,7 @@ impl Backend {
             if !self.application.is_remote() {
                 return correction_error(error);
             }
-            let kind = correction_error_kind(&error);
-            let mut mapped = self.operation_error(error, true);
-            if let Some(kind) = kind {
-                mapped.kind = kind;
-            }
-            mapped
+            self.remote_write_error(error, correction_error_kind)
         })
     }
 
@@ -344,14 +354,7 @@ impl Backend {
         self.record_write_completion();
         result.map_err(|error| match movement {
             Some(movement) => self.move_error(error, movement.destination_task_id),
-            None if self.application.is_remote() => {
-                let kind = move_error_kind(&error);
-                let mut mapped = self.operation_error(error, true);
-                if let Some(kind) = kind {
-                    mapped.kind = kind;
-                }
-                mapped
-            }
+            None if self.application.is_remote() => self.remote_write_error(error, move_error_kind),
             None => move_error(error),
         })
     }
@@ -373,12 +376,7 @@ impl Backend {
             if !self.application.is_remote() {
                 return deletion_error(error);
             }
-            let kind = deletion_error_kind(&error);
-            let mut mapped = self.operation_error(error, true);
-            if let Some(kind) = kind {
-                mapped.kind = kind;
-            }
-            mapped
+            self.remote_write_error(error, deletion_error_kind)
         })
     }
 
