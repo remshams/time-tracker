@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use tracker_application::{
     GlobalWorklogCursor, GlobalWorklogPage, ReportTotals, TaskListItem, WorklogCursor, WorklogPage,
 };
-use tracker_domain::{Task, Worklog, WorklogId};
+use tracker_domain::{Task, Worklog, WorklogId, WorklogSplitHalf};
 
 pub const VERSION: u32 = 6;
 
@@ -227,6 +227,24 @@ impl WorklogChangeRequest {
 pub enum WorklogSplitHalfDto {
     Earlier,
     Later,
+}
+
+impl From<WorklogSplitHalf> for WorklogSplitHalfDto {
+    fn from(half: WorklogSplitHalf) -> Self {
+        match half {
+            WorklogSplitHalf::Earlier => Self::Earlier,
+            WorklogSplitHalf::Later => Self::Later,
+        }
+    }
+}
+
+impl From<WorklogSplitHalfDto> for WorklogSplitHalf {
+    fn from(half: WorklogSplitHalfDto) -> Self {
+        match half {
+            WorklogSplitHalfDto::Earlier => Self::Earlier,
+            WorklogSplitHalfDto::Later => Self::Later,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
