@@ -32,7 +32,6 @@ final class WorklogDestinationSearch {
     }
 
     /// Whether `value` replaced the query and started a search.
-    @discardableResult
     func setQuery(_ value: String, source: @escaping @MainActor () -> String?) -> Bool {
         guard value != query else { return false }
         query = value
@@ -59,7 +58,6 @@ final class WorklogDestinationSearch {
     }
 
     /// Whether `taskID` became the selection. A running search has no selection yet.
-    @discardableResult
     func select(taskID: String) -> Bool {
         guard !isSearching, candidates.contains(where: { $0.id == taskID }) else { return false }
         selectedTaskID = taskID
@@ -67,7 +65,6 @@ final class WorklogDestinationSearch {
     }
 
     /// Whether the selection moved. Without a selection, the first candidate moves by `offset` from the start.
-    @discardableResult
     func moveSelection(by offset: Int) -> Bool {
         guard !isSearching, !candidates.isEmpty else { return false }
         let index = candidates.firstIndex { $0.id == selectedTaskID } ?? 0
