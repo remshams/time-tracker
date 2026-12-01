@@ -212,6 +212,13 @@ class SwiftMutationScopeTests(unittest.TestCase):
         self.assertIn(scope.SOURCES + "Features/TaskCreation/TaskCreationStore.swift", result["files"])
         self.assertIn(scope.SOURCES + "Features/TrackingAutomation/TrackingAutomationStore.swift", result["files"])
 
+    def test_split_suite_selects_the_clock_and_dialog_helpers_its_store_uses(self):
+        sources = scope.test_production("Features/WorklogSplit/WorklogSplitTests.swift")
+
+        for source in (scope.SPLIT, scope.DISPLAY_CLOCK, scope.CHANGE_GUARD, scope.PRESENTATION_GATE,
+                       scope.WRITE_FAILURE):
+            self.assertIn(source, sources)
+
     def test_docs_only_change_records_explicit_empty_scope(self):
         self.write("README.md", "Updated documentation\n")
         self.write(scope.PACKAGE + "README.md", "Package documentation\n")

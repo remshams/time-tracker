@@ -54,6 +54,7 @@ ARCHIVING = "Features/TaskArchiving/TaskArchivingStore.swift"
 BULK_ARCHIVING = "Features/BulkTaskArchiving/BulkTaskArchivingStore.swift"
 CORRECTION = "Features/WorklogCorrection/WorklogCorrectionStore.swift"
 MOVE = "Features/WorklogMove/WorklogMoveStore.swift"
+SPLIT = "Features/WorklogSplit/WorklogSplitStore.swift"
 DELETION = "Features/WorklogDeletion/WorklogDeletionStore.swift"
 INDICATOR = "Features/TaskIndicators/TaskIndicator.swift"
 TIME_FORMATTING = "Shared/TimeFormatting.swift"
@@ -195,6 +196,10 @@ TEST_PRODUCTION = {
         FEATURES, SYNC, TRACKING_AVAILABILITY, MOVE, TIMESTAMP, HISTORY, TRACKING, CATALOG, CONNECTION, CREATION,
         CORRECTION, MENU_SOURCES, DELETION,
     ],
+    "Features/WorklogSplit/WorklogSplitTests.swift": [
+        FEATURES, SYNC, TRACKING_AVAILABILITY, SPLIT, TIMESTAMP, HISTORY, TRACKING, CATALOG, CONNECTION, CREATION,
+        CORRECTION, MOVE, DELETION, MENU_SOURCES,
+    ],
     "Features/WorklogDeletion/WorklogDeletionTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, DELETION, TIMESTAMP, HISTORY, TRACKING, CATALOG, CONNECTION, RENAME,
         CORRECTION, ARCHIVING, MOVE,
@@ -216,7 +221,7 @@ TEST_PRODUCTION = {
 # suite mapped to TRACKING runs them. The observable stores assign through the
 # shared change-guarded helper. The dialog stores and the tracking error claim the
 # presentation gate. The tracking, daily totals and menu bar stores drive the display
-# clock. The daily totals store builds the shares and the last tracked text. The
+# clock, and the split dialog follows its ticks. The daily totals store builds the shares and the last tracked text. The
 # menu sources build every menu duration text. A direct change to a key file still
 # selects only that file.
 TEST_PRODUCTION_COMPANIONS = {
@@ -224,6 +229,7 @@ TEST_PRODUCTION_COMPANIONS = {
     **{store: (CHANGE_GUARD,) for store in (CATALOG, HISTORY, CONNECTION, AUTOMATION)},
     TOTALS: (CHANGE_GUARD, DISPLAY_CLOCK, TOTAL_SHARE, LAST_TRACKED),
     MENU_BAR_STORE: (CHANGE_GUARD, DISPLAY_CLOCK),
+    SPLIT: (CHANGE_GUARD, DISPLAY_CLOCK, WRITE_FAILURE, PRESENTATION_GATE),
     MENU_SOURCES: (DURATION_LINE,),
     QUICK_TRACK_SOURCES: (DURATION_LINE,),
     # The dialog flows and the tracking failures explain uncertain writes the same way. The sync's suites cover
@@ -330,6 +336,59 @@ REVIEWED_SUPPORT_ADAPTATIONS: tuple = (
             "Features/QuickTrack/QuickTrackStoreTests.swift", "Features/QuickTrack/QuickTrackCopyTests.swift",
             "Features/QuickTrack/QuickTrackCreationTests.swift",
         ),
+    ),
+    (
+        "The fake client answers the worklog split",
+        (
+            (
+                "        case move(expected: WorklogItem, destination: String)\n",
+                "        case move(expected: WorklogItem, destination: String)\n"
+                "        case split(expected: WorklogItem, at: String, move: WorklogSplitMove?, occurredAt: String)\n",
+            ),
+            (
+                "        case moved(WorklogMoveResult)\n",
+                "        case moved(WorklogMoveResult)\n        case divided(WorklogSplitResult)\n",
+            ),
+            (
+                "        func deleted(worklog: WorklogItem) {\n",
+                "        func divided(_ result: WorklogSplitResult, resources: TaskListResources) {\n"
+                "            publishAfterCommand(resources)\n"
+                "            complete(.success(.divided(result)))\n"
+                "        }\n"
+                "        func deleted(worklog: WorklogItem) {\n",
+            ),
+            (
+                "    func deleteWorklog(expected: WorklogItem) async throws -> WorklogDeletionResult {\n",
+                "    func splitWorklog(expected: WorklogItem, splitAt: String, move: WorklogSplitMove?, occurredAt: String)"
+                " async throws\n"
+                "        -> WorklogSplitResult\n"
+                "    {\n"
+                "        let operation = Operation.split(expected: expected, at: splitAt, move: move, occurredAt: occurredAt)\n"
+                "        guard case .divided(let value) = try await perform(operation) else {\n"
+                "            throw wrongReply(\"split\", operation: operation)\n"
+                "        }\n"
+                "        return value\n"
+                "    }\n"
+                "    func deleteWorklog(expected: WorklogItem) async throws -> WorklogDeletionResult {\n",
+            ),
+            (
+                "    var worklogMove: WorklogMoveStore { features.worklogMove }\n",
+                "    var worklogMove: WorklogMoveStore { features.worklogMove }\n"
+                "    var worklogSplit: WorklogSplitStore { features.worklogSplit }\n",
+            ),
+        ),
+        None,
+        (
+            (
+                "    func moveWorklog(expected: WorklogItem, destinationTaskID: String) async throws -> WorklogMoveResult\n",
+                "    func moveWorklog(expected: WorklogItem, destinationTaskID: String) async throws -> WorklogMoveResult\n"
+                "    func splitWorklog(expected: WorklogItem, splitAt: String, move: WorklogSplitMove?, occurredAt: String)"
+                " async throws\n"
+                "        -> WorklogSplitResult\n",
+            ),
+        ),
+        ("Features/WorklogSplit/WorklogSplitTests.swift",),
+        ("Features/WorklogSplit/WorklogSplitTests.swift",),
     ),
 )
 # Test support with its own assertions selects the production files it asserts.
