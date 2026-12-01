@@ -54,6 +54,7 @@ ARCHIVING = "Features/TaskArchiving/TaskArchivingStore.swift"
 BULK_ARCHIVING = "Features/BulkTaskArchiving/BulkTaskArchivingStore.swift"
 CORRECTION = "Features/WorklogCorrection/WorklogCorrectionStore.swift"
 MOVE = "Features/WorklogMove/WorklogMoveStore.swift"
+DESTINATION_SEARCH = "Features/WorklogMove/WorklogDestinationSearch.swift"
 SPLIT = "Features/WorklogSplit/WorklogSplitStore.swift"
 DELETION = "Features/WorklogDeletion/WorklogDeletionStore.swift"
 INDICATOR = "Features/TaskIndicators/TaskIndicator.swift"
@@ -193,12 +194,12 @@ TEST_PRODUCTION = {
     "Features/WorklogHistory/WorklogHourAxisTests.swift": [HOUR_AXIS, WORKLOG_DAYS],
     "Features/WorklogHistory/WorklogSpanTests.swift": [WORKLOG_SPAN, HOUR_AXIS, WORKLOG_DAYS],
     "Features/WorklogMove/WorklogMoveTests.swift": [
-        FEATURES, SYNC, TRACKING_AVAILABILITY, MOVE, TIMESTAMP, HISTORY, TRACKING, CATALOG, CONNECTION, CREATION,
-        CORRECTION, MENU_SOURCES, DELETION,
+        FEATURES, SYNC, TRACKING_AVAILABILITY, MOVE, DESTINATION_SEARCH, TIMESTAMP, HISTORY, TRACKING, CATALOG,
+        CONNECTION, CREATION, CORRECTION, MENU_SOURCES, DELETION,
     ],
     "Features/WorklogSplit/WorklogSplitTests.swift": [
-        FEATURES, SYNC, TRACKING_AVAILABILITY, SPLIT, TIMESTAMP, HISTORY, TRACKING, CATALOG, CONNECTION, CREATION,
-        CORRECTION, MOVE, DELETION, MENU_SOURCES,
+        FEATURES, SYNC, TRACKING_AVAILABILITY, SPLIT, DESTINATION_SEARCH, TIMESTAMP, HISTORY, TRACKING, CATALOG,
+        CONNECTION, CREATION, CORRECTION, MOVE, DELETION, MENU_SOURCES,
     ],
     "Features/WorklogDeletion/WorklogDeletionTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, DELETION, TIMESTAMP, HISTORY, TRACKING, CATALOG, CONNECTION, RENAME,
