@@ -49,6 +49,14 @@ struct WorklogFixture {
     }
 };
 
+// The core's answer to a destination search: [{id, name}] for Beta and Gamma.
+inline BridgeReply betaAndGamma() {
+    return BridgeReply::success(QJsonArray{
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("task-b")}, {QStringLiteral("name"), QStringLiteral("Beta")}},
+        QJsonObject{{QStringLiteral("id"), QStringLiteral("task-c")},
+                    {QStringLiteral("name"), QStringLiteral("Gamma")}}});
+}
+
 // Answers like a write the server committed: {"worklog": {...}}.
 inline BridgeReply writeSucceeded() {
     return BridgeReply::success(QJsonObject{{QStringLiteral("worklog"), QJsonObject()}});

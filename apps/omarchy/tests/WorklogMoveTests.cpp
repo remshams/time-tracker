@@ -19,10 +19,6 @@ BridgeReply candidates(const QList<QPair<QString, QString>> &tasks) {
     return BridgeReply::success(rows);
 }
 
-BridgeReply betaAndGamma() {
-    return candidates({{"task-b", "Beta"}, {"task-c", "Gamma"}});
-}
-
 QString idAt(const WorklogMoveStore &store, int index) {
     return store.candidates().at(index).toMap().value(QStringLiteral("id")).toString();
 }
