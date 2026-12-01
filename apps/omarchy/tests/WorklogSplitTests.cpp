@@ -17,14 +17,6 @@ using TestSupport::utc;
 const QString startText = QStringLiteral("2026-11-20T08:00:30.250Z");
 const QString endText = QStringLiteral("2026-11-20T09:30:45.500Z");
 
-// The core's answer to a search: [{id, name}].
-BridgeReply betaAndGamma() {
-    return BridgeReply::success(QJsonArray{
-        QJsonObject{{QStringLiteral("id"), QStringLiteral("task-b")}, {QStringLiteral("name"), QStringLiteral("Beta")}},
-        QJsonObject{{QStringLiteral("id"), QStringLiteral("task-c")},
-                    {QStringLiteral("name"), QStringLiteral("Gamma")}}});
-}
-
 // Answers like a split the server committed: {"earlier": {...}, "later": {...}}.
 BridgeReply splitSucceeded() {
     return BridgeReply::success(
