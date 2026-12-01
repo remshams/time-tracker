@@ -68,6 +68,8 @@ public:
     QDateTime splitAt() const;
     bool valid() const;
     QString validationMessage() const;
+    // A time as the dialog shows it, with the date when the worklog spans more than one day.
+    Q_INVOKABLE QString label(const QDateTime &value) const;
     QString earlierRange() const;
     QString laterRange() const;
     qint64 earlierSeconds() const;
@@ -110,8 +112,6 @@ private:
     QDateTime upperBound() const;
     // The split time while it lies strictly inside the worklog.
     std::optional<QDateTime> insideSplit() const;
-    // A time as the preview and the messages show it, with the date when the dialog asks for one.
-    QString label(const QDateTime &value) const;
     QString taskIdOfHalf(const QString &half) const;
     void fieldEdited(QString &field, const QString &text);
     void refreshPreview();
