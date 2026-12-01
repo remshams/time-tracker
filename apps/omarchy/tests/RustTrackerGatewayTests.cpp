@@ -81,6 +81,10 @@ private slots:
         QCOMPARE(reply.error, QStringLiteral("Database is not open"));
         QVERIFY(!await([&](const Done &done) { gateway.history("task", QString(), done); }).ok);
         QVERIFY(!await([&](const Done &done) { gateway.createTask("Name", ago(0), done); }).ok);
+        const BridgeReply split = await([&](const Done &done) {
+            gateway.splitWorklog("worklog", "task", "start", QString(), ago(0), QString(), QString(), ago(0), done);
+        });
+        QCOMPARE(split.error, QStringLiteral("Database is not open"));
     }
 
     void quittingStillRunsQueuedWritesAndSkipsQueuedReads() {
@@ -394,6 +398,101 @@ private slots:
         QVERIFY(current.running);
         QCOMPARE(Timestamps::format(current.running->start), newStart);
         QVERIFY(await([&](const Done &done) { gateway.stopTracking(worklogId, ago(5), done); }).ok);
+    }
+
+    void aCompletedWorklogCanBeSplitInPlace() {
+        RustTrackerGateway gateway;
+        QVERIFY(await([&](const Done &done) { gateway.connectTo({false, QString()}, done); }).ok);
+        const QString task = createTask(gateway, "Completed split");
+        const BridgeReply started =
+            await([&](const Done &done) { gateway.startTracking(task, QString(), ago(5000), done); });
+        const QString worklogId = dataString(started, "active", "id");
+        QVERIFY(await([&](const Done &done) { gateway.stopTracking(worklogId, ago(4000), done); }).ok);
+        const std::optional<HistoryPage> before =
+            HistoryPage::fromJson(await([&](const Done &done) { gateway.history(task, QString(), done); }).data);
+        QVERIFY(before);
+        QCOMPARE(before->worklogs.size(), 1);
+        const WorklogItem original = before->worklogs.first();
+        const QDateTime splitAt = ago(4500);
+
+        // An outdated expectation is refused with the error envelope.
+        const BridgeReply refused = await([&](const Done &done) {
+            gateway.splitWorklog(worklogId, task, original.startText, Timestamps::format(ago(3900)), splitAt, QString(),
+                                 QString(), ago(10), done);
+        });
+        QVERIFY(!refused.ok);
+        QCOMPARE(refused.kind, QStringLiteral("worklog_changed"));
+        QVERIFY(refused.requiresRefresh);
+        QVERIFY(!refused.uncertain);
+        QVERIFY(!refused.error.isEmpty());
+
+        const BridgeReply outside = await([&](const Done &done) {
+            gateway.splitWorklog(worklogId, task, original.startText, original.endText, ago(3000), QString(), QString(),
+                                 ago(10), done);
+        });
+        QVERIFY(!outside.ok);
+        QCOMPARE(outside.kind, QStringLiteral("general"));
+        QCOMPARE(outside.error, QStringLiteral("the split time must be earlier than the worklog end"));
+
+        const BridgeReply split = await([&](const Done &done) {
+            gateway.splitWorklog(worklogId, task, original.startText, original.endText, splitAt, QString(), QString(),
+                                 ago(10), done);
+        });
+        QVERIFY2(split.ok, qPrintable(split.error));
+        const std::optional<WorklogItem> earlier = WorklogItem::fromJson(split.data.toObject().value("earlier"));
+        const std::optional<WorklogItem> later = WorklogItem::fromJson(split.data.toObject().value("later"));
+        QVERIFY(earlier);
+        QVERIFY(later);
+        QCOMPARE(earlier->id, worklogId);
+        QCOMPARE(earlier->taskId, task);
+        QCOMPARE(earlier->start, original.start);
+        QVERIFY(earlier->end);
+        QCOMPARE(Timestamps::format(*earlier->end), Timestamps::format(splitAt));
+        QVERIFY(later->id != worklogId);
+        QCOMPARE(later->taskId, task);
+        QCOMPARE(Timestamps::format(later->start), Timestamps::format(splitAt));
+        QVERIFY(later->end == original.end);
+        const std::optional<HistoryPage> after =
+            HistoryPage::fromJson(await([&](const Done &done) { gateway.history(task, QString(), done); }).data);
+        QVERIFY(after);
+        QCOMPARE(after->worklogs.size(), 2);
+    }
+
+    void aRunningWorklogSplitCanMoveAHalfToAnotherTask() {
+        RustTrackerGateway gateway;
+        QVERIFY(await([&](const Done &done) { gateway.connectTo({false, QString()}, done); }).ok);
+        const QString source = createTask(gateway, "Running split source");
+        const QString target = createTask(gateway, "Running split target");
+        const BridgeReply started =
+            await([&](const Done &done) { gateway.startTracking(source, QString(), ago(3000), done); });
+        const QString worklogId = dataString(started, "active", "id");
+        const QString startText = dataString(started, "active", "start");
+        auto split = [&](const QString &half, const QString &destination) {
+            return await([&](const Done &done) {
+                gateway.splitWorklog(worklogId, source, startText, QString(), ago(1000), half, destination, ago(10),
+                                     done);
+            });
+        };
+
+        // The half and the destination reach the bridge as given; an empty destination is absent.
+        QCOMPARE(split("sideways", target).error, QStringLiteral("Invalid split half"));
+        QCOMPARE(split("later", QString()).error, QStringLiteral("Invalid destination task ID"));
+
+        const BridgeReply moved = split("later", target);
+        QVERIFY2(moved.ok, qPrintable(moved.error));
+        const std::optional<WorklogItem> earlier = WorklogItem::fromJson(moved.data.toObject().value("earlier"));
+        const std::optional<WorklogItem> later = WorklogItem::fromJson(moved.data.toObject().value("later"));
+        QVERIFY(earlier);
+        QVERIFY(later);
+        QCOMPARE(earlier->id, worklogId);
+        QCOMPARE(earlier->taskId, source);
+        QVERIFY(!earlier->isRunning());
+        QCOMPARE(later->taskId, target);
+        QVERIFY(later->isRunning());
+        const Overview current = Overview::fromJson(overview(gateway).data);
+        QVERIFY(current.running);
+        QCOMPARE(current.running->id, later->id);
+        QVERIFY(await([&](const Done &done) { gateway.stopTracking(later->id, ago(5), done); }).ok);
     }
 
     // Connections

@@ -55,6 +55,11 @@ Rectangle {
         }
         KeyHint {
             visible: root.historyFocused
+            keys: "x"
+            action: qsTr("split")
+        }
+        KeyHint {
+            visible: root.historyFocused
             keys: "d"
             action: qsTr("delete")
         }

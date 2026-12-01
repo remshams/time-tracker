@@ -21,6 +21,7 @@ class WorklogCorrectionStore;
 class WorklogDeletionStore;
 class WorklogHistoryStore;
 class WorklogMoveStore;
+class WorklogSplitStore;
 
 // Creates the gateway, the clock, the theme and every feature store, connects them, and
 // hands them to QML as context properties.
@@ -50,5 +51,6 @@ private:
     BulkTaskArchivingStore *bulkArchiving_;
     WorklogCorrectionStore *correction_;
     WorklogMoveStore *move_;
+    WorklogSplitStore *split_;
     WorklogDeletionStore *deletion_;
 };

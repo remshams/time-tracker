@@ -224,6 +224,21 @@ void RustTrackerGateway::moveWorklog(const QString &worklogId, const QString &ex
         std::move(done));
 }
 
+void RustTrackerGateway::splitWorklog(const QString &worklogId, const QString &expectedTaskId,
+                                      const QString &expectedStart, const QString &expectedEnd,
+                                      const QDateTime &splitAt, const QString &movedHalf,
+                                      const QString &destinationTaskId, const QDateTime &at, Callback done) {
+    run(
+        [worklog = utf8(worklogId), task = utf8(expectedTaskId), start = utf8(expectedStart), end = utf8(expectedEnd),
+         instant = stamp(splitAt), half = utf8(movedHalf), destination = utf8(destinationTaskId),
+         when = stamp(at)](Bridge *&bridge) {
+        return take(tt_bridge_split_worklog_at(bridge, worklog.constData(), task.constData(), start.constData(),
+                                               optional(end), instant.constData(), optional(half),
+                                               optional(destination), when.constData()));
+    },
+        std::move(done));
+}
+
 void RustTrackerGateway::deleteWorklog(const QString &worklogId, const QString &expectedTaskId,
                                        const QString &expectedStart, const QString &expectedEnd, Callback done) {
     run(

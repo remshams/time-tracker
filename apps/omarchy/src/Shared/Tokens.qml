@@ -104,6 +104,8 @@ QtObject {
         readonly property int sidebarMaximumWidth: 340
         // A label column in a form, such as "Start" in Edit times.
         readonly property int formLabelWidth: 40
+        // The "Earlier" and "Later" labels of the split preview.
+        readonly property int splitHalfLabelWidth: 56
         readonly property int keyColumnWidth: 110
         readonly property int daysFieldWidth: 72
         readonly property int listRowHeight: 32

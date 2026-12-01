@@ -1,37 +1,11 @@
 #include "Features/WorklogCorrection/WorklogCorrectionStore.h"
 
 #include <QPointer>
-#include <QRegularExpression>
-#include <QTimeZone>
 
 #include "Contracts/TrackerGateway.h"
 #include "Features/WorklogHistory/WorklogHistoryStore.h"
 #include "Shared/DisplayClock.h"
-
-namespace {
-
-const QString dateFormat = QStringLiteral("yyyy-MM-dd");
-const QString timeFormat = QStringLiteral("HH:mm");
-
-// Local date and time fields as typed. Dates need four-digit years and two-digit months
-// and days; hours may have one digit. Seconds are not part of the editor.
-std::optional<QDateTime> localDateTime(const QString &dateText, const QString &timeText) {
-    static const QRegularExpression datePattern(QStringLiteral("^(\\d{4})-(\\d{2})-(\\d{2})$"));
-    static const QRegularExpression timePattern(QStringLiteral("^(\\d{1,2}):(\\d{2})$"));
-    const QRegularExpressionMatch date = datePattern.match(dateText);
-    const QRegularExpressionMatch time = timePattern.match(timeText);
-    if (!date.hasMatch() || !time.hasMatch()) {
-        return std::nullopt;
-    }
-    const QDate day(date.captured(1).toInt(), date.captured(2).toInt(), date.captured(3).toInt());
-    const QTime clock(time.captured(1).toInt(), time.captured(2).toInt());
-    if (!day.isValid() || !clock.isValid()) {
-        return std::nullopt;
-    }
-    return QDateTime(day, clock, QTimeZone::LocalTime);
-}
-
-} // namespace
+#include "Shared/LocalFields.h"
 
 WorklogCorrectionStore::WorklogCorrectionStore(TrackerGateway *gateway, WorklogHistoryStore *history,
                                                DisplayClock *clock, QObject *parent)
@@ -79,7 +53,7 @@ std::optional<WorklogCorrectionStore::Replacement> WorklogCorrectionStore::repla
     Replacement result;
     // A field the user did not touch keeps the stored text, with its seconds and fraction.
     if (startChanged()) {
-        const std::optional<QDateTime> start = localDateTime(startDate_.trimmed(), startTime_.trimmed());
+        const std::optional<QDateTime> start = LocalFields::parse(startDate_.trimmed(), startTime_.trimmed());
         if (!start) {
             return std::nullopt;
         }
@@ -93,7 +67,7 @@ std::optional<WorklogCorrectionStore::Replacement> WorklogCorrectionStore::repla
         return result;
     }
     if (endChanged()) {
-        const std::optional<QDateTime> end = localDateTime(endDate_.trimmed(), endTime_.trimmed());
+        const std::optional<QDateTime> end = LocalFields::parse(endDate_.trimmed(), endTime_.trimmed());
         if (!end) {
             return std::nullopt;
         }
@@ -133,14 +107,13 @@ bool WorklogCorrectionStore::begin(const QString &worklogId) {
     ++session_;
     original_ = item;
     active_ = true;
-    const QDateTime start = item->start.toLocalTime();
-    initialStartDate_ = startDate_ = start.toString(dateFormat);
-    initialStartTime_ = startTime_ = start.toString(timeFormat);
+    initialStartDate_ = startDate_ = LocalFields::date(item->start);
+    initialStartTime_ = startTime_ = LocalFields::time(item->start);
     // A running worklog has no end fields.
-    const QDateTime end = item->end.value_or(item->start).toLocalTime();
-    initialEndDate_ = endDate_ = item->isRunning() ? QString() : end.toString(dateFormat);
-    initialEndTime_ = endTime_ = item->isRunning() ? QString() : end.toString(timeFormat);
-    timeZone_ = tr("%1 (UTC%2)").arg(start.toString(QStringLiteral("t")), start.toString(QStringLiteral("tt")));
+    const QDateTime end = item->end.value_or(item->start);
+    initialEndDate_ = endDate_ = item->isRunning() ? QString() : LocalFields::date(end);
+    initialEndTime_ = endTime_ = item->isRunning() ? QString() : LocalFields::time(end);
+    timeZone_ = LocalFields::zone(item->start);
     setPending(false);
     setError(QString());
     emit begun();

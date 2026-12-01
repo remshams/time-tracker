@@ -1,6 +1,4 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "../../Shared"
 
@@ -22,7 +20,7 @@ TrackerDialog {
 
     onAccepted: worklogMove.move()
     onCancelled: worklogMove.cancel()
-    onOpened: search.forceActiveFocus()
+    onOpened: picker.focusSearch()
 
     Connections {
         target: worklogMove
@@ -44,91 +42,10 @@ TrackerDialog {
         }
     }
 
-    TextField {
-        id: search
+    DestinationPicker {
+        id: picker
         Layout.fillWidth: true
-        text: worklogMove.query
-        placeholderText: qsTr("Search tasks")
-        font.family: theme.fontFamily
-        font.pixelSize: Tokens.text.body
-        selectByMouse: true
-        Material.accent: theme.accent
-        Material.foreground: theme.text
-        Material.containerStyle: Material.Outlined
-        // The field has the keyboard, so Up and Down choose the destination from here.
-        Keys.onUpPressed: worklogMove.moveSelection(-1)
-        Keys.onDownPressed: worklogMove.moveSelection(1)
-        onTextEdited: worklogMove.query = text
-        Accessible.name: qsTr("Search tasks")
-    }
-
-    Rectangle {
-        Layout.fillWidth: true
-        Layout.preferredHeight: 6 * Tokens.size.listRowHeight
-        color: theme.panel
-        border.color: theme.line
-        radius: theme.radius
-
-        ListView {
-            anchors.fill: parent
-            anchors.margins: Tokens.border.hairline
-            clip: true
-            model: worklogMove.candidates
-            currentIndex: worklogMove.currentIndex
-            highlightFollowsCurrentItem: false
-            boundsBehavior: Flickable.StopAtBounds
-            // The older results stay up while a new search runs, dimmed so they read as pending.
-            opacity: worklogMove.fresh ? 1 : Tokens.emphasis.staleResults
-            ScrollBar.vertical: ScrollBar {}
-
-            Accessible.role: Accessible.List
-            Accessible.name: qsTr("Destination tasks")
-
-            onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
-
-            delegate: Rectangle {
-                id: row
-                required property var modelData
-                required property int index
-                readonly property bool selected: index === worklogMove.currentIndex
-
-                width: ListView.view.width
-                height: Tokens.size.listRowHeight
-                color: selected ? theme.selection : "transparent"
-
-                Accessible.role: Accessible.ListItem
-                Accessible.name: modelData.name
-                Accessible.selected: selected
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: Tokens.spacing.medium
-                    anchors.rightMargin: Tokens.spacing.medium
-                    spacing: Tokens.spacing.small
-                    TaskDot {
-                        dotColor: theme.taskColor(catalog.colorNameOf(row.modelData.id))
-                    }
-                    Txt {
-                        Layout.fillWidth: true
-                        text: row.modelData.name
-                    }
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: worklogMove.select(row.index)
-                    onDoubleClicked: {
-                        worklogMove.select(row.index)
-                        root.accept()
-                    }
-                }
-            }
-        }
-
-        Txt {
-            anchors.centerIn: parent
-            visible: worklogMove.candidates.length === 0
-            text: worklogMove.searching ? qsTr("Searching tasks") : qsTr("No matching tasks")
-            level: 1
-        }
+        destination: worklogMove
+        onChosen: root.accept()
     }
 }

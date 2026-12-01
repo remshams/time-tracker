@@ -15,7 +15,7 @@ Popup {
             "keys": [["space", qsTr("Start the selected task, or stop it while it runs")], ["s", qsTr("Stop tracking")]]
         }, {
             "title": qsTr("Worklogs"),
-            "keys": [["l  →", qsTr("Move to the worklogs")], ["h  ←", qsTr("Back to the tasks")], ["j  k", qsTr("Select the next or previous worklog")], ["t", qsTr("Edit the worklog's times")], ["m", qsTr("Move the worklog to another task")], ["d", qsTr("Delete the worklog")]]
+            "keys": [["l  →", qsTr("Move to the worklogs")], ["h  ←", qsTr("Back to the tasks")], ["j  k", qsTr("Select the next or previous worklog")], ["t", qsTr("Edit the worklog's times")], ["m", qsTr("Move the worklog to another task")], ["x", qsTr("Split the worklog")], ["d", qsTr("Delete the worklog")]]
         }, {
             "title": qsTr("App"),
             "keys": [["r", qsTr("Reload")], [",", qsTr("Settings")], ["?", qsTr("Show or hide this list")], ["q", qsTr("Quit. Tracking keeps running.")]]

@@ -16,6 +16,7 @@ Rectangle {
     signal archiveRequested(string taskId)
     signal editTimesRequested(string worklogId)
     signal moveRequested(string worklogId)
+    signal splitRequested(string worklogId)
     signal deleteRequested(string worklogId)
     signal createRequested
 
@@ -158,6 +159,7 @@ Rectangle {
             onSelected: key => root.selectedKey = key
             onEditTimesRequested: id => root.editTimesRequested(id)
             onMoveRequested: id => root.moveRequested(id)
+            onSplitRequested: id => root.splitRequested(id)
             onDeleteRequested: id => root.deleteRequested(id)
         }
     }
