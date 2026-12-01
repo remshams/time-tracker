@@ -328,21 +328,12 @@ impl ApplicationError {
                 source: ApplicationFailureSource::Operation,
                 recovery: None,
             },
-            Self::InvalidWorklogCorrection(error) => ApplicationFailure {
+            // These variants display their domain error unchanged.
+            Self::InvalidWorklogCorrection(_)
+            | Self::InvalidWorklogMove(_)
+            | Self::InvalidWorklogSplit(_) => ApplicationFailure {
                 category: ApplicationFailureCategory::General,
-                message: error.to_string(),
-                source: ApplicationFailureSource::Operation,
-                recovery: None,
-            },
-            Self::InvalidWorklogSplit(error) => ApplicationFailure {
-                category: ApplicationFailureCategory::General,
-                message: error.to_string(),
-                source: ApplicationFailureSource::Operation,
-                recovery: None,
-            },
-            Self::InvalidWorklogMove(error) => ApplicationFailure {
-                category: ApplicationFailureCategory::General,
-                message: error.to_string(),
+                message: self.to_string(),
                 source: ApplicationFailureSource::Operation,
                 recovery: None,
             },
