@@ -8,9 +8,9 @@ use super::{
     SetTrackingRequest, SplitWorklogRequest, Task, TaskChangeRequest, TaskId, TaskListItem,
     TaskListStateDto, TaskName, TaskOrdering, TaskResourceDto, TasksClient, TrackingClient,
     TrackingState, Utc, Worklog, WorklogChangeRequest, WorklogCursor, WorklogId, WorklogPage,
-    WorklogSplitHalf, WorklogSplitHalfDto, WorklogSplitMove, WorklogSplitMoveDto, WorklogTimes,
-    WorklogsClient, WriteGuard, active_id, canonical, creation_needs_recovery,
-    decode_task_list_state, map_application_error, protocol_failure,
+    WorklogSplitMove, WorklogSplitMoveDto, WorklogTimes, WorklogsClient, WriteGuard, active_id,
+    canonical, creation_needs_recovery, decode_task_list_state, map_application_error,
+    protocol_failure,
 };
 
 /// Coordinates remote tracker workflows across resource clients.
@@ -546,10 +546,7 @@ impl RemoteApplication {
             split_at: expected.1.start(),
             later_worklog_id: later_id.to_string(),
             movement: movement.map(|movement| WorklogSplitMoveDto {
-                half: match movement.half {
-                    WorklogSplitHalf::Earlier => WorklogSplitHalfDto::Earlier,
-                    WorklogSplitHalf::Later => WorklogSplitHalfDto::Later,
-                },
+                half: movement.half.into(),
                 destination_task_id: movement.destination_task_id.to_string(),
             }),
             occurred_at: canonical(occurred_at),
