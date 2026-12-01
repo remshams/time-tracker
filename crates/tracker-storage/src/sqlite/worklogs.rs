@@ -78,6 +78,61 @@ fn moved_worklog_result(
     })
 }
 
+/// Replaces the stored row with the earlier half of a split when the stored
+/// task and timestamps still match the reviewed values.
+fn shorten_to_earlier_half_on(
+    conn: &Connection,
+    expected_task_id: TaskId,
+    expected: WorklogTimes,
+    earlier: &Worklog,
+) -> Result<(), StorageError> {
+    let id = earlier.id();
+    let update = conn.execute(
+        "UPDATE worklogs
+         SET task_id = ?1, end_us = ?2
+         WHERE id = ?3
+           AND task_id = ?4
+           AND start_us = ?5
+           AND end_us IS ?6",
+        rusqlite::params![
+            earlier.task_id().to_string(),
+            earlier.end().map(timestamp_to_us),
+            id.to_string(),
+            expected_task_id.to_string(),
+            timestamp_to_us(expected.start()),
+            expected.end().map(timestamp_to_us),
+        ],
+    );
+    match update {
+        Ok(1) => Ok(()),
+        Ok(0) => Err(match worklog_by_id_on(conn, id)? {
+            None => StorageError::WorklogNotFound { id },
+            Some(_) => StorageError::WorklogChanged { id },
+        }),
+        Ok(_) => Err(StorageError::CorruptData("worklog update count")),
+        Err(sql_error) => Err(error::move_worklog_error(sql_error, id, earlier.task_id())),
+    }
+}
+
+fn split_worklog_result(
+    transaction: Transaction<'_>,
+    earlier: &Worklog,
+    later: &Worklog,
+) -> Result<WorklogSplit, StorageError> {
+    let earlier_task_latest_work_start = latest_work_start_on(&transaction, earlier.task_id())?;
+    let later_task_latest_work_start = latest_work_start_on(&transaction, later.task_id())?;
+    let (active_worklog, active_task_latest_work_start) = active_adoption_on(&transaction)?;
+    transaction.commit()?;
+    Ok(WorklogSplit {
+        earlier: earlier.clone(),
+        later: later.clone(),
+        earlier_task_latest_work_start,
+        later_task_latest_work_start,
+        active_worklog,
+        active_task_latest_work_start,
+    })
+}
+
 fn corrected_worklog_result(
     transaction: Transaction<'_>,
     id: WorklogId,
@@ -318,50 +373,10 @@ impl SqliteRepository {
         earlier: &Worklog,
         later: &Worklog,
     ) -> Result<WorklogSplit, StorageError> {
-        let id = earlier.id();
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        let update = transaction.execute(
-            "UPDATE worklogs
-             SET task_id = ?1, end_us = ?2
-             WHERE id = ?3
-               AND task_id = ?4
-               AND start_us = ?5
-               AND end_us IS ?6",
-            rusqlite::params![
-                earlier.task_id().to_string(),
-                earlier.end().map(timestamp_to_us),
-                id.to_string(),
-                expected_task_id.to_string(),
-                timestamp_to_us(expected.start()),
-                expected.end().map(timestamp_to_us),
-            ],
-        );
-        match update {
-            Ok(1) => {}
-            Ok(0) => {
-                return Err(match worklog_by_id_on(&transaction, id)? {
-                    None => StorageError::WorklogNotFound { id },
-                    Some(_) => StorageError::WorklogChanged { id },
-                });
-            }
-            Ok(_) => return Err(StorageError::CorruptData("worklog update count")),
-            Err(sql_error) => {
-                return Err(error::move_worklog_error(sql_error, id, earlier.task_id()));
-            }
-        }
+        shorten_to_earlier_half_on(&transaction, expected_task_id, expected, earlier)?;
         insert_worklog_on(&transaction, later)?;
-        let earlier_task_latest_work_start = latest_work_start_on(&transaction, earlier.task_id())?;
-        let later_task_latest_work_start = latest_work_start_on(&transaction, later.task_id())?;
-        let (active_worklog, active_task_latest_work_start) = active_adoption_on(&transaction)?;
-        transaction.commit()?;
-        Ok(WorklogSplit {
-            earlier: earlier.clone(),
-            later: later.clone(),
-            earlier_task_latest_work_start,
-            later_task_latest_work_start,
-            active_worklog,
-            active_task_latest_work_start,
-        })
+        split_worklog_result(transaction, earlier, later)
     }
 
     /// Replaces timestamps when the stored pair still matches `expected`.
