@@ -1,15 +1,15 @@
-//! Worklog lookup, history, move, correction, and deletion persistence.
+//! Worklog lookup, history, move, split, correction, and deletion persistence.
 
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use tracker_application::{
     GlobalWorklogCursor, GlobalWorklogPage, WORKLOG_PAGE_SIZE, WorklogCorrection, WorklogCursor,
-    WorklogDeletion, WorklogMove, WorklogPage, WorklogPageAdoption,
+    WorklogDeletion, WorklogMove, WorklogPage, WorklogPageAdoption, WorklogSplit,
 };
 use tracker_domain::{TaskId, Worklog, WorklogId, WorklogTimes};
 
 use super::tasks::task_item_by_id_on;
-use super::tracking::{active_tracking_read_on, active_worklog_on};
+use super::tracking::{active_tracking_read_on, active_worklog_on, insert_worklog_on};
 use super::{
     SqliteRepository, error,
     mapping::{RawWorklog, raw_worklog, timestamp_to_us, us_to_timestamp, worklog_from_raw},
@@ -302,6 +302,66 @@ impl SqliteRepository {
                 destination_task_id,
             )),
         }
+    }
+
+    /// Splits a worklog when its stored task and timestamps still match the
+    /// caller's selected row.
+    ///
+    /// The immediate transaction shortens the stored row to `earlier`, which
+    /// may also change its task, inserts `later` and reads the returned
+    /// aggregates before it commits. SQLite triggers reject archived tasks and
+    /// overlaps; any failure rolls back both writes.
+    pub fn compare_and_split_worklog(
+        &self,
+        expected_task_id: TaskId,
+        expected: WorklogTimes,
+        earlier: &Worklog,
+        later: &Worklog,
+    ) -> Result<WorklogSplit, StorageError> {
+        let id = earlier.id();
+        let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let update = transaction.execute(
+            "UPDATE worklogs
+             SET task_id = ?1, end_us = ?2
+             WHERE id = ?3
+               AND task_id = ?4
+               AND start_us = ?5
+               AND end_us IS ?6",
+            rusqlite::params![
+                earlier.task_id().to_string(),
+                earlier.end().map(timestamp_to_us),
+                id.to_string(),
+                expected_task_id.to_string(),
+                timestamp_to_us(expected.start()),
+                expected.end().map(timestamp_to_us),
+            ],
+        );
+        match update {
+            Ok(1) => {}
+            Ok(0) => {
+                return Err(match worklog_by_id_on(&transaction, id)? {
+                    None => StorageError::WorklogNotFound { id },
+                    Some(_) => StorageError::WorklogChanged { id },
+                });
+            }
+            Ok(_) => return Err(StorageError::CorruptData("worklog update count")),
+            Err(sql_error) => {
+                return Err(error::move_worklog_error(sql_error, id, earlier.task_id()));
+            }
+        }
+        insert_worklog_on(&transaction, later)?;
+        let earlier_task_latest_work_start = latest_work_start_on(&transaction, earlier.task_id())?;
+        let later_task_latest_work_start = latest_work_start_on(&transaction, later.task_id())?;
+        let (active_worklog, active_task_latest_work_start) = active_adoption_on(&transaction)?;
+        transaction.commit()?;
+        Ok(WorklogSplit {
+            earlier: earlier.clone(),
+            later: later.clone(),
+            earlier_task_latest_work_start,
+            later_task_latest_work_start,
+            active_worklog,
+            active_task_latest_work_start,
+        })
     }
 
     /// Replaces timestamps when the stored pair still matches `expected`.

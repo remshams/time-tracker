@@ -14,7 +14,7 @@ use rusqlite::{Connection, OpenFlags};
 use tracker_application::{
     GlobalWorklogCursor, GlobalWorklogPage, InactiveTaskArchive, InactiveTaskPreviewRead,
     ReportRead, RepositoryError, TaskListItem, TaskListReportRead, TrackerRepository,
-    WorklogCorrection, WorklogCursor, WorklogDeletion, WorklogMove, WorklogPage,
+    WorklogCorrection, WorklogCursor, WorklogDeletion, WorklogMove, WorklogPage, WorklogSplit,
 };
 use tracker_domain::{InactivityPeriod, Task, TaskId, TaskName, Worklog, WorklogId, WorklogTimes};
 
@@ -230,6 +230,23 @@ impl TrackerRepository for SqliteRepository {
             expected_source_task_id,
             expected,
             destination_task_id,
+        )
+        .map_err(Into::into)
+    }
+
+    fn compare_and_split_worklog(
+        &self,
+        expected_task_id: TaskId,
+        expected: WorklogTimes,
+        earlier: &Worklog,
+        later: &Worklog,
+    ) -> Result<WorklogSplit, RepositoryError> {
+        SqliteRepository::compare_and_split_worklog(
+            self,
+            expected_task_id,
+            expected,
+            earlier,
+            later,
         )
         .map_err(Into::into)
     }
