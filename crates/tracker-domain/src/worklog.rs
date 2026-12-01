@@ -147,8 +147,11 @@ pub enum WorklogSplitError {
     AtOrAfterEnd,
     /// The split time of an active worklog is not earlier than the operation
     /// timestamp.
-    #[error("the split time of a running worklog must be earlier than occurred_at")]
+    #[error("the split time of a running worklog must be in the past")]
     NotBeforeOccurredAt,
+    /// The later half would reuse the identity the earlier half keeps.
+    #[error("the later half of a split needs a new worklog id")]
+    LaterIdUnchanged,
     /// The half to move already belongs to the destination task.
     #[error("a split half must move to a different task")]
     DestinationUnchanged,
@@ -294,6 +297,9 @@ impl Worklog {
         occurred_at: DateTime<Utc>,
         movement: Option<WorklogSplitMove>,
     ) -> Result<(Self, Self), WorklogSplitError> {
+        if later_id == self.id {
+            return Err(WorklogSplitError::LaterIdUnchanged);
+        }
         if at <= self.start {
             return Err(WorklogSplitError::AtOrBeforeStart);
         }
@@ -682,6 +688,15 @@ mod tests {
             (task_id(1), task_id(2))
         );
         assert!(later.is_active());
+    }
+
+    #[test]
+    fn split_rejects_a_later_half_that_reuses_the_identity() {
+        let completed = Worklog::new(worklog_id(1), task_id(1), at(100), Some(at(200))).unwrap();
+        assert_eq!(
+            completed.split_at(at(150), worklog_id(1), at(300), None),
+            Err(WorklogSplitError::LaterIdUnchanged)
+        );
     }
 
     #[test]
