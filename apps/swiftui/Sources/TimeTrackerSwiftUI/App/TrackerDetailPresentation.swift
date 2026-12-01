@@ -7,6 +7,7 @@ struct TrackerDetailPresentation: View {
     @Environment(TaskRenameStore.self) private var taskRename
     @Environment(WorklogCorrectionStore.self) private var worklogCorrection
     @Environment(WorklogMoveStore.self) private var worklogMove
+    @Environment(WorklogSplitStore.self) private var worklogSplit
     @Environment(WorklogDeletionStore.self) private var worklogDeletion
     @Environment(BulkTaskArchivingStore.self) private var bulkTaskArchiving
     @Environment(TaskArchivingStore.self) private var taskArchiving
@@ -45,6 +46,12 @@ struct TrackerDetailPresentation: View {
                     cancel: worklogMove.cancel
                 ) {
                     WorklogMoveSheet()
+                }
+                EditorSheet(
+                    isPresented: { worklogSplit.isPresented },
+                    cancel: worklogSplit.cancel
+                ) {
+                    WorklogSplitSheet()
                 }
                 EditorSheet(
                     isPresented: { worklogDeletion.isPresented },

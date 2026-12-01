@@ -65,6 +65,7 @@ struct WorklogRow: View {
 private struct WorklogContextMenu: View {
     let worklog: WorklogItem
     @Environment(WorklogMoveStore.self) private var move
+    @Environment(WorklogSplitStore.self) private var split
     @Environment(WorklogDeletionStore.self) private var deletion
     @Environment(WorklogCorrectionStore.self) private var correction
 
@@ -73,6 +74,8 @@ private struct WorklogContextMenu: View {
             .disabled(!correction.canOpen)
         Button("Move to task...") { move.open(worklogID: worklog.id) }
             .disabled(!move.canOpen)
+        Button("Split...") { split.open(worklogID: worklog.id) }
+            .disabled(!split.canOpen)
         Divider()
         // Running worklogs cannot be deleted. Stop the timer first.
         Button("Delete...", role: .destructive) { deletion.open(worklogID: worklog.id) }

@@ -283,6 +283,31 @@ nonisolated private final class RustBridge {
         }
     }
 
+    func splitWorklog(expected: WorklogItem, splitAt: String, move: WorklogSplitMove?, occurredAt: String) throws
+        -> WorklogSplitResult
+    {
+        try expected.id.withCString { worklog in
+            try expected.taskId.withCString { task in
+                try expected.start.withCString { start in
+                    try withOptionalCString(expected.end) { end in
+                        try splitAt.withCString { split in
+                            try withOptionalCString(move?.half.rawValue) { half in
+                                try withOptionalCString(move?.destinationTaskID) { destination in
+                                    try occurredAt.withCString { instant in
+                                        try decode(
+                                            tt_bridge_split_worklog_at(
+                                                handle, worklog, task, start, end, split, half, destination,
+                                                instant), requiresRefreshOnMalformed: true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     func deleteWorklog(expected: WorklogItem) throws -> WorklogDeletionResult {
         guard let expectedEnd = expected.end else {
             throw BridgeFailure(message: "Running worklogs cannot be deleted. Stop the timer first.")
@@ -453,6 +478,15 @@ nonisolated final class TrackerWorker: TrackerClient, ReportClient, @unchecked S
     func moveWorklog(expected: WorklogItem, destinationTaskID: String) async throws -> WorklogMoveResult {
         try await perform {
             try $0.currentBridge().moveWorklog(expected: expected, destinationTaskID: destinationTaskID)
+        }
+    }
+
+    func splitWorklog(expected: WorklogItem, splitAt: String, move: WorklogSplitMove?, occurredAt: String) async throws
+        -> WorklogSplitResult
+    {
+        try await perform {
+            try $0.currentBridge().splitWorklog(
+                expected: expected, splitAt: splitAt, move: move, occurredAt: occurredAt)
         }
     }
 
