@@ -46,6 +46,10 @@ WorklogSplitStore::WorklogSplitStore(TrackerGateway *gateway, WorklogHistoryStor
       destination_(new WorklogMoveStore(gateway, history, this)) {
     connect(destination_, &WorklogMoveStore::canMoveChanged, this, &WorklogSplitStore::refreshCanSplit);
     connect(destination_, &WorklogMoveStore::selectionChanged, this, &WorklogSplitStore::previewChanged);
+    // The old message names the old draft, so every edit of the draft, including the choice of
+    // the destination, drops it.
+    connect(destination_, &WorklogMoveStore::queryChanged, this, [this] { setError(QString()); });
+    connect(destination_, &WorklogMoveStore::selectionChanged, this, [this] { setError(QString()); });
     connect(clock_, &DisplayClock::ticked, this, [this] {
         // A running worklog ends now, so its later half grows and a typed time can become valid.
         if (active_ && running()) {
@@ -158,6 +162,7 @@ void WorklogSplitStore::setMoving(bool moving) {
         return;
     }
     moving_ = moving;
+    setError(QString());
     emit moveChanged();
     refreshPreview();
 }
@@ -168,6 +173,7 @@ void WorklogSplitStore::setMovedHalf(const QString &half) {
         return;
     }
     movedHalf_ = half;
+    setError(QString());
     emit moveChanged();
     refreshPreview();
 }
@@ -242,6 +248,7 @@ void WorklogSplitStore::fieldEdited(QString &field, const QString &text) {
         return;
     }
     field = text;
+    setError(QString());
     emit fieldsChanged();
     refreshPreview();
 }

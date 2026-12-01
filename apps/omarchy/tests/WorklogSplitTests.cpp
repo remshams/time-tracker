@@ -558,6 +558,65 @@ private slots:
         QCOMPARE(f.gateway.lastArgs("splitWorklog").mid(0, 4), (QStringList{"w1", "task-a", startText, endText}));
     }
 
+    void everyEditOfTheDraftClearsTheOldError_data() {
+        QTest::addColumn<int>("edit");
+        QTest::newRow("time") << 0;
+        QTest::newRow("date") << 1;
+        QTest::newRow("moving") << 2;
+        QTest::newRow("moved half") << 3;
+        QTest::newRow("destination query") << 4;
+        QTest::newRow("destination selection") << 5;
+    }
+
+    void everyEditOfTheDraftClearsTheOldError() {
+        QFETCH(int, edit);
+        SplitFixture f;
+        f.openWithDestinations();
+        f.store.setMoving(true);
+        f.store.split();
+        f.gateway.respond("splitWorklog", BridgeReply::failure("The worklog overlaps another one", "worklog_overlap"));
+        QCOMPARE(f.store.error(), QStringLiteral("The worklog overlaps another one"));
+        QSignalSpy errorChanged(&f.store, &WorklogSplitStore::errorChanged);
+
+        switch (edit) {
+        case 0:
+            f.store.setSplitTime("09:30");
+            break;
+        case 1:
+            f.store.setSplitDate("2026-11-21");
+            break;
+        case 2:
+            f.store.setMoving(false);
+            break;
+        case 3:
+            f.store.setMovedHalf("earlier");
+            break;
+        case 4:
+            f.store.destination()->setQuery("be");
+            break;
+        default:
+            f.store.destination()->select(1);
+            break;
+        }
+
+        QVERIFY(f.store.error().isEmpty());
+        QCOMPARE(errorChanged.count(), 1);
+    }
+
+    void aSettingThatChangesNothingKeepsTheError() {
+        SplitFixture f;
+        f.openWithDestinations();
+        f.store.split();
+        f.gateway.respond("splitWorklog", BridgeReply::failure("The worklog overlaps another one", "worklog_overlap"));
+
+        f.store.setSplitTime(f.store.splitTime());
+        f.store.setMoving(false);
+        f.store.setMovedHalf("later");
+        f.store.setMovedHalf("sideways");
+
+        QCOMPARE(f.store.error(), QStringLiteral("The worklog overlaps another one"));
+    }
+
     void anUncertainSplitSaysItCouldNotBeConfirmed() {
         SplitFixture f;
         QVERIFY(f.store.begin("w1"));
