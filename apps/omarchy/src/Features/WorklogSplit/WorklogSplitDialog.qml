@@ -93,7 +93,7 @@ TrackerDialog {
         }
         Txt {
             Layout.fillWidth: true
-            text: worklogSplit.running ? qsTr("%1, %2 to now").arg((catalog.names[worklogSplit.sourceTaskId] ?? "")).arg(format.clockTime(worklogSplit.start)) : qsTr("%1, %2 to %3").arg((catalog.names[worklogSplit.sourceTaskId] ?? "")).arg(format.clockTime(worklogSplit.start)).arg(format.clockTime(worklogSplit.end))
+            text: qsTr("%1, %2 to %3").arg(catalog.names[worklogSplit.sourceTaskId] ?? "").arg(worklogSplit.label(worklogSplit.start)).arg(worklogSplit.running ? qsTr("now") : worklogSplit.label(worklogSplit.end))
             font.bold: true
         }
     }
