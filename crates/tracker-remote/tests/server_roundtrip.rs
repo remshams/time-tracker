@@ -3808,3 +3808,222 @@ async fn aggregate_reads_remain_coherent_while_http_commands_switch_tracking() {
     };
     tokio::join!(write, read);
 }
+
+#[tokio::test]
+async fn remote_split_moves_tracking_and_reports_stale_reviews() {
+    use tracker_application::ApplicationFailureCategory;
+    use tracker_domain::{TrackingState, Worklog, WorklogSplitHalf, WorklogSplitMove};
+
+    let server = TestServer::start();
+    let mut client = connected(&server.endpoint()).await.unwrap();
+    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let meeting = client.create_task(name("Meeting"), at).await.unwrap();
+    let review = client.create_task(name("Review"), at).await.unwrap();
+    let SetActiveTaskOutcome::Started { worklog: active } = client
+        .set_active_task(meeting.id(), at + Duration::seconds(10))
+        .await
+        .unwrap()
+    else {
+        panic!("expected a started worklog");
+    };
+    let reviewed = active.clone();
+    let later_id = WorklogId::generate();
+    let split_at = at + Duration::seconds(20);
+
+    let (earlier, later) = client
+        .split_worklog(
+            &reviewed,
+            split_at,
+            later_id,
+            Some(WorklogSplitMove {
+                half: WorklogSplitHalf::Later,
+                destination_task_id: review.id(),
+            }),
+            at + Duration::seconds(30),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        earlier,
+        Worklog::new(
+            reviewed.id(),
+            meeting.id(),
+            reviewed.start(),
+            Some(split_at)
+        )
+        .unwrap()
+    );
+    assert_eq!(later, Worklog::begin(later_id, review.id(), split_at));
+    assert!(matches!(
+        client.current_tracking(),
+        TrackingState::Running { worklog } if worklog.id() == later_id
+            && worklog.task_id() == review.id()
+    ));
+
+    let error = client
+        .split_worklog(
+            &reviewed,
+            at + Duration::seconds(15),
+            WorklogId::generate(),
+            None,
+            at + Duration::seconds(30),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.failure().category(),
+        ApplicationFailureCategory::WorklogChanged
+    );
+    assert_eq!(client.last_failure(), None);
+}
+
+#[tokio::test]
+async fn remote_split_rejects_invalid_times_before_sending() {
+    use tracker_domain::{Worklog, WorklogSplitError};
+
+    let server = StubServer::from_router(healthy_router());
+    let mut client = RemoteApplication::connect(&server.endpoint())
+        .await
+        .unwrap();
+    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let reviewed = Worklog::new(
+        WorklogId::generate(),
+        tracker_domain::TaskId::generate(),
+        at,
+        Some(at + Duration::seconds(10)),
+    )
+    .unwrap();
+
+    assert_eq!(
+        client
+            .split_worklog(
+                &reviewed,
+                at + Duration::seconds(10),
+                WorklogId::generate(),
+                None,
+                at + Duration::seconds(20),
+            )
+            .await,
+        Err(tracker_application::ApplicationError::InvalidWorklogSplit(
+            WorklogSplitError::AtOrAfterEnd
+        ))
+    );
+    let collapsed = Worklog::new(
+        reviewed.id(),
+        reviewed.task_id(),
+        DateTime::<Utc>::from_timestamp(1_800_000_000, 100).unwrap(),
+        Some(DateTime::<Utc>::from_timestamp(1_800_000_000, 900).unwrap()),
+    )
+    .unwrap();
+    assert_eq!(
+        client
+            .split_worklog(
+                &collapsed,
+                at + Duration::seconds(5),
+                WorklogId::generate(),
+                None,
+                at + Duration::seconds(20),
+            )
+            .await
+            .unwrap_err()
+            .failure()
+            .category(),
+        tracker_application::ApplicationFailureCategory::WorklogChanged
+    );
+    assert!(!client.last_write_attempted());
+}
+
+#[tokio::test]
+async fn a_server_without_the_split_route_reports_that_it_needs_an_update() {
+    use tracker_domain::Worklog;
+
+    let server = StubServer::from_router(healthy_router());
+    let mut client = RemoteApplication::connect(&server.endpoint())
+        .await
+        .unwrap();
+    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let reviewed = Worklog::new(
+        WorklogId::generate(),
+        tracker_domain::TaskId::generate(),
+        at,
+        Some(at + Duration::seconds(10)),
+    )
+    .unwrap();
+
+    let error = client
+        .split_worklog(
+            &reviewed,
+            at + Duration::seconds(5),
+            WorklogId::generate(),
+            None,
+            at + Duration::seconds(20),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        error
+            .failure()
+            .message()
+            .starts_with("The tracker server doesn't support this command. Update the server."),
+        "{}",
+        error.failure().message()
+    );
+}
+
+#[tokio::test]
+async fn a_split_receipt_that_contradicts_the_command_is_a_protocol_failure() {
+    use axum::routing::post;
+    use tracker_application::ApplicationFailureSource;
+    use tracker_domain::Worklog;
+    use tracker_protocol::{MutationDto, MutationResultDto, SplitWorklogRequest, WorklogDto};
+
+    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let reviewed = Worklog::new(
+        WorklogId::generate(),
+        tracker_domain::TaskId::generate(),
+        at,
+        Some(at + Duration::seconds(10)),
+    )
+    .unwrap();
+    let echoed = reviewed.clone();
+    let server = StubServer::from_router(healthy_router().route(
+        "/v1/worklogs/{id}/split",
+        post(move |Json(body): Json<SplitWorklogRequest>| {
+            let worklog = WorklogDto::from(&echoed);
+            async move {
+                Json(MutationDto {
+                    request_id: body.guard.request_id,
+                    replayed: false,
+                    result: MutationResultDto::WorklogSplit {
+                        earlier: worklog.clone(),
+                        later: WorklogDto {
+                            id: body.later_worklog_id,
+                            ..worklog
+                        },
+                    },
+                })
+            }
+        }),
+    ));
+    let mut client = RemoteApplication::connect(&server.endpoint())
+        .await
+        .unwrap();
+
+    let error = client
+        .split_worklog(
+            &reviewed,
+            at + Duration::seconds(5),
+            WorklogId::generate(),
+            None,
+            at + Duration::seconds(20),
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        error.failure().source(),
+        ApplicationFailureSource::RemoteProtocol
+    );
+}

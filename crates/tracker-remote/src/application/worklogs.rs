@@ -1,8 +1,9 @@
 use super::{
     ApplicationError, DeleteWorklogRequest, GlobalWorklogCursor, GlobalWorklogPage, HistoryRead,
-    Method, RemoteSession, TaskId, Worklog, WorklogChangeRequest, WorklogCursor, WorklogId,
-    WorklogPage, WorklogPageDto, WorklogTimes, decode_history, map_application_error,
-    original_worklog_matches, protocol_failure, worklog_result,
+    Method, RemoteSession, SplitWorklogRequest, TaskId, Worklog, WorklogChangeRequest,
+    WorklogCursor, WorklogId, WorklogPage, WorklogPageDto, WorklogTimes, decode_history,
+    map_application_error, original_worklog_matches, protocol_failure, worklog_result,
+    worklog_split_result,
 };
 
 /// Worklog protocol operations and response validation.
@@ -106,6 +107,25 @@ impl WorklogsClient {
                     }
                     Ok(worklog)
                 },
+            )
+            .await
+    }
+
+    pub(super) async fn split_worklog(
+        &mut self,
+        session: &mut RemoteSession,
+        expected: &(Worklog, Worklog),
+        body: &SplitWorklogRequest,
+    ) -> Result<(Worklog, Worklog), ApplicationError> {
+        let id = expected.0.id();
+        session
+            .mutation(
+                Method::POST,
+                &format!("v1/worklogs/{id}/split"),
+                body,
+                &body.guard,
+                Some(id),
+                |result| worklog_split_result(result, expected),
             )
             .await
     }

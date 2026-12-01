@@ -212,6 +212,24 @@ pub(super) fn worklog_result(
     }
 }
 
+/// Decodes a split receipt and requires it to match the halves the command
+/// asked for.
+pub(super) fn worklog_split_result(
+    result: MutationResultDto,
+    expected: &(Worklog, Worklog),
+) -> Result<(Worklog, Worklog), ApplicationError> {
+    match result {
+        MutationResultDto::WorklogSplit { earlier, later } => {
+            let halves = (app_decode_worklog(earlier)?, app_decode_worklog(later)?);
+            if &halves != expected {
+                return Err(protocol_failure("split worklogs contradict command"));
+            }
+            Ok(halves)
+        }
+        _ => Err(protocol_failure("wrong worklog split result")),
+    }
+}
+
 pub(super) fn set_tracking_result(
     result: MutationResultDto,
     task_id: TaskId,
