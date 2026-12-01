@@ -302,28 +302,32 @@ impl Worklog {
             None if at >= occurred_at => return Err(WorklogSplitError::NotBeforeOccurredAt),
             _ => {}
         }
-        let mut earlier = Self {
+        let (earlier_task_id, later_task_id) = match movement {
+            None => (self.task_id, self.task_id),
+            Some(movement) if movement.destination_task_id == self.task_id => {
+                return Err(WorklogSplitError::DestinationUnchanged);
+            }
+            Some(WorklogSplitMove {
+                half: WorklogSplitHalf::Earlier,
+                destination_task_id,
+            }) => (destination_task_id, self.task_id),
+            Some(WorklogSplitMove {
+                half: WorklogSplitHalf::Later,
+                destination_task_id,
+            }) => (self.task_id, destination_task_id),
+        };
+        let earlier = Self {
             id: self.id,
-            task_id: self.task_id,
+            task_id: earlier_task_id,
             start: self.start,
             end: Some(at),
         };
-        let mut later = Self {
+        let later = Self {
             id: later_id,
-            task_id: self.task_id,
+            task_id: later_task_id,
             start: at,
             end: self.end,
         };
-        if let Some(movement) = movement {
-            if movement.destination_task_id == self.task_id {
-                return Err(WorklogSplitError::DestinationUnchanged);
-            }
-            let moved = match movement.half {
-                WorklogSplitHalf::Earlier => &mut earlier,
-                WorklogSplitHalf::Later => &mut later,
-            };
-            moved.task_id = movement.destination_task_id;
-        }
         Ok((earlier, later))
     }
 }
