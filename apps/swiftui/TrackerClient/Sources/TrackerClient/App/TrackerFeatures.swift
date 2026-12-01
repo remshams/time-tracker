@@ -49,6 +49,8 @@ public final class TrackerFeatures {
     public let bulkTaskArchiving: BulkTaskArchivingStore
     /// The worklog correction dialog.
     public let worklogCorrection: WorklogCorrectionStore
+    /// The worklog split dialog.
+    public let worklogSplit: WorklogSplitStore
     /// The dialog stores and the tracking error claim this while their sheet or alert shows. The app reveals the
     /// tracker window from it.
     public let presentationGate = PresentationGate()
@@ -135,5 +137,9 @@ public final class TrackerFeatures {
         worklogCorrection = WorklogCorrectionStore(
             client: client, clock: clock, connection: connection, catalog: taskCatalog, history: worklogHistory,
             tracking: tracking, gate: presentationGate, reloadAfterWrite: sync.reloadAfterWorklogWrite)
+        worklogSplit = WorklogSplitStore(
+            client: client, clock: clock, connection: connection, catalog: taskCatalog, history: worklogHistory,
+            tracking: tracking, gate: presentationGate, displayClock: displayClock,
+            reloadAfterWrite: sync.reloadAfterWorklogWrite)
     }
 }

@@ -23,6 +23,7 @@ final class FakeClient: TrackerClient, ReportClient {
         case candidates(source: String, query: String)
         case search(query: String)
         case move(expected: WorklogItem, destination: String)
+        case split(expected: WorklogItem, at: String, move: WorklogSplitMove?, occurredAt: String)
         case delete(expected: WorklogItem)
         case start(task: String, expected: String?, at: String)
         case stop(worklog: String, at: String)
@@ -43,6 +44,7 @@ final class FakeClient: TrackerClient, ReportClient {
         case candidates([WorklogMoveCandidate])
         case found([String])
         case moved(WorklogMoveResult)
+        case divided(WorklogSplitResult)
         case deleted(WorklogDeletionResult)
         case paused(TrackingPauseResult)
         case report(TaskListTotalsRefresh)
@@ -126,6 +128,10 @@ final class FakeClient: TrackerClient, ReportClient {
                 publishAfterCommand(resources)
             }
             complete(.success(.moved(WorklogMoveResult(worklog: worklog))))
+        }
+        func divided(_ result: WorklogSplitResult, resources: TaskListResources) {
+            publishAfterCommand(resources)
+            complete(.success(.divided(result)))
         }
         func deleted(worklog: WorklogItem) {
             complete(.success(.deleted(WorklogDeletionResult(worklog: worklog))))
@@ -337,6 +343,15 @@ final class FakeClient: TrackerClient, ReportClient {
         }
         return value
     }
+    func splitWorklog(expected: WorklogItem, splitAt: String, move: WorklogSplitMove?, occurredAt: String) async throws
+        -> WorklogSplitResult
+    {
+        let operation = Operation.split(expected: expected, at: splitAt, move: move, occurredAt: occurredAt)
+        guard case .divided(let value) = try await perform(operation) else {
+            throw wrongReply("split", operation: operation)
+        }
+        return value
+    }
     func deleteWorklog(expected: WorklogItem) async throws -> WorklogDeletionResult {
         let operation = Operation.delete(expected: expected)
         guard case .deleted(let value) = try await perform(operation) else {
@@ -442,6 +457,7 @@ final class Fixture {
     var taskCreation: TaskCreationStore { features.taskCreation }
     var worklogDeletion: WorklogDeletionStore { features.worklogDeletion }
     var worklogMove: WorklogMoveStore { features.worklogMove }
+    var worklogSplit: WorklogSplitStore { features.worklogSplit }
     var bulkTaskArchiving: BulkTaskArchivingStore { features.bulkTaskArchiving }
     var worklogCorrection: WorklogCorrectionStore { features.worklogCorrection }
     var canStartSelectedTask: Bool {
