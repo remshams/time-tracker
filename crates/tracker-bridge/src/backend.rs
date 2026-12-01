@@ -9,7 +9,8 @@ use tracker_application::{
 };
 use tracker_client::{ClientReport, RefreshError, TrackerBackend};
 use tracker_domain::{
-    InactivityPeriod, Task, TaskId, TaskName, TrackingState, Worklog, WorklogId, WorklogTimes,
+    InactivityPeriod, Task, TaskId, TaskName, TrackingState, Worklog, WorklogId, WorklogSplitMove,
+    WorklogTimes,
 };
 use tracker_remote::{RemoteApplication, RemoteError};
 use tracker_storage::SqliteRepository;
@@ -323,6 +324,36 @@ impl Backend {
         ));
         self.record_write_completion();
         result.map_err(|error| self.move_error(error, destination_task_id))
+    }
+
+    /// Splits the reviewed worklog; the later half gets a new identifier.
+    pub fn split_worklog(
+        &mut self,
+        reviewed: &Worklog,
+        at: DateTime<Utc>,
+        movement: Option<WorklogSplitMove>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<(Worklog, Worklog), BridgeError> {
+        let result = self.runtime.block_on(self.application.split_worklog(
+            reviewed,
+            at,
+            WorklogId::generate(),
+            movement,
+            occurred_at,
+        ));
+        self.record_write_completion();
+        result.map_err(|error| match movement {
+            Some(movement) => self.move_error(error, movement.destination_task_id),
+            None if self.application.is_remote() => {
+                let kind = move_error_kind(&error);
+                let mut mapped = self.operation_error(error, true);
+                if let Some(kind) = kind {
+                    mapped.kind = kind;
+                }
+                mapped
+            }
+            None => move_error(error),
+        })
     }
 
     pub fn delete_completed_worklog(
