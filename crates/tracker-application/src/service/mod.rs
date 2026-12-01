@@ -16,7 +16,7 @@ use crate::{
     ActiveTrackingRead, ApplicationError, ClearActiveTaskOutcome, GlobalWorklogCursor,
     GlobalWorklogPage, ReportTotals, RepositoryError, SetActiveTaskOutcome, TaskListItem,
     TaskOrdering, TrackerRepository, WorklogCorrection, WorklogCursor, WorklogDeletion,
-    WorklogMove, WorklogPage, WorklogPageAdoption,
+    WorklogMove, WorklogPage, WorklogPageAdoption, WorklogSplit,
 };
 
 use crate::timestamps::{canonical_timestamp, canonical_worklog_times};
@@ -475,6 +475,13 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         }
     }
 
+    fn recover_after_worklog_split(&mut self, write: RepositoryError) -> ApplicationError {
+        match self.reload_authoritative_state() {
+            Ok(()) => ApplicationError::WorklogSplitWrite { write },
+            Err(recovery) => ApplicationError::WorklogSplitRecovery { write, recovery },
+        }
+    }
+
     fn recover_after_worklog_deletion(&mut self, write: RepositoryError) -> ApplicationError {
         match self.reload_authoritative_state() {
             Ok(()) => ApplicationError::WorklogDeletionWrite { write },
@@ -514,6 +521,19 @@ impl<R: TrackerRepository> TrackerApplication<R> {
             movement.active_task_latest_work_start,
         )?;
         Ok(worklog)
+    }
+
+    fn adopt_worklog_split(
+        &mut self,
+        split: WorklogSplit,
+    ) -> Result<(Worklog, Worklog), ApplicationError> {
+        self.set_latest_work_start(
+            split.earlier.task_id(),
+            split.earlier_task_latest_work_start,
+        );
+        self.set_latest_work_start(split.later.task_id(), split.later_task_latest_work_start);
+        self.adopt_active_worklog(split.active_worklog, split.active_task_latest_work_start)?;
+        Ok((split.earlier, split.later))
     }
 
     fn adopt_worklog_deletion(&mut self, deletion: WorklogDeletion) -> Worklog {

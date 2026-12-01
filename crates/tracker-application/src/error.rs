@@ -1,6 +1,8 @@
 //! Application failures and presentation-safe classification.
 
-use tracker_domain::{TaskId, TrackingError, WorklogCorrectionError, WorklogId, WorklogMoveError};
+use tracker_domain::{
+    TaskId, TrackingError, WorklogCorrectionError, WorklogId, WorklogMoveError, WorklogSplitError,
+};
 
 use crate::RepositoryError;
 
@@ -97,6 +99,8 @@ pub enum ApplicationError {
     #[error(transparent)]
     InvalidWorklogMove(#[from] WorklogMoveError),
     #[error(transparent)]
+    InvalidWorklogSplit(#[from] WorklogSplitError),
+    #[error(transparent)]
     Repository(#[from] RepositoryError),
     #[error("tracking write failed: {0}")]
     TrackingWrite(#[source] RepositoryError),
@@ -122,6 +126,17 @@ pub enum ApplicationError {
     },
     #[error("worklog move write failed: {write}; state recovery failed: {recovery}")]
     WorklogMoveRecovery {
+        #[source]
+        write: RepositoryError,
+        recovery: RepositoryError,
+    },
+    #[error("worklog split write failed: {write}")]
+    WorklogSplitWrite {
+        #[source]
+        write: RepositoryError,
+    },
+    #[error("worklog split write failed: {write}; state recovery failed: {recovery}")]
+    WorklogSplitRecovery {
         #[source]
         write: RepositoryError,
         recovery: RepositoryError,
@@ -250,6 +265,7 @@ impl ApplicationError {
             | Self::Domain(_)
             | Self::InvalidWorklogCorrection(_)
             | Self::InvalidWorklogMove(_)
+            | Self::InvalidWorklogSplit(_)
             | Self::TrackingStateChanged
             | Self::InvalidReportRange
             | Self::ReportDurationOverflow => self.operation_failure(),
@@ -259,9 +275,11 @@ impl ApplicationError {
             | Self::TaskRecovery(_) => self.repository_failure(),
             Self::WorklogCorrectionWrite { .. }
             | Self::WorklogMoveWrite { .. }
+            | Self::WorklogSplitWrite { .. }
             | Self::WorklogDeletionWrite { .. }
             | Self::WorklogCorrectionRecovery { .. }
             | Self::WorklogMoveRecovery { .. }
+            | Self::WorklogSplitRecovery { .. }
             | Self::WorklogDeletionRecovery { .. } => self.worklog_write_failure(),
         }
     }
@@ -316,6 +334,12 @@ impl ApplicationError {
                 source: ApplicationFailureSource::Operation,
                 recovery: None,
             },
+            Self::InvalidWorklogSplit(error) => ApplicationFailure {
+                category: ApplicationFailureCategory::General,
+                message: error.to_string(),
+                source: ApplicationFailureSource::Operation,
+                recovery: None,
+            },
             Self::InvalidWorklogMove(error) => ApplicationFailure {
                 category: ApplicationFailureCategory::General,
                 message: error.to_string(),
@@ -360,12 +384,16 @@ impl ApplicationError {
         match self {
             Self::WorklogCorrectionWrite { write }
             | Self::WorklogMoveWrite { write }
+            | Self::WorklogSplitWrite { write }
             | Self::WorklogDeletionWrite { write } => repository_failure(write),
             Self::WorklogCorrectionRecovery { write, recovery } => {
                 failure_with_recovery("Correction", write, recovery)
             }
             Self::WorklogMoveRecovery { write, recovery } => {
                 failure_with_recovery("Move", write, recovery)
+            }
+            Self::WorklogSplitRecovery { write, recovery } => {
+                failure_with_recovery("Split", write, recovery)
             }
             Self::WorklogDeletionRecovery { write, recovery } => {
                 failure_with_recovery("Deletion", write, recovery)
