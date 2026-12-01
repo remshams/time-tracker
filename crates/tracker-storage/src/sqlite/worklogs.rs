@@ -124,8 +124,6 @@ fn split_worklog_result(
     let (active_worklog, active_task_latest_work_start) = active_adoption_on(&transaction)?;
     transaction.commit()?;
     Ok(WorklogSplit {
-        earlier: earlier.clone(),
-        later: later.clone(),
         earlier_task_latest_work_start,
         later_task_latest_work_start,
         active_worklog,

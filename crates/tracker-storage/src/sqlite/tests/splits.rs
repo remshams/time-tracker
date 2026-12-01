@@ -39,8 +39,6 @@ fn split_stores_both_halves_and_returns_every_adoption_value() {
         .compare_and_split_worklog(source.id(), original.times(), &earlier, &later)
         .unwrap();
 
-    assert_eq!(split.earlier, earlier);
-    assert_eq!(split.later, later);
     assert_eq!(split.earlier_task_latest_work_start, Some(at(150)));
     assert_eq!(split.later_task_latest_work_start, Some(at(150)));
     assert_eq!(split.active_worklog, Some(active));
