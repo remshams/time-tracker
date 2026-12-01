@@ -118,7 +118,7 @@ use decoding::{
     decode_tasks, set_tracking_result, task_result, validate_inactive_preview, validate_report,
     worklog_result, worklog_split_result,
 };
-use error::{classify_error, map_application_error, protocol_failure};
+use error::{classify_error, map_application_error, map_write_error, protocol_failure};
 
 fn creation_needs_recovery(error: &ApplicationError, receipt_confirmed: bool) -> bool {
     receipt_confirmed
