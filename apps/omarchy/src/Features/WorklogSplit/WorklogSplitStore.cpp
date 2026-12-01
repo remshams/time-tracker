@@ -78,7 +78,7 @@ QDateTime WorklogSplitStore::upperBound() const {
 }
 
 std::optional<QDateTime> WorklogSplitStore::insideSplit() const {
-    const QDateTime at = splitAt();
+    QDateTime at = splitAt();
     if (!original_ || !at.isValid() || at <= original_->start || at >= upperBound()) {
         return std::nullopt;
     }
@@ -218,7 +218,7 @@ void WorklogSplitStore::split() {
     }
     // Copies, because the setters below may change the members the analyzer would check.
     const WorklogItem original = *original_;
-    const QDateTime instant = *at;
+    const QDateTime &instant = *at;
     const QString half = moving_ ? movedHalf_ : QString();
     const QString target = moving_ ? destination_->selectedTaskId() : QString();
     setError(QString());
