@@ -1,3 +1,5 @@
+use tracker_application::timestamps::canonical_worklog;
+
 use super::{
     ApplicationError, ApplicationFailureCategory, ArchiveInactiveTasksRequest,
     ClearActiveTaskOutcome, CreateTaskRequest, DateTime, DeleteWorklogRequest, GlobalWorklogCursor,
@@ -531,15 +533,8 @@ impl RemoteApplication {
         occurred_at: DateTime<Utc>,
     ) -> Result<(Worklog, Worklog), ApplicationError> {
         self.session.begin_command();
-        let id = reviewed.id();
-        // Stored rows are canonical, so reviewed times that lose their
-        // positive duration in canonical form can't match the stored row.
-        let Ok(reviewed) = Worklog::new(
-            id,
-            reviewed.task_id(),
-            canonical(reviewed.start()),
-            reviewed.end().map(canonical),
-        ) else {
+        let Some(reviewed) = canonical_worklog(reviewed) else {
+            let id = reviewed.id();
             return Err(tracker_application::RepositoryError::WorklogChanged { id }.into());
         };
         let expected =
