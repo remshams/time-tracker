@@ -159,9 +159,6 @@ uses = [
     "Features/TrackingAutomation",
 ]
 
-[targets.TrackerClient.nodes."Features/ProgressPresentation"]
-uses = []
-
 [targets.TrackerClient.nodes."Features/QuickTrack"]
 uses = [
     "Features/Connection",
