@@ -58,7 +58,7 @@ public final class WorklogCorrectionStore {
     public var timezone: TimeZone { calendar.timeZone }
 
     public func open(worklogID: String, timezone: TimeZone = .current) {
-        guard canOpen, let worklog = worklog(withID: worklogID),
+        guard canOpen, let worklog = history.worklog(withID: worklogID, tracking: tracking),
             let start = parseTimestamp(worklog.start), worklog.end == nil || parseTimestamp(worklog.end) != nil
         else { return }
         original = worklog
@@ -109,10 +109,6 @@ public final class WorklogCorrectionStore {
             isSubmitting = false
             await reloadAfterWrite()
         }
-    }
-
-    private func worklog(withID id: String) -> WorklogItem? {
-        history.worklogs.first { $0.id == id } ?? (tracking.active?.id == id ? tracking.active : nil)
     }
 
     private func minute(_ date: Date) -> Date {

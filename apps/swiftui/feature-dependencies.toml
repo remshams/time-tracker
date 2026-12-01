@@ -232,6 +232,7 @@ uses = [
     "Features/TaskCatalog",
     "Features/Tracking",
     "Features/WorklogHistory",
+    "Features/WorklogMove",
 ]
 
 [targets.TrackerClient.nodes."Shared"]

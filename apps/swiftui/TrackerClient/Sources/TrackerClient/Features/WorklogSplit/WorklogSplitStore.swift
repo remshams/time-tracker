@@ -19,17 +19,12 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     /// Whether one half moves to another task. The destination search runs only then.
     public private(set) var movesHalf = false
     public private(set) var movedHalf = WorklogSplitHalf.later
-    public private(set) var query = ""
-    public private(set) var candidates: [WorklogMoveCandidate] = []
-    public private(set) var selectedTaskID: String?
-    public private(set) var isSearching = false
-    public private(set) var searchError: String?
     public private(set) var isSubmitting = false
     public private(set) var error: String?
     /// The current time as the dialog last read it. It ends the running worklog in the preview and the validation.
     private var now = Date(timeIntervalSince1970: 0)
-    private var revision = 0
 
+    private let search: WorklogDestinationSearch
     private let client: any TrackerClient
     private let clock: any TrackerClock
     private let connection: ConnectionStore
@@ -45,6 +40,7 @@ public final class WorklogSplitStore: ChangeGuardedStore {
         reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
+        search = WorklogDestinationSearch(client: client)
         self.clock = clock
         self.connection = connection
         self.catalog = catalog
@@ -54,6 +50,12 @@ public final class WorklogSplitStore: ChangeGuardedStore {
         self.reloadAfterWrite = reloadAfterWrite
         displayClock.onTick { [weak self] in self?.refreshNow() }
     }
+
+    public var query: String { search.query }
+    public var candidates: [WorklogMoveCandidate] { search.candidates }
+    public var selectedTaskID: String? { search.selectedTaskID }
+    public var isSearching: Bool { search.isSearching }
+    public var searchError: String? { search.error }
 
     public var canOpen: Bool { connection.confirmed && !gate.isClaimed }
     public var canEdit: Bool { isPresented && !isSubmitting }
@@ -97,7 +99,7 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     }
 
     public func open(worklogID: String, timezone: TimeZone = .current) {
-        guard canOpen, let worklog = worklog(withID: worklogID),
+        guard canOpen, let worklog = history.worklog(withID: worklogID, tracking: tracking),
             let start = parseTimestamp(worklog.start), worklog.end == nil || parseTimestamp(worklog.end) != nil
         else { return }
         original = worklog
@@ -107,11 +109,7 @@ public final class WorklogSplitStore: ChangeGuardedStore {
         self.timezone = timezone
         movesHalf = false
         movedHalf = .later
-        query = ""
-        candidates = []
-        selectedTaskID = nil
-        isSearching = false
-        searchError = nil
+        search.reset()
         error = nil
         isPresented = true
     }
@@ -128,7 +126,7 @@ public final class WorklogSplitStore: ChangeGuardedStore {
         guard canEdit, value != movesHalf else { return }
         movesHalf = value
         error = nil
-        if value { search() }
+        if value { search.start(source: searchSource) }
     }
 
     public func setMovedHalf(_ half: WorklogSplitHalf) {
@@ -138,27 +136,23 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     }
 
     public func setQuery(_ value: String) {
-        guard canEdit, value != query else { return }
-        query = value
+        guard canEdit, search.setQuery(value, source: searchSource) else { return }
         error = nil
-        search()
     }
 
     public func retryCandidates() {
         guard canEdit else { return }
-        search()
+        search.start(source: searchSource)
     }
 
     public func select(taskID: String) {
-        guard canEdit, !isSearching, candidates.contains(where: { $0.id == taskID }) else { return }
-        selectedTaskID = taskID
+        guard canEdit, search.select(taskID: taskID) else { return }
         error = nil
     }
 
     public func moveSelection(by offset: Int) {
-        guard canEdit, !isSearching, !candidates.isEmpty else { return }
-        let index = candidates.firstIndex { $0.id == selectedTaskID } ?? 0
-        select(taskID: candidates[min(max(index + offset, 0), candidates.count - 1)].id)
+        guard canEdit, search.moveSelection(by: offset) else { return }
+        error = nil
     }
 
     public func cancel() {
@@ -221,41 +215,8 @@ public final class WorklogSplitStore: ChangeGuardedStore {
         return candidates.first { $0.id == selectedTaskID }?.name
     }
 
-    /// Starts a new search revision. Results for older revisions are dropped.
-    private func search() {
-        guard let sourceTaskID = original?.taskId else { return }
-        revision += 1
-        selectedTaskID = nil
-        searchError = nil
-        isSearching = true
-        Task { [weak self, revision, query] in
-            guard let self else { return }
-            do {
-                let values = try await client.moveCandidates(sourceTaskID: sourceTaskID, query: query)
-                acceptCandidates(values, revision: revision)
-            } catch {
-                failSearch(error, revision: revision)
-            }
-        }
-    }
-
-    private func acceptCandidates(_ values: [WorklogMoveCandidate], revision: Int) {
-        guard isPresented, revision == self.revision else { return }
-        candidates = values.filter { $0.id != original?.taskId }
-        selectedTaskID = candidates.first?.id
-        isSearching = false
-    }
-
-    private func failSearch(_ failure: Error, revision: Int) {
-        guard isPresented, revision == self.revision else { return }
-        candidates = []
-        isSearching = false
-        searchError = failure.localizedDescription
-    }
-
-    /// A worklog from the shown history, or the running one, which the history may not have loaded.
-    private func worklog(withID id: String) -> WorklogItem? {
-        history.worklogs.first { $0.id == id } ?? (tracking.active?.id == id ? tracking.active : nil)
+    private var searchSource: @MainActor () -> String? {
+        { [weak self] in self?.isPresented == true ? self?.original?.taskId : nil }
     }
 }
 
