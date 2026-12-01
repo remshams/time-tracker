@@ -206,6 +206,35 @@ nonisolated public struct WorklogMoveCandidate: Decodable, Identifiable, Equatab
 public typealias WorklogMoveResult = WorklogCorrectionResult
 public typealias WorklogDeletionResult = WorklogCorrectionResult
 
+/// One of the two adjacent worklogs a split creates. The raw value is the name the bridge takes.
+nonisolated public enum WorklogSplitHalf: String, CaseIterable, Identifiable, Sendable {
+    case earlier
+    case later
+    public var id: Self { self }
+}
+
+/// Moves one half of a split to another task in the same write.
+nonisolated public struct WorklogSplitMove: Equatable, Sendable {
+    public let half: WorklogSplitHalf
+    public let destinationTaskID: String
+
+    public init(half: WorklogSplitHalf, destinationTaskID: String) {
+        self.half = half
+        self.destinationTaskID = destinationTaskID
+    }
+}
+
+/// The stored halves of a split. The earlier one keeps the original worklog's ID.
+nonisolated public struct WorklogSplitResult: Decodable, Equatable, Sendable {
+    public let earlier: WorklogItem
+    public let later: WorklogItem
+
+    public init(earlier: WorklogItem, later: WorklogItem) {
+        self.earlier = earlier
+        self.later = later
+    }
+}
+
 nonisolated public struct InactiveTaskPreview: Decodable, Equatable, Sendable {
     public let asOf: String
     public let inactiveDays: Int

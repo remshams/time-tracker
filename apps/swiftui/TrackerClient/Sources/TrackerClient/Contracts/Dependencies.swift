@@ -25,6 +25,8 @@ public protocol TrackerClient: Sendable {
     /// The IDs of the active tasks whose names match `query`, most recent activity first (ADR 0009).
     func searchTasks(query: String) async throws -> [String]
     func moveWorklog(expected: WorklogItem, destinationTaskID: String) async throws -> WorklogMoveResult
+    func splitWorklog(expected: WorklogItem, splitAt: String, move: WorklogSplitMove?, occurredAt: String) async throws
+        -> WorklogSplitResult
     func deleteWorklog(expected: WorklogItem) async throws -> WorklogDeletionResult
     func startTracking(taskID: String, expectedActiveID: String?, occurredAt: String) async throws
         -> TrackingCommandResult
