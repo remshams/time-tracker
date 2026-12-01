@@ -172,6 +172,9 @@ private struct FixtureClient: TrackerClient, ReportClient {
     func moveWorklog(expected: WorklogItem, destinationTaskID: String) async throws -> WorklogMoveResult {
         throw unsupported()
     }
+    func splitWorklog(expected: WorklogItem, splitAt: String, move: WorklogSplitMove?, occurredAt: String) async throws
+        -> WorklogSplitResult
+    { throw unsupported() }
     func deleteWorklog(expected: WorklogItem) async throws -> WorklogDeletionResult { throw unsupported() }
     func startTracking(taskID: String, expectedActiveID: String?, occurredAt: String) async throws
         -> TrackingCommandResult
@@ -251,6 +254,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         .environment(features.taskCreation)
         .environment(features.worklogDeletion)
         .environment(features.worklogMove)
+        .environment(features.worklogSplit)
         .environment(features.bulkTaskArchiving)
         .environment(features.worklogCorrection)
         .environment(\.iconButtonsShowHover, scenario.showsHover)

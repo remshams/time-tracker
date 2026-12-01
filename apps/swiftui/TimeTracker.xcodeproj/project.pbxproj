@@ -21,6 +21,8 @@
 		8F47CEF34016B75C457130B1 /* ConnectionDraftStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF4B35BBAC9E510A4F1B6719 /* ConnectionDraftStore.swift */; };
 		EA53E0B162E3868C3E6CD353 /* WorklogCorrectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C48C42EE145BEE5CE894933B /* WorklogCorrectionView.swift */; };
 		8FB1818DF921B787854DFCA6 /* WorklogMoveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40EB26AD584B87CAF03F7FD /* WorklogMoveView.swift */; };
+		A93971D85605CF5D3645ABD9 /* WorklogSplitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E4419581A88D6DCE0784EB9 /* WorklogSplitView.swift */; };
+		BB0FC22A8283FE31A5816803 /* WorklogDestinationPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 160E84460A3E40D4FBDA7D14 /* WorklogDestinationPicker.swift */; };
 		B8C0B64849481F9C0CB43B5D /* WorklogDeletionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEB2F7A3DAD9589579344164 /* WorklogDeletionView.swift */; };
 		EEFD5BD538B369A492C794E7 /* TrackerApplicationMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 522FFC78EE89FF09F0C97E43 /* TrackerApplicationMenus.swift */; };
 		C06F25F76FAA72DB1B696C6D /* TrackerApplicationDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A1AC2E49DD81605438725C4 /* TrackerApplicationDelegate.swift */; };
@@ -90,6 +92,7 @@
 		EE59833B62521F3AC3B2331A /* WorklogCorrectionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 159FCA19B14C578400C291DC /* WorklogCorrectionUITests.swift */; };
 		221826F79696ED28C6AE568B /* WorklogHistoryUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3E20D30926C26B66C91D265 /* WorklogHistoryUITests.swift */; };
 		8AE6E9F0F9F9A41A450035CF /* WorklogMoveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 497BEDD3FC9242AA26F3F6D5 /* WorklogMoveUITests.swift */; };
+		4F6C2D98B74062B2FD7A53AC /* WorklogSplitUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D840B7B44FB085CCAD08DE4A /* WorklogSplitUITests.swift */; };
 		0A592C60A56BDDDEDB8E2169 /* WorklogDeletionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B9302CBE784C495573CC162 /* WorklogDeletionUITests.swift */; };
 		22E7B3EB13B43650ABE84A7B /* ConnectionUITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFA500C2003656D25C152693 /* ConnectionUITestSupport.swift */; };
 		0832BFE9F3604EABDB3A63CA /* WriteIntentAssertions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E33ABC2778868456F82BED2 /* WriteIntentAssertions.swift */; };
@@ -136,6 +139,8 @@
 		DF4B35BBAC9E510A4F1B6719 /* ConnectionDraftStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionDraftStore.swift; sourceTree = "<group>"; };
 		C48C42EE145BEE5CE894933B /* WorklogCorrectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogCorrectionView.swift; sourceTree = "<group>"; };
 		B40EB26AD584B87CAF03F7FD /* WorklogMoveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogMoveView.swift; sourceTree = "<group>"; };
+		0E4419581A88D6DCE0784EB9 /* WorklogSplitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogSplitView.swift; sourceTree = "<group>"; };
+		160E84460A3E40D4FBDA7D14 /* WorklogDestinationPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogDestinationPicker.swift; sourceTree = "<group>"; };
 		DEB2F7A3DAD9589579344164 /* WorklogDeletionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogDeletionView.swift; sourceTree = "<group>"; };
 		522FFC78EE89FF09F0C97E43 /* TrackerApplicationMenus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerApplicationMenus.swift; sourceTree = "<group>"; };
 		1A1AC2E49DD81605438725C4 /* TrackerApplicationDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerApplicationDelegate.swift; sourceTree = "<group>"; };
@@ -210,6 +215,7 @@
 		159FCA19B14C578400C291DC /* WorklogCorrectionUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogCorrectionUITests.swift; sourceTree = "<group>"; };
 		F3E20D30926C26B66C91D265 /* WorklogHistoryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogHistoryUITests.swift; sourceTree = "<group>"; };
 		497BEDD3FC9242AA26F3F6D5 /* WorklogMoveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogMoveUITests.swift; sourceTree = "<group>"; };
+		D840B7B44FB085CCAD08DE4A /* WorklogSplitUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogSplitUITests.swift; sourceTree = "<group>"; };
 		1B9302CBE784C495573CC162 /* WorklogDeletionUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogDeletionUITests.swift; sourceTree = "<group>"; };
 		DFA500C2003656D25C152693 /* ConnectionUITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionUITestSupport.swift; sourceTree = "<group>"; };
 		5E33ABC2778868456F82BED2 /* WriteIntentAssertions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WriteIntentAssertions.swift; sourceTree = "<group>"; };
@@ -399,6 +405,7 @@
 				3ABD701C8406AD405352A72E /* WorklogHistory */,
 				9A6DCC50E7FA3188BD6E8B9E /* WorklogCorrection */,
 				CEE7A060F0949D596710891F /* WorklogMove */,
+				D7B90B7EA60B1EEDB88C49DC /* WorklogSplit */,
 				2644D45AE1FF02C7DD9E6EDC /* WorklogDeletion */,
 				DC27D51D3BAB4404B6E435C9 /* Settings */,
 				EA3138C5593D2DCAFEBE7DF2 /* QuickTrack */,
@@ -416,10 +423,19 @@
 			path = WorklogDeletion;
 			sourceTree = "<group>";
 		};
+		D7B90B7EA60B1EEDB88C49DC /* WorklogSplit */ = {
+			isa = PBXGroup;
+			children = (
+				0E4419581A88D6DCE0784EB9 /* WorklogSplitView.swift */,
+			);
+			path = WorklogSplit;
+			sourceTree = "<group>";
+		};
 		CEE7A060F0949D596710891F /* WorklogMove */ = {
 			isa = PBXGroup;
 			children = (
 				B40EB26AD584B87CAF03F7FD /* WorklogMoveView.swift */,
+				160E84460A3E40D4FBDA7D14 /* WorklogDestinationPicker.swift */,
 			);
 			path = WorklogMove;
 			sourceTree = "<group>";
@@ -631,6 +647,7 @@
 				F6AF1148E71820FCA4542967 /* WorklogHistory */,
 				B26979347C508C0544B722B8 /* WorklogCorrection */,
 				F834347BAA6FED751809F6AB /* WorklogMove */,
+				C58B31CF7EC546777B631A4A /* WorklogSplit */,
 				5639DEDC30E8877EB36D8B99 /* WorklogDeletion */,
 				90437FEB429DB2A96D401DA1 /* QuickTrack */,
 			);
@@ -643,6 +660,14 @@
 				1B9302CBE784C495573CC162 /* WorklogDeletionUITests.swift */,
 			);
 			path = WorklogDeletion;
+			sourceTree = "<group>";
+		};
+		C58B31CF7EC546777B631A4A /* WorklogSplit */ = {
+			isa = PBXGroup;
+			children = (
+				D840B7B44FB085CCAD08DE4A /* WorklogSplitUITests.swift */,
+			);
+			path = WorklogSplit;
 			sourceTree = "<group>";
 		};
 		F834347BAA6FED751809F6AB /* WorklogMove */ = {
@@ -936,6 +961,8 @@
 				000987FB1764E22ABAD0069E /* QuickTrackPanelController.swift in Sources */,
 				EA53E0B162E3868C3E6CD353 /* WorklogCorrectionView.swift in Sources */,
 				8FB1818DF921B787854DFCA6 /* WorklogMoveView.swift in Sources */,
+				A93971D85605CF5D3645ABD9 /* WorklogSplitView.swift in Sources */,
+				BB0FC22A8283FE31A5816803 /* WorklogDestinationPicker.swift in Sources */,
 				B8C0B64849481F9C0CB43B5D /* WorklogDeletionView.swift in Sources */,
 				ED605C1B494E79DC7EF1215D /* TrackerSidebar.swift in Sources */,
 				9766315AC90A7BB55587764A /* TrackerTaskPresentationCoordinator.swift in Sources */,
@@ -1027,6 +1054,7 @@
 				EE59833B62521F3AC3B2331A /* WorklogCorrectionUITests.swift in Sources */,
 				221826F79696ED28C6AE568B /* WorklogHistoryUITests.swift in Sources */,
 				8AE6E9F0F9F9A41A450035CF /* WorklogMoveUITests.swift in Sources */,
+				4F6C2D98B74062B2FD7A53AC /* WorklogSplitUITests.swift in Sources */,
 				0A592C60A56BDDDEDB8E2169 /* WorklogDeletionUITests.swift in Sources */,
 				6BF0B6C817DF8551D0D58151 /* DailyTotalsUITestSupport.swift in Sources */,
 				35A53A222566F67615C62A38 /* TaskCatalogUITestSupport.swift in Sources */,
