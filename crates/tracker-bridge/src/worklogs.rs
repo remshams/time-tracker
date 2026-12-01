@@ -3,7 +3,7 @@ use std::ffi::c_char;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tracker_application::{ApplicationFailureCategory, WorklogCursor};
-use tracker_domain::{TaskId, WorklogTimes};
+use tracker_domain::{TaskId, Worklog, WorklogSplitHalf, WorklogSplitMove, WorklogTimes};
 use tracker_protocol::{WorklogCursorDto, parse_worklog_cursor};
 
 use crate::Bridge;
@@ -161,6 +161,63 @@ pub unsafe extern "C" fn tt_bridge_move_worklog(
                 destination,
             )?;
             Ok(worklog_result(&worklog))
+        })
+    }
+}
+
+/// Splits a worklog at `split_at` only when its stored task and timestamps
+/// match the selection. A null expected end describes a running worklog. With
+/// `moved_half` set to `earlier` or `later`, that half moves to
+/// `destination_task_id`; with a null `moved_half` both halves stay.
+///
+/// # Safety
+/// `bridge` must be live and uniquely accessed. Strings must be null or valid
+/// C strings. Free the result with `tt_bridge_string_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tt_bridge_split_worklog_at(
+    bridge: *mut Bridge,
+    worklog_id: *const c_char,
+    expected_task_id: *const c_char,
+    expected_start: *const c_char,
+    expected_end: *const c_char,
+    split_at: *const c_char,
+    moved_half: *const c_char,
+    destination_task_id: *const c_char,
+    occurred_at: *const c_char,
+) -> *mut c_char {
+    // SAFETY: The caller supplies exclusive access to a live bridge or null,
+    // and valid C strings or null for all inputs.
+    unsafe {
+        with_bridge(bridge, |bridge| {
+            let id = read_text(worklog_id, "Invalid worklog ID")?;
+            let task = read_text(expected_task_id, "Invalid task ID")?;
+            let start = read_text(expected_start, "Invalid original start timestamp")?;
+            let end = read_optional_text(expected_end, "Invalid original end timestamp")?;
+            let split_at = read_text(split_at, "Invalid split timestamp")?;
+            let moved_half = read_optional_text::<String>(moved_half, "Invalid split half")?;
+            let movement = moved_half
+                .map(|half| {
+                    let half = match half.as_str() {
+                        "earlier" => WorklogSplitHalf::Earlier,
+                        "later" => WorklogSplitHalf::Later,
+                        _ => return Err(BridgeError::from("Invalid split half".to_owned())),
+                    };
+                    let destination_task_id =
+                        read_text(destination_task_id, "Invalid destination task ID")?;
+                    Ok(WorklogSplitMove {
+                        half,
+                        destination_task_id,
+                    })
+                })
+                .transpose()?;
+            let occurred_at = read_text(occurred_at, "Invalid split timestamp")?;
+            let reviewed = Worklog::new(id, task, start, end)
+                .map_err(|error| BridgeError::from(error.to_string()))?;
+            let (earlier, later) =
+                bridge
+                    .application
+                    .split_worklog(&reviewed, split_at, movement, occurred_at)?;
+            Ok(json!({ "earlier": worklog_json(&earlier), "later": worklog_json(&later) }))
         })
     }
 }
