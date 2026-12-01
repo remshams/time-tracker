@@ -141,7 +141,8 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     }
 
     public func retryCandidates() {
-        guard canEdit else { return }
+        guard canEdit, movesHalf else { return }
+        error = nil
         search.start(source: searchSource)
     }
 
