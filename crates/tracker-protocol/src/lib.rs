@@ -221,6 +221,39 @@ impl WorklogChangeRequest {
     }
 }
 
+/// The half of a split worklog that moves to another task.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum WorklogSplitHalfDto {
+    Earlier,
+    Later,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct WorklogSplitMoveDto {
+    pub half: WorklogSplitHalfDto,
+    pub destination_task_id: String,
+}
+
+/// Splits a worklog at `split_at`. The earlier half keeps the worklog's ID and
+/// the later half gets `later_worklog_id`. The server rejects the split when
+/// the stored task or timestamps differ from the expected values.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SplitWorklogRequest {
+    pub expected_task_id: String,
+    pub expected_start: DateTime<Utc>,
+    pub expected_end: Option<DateTime<Utc>>,
+    pub split_at: DateTime<Utc>,
+    pub later_worklog_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub movement: Option<WorklogSplitMoveDto>,
+    pub occurred_at: DateTime<Utc>,
+    #[serde(flatten)]
+    pub guard: WriteGuard,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct DeleteWorklogRequest {
@@ -244,6 +277,10 @@ pub enum MutationResultDto {
         count: usize,
     },
     Worklog(WorklogDto),
+    WorklogSplit {
+        earlier: WorklogDto,
+        later: WorklogDto,
+    },
     TrackingAlreadyActive(WorklogDto),
     TrackingSwitched {
         stopped: WorklogDto,
