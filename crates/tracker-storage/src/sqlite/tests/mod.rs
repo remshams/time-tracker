@@ -246,6 +246,17 @@ fn user_version(repository: &SqliteRepository) -> i64 {
         .unwrap()
 }
 
+fn global_revision(repository: &SqliteRepository) -> i64 {
+    repository
+        .connection()
+        .query_row(
+            "SELECT revision FROM global_worklog_revision WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
 fn history_revision(repository: &SqliteRepository, task_id: TaskId) -> i64 {
     repository
         .connection()
