@@ -659,7 +659,7 @@ final class WorklogSplitTests: XCTestCase {
     }
 
     @MainActor
-    func testRetryWithoutAMoveSendsNothingAndKeepsTheWriteError() async throws {
+    func testSearchActionsWithoutAMoveSendNothingAndKeepTheWriteError() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let log = try await open(fixture)
@@ -668,6 +668,9 @@ final class WorklogSplitTests: XCTestCase {
         XCTAssertEqual(split.error, "Rejected")
 
         split.retryCandidates()
+        split.setQuery("Second")
+        split.select(taskID: secondTask.id)
+        split.moveSelection(by: 1)
 
         XCTAssertEqual(searches(fixture), 0)
         XCTAssertFalse(split.isSearching)
