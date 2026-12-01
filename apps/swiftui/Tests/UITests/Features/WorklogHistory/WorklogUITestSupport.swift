@@ -32,6 +32,10 @@ extension TrackerUITestCase {
         openWorklogAction(log, title: "Move to task...", sheetID: "worklog-move.search")
     }
 
+    func openSplit(_ log: FixtureWorklog) {
+        openWorklogAction(log, title: "Split...", sheetID: "worklog-split.time")
+    }
+
     /// Waits until the history row reads the stored duration of a completed worklog.
     /// A new duration proves that the history reloaded after another client changed the times.
     /// A worklog that crosses midnight shows its part on its start day in that row.
