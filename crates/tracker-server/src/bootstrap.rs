@@ -25,7 +25,7 @@ use crate::tasks::{
     archive_inactive_tasks, change_task, create_task, preview_inactive_tasks, task, tasks,
 };
 use crate::tracking::{set_tracking, tracking};
-use crate::worklogs::{all_worklogs, change_worklog, delete_worklog};
+use crate::worklogs::{all_worklogs, change_worklog, delete_worklog, split_worklog};
 
 const BODY_LIMIT: usize = 16 * 1024;
 
@@ -54,6 +54,7 @@ pub fn router_for_database(path: &Path) -> Result<Router, Box<dyn Error + Send +
             "/v1/worklogs/{id}",
             patch(change_worklog).delete(delete_worklog),
         )
+        .route("/v1/worklogs/{id}/split", post(split_worklog))
         .route("/v1/reports/task-totals", get(report))
         .route("/v1/state/task-list", get(task_list_state))
         .route("/v1/state/daily-overview", get(daily_overview))

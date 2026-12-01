@@ -1888,3 +1888,186 @@ async fn writes_that_send_an_expected_revision_are_rejected_without_writing() {
         );
     }
 }
+
+fn split_request(task_id: &str, start: i64, end: Option<i64>, split_at: i64) -> Value {
+    json!({
+        "expected_task_id": task_id,
+        "expected_start": at(start),
+        "expected_end": end.map(at),
+        "split_at": at(split_at),
+        "later_worklog_id": Uuid::now_v7().to_string(),
+        "occurred_at": at(1_000),
+    })
+}
+
+#[tokio::test]
+async fn split_returns_both_halves_and_replays_the_receipt() {
+    let temp = TempDir::new().unwrap();
+    let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
+    let task = create_fixture_task(&router, "Split task").await;
+    let original = completed_worklog(&router, &task, 100, 200).await;
+    let route = format!("/v1/worklogs/{original}/split");
+    let request = merge(split_request(&task, 100, Some(200), 150), guard());
+    let later_id = request["later_worklog_id"].as_str().unwrap().to_owned();
+
+    let (status, body) = call(&router, Method::POST, &route, Some(request.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let receipt: MutationDto = serde_json::from_value(body).unwrap();
+    assert!(!receipt.replayed);
+    let MutationResultDto::WorklogSplit { earlier, later } = &receipt.result else {
+        panic!("unexpected result {:?}", receipt.result);
+    };
+    assert_eq!(
+        (earlier.id.as_str(), earlier.start, earlier.end),
+        (original.as_str(), at(100), Some(at(150)))
+    );
+    assert_eq!(
+        (
+            later.id.as_str(),
+            later.task_id.as_str(),
+            later.start,
+            later.end
+        ),
+        (later_id.as_str(), task.as_str(), at(150), Some(at(200)))
+    );
+    assert_eq!(
+        history_worklog(&router, &original).await.unwrap()["end"],
+        json!(at(150))
+    );
+    assert_eq!(
+        history_worklog(&router, &later_id).await.unwrap()["start"],
+        json!(at(150))
+    );
+
+    let (status, body) = call(&router, Method::POST, &route, Some(request)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let replay: MutationDto = serde_json::from_value(body).unwrap();
+    assert!(replay.replayed);
+    assert_eq!(replay.result, receipt.result);
+}
+
+#[tokio::test]
+async fn splitting_the_active_worklog_can_move_tracking_to_another_task() {
+    let temp = TempDir::new().unwrap();
+    let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
+    let task = create_fixture_task(&router, "Meeting").await;
+    let destination = create_fixture_task(&router, "Review").await;
+    let active = Uuid::now_v7().to_string();
+    write(
+        &router,
+        Method::PUT,
+        "/v1/tracking",
+        json!({"task_id":task,"worklog_id":active,"expected_active":null,"occurred_at":at(100)}),
+    )
+    .await;
+    let mut request = split_request(&task, 100, None, 150);
+    request["movement"] = json!({"half":"later","destination_task_id":destination});
+    let later_id = request["later_worklog_id"].as_str().unwrap().to_owned();
+
+    let receipt = write(
+        &router,
+        Method::POST,
+        &format!("/v1/worklogs/{active}/split"),
+        request,
+    )
+    .await;
+
+    assert!(matches!(
+        &receipt.result,
+        MutationResultDto::WorklogSplit { earlier, later }
+            if earlier.task_id == task && earlier.end == Some(at(150))
+                && later.task_id == destination && later.end.is_none()
+    ));
+    let tracking = state(&router).await.1.active_worklog.unwrap();
+    assert_eq!(
+        (tracking.id, tracking.task_id, tracking.start),
+        (later_id, destination, at(150))
+    );
+}
+
+#[tokio::test]
+async fn split_errors_keep_their_status_codes_and_change_nothing() {
+    let temp = TempDir::new().unwrap();
+    let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
+    let task = create_fixture_task(&router, "Split task").await;
+    let other = create_fixture_task(&router, "Other task").await;
+    let original = completed_worklog(&router, &task, 100, 200).await;
+    completed_worklog(&router, &other, 170, 180).await;
+    let route = format!("/v1/worklogs/{original}/split");
+    let missing_route = format!("/v1/worklogs/{}/split", Uuid::now_v7());
+    let with_movement = |half: &str, destination: &str| {
+        let mut request = split_request(&task, 100, Some(200), 150);
+        request["movement"] = json!({"half":half,"destination_task_id":destination});
+        request
+    };
+    let mut invalid_later_id = split_request(&task, 100, Some(200), 150);
+    invalid_later_id["later_worklog_id"] = json!("not-an-id");
+
+    for (uri, request, status, code) in [
+        (
+            &route,
+            split_request(&task, 100, Some(201), 150),
+            StatusCode::CONFLICT,
+            "worklog_changed",
+        ),
+        (
+            &route,
+            split_request(&other, 100, Some(200), 150),
+            StatusCode::CONFLICT,
+            "worklog_changed",
+        ),
+        (
+            &route,
+            split_request(&task, 100, Some(200), 200),
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+        ),
+        (
+            &route,
+            split_request(&task, 200, Some(100), 150),
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+        ),
+        (
+            &route,
+            invalid_later_id,
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+        ),
+        (
+            &route,
+            with_movement("later", &task),
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+        ),
+        (
+            &route,
+            with_movement("later", &other),
+            StatusCode::CONFLICT,
+            "worklog_overlap",
+        ),
+        (
+            &route,
+            with_movement("sideways", &other),
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+        ),
+        (
+            &missing_route,
+            split_request(&task, 100, Some(200), 150),
+            StatusCode::NOT_FOUND,
+            "not_found",
+        ),
+    ] {
+        let (actual, body) = call(&router, Method::POST, uri, Some(merge(request, guard()))).await;
+        assert_eq!(actual, status, "{body}");
+        assert_eq!(body["code"], code, "{body}");
+    }
+    let stored = history_worklog(&router, &original).await.unwrap();
+    assert_eq!(
+        (stored["start"].clone(), stored["end"].clone()),
+        (json!(at(100)), json!(at(200)))
+    );
+    let (_, history) = call(&router, Method::GET, "/v1/worklogs", None).await;
+    assert_eq!(history["worklogs"].as_array().unwrap().len(), 2);
+}
