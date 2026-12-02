@@ -219,7 +219,9 @@ such as `Features/WorklogCorrection` in both targets.
 - [tracker-remote](../../crates/tracker-remote/src/application/mod.rs):
   `RemoteApplication` sends reviewed values without reading first, validates
   responses before publishing them and recovers after failed writes
-  ([ADR 0018](adr/0018-compose-resource-state-in-client-workflows.md)).
+  ([ADR 0018](adr/0018-compose-resource-state-in-client-workflows.md)). A write
+  that gets a 404 without an error body reports that the server needs an update,
+  and splits are validated locally before they are sent.
 - [tracker-client](../../crates/tracker-client/src/lib.rs): the `TrackerBackend`
   enum, which dispatches task, tracking, history, report and archive operations
   to the local application or `RemoteApplication`.
