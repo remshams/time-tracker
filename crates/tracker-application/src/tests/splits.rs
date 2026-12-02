@@ -32,11 +32,14 @@ fn completed_split_returns_both_halves_and_adopts_the_aggregate_without_a_read()
     let repository = MemoryRepository::with_tasks(vec![alpha.clone()]);
     repository.insert_worklog(&original).unwrap();
     let mut application = TrackerApplication::load(repository.clone()).unwrap();
-    let list_reads = repository.0.borrow().list_reads;
+    // Every repository read fails during the split, so success proves it adopts the
+    // transaction's values without reading again.
+    repository.0.borrow_mut().fail_reads = true;
 
     let (earlier, later) = application
         .split_worklog(&original, at(150), later_id(), None, at(300))
         .unwrap();
+    repository.0.borrow_mut().fail_reads = false;
 
     assert_eq!(earlier, completed_worklog(10, alpha.id(), 100, 150));
     assert_eq!(later, completed_worklog(99, alpha.id(), 150, 200));
@@ -46,7 +49,6 @@ fn completed_split_returns_both_halves_and_adopts_the_aggregate_without_a_read()
         Some(earlier)
     );
     assert_eq!(repository.find_worklog(later_id()).unwrap(), Some(later));
-    assert_eq!(repository.0.borrow().list_reads, list_reads);
 }
 
 #[test]
