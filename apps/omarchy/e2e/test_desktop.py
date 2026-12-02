@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta
 
-from harness import Desktop, Workspace
+from harness import Desktop, Node, Workspace
 
 desktop: Desktop | None = None
 
@@ -19,6 +19,23 @@ def setUpModule() -> None:
 def tearDownModule() -> None:
     if desktop is not None:
         desktop.stop()
+
+
+def descendant_names(node: Node) -> list[str]:
+    """The accessible names of every node below `node`, so a check can stay inside one list."""
+    names: list[str] = []
+
+    def walk(accessible, depth: int) -> None:
+        if depth > 20:
+            return
+        for index in range(accessible.get_child_count()):
+            child = accessible.get_child_at_index(index)
+            if child is not None:
+                names.append(child.get_name() or "")
+                walk(child, depth + 1)
+
+    walk(node.accessible, 0)
+    return names
 
 
 class DesktopTestCase(unittest.TestCase):
@@ -128,7 +145,9 @@ class TaskTests(DesktopTestCase):
         app.shifted("a")
         app.wait_for("heading", name="Archive inactive tasks")
         app.wait_for("list item", name="Forgotten idea")
-        self.assertIsNone(app.find("list item", name="Current work"))
+        # Only the preview list counts: after midnight the sidebar row of "Current work" has no time today and carries
+        # the bare task name too.
+        self.assertNotIn("Current work", descendant_names(app.wait_for("list", name="Tasks to archive")))
         app.key("Return")
 
         app.wait_for("label", contains="Archived 1")
