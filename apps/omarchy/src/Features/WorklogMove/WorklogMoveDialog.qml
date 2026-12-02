@@ -45,7 +45,7 @@ TrackerDialog {
     DestinationPicker {
         id: picker
         Layout.fillWidth: true
-        destination: worklogMove
+        destination: worklogMove.destination
         onChosen: root.accept()
     }
 }

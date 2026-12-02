@@ -1,38 +1,22 @@
 #include "Features/WorklogMove/WorklogMoveStore.h"
 
-#include <QJsonArray>
-#include <QJsonObject>
 #include <QPointer>
-#include <QVariantMap>
 
 #include "Contracts/TrackerGateway.h"
 #include "Features/WorklogHistory/WorklogHistoryStore.h"
 
 WorklogMoveStore::WorklogMoveStore(TrackerGateway *gateway, WorklogHistoryStore *history, QObject *parent)
-    : QObject(parent), gateway_(gateway), history_(history) {}
-
-void WorklogMoveStore::setQuery(const QString &text) {
-    if (!active_ || query_ == text) {
-        return;
-    }
-    query_ = text;
-    emit queryChanged();
+    : QObject(parent), gateway_(gateway), history_(history), destination_(new WorklogDestinationSearch(gateway, this)) {
+    connect(destination_, &WorklogDestinationSearch::searchStateChanged, this, &WorklogMoveStore::refreshCanMove);
+    connect(destination_, &WorklogDestinationSearch::selectionChanged, this, &WorklogMoveStore::refreshCanMove);
     // The user is working on the search now, so an old move error is out of date.
-    setError(QString());
-    search();
-}
-
-int WorklogMoveStore::currentIndex() const {
-    for (int index = 0; index < candidates_.size(); ++index) {
-        if (candidates_.at(index).toMap().value(QStringLiteral("id")).toString() == selectedId_) {
-            return index;
-        }
-    }
-    return -1;
+    connect(destination_, &WorklogDestinationSearch::queryChanged, this, [this] { setError(QString()); });
+    // A failed search shows up in the dialog's one error line.
+    connect(destination_, &WorklogDestinationSearch::errorChanged, this, [this] { setError(destination_->error()); });
 }
 
 bool WorklogMoveStore::canMove() const {
-    return active_ && fresh_ && !pending_ && currentIndex() >= 0;
+    return active_ && destination_->fresh() && !pending_ && destination_->currentIndex() >= 0;
 }
 
 bool WorklogMoveStore::begin(const QString &worklogId) {
@@ -43,37 +27,19 @@ bool WorklogMoveStore::begin(const QString &worklogId) {
     ++session_;
     original_ = item;
     active_ = true;
-    query_.clear();
-    candidates_.clear();
-    selectedId_.clear();
     setPending(false);
     setError(QString());
     emit begun();
-    emit queryChanged();
-    emit candidatesChanged();
-    emit selectionChanged();
-    search();
+    destination_->begin(item->taskId);
+    refreshCanMove();
     return true;
 }
 
 void WorklogMoveStore::cancel() {
     ++session_;
-    ++searchGeneration_;
     active_ = false;
-    setSearchState(false, false);
+    destination_->cancel();
     refreshCanMove();
-}
-
-void WorklogMoveStore::moveSelection(int step) {
-    select(currentIndex() + step);
-}
-
-void WorklogMoveStore::select(int index) {
-    if (candidates_.isEmpty()) {
-        return;
-    }
-    const int bounded = qBound(0, index, static_cast<int>(candidates_.size()) - 1);
-    setSelectedTaskId(candidates_.at(bounded).toMap().value(QStringLiteral("id")).toString());
 }
 
 void WorklogMoveStore::move() {
@@ -81,7 +47,7 @@ void WorklogMoveStore::move() {
         return;
     }
     const WorklogItem original = *original_;
-    const QString destination = selectedId_;
+    const QString destination = destination_->selectedTaskId();
     setError(QString());
     setPending(true);
     const int session = session_;
@@ -99,66 +65,6 @@ void WorklogMoveStore::move() {
         }
         emit self->refreshRequested();
     });
-}
-
-void WorklogMoveStore::search() {
-    if (!original_) {
-        return;
-    }
-    const QString sourceTaskId = original_->taskId;
-    const int generation = ++searchGeneration_;
-    setSearchState(true, false);
-    refreshCanMove();
-    QPointer<WorklogMoveStore> self(this);
-    gateway_->moveCandidates(sourceTaskId, query_, [self, generation](const BridgeReply &reply) {
-        if (self && generation == self->searchGeneration_) {
-            self->acceptCandidates(reply);
-        }
-    });
-}
-
-void WorklogMoveStore::acceptCandidates(const BridgeReply &reply) {
-    if (!reply.ok || !reply.data.isArray()) {
-        // The old results stay visible, but they no longer answer the query.
-        setError(reply.ok ? tr("The task search could not be read") : reply.error);
-        setSearchState(false, false);
-        refreshCanMove();
-        return;
-    }
-    QVariantList next;
-    for (const auto &entry : reply.data.toArray()) {
-        const QJsonObject object = entry.toObject();
-        const QString id = object.value(QStringLiteral("id")).toString();
-        if (!id.isEmpty()) {
-            next.append(QVariantMap{{QStringLiteral("id"), id},
-                                    {QStringLiteral("name"), object.value(QStringLiteral("name")).toString()}});
-        }
-    }
-    candidates_ = next;
-    emit candidatesChanged();
-    // Keep the chosen task while it is still listed; otherwise the best match is chosen.
-    const bool stillListed = currentIndex() >= 0;
-    if (!stillListed) {
-        setSelectedTaskId(next.isEmpty() ? QString() : next.first().toMap().value(QStringLiteral("id")).toString());
-    }
-    setSearchState(false, true);
-    refreshCanMove();
-}
-
-void WorklogMoveStore::setSelectedTaskId(const QString &taskId) {
-    if (selectedId_ != taskId) {
-        selectedId_ = taskId;
-        emit selectionChanged();
-        refreshCanMove();
-    }
-}
-
-void WorklogMoveStore::setSearchState(bool searching, bool fresh) {
-    if (searching_ != searching || fresh_ != fresh) {
-        searching_ = searching;
-        fresh_ = fresh;
-        emit searchStateChanged();
-    }
 }
 
 void WorklogMoveStore::refreshCanMove() {

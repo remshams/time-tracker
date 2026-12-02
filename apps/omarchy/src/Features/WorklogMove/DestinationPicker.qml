@@ -10,7 +10,7 @@ import "../../Shared"
 ColumnLayout {
     id: root
 
-    // The WorklogMoveStore that holds the search and the chosen task.
+    // The WorklogDestinationSearch that holds the query, the candidates and the chosen task.
     required property var destination
     property int visibleRows: 6
 

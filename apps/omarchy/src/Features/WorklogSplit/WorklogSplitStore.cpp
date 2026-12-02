@@ -46,13 +46,13 @@ QDateTime offeredSplit(const WorklogItem &worklog, const QDateTime &now) {
 WorklogSplitStore::WorklogSplitStore(TrackerGateway *gateway, WorklogHistoryStore *history, DisplayClock *clock,
                                      QObject *parent)
     : QObject(parent), gateway_(gateway), history_(history), clock_(clock),
-      destination_(new WorklogMoveStore(gateway, history, this)) {
-    connect(destination_, &WorklogMoveStore::canMoveChanged, this, &WorklogSplitStore::refreshCanSplit);
-    connect(destination_, &WorklogMoveStore::selectionChanged, this, &WorklogSplitStore::previewChanged);
+      destination_(new WorklogDestinationSearch(gateway, this)) {
+    connect(destination_, &WorklogDestinationSearch::searchStateChanged, this, &WorklogSplitStore::refreshCanSplit);
+    connect(destination_, &WorklogDestinationSearch::selectionChanged, this, &WorklogSplitStore::refreshPreview);
     // The old message names the old draft, so every edit of the draft, including the choice of
     // the destination, drops it.
-    connect(destination_, &WorklogMoveStore::queryChanged, this, [this] { setError(QString()); });
-    connect(destination_, &WorklogMoveStore::selectionChanged, this, [this] { setError(QString()); });
+    connect(destination_, &WorklogDestinationSearch::queryChanged, this, [this] { setError(QString()); });
+    connect(destination_, &WorklogDestinationSearch::selectionChanged, this, [this] { setError(QString()); });
     connect(clock_, &DisplayClock::ticked, this, [this] {
         // A running worklog ends now, so its later half grows and a typed time can become valid.
         if (active_ && running()) {
@@ -166,6 +166,12 @@ void WorklogSplitStore::setMoving(bool moving) {
     }
     moving_ = moving;
     setError(QString());
+    // The search only matters while a half moves, so a dialog without a move never asks the core.
+    if (!moving_) {
+        destination_->reset();
+    } else if (active_) {
+        destination_->begin(sourceTaskId());
+    }
     emit moveChanged();
     refreshPreview();
 }
@@ -182,7 +188,7 @@ void WorklogSplitStore::setMovedHalf(const QString &half) {
 }
 
 bool WorklogSplitStore::canSplit() const {
-    return active_ && !pending_ && valid() && (!moving_ || destination_->canMove());
+    return active_ && !pending_ && valid() && (!moving_ || destination_->fresh() && destination_->currentIndex() >= 0);
 }
 
 bool WorklogSplitStore::begin(const QString &worklogId) {
@@ -205,7 +211,7 @@ bool WorklogSplitStore::begin(const QString &worklogId) {
     movedHalf_ = QStringLiteral("later");
     setPending(false);
     setError(QString());
-    destination_->begin(worklogId);
+    destination_->reset();
     emit begun();
     emit fieldsChanged();
     emit moveChanged();

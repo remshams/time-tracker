@@ -20,7 +20,7 @@ BridgeReply candidates(const QList<QPair<QString, QString>> &tasks) {
 }
 
 QString idAt(const WorklogMoveStore &store, int index) {
-    return store.candidates().at(index).toMap().value(QStringLiteral("id")).toString();
+    return store.destination()->candidates().at(index).toMap().value(QStringLiteral("id")).toString();
 }
 
 // A fixture with the two worklogs the tests move: `w1` completed and `w2` running.
@@ -68,19 +68,19 @@ private slots:
         QCOMPARE(f.store.end(), QDateTime::fromString(endText, Qt::ISODateWithMs));
         QCOMPARE(f.gateway.count("moveCandidates"), 1);
         QCOMPARE(f.gateway.lastArgs("moveCandidates"), (QStringList{"task-a", QString()}));
-        QVERIFY(f.store.searching());
-        QVERIFY(!f.store.fresh());
+        QVERIFY(f.store.destination()->searching());
+        QVERIFY(!f.store.destination()->fresh());
         QVERIFY(!f.store.canMove());
 
         f.gateway.respond("moveCandidates", betaAndGamma());
 
-        QCOMPARE(f.store.candidates().size(), 2);
+        QCOMPARE(f.store.destination()->candidates().size(), 2);
         QCOMPARE(idAt(f.store, 0), QStringLiteral("task-b"));
-        QCOMPARE(f.store.candidates().at(0).toMap().value("name").toString(), QStringLiteral("Beta"));
-        QCOMPARE(f.store.selectedTaskId(), QStringLiteral("task-b"));
-        QCOMPARE(f.store.currentIndex(), 0);
-        QVERIFY(!f.store.searching());
-        QVERIFY(f.store.fresh());
+        QCOMPARE(f.store.destination()->candidates().at(0).toMap().value("name").toString(), QStringLiteral("Beta"));
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-b"));
+        QCOMPARE(f.store.destination()->currentIndex(), 0);
+        QVERIFY(!f.store.destination()->searching());
+        QVERIFY(f.store.destination()->fresh());
         QVERIFY(f.store.canMove());
     }
 
@@ -109,14 +109,14 @@ private slots:
     void eachQueryChangeSendsOneSearch() {
         MoveFixture f;
         f.openWithResults();
-        QSignalSpy queryChanged(&f.store, &WorklogMoveStore::queryChanged);
+        QSignalSpy queryChanged(f.store.destination(), &WorklogDestinationSearch::queryChanged);
 
-        f.store.setQuery("be");
-        f.store.setQuery("be"); // The same text sends nothing.
-        f.store.setQuery("bet");
+        f.store.destination()->setQuery("be");
+        f.store.destination()->setQuery("be"); // The same text sends nothing.
+        f.store.destination()->setQuery("bet");
 
         QCOMPARE(queryChanged.count(), 2);
-        QCOMPARE(f.store.query(), QStringLiteral("bet"));
+        QCOMPARE(f.store.destination()->query(), QStringLiteral("bet"));
         QCOMPARE(f.gateway.count("moveCandidates"), 3);
         QCOMPARE(f.search(1).args, (QStringList{"task-a", "be"}));
         QCOMPARE(f.search(2).args, (QStringList{"task-a", "bet"}));
@@ -125,31 +125,31 @@ private slots:
     void answersForAnOlderQueryAreDropped() {
         MoveFixture f;
         QVERIFY(f.store.begin("w1"));
-        f.store.setQuery("b");
-        f.store.setQuery("be");
+        f.store.destination()->setQuery("b");
+        f.store.destination()->setQuery("be");
         QCOMPARE(f.gateway.count("moveCandidates"), 3);
 
         // The newest answer arrives first, then the two older ones.
         f.search(2).done(candidates({{"task-b", "Beta"}}));
-        QCOMPARE(f.store.candidates().size(), 1);
+        QCOMPARE(f.store.destination()->candidates().size(), 1);
         f.search(1).done(betaAndGamma());
         f.search(0).done(candidates({}));
 
-        QCOMPARE(f.store.candidates().size(), 1);
+        QCOMPARE(f.store.destination()->candidates().size(), 1);
         QCOMPARE(idAt(f.store, 0), QStringLiteral("task-b"));
-        QVERIFY(f.store.fresh());
-        QVERIFY(!f.store.searching());
+        QVERIFY(f.store.destination()->fresh());
+        QVERIFY(!f.store.destination()->searching());
     }
 
     void aFailureForAnOlderQueryDoesNotShowAnError() {
         MoveFixture f;
         QVERIFY(f.store.begin("w1"));
-        f.store.setQuery("be");
+        f.store.destination()->setQuery("be");
 
         f.search(0).done(BridgeReply::failure("offline"));
 
         QVERIFY(f.store.error().isEmpty());
-        QVERIFY(f.store.searching());
+        QVERIFY(f.store.destination()->searching());
     }
 
     void priorResultsStayWhileASearchRunsButTheMoveWaits() {
@@ -157,87 +157,87 @@ private slots:
         f.openWithResults();
         QSignalSpy canMoveChanged(&f.store, &WorklogMoveStore::canMoveChanged);
 
-        f.store.setQuery("g");
+        f.store.destination()->setQuery("g");
 
-        QCOMPARE(f.store.candidates().size(), 2);
-        QVERIFY(f.store.searching());
-        QVERIFY(!f.store.fresh());
+        QCOMPARE(f.store.destination()->candidates().size(), 2);
+        QVERIFY(f.store.destination()->searching());
+        QVERIFY(!f.store.destination()->fresh());
         QVERIFY(!f.store.canMove());
         QCOMPARE(canMoveChanged.count(), 1);
         f.store.move();
         QCOMPARE(f.gateway.count("moveWorklog"), 0);
         // The user can still pick from the old results while the search runs.
-        f.store.moveSelection(1);
-        QCOMPARE(f.store.selectedTaskId(), QStringLiteral("task-c"));
+        f.store.destination()->moveSelection(1);
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-c"));
 
         f.gateway.respond("moveCandidates", candidates({{"task-c", "Gamma"}}));
 
-        QVERIFY(f.store.fresh());
+        QVERIFY(f.store.destination()->fresh());
         QVERIFY(f.store.canMove());
-        QCOMPARE(f.store.selectedTaskId(), QStringLiteral("task-c"));
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-c"));
         QCOMPARE(canMoveChanged.count(), 2);
     }
 
     void theChosenTaskStaysWhileListedAndOtherwiseTheBestMatchIsChosen() {
         MoveFixture f;
         f.openWithResults();
-        f.store.moveSelection(1);
-        QCOMPARE(f.store.selectedTaskId(), QStringLiteral("task-c"));
+        f.store.destination()->moveSelection(1);
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-c"));
 
-        f.store.setQuery("a");
+        f.store.destination()->setQuery("a");
         f.gateway.respond("moveCandidates", candidates({{"task-b", "Beta"}, {"task-c", "Gamma"}, {"task-d", "Delta"}}));
-        QCOMPARE(f.store.selectedTaskId(), QStringLiteral("task-c"));
-        QCOMPARE(f.store.currentIndex(), 1);
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-c"));
+        QCOMPARE(f.store.destination()->currentIndex(), 1);
 
-        f.store.setQuery("d");
+        f.store.destination()->setQuery("d");
         f.gateway.respond("moveCandidates", candidates({{"task-d", "Delta"}}));
-        QCOMPARE(f.store.selectedTaskId(), QStringLiteral("task-d"));
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-d"));
 
-        f.store.setQuery("zzz");
+        f.store.destination()->setQuery("zzz");
         f.gateway.respond("moveCandidates", candidates({}));
-        QVERIFY(f.store.candidates().isEmpty());
-        QVERIFY(f.store.selectedTaskId().isEmpty());
-        QCOMPARE(f.store.currentIndex(), -1);
-        QVERIFY(f.store.fresh());
+        QVERIFY(f.store.destination()->candidates().isEmpty());
+        QVERIFY(f.store.destination()->selectedTaskId().isEmpty());
+        QCOMPARE(f.store.destination()->currentIndex(), -1);
+        QVERIFY(f.store.destination()->fresh());
         QVERIFY(!f.store.canMove());
     }
 
     void selectionStopsAtTheEnds() {
         MoveFixture f;
         f.openWithResults();
-        QSignalSpy selection(&f.store, &WorklogMoveStore::selectionChanged);
+        QSignalSpy selection(f.store.destination(), &WorklogDestinationSearch::selectionChanged);
 
-        f.store.moveSelection(-1);
-        QCOMPARE(f.store.currentIndex(), 0);
+        f.store.destination()->moveSelection(-1);
+        QCOMPARE(f.store.destination()->currentIndex(), 0);
         QCOMPARE(selection.count(), 0);
-        f.store.moveSelection(1);
-        f.store.moveSelection(1);
-        QCOMPARE(f.store.currentIndex(), 1);
+        f.store.destination()->moveSelection(1);
+        f.store.destination()->moveSelection(1);
+        QCOMPARE(f.store.destination()->currentIndex(), 1);
         QCOMPARE(selection.count(), 1);
-        f.store.select(0);
-        QCOMPARE(f.store.selectedTaskId(), QStringLiteral("task-b"));
-        f.store.select(99);
-        QCOMPARE(f.store.selectedTaskId(), QStringLiteral("task-c"));
-        f.store.select(-5);
-        QCOMPARE(f.store.selectedTaskId(), QStringLiteral("task-b"));
+        f.store.destination()->select(0);
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-b"));
+        f.store.destination()->select(99);
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-c"));
+        f.store.destination()->select(-5);
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-b"));
     }
 
     void selectionDoesNothingWithoutCandidates() {
         MoveFixture f;
         QVERIFY(f.store.begin("w1"));
-        QSignalSpy selection(&f.store, &WorklogMoveStore::selectionChanged);
+        QSignalSpy selection(f.store.destination(), &WorklogDestinationSearch::selectionChanged);
 
-        f.store.moveSelection(1);
-        f.store.select(0);
+        f.store.destination()->moveSelection(1);
+        f.store.destination()->select(0);
 
         QCOMPARE(selection.count(), 0);
-        QCOMPARE(f.store.currentIndex(), -1);
+        QCOMPARE(f.store.destination()->currentIndex(), -1);
     }
 
     void moveSendsTheOriginalTaskAndTimestampsAndSucceeds() {
         MoveFixture f;
         f.openWithResults();
-        f.store.moveSelection(1);
+        f.store.destination()->moveSelection(1);
         QSignalSpy moved(&f.store, &WorklogMoveStore::moved);
         QSignalSpy refresh(&f.store, &WorklogMoveStore::refreshRequested);
         QSignalSpy pendingChanged(&f.store, &WorklogMoveStore::pendingChanged);
@@ -274,7 +274,7 @@ private slots:
     void aRefusedMoveKeepsTheSearchAndTheSelection() {
         MoveFixture f;
         f.openWithResults();
-        f.store.setQuery("ga");
+        f.store.destination()->setQuery("ga");
         f.gateway.respond("moveCandidates", candidates({{"task-c", "Gamma"}}));
         QSignalSpy moved(&f.store, &WorklogMoveStore::moved);
         QSignalSpy refresh(&f.store, &WorklogMoveStore::refreshRequested);
@@ -284,14 +284,14 @@ private slots:
 
         QCOMPARE(f.store.error(), QStringLiteral("The worklog overlaps another one"));
         QVERIFY(!f.store.pending());
-        QCOMPARE(f.store.query(), QStringLiteral("ga"));
-        QCOMPARE(f.store.selectedTaskId(), QStringLiteral("task-c"));
+        QCOMPARE(f.store.destination()->query(), QStringLiteral("ga"));
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-c"));
         QVERIFY(f.store.canMove());
         QCOMPARE(moved.count(), 0);
         QCOMPARE(refresh.count(), 1);
 
         // Working on the search again clears the old message.
-        f.store.setQuery("gam");
+        f.store.destination()->setQuery("gam");
         QVERIFY(f.store.error().isEmpty());
     }
 
@@ -325,17 +325,17 @@ private slots:
     void aFailedSearchKeepsTheOldResultsButBlocksTheMove() {
         MoveFixture f;
         f.openWithResults();
-        f.store.setQuery("b");
+        f.store.destination()->setQuery("b");
 
         f.gateway.respond("moveCandidates", BridgeReply::failure("The tracker is unavailable"));
 
         QCOMPARE(f.store.error(), QStringLiteral("The tracker is unavailable"));
-        QCOMPARE(f.store.candidates().size(), 2);
-        QVERIFY(!f.store.searching());
-        QVERIFY(!f.store.fresh());
+        QCOMPARE(f.store.destination()->candidates().size(), 2);
+        QVERIFY(!f.store.destination()->searching());
+        QVERIFY(!f.store.destination()->fresh());
         QVERIFY(!f.store.canMove());
 
-        f.store.setQuery("be");
+        f.store.destination()->setQuery("be");
         QVERIFY(f.store.error().isEmpty());
         f.gateway.respond("moveCandidates", betaAndGamma());
         QVERIFY(f.store.canMove());
@@ -348,7 +348,7 @@ private slots:
         f.gateway.respond("moveCandidates", BridgeReply::success(QJsonObject()));
 
         QVERIFY(f.store.error().contains(QStringLiteral("could not be read")));
-        QVERIFY(!f.store.fresh());
+        QVERIFY(!f.store.destination()->fresh());
         QVERIFY(!f.store.canMove());
     }
 
@@ -358,7 +358,7 @@ private slots:
 
         f.gateway.respond("moveCandidates", candidates({{"", "Nameless"}, {"task-b", "Beta"}}));
 
-        QCOMPARE(f.store.candidates().size(), 1);
+        QCOMPARE(f.store.destination()->candidates().size(), 1);
         QCOMPARE(idAt(f.store, 0), QStringLiteral("task-b"));
     }
 
@@ -368,10 +368,10 @@ private slots:
 
         f.store.cancel();
         f.gateway.respond("moveCandidates", betaAndGamma());
-        f.store.setQuery("b");
+        f.store.destination()->setQuery("b");
 
-        QVERIFY(f.store.candidates().isEmpty());
-        QVERIFY(!f.store.searching());
+        QVERIFY(f.store.destination()->candidates().isEmpty());
+        QVERIFY(!f.store.destination()->searching());
         QVERIFY(!f.store.canMove());
         QCOMPARE(f.gateway.count("moveCandidates"), 1);
         f.store.move();
@@ -412,7 +412,7 @@ private slots:
     void aNewDialogStartsClean() {
         MoveFixture f;
         f.openWithResults();
-        f.store.setQuery("g");
+        f.store.destination()->setQuery("g");
         f.gateway.respond("moveCandidates", betaAndGamma());
         f.store.move();
         f.gateway.respond("moveWorklog", BridgeReply::failure("Conflict"));
@@ -421,9 +421,9 @@ private slots:
         QVERIFY(f.store.begin("w1"));
 
         QVERIFY(f.store.error().isEmpty());
-        QVERIFY(f.store.query().isEmpty());
-        QVERIFY(f.store.candidates().isEmpty());
-        QVERIFY(f.store.selectedTaskId().isEmpty());
+        QVERIFY(f.store.destination()->query().isEmpty());
+        QVERIFY(f.store.destination()->candidates().isEmpty());
+        QVERIFY(f.store.destination()->selectedTaskId().isEmpty());
         QVERIFY(!f.store.canMove());
         QCOMPARE(f.gateway.lastArgs("moveCandidates"), (QStringList{"task-a", QString()}));
     }
@@ -434,7 +434,7 @@ private slots:
         QVERIFY(store->begin("w1"));
         f.gateway.respond("moveCandidates", betaAndGamma());
         store->move();
-        store->setQuery("b");
+        store->destination()->setQuery("b");
 
         delete store;
 
