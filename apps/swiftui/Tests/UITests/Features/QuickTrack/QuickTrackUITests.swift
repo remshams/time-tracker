@@ -144,8 +144,16 @@ class QuickTrackUITests: TrackerUITestCase {
     }
 
     func testCopyKeysAndContextMenuCopyTheTasksValues() throws {
+        // The copied values are pinned, so today must already hold the whole 1h 23m 45s. `completedToday` would
+        // shorten the worklog in the first hours after midnight.
+        let duration: TimeInterval = 5_025
+        let now = Date()
+        let end = now.addingTimeInterval(-60)
+        try XCTSkipIf(
+            end.addingTimeInterval(-duration) < Calendar.current.startOfDay(for: now),
+            "Less than 1h 25m of today has passed, so today can't hold the pinned duration yet.")
         let task = try fixture.create("Planning")
-        _ = try completedToday(task, duration: 5_025)
+        _ = try fixture.completed(task, start: end.addingTimeInterval(-duration), end: end)
         launch()
         try withRestoredClipboard {
             openQuickTrack()
