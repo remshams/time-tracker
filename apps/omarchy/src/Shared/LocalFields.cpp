@@ -33,7 +33,13 @@ std::optional<QDateTime> parse(const QString &dateText, const QString &timeText)
     if (!day.isValid() || !clock.isValid()) {
         return std::nullopt;
     }
-    return QDateTime(day, clock, QTimeZone::LocalTime);
+    // Qt moves a time that a daylight-saving gap skips, such as 02:30 when the clocks jump from 02:00 to 03:00, to a
+    // valid instant with another clock time. Such a time names no instant, so it can't be read.
+    const QDateTime value(day, clock, QTimeZone::LocalTime);
+    if (!value.isValid() || value.date() != day || value.time() != clock) {
+        return std::nullopt;
+    }
+    return value;
 }
 
 } // namespace LocalFields
