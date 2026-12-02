@@ -45,8 +45,8 @@ public:
     // Cancels and clears the query, the candidates, the choice and the error.
     void reset();
     // Selects the previous or next candidate, stopping at the ends.
-    void moveSelection(int step);
-    void select(int index);
+    Q_INVOKABLE void moveSelection(int step);
+    Q_INVOKABLE void select(int index);
 
 signals:
     void queryChanged();

@@ -234,6 +234,17 @@ private slots:
         QCOMPARE(f.store.destination()->currentIndex(), -1);
     }
 
+    // The picker calls these from QML, which only reaches invokable methods.
+    void thePickerCanChangeTheSelectionFromQml() {
+        MoveFixture f;
+        f.openWithResults();
+
+        QVERIFY(QMetaObject::invokeMethod(f.store.destination(), "select", Q_ARG(int, 1)));
+        QCOMPARE(f.store.destination()->currentIndex(), 1);
+        QVERIFY(QMetaObject::invokeMethod(f.store.destination(), "moveSelection", Q_ARG(int, -1)));
+        QCOMPARE(f.store.destination()->currentIndex(), 0);
+    }
+
     void moveSendsTheOriginalTaskAndTimestampsAndSucceeds() {
         MoveFixture f;
         f.openWithResults();
