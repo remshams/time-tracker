@@ -352,6 +352,8 @@ impl Backend {
             occurred_at,
         ));
         self.record_write_completion();
+        // A split reports failures with the move error kinds on purpose, so both apps handle
+        // split and move failures the same way.
         result.map_err(|error| match movement {
             // The remote client rejects an invalid split before sending it,
             // so the cached state is still current.
