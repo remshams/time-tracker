@@ -8,7 +8,7 @@
 #include "Contracts/BridgeReply.h"
 #include "Contracts/Models.h"
 // The destination property needs the complete type.
-#include "Features/WorklogMove/WorklogMoveStore.h"
+#include "Features/WorklogMove/WorklogDestinationSearch.h"
 
 class DisplayClock;
 class TrackerGateway;
@@ -45,8 +45,9 @@ class WorklogSplitStore : public QObject {
     Q_PROPERTY(bool moving READ moving WRITE setMoving NOTIFY moveChanged)
     // "earlier" or "later".
     Q_PROPERTY(QString movedHalf READ movedHalf WRITE setMovedHalf NOTIFY moveChanged)
-    // The search for the moved half's task, the same one the move dialog uses.
-    Q_PROPERTY(WorklogMoveStore *destination READ destination CONSTANT)
+    // The search for the moved half's task, the same one the move dialog uses. It runs only
+    // while a half moves.
+    Q_PROPERTY(WorklogDestinationSearch *destination READ destination CONSTANT)
     Q_PROPERTY(bool canSplit READ canSplit NOTIFY canSplitChanged)
     Q_PROPERTY(bool pending READ pending NOTIFY pendingChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -80,7 +81,7 @@ public:
     void setMoving(bool moving);
     QString movedHalf() const { return movedHalf_; }
     void setMovedHalf(const QString &half);
-    WorklogMoveStore *destination() const { return destination_; }
+    WorklogDestinationSearch *destination() const { return destination_; }
     bool canSplit() const;
     bool pending() const { return pending_; }
     QString error() const { return error_; }
@@ -123,7 +124,7 @@ private:
     TrackerGateway *gateway_;
     WorklogHistoryStore *history_;
     DisplayClock *clock_;
-    WorklogMoveStore *destination_;
+    WorklogDestinationSearch *destination_;
     std::optional<WorklogItem> original_;
     // The offered split time and the texts that show it. Untouched fields send exactly this
     // instant, so a time in a repeated daylight-saving hour isn't read as the other one.

@@ -33,9 +33,10 @@ struct SplitFixture : WorklogFixture {
 
     explicit SplitFixture(const QList<QJsonObject> &worklogs) { showHistory(worklogs); }
 
-    // Opens a worklog and answers the destination search.
+    // Opens a worklog, turns the move on and answers the destination search.
     void openWithDestinations(const QString &worklogId = QStringLiteral("w1")) {
         QVERIFY(store.begin(worklogId));
+        store.setMoving(true);
         QVERIFY(gateway.respond("moveCandidates", betaAndGamma()));
     }
 };
@@ -75,8 +76,51 @@ private slots:
         QCOMPARE(f.store.movedHalf(), QStringLiteral("later"));
         QVERIFY(!f.store.pending());
         QVERIFY(f.store.error().isEmpty());
+        QCOMPARE(f.gateway.count("moveCandidates"), 0);
+    }
+
+    void theDestinationSearchStartsWhenTheMoveTurnsOn() {
+        SplitFixture f;
+        QVERIFY(f.store.begin("w1"));
+        QCOMPARE(f.gateway.count("moveCandidates"), 0);
+        QVERIFY(!f.store.destination()->searching());
+
+        f.store.setMoving(true);
+
         QCOMPARE(f.gateway.count("moveCandidates"), 1);
         QCOMPARE(f.gateway.lastArgs("moveCandidates"), (QStringList{"task-a", QString()}));
+        QVERIFY(f.store.destination()->searching());
+
+        f.store.setMoving(true);
+        f.store.setMovedHalf("earlier");
+        QCOMPARE(f.gateway.count("moveCandidates"), 1);
+    }
+
+    void turningTheMoveOffDropsTheSearch() {
+        SplitFixture f;
+        QVERIFY(f.store.begin("w1"));
+        f.store.setMoving(true);
+
+        f.store.setMoving(false);
+        f.gateway.respond("moveCandidates", betaAndGamma());
+
+        QVERIFY(!f.store.destination()->searching());
+        QVERIFY(f.store.destination()->candidates().isEmpty());
+
+        f.store.setMoving(true);
+        QCOMPARE(f.gateway.count("moveCandidates"), 2);
+        QVERIFY(f.store.destination()->searching());
+    }
+
+    void aDialogWithoutAMoveNeverAsksTheCore() {
+        SplitFixture f;
+        QVERIFY(f.store.begin("w1"));
+        f.store.setSplitTime("09:30");
+        f.store.setMovedHalf("earlier");
+        f.store.split();
+        f.store.cancel();
+
+        QCOMPARE(f.gateway.count("moveCandidates"), 0);
     }
 
     void beginRefusesAWorklogThatIsNotShown() {
@@ -397,10 +441,11 @@ private slots:
 
     void theChosenHalfMovesToTheDestination() {
         SplitFixture f;
-        f.openWithDestinations();
+        QVERIFY(f.store.begin("w1"));
         QSignalSpy moveChanged(&f.store, &WorklogSplitStore::moveChanged);
 
         f.store.setMoving(true);
+        f.gateway.respond("moveCandidates", betaAndGamma());
 
         QCOMPARE(moveChanged.count(), 1);
         QCOMPARE(f.store.earlierTaskId(), QStringLiteral("task-a"));
@@ -458,14 +503,15 @@ private slots:
     void aFailedSearchBlocksOnlyAMovingSplit() {
         SplitFixture f;
         QVERIFY(f.store.begin("w1"));
+        f.store.setMoving(true);
 
         f.gateway.respond("moveCandidates", BridgeReply::failure("The tracker is unavailable"));
 
         QCOMPARE(f.store.destination()->error(), QStringLiteral("The tracker is unavailable"));
         QVERIFY(f.store.error().isEmpty());
-        QVERIFY(f.store.canSplit());
-        f.store.setMoving(true);
         QVERIFY(!f.store.canSplit());
+        f.store.setMoving(false);
+        QVERIFY(f.store.canSplit());
     }
 
     void splitSendsTheReviewedWorklogAndTheTimeAndSucceeds() {
@@ -645,7 +691,7 @@ private slots:
         f.gateway.respond("splitWorklog", BridgeReply::failure("The worklog overlaps another one", "worklog_overlap"));
 
         f.store.setSplitTime(f.store.splitTime());
-        f.store.setMoving(false);
+        f.store.setMoving(true);
         f.store.setMovedHalf("later");
         f.store.setMovedHalf("sideways");
 
@@ -755,6 +801,7 @@ private slots:
         SplitFixture f;
         auto *store = new WorklogSplitStore(&f.gateway, &f.history, &f.clock);
         QVERIFY(store->begin("w1"));
+        store->setMoving(true);
         f.gateway.respond("moveCandidates", betaAndGamma());
         store->split();
         store->destination()->setQuery("b");
