@@ -220,8 +220,8 @@ pub(crate) fn update_worklog_error(error: rusqlite::Error, id: WorklogId) -> Sto
     }
 }
 
-/// Maps an error raised while moving a worklog to another task.
-pub(crate) fn move_worklog_error(
+/// Maps an error raised while a move or a split gives a worklog a destination task.
+pub(crate) fn worklog_destination_error(
     error: rusqlite::Error,
     id: WorklogId,
     destination_task_id: TaskId,

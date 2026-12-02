@@ -110,7 +110,11 @@ fn shorten_to_earlier_half_on(
             Some(_) => StorageError::WorklogChanged { id },
         }),
         Ok(_) => Err(StorageError::CorruptData("worklog update count")),
-        Err(sql_error) => Err(error::move_worklog_error(sql_error, id, earlier.task_id())),
+        Err(sql_error) => Err(error::worklog_destination_error(
+            sql_error,
+            id,
+            earlier.task_id(),
+        )),
     }
 }
 
@@ -349,7 +353,7 @@ impl SqliteRepository {
                 Err(error::constraint("a worklog must move to a different task"))
             }
             Ok(_) => Err(StorageError::CorruptData("worklog update count")),
-            Err(sql_error) => Err(error::move_worklog_error(
+            Err(sql_error) => Err(error::worklog_destination_error(
                 sql_error,
                 id,
                 destination_task_id,
