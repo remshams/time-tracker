@@ -207,6 +207,14 @@ fn split_rejects_invalid_arguments_before_writing() {
             None,
             "Invalid split half",
         ),
+        (inside.as_str(), Some("Later"), None, "Invalid split half"),
+        (
+            inside.as_str(),
+            Some("\"later\""),
+            None,
+            "Invalid split half",
+        ),
+        (inside.as_str(), Some(""), None, "Invalid split half"),
         (
             inside.as_str(),
             Some("later"),
