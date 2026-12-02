@@ -286,6 +286,33 @@ private slots:
         QCOMPARE(f.store.splitAt(), utc("2026-10-25T01:30:00.000Z"));
     }
 
+    void aTimeTheDaylightSavingGapSkipsCannotBeRead() {
+        const QByteArray previousZone = qgetenv("TZ");
+        qputenv("TZ", "Europe/Berlin");
+        tzset();
+        const auto restoreZone = qScopeGuard([previousZone] {
+            qputenv("TZ", previousZone);
+            tzset();
+        });
+        // 01:00 to 05:00 local on the night the clocks jump from 02:00 to 03:00.
+        SplitFixture f(only("2026-03-29T00:00:00.000Z", "2026-03-29T03:00:00.000Z"));
+        QVERIFY(f.store.begin("w1"));
+        QVERIFY(!f.store.needsDate());
+
+        f.store.setSplitTime("02:30");
+
+        QVERIFY(!f.store.splitAt().isValid());
+        QVERIFY(!f.store.valid());
+        QVERIFY(!f.store.canSplit());
+        QCOMPARE(f.store.validationMessage(), QStringLiteral("Enter the time as HH:MM, for example 09:30."));
+
+        f.store.setSplitTime("03:30");
+        QCOMPARE(f.store.splitAt(), utc("2026-03-29T01:30:00.000Z"));
+        QVERIFY(f.store.valid());
+        f.store.setSplitTime("01:59");
+        QCOMPARE(f.store.splitAt(), utc("2026-03-29T00:59:00.000Z"));
+    }
+
     void aRunningWorklogOffersTheCurrentMinute() {
         SplitFixture f;
         f.now = utc("2026-11-20T12:00:20.000Z");
