@@ -352,6 +352,22 @@ private slots:
         QVERIFY(f.store.canMove());
     }
 
+    void aRepeatedSearchFailureShowsAgain() {
+        MoveFixture f;
+        f.openWithResults();
+        f.store.destination()->setQuery("b");
+        f.gateway.respond("moveCandidates", BridgeReply::failure("The tracker is unavailable"));
+        QCOMPARE(f.store.error(), QStringLiteral("The tracker is unavailable"));
+
+        // Typing clears the message, and the next search fails the same way.
+        f.store.destination()->setQuery("be");
+        QVERIFY(f.store.error().isEmpty());
+        f.gateway.respond("moveCandidates", BridgeReply::failure("The tracker is unavailable"));
+
+        QCOMPARE(f.store.error(), QStringLiteral("The tracker is unavailable"));
+        QVERIFY(!f.store.canMove());
+    }
+
     void anUnreadableSearchAnswerIsAnError() {
         MoveFixture f;
         QVERIFY(f.store.begin("w1"));

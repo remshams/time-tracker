@@ -508,9 +508,26 @@ private slots:
         f.gateway.respond("moveCandidates", BridgeReply::failure("The tracker is unavailable"));
 
         QCOMPARE(f.store.destination()->error(), QStringLiteral("The tracker is unavailable"));
-        QVERIFY(f.store.error().isEmpty());
+        QCOMPARE(f.store.error(), QStringLiteral("The tracker is unavailable"));
         QVERIFY(!f.store.canSplit());
         f.store.setMoving(false);
+        QVERIFY(f.store.destination()->error().isEmpty());
+        QVERIFY(f.store.error().isEmpty());
+        QVERIFY(f.store.canSplit());
+    }
+
+    void aNewSearchClearsTheOldSearchError() {
+        SplitFixture f;
+        QVERIFY(f.store.begin("w1"));
+        f.store.setMoving(true);
+        f.gateway.respond("moveCandidates", BridgeReply::failure("The tracker is unavailable"));
+        QCOMPARE(f.store.error(), QStringLiteral("The tracker is unavailable"));
+
+        f.store.destination()->setQuery("be");
+        f.gateway.respond("moveCandidates", betaAndGamma());
+
+        QVERIFY(f.store.destination()->error().isEmpty());
+        QVERIFY(f.store.error().isEmpty());
         QVERIFY(f.store.canSplit());
     }
 

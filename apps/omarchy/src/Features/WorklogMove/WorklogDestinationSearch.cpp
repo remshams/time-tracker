@@ -77,6 +77,8 @@ void WorklogDestinationSearch::select(int index) {
 
 void WorklogDestinationSearch::search() {
     const int generation = ++generation_;
+    // A new search starts without the old failure, so an identical failure shows again.
+    setError(QString());
     setSearchState(true, false);
     QPointer<WorklogDestinationSearch> self(this);
     gateway_->moveCandidates(sourceTaskId_, query_, [self, generation](const BridgeReply &reply) {

@@ -70,8 +70,7 @@ TrackerDialog {
     primaryText: qsTr("Split")
     primaryEnabled: worklogSplit.canSplit
     busy: worklogSplit.pending
-    // A failed task search only matters while a half moves.
-    error: worklogSplit.error.length > 0 ? worklogSplit.error : worklogSplit.moving ? worklogSplit.destination.error : ""
+    error: worklogSplit.error
     dialogWidth: Tokens.size.wideDialogWidth
 
     onAccepted: worklogSplit.split()
