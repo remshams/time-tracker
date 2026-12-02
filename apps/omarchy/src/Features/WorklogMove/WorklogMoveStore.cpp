@@ -16,7 +16,7 @@ WorklogMoveStore::WorklogMoveStore(TrackerGateway *gateway, WorklogHistoryStore 
 }
 
 bool WorklogMoveStore::canMove() const {
-    return active_ && destination_->fresh() && !pending_ && destination_->currentIndex() >= 0;
+    return destination_->fresh() && !pending_ && destination_->currentIndex() >= 0;
 }
 
 bool WorklogMoveStore::begin(const QString &worklogId) {
@@ -26,20 +26,16 @@ bool WorklogMoveStore::begin(const QString &worklogId) {
     }
     ++session_;
     original_ = item;
-    active_ = true;
     setPending(false);
     setError(QString());
     emit begun();
     destination_->begin(item->taskId);
-    refreshCanMove();
     return true;
 }
 
 void WorklogMoveStore::cancel() {
     ++session_;
-    active_ = false;
-    destination_->cancel();
-    refreshCanMove();
+    destination_->reset();
 }
 
 void WorklogMoveStore::move() {

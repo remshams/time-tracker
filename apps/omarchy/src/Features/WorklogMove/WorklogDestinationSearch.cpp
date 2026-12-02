@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QVariantMap>
 
+#include "Contracts/BridgeReply.h"
 #include "Contracts/TrackerGateway.h"
 
 WorklogDestinationSearch::WorklogDestinationSearch(TrackerGateway *gateway, QObject *parent)
@@ -29,26 +30,16 @@ int WorklogDestinationSearch::currentIndex() const {
 }
 
 void WorklogDestinationSearch::begin(const QString &sourceTaskId) {
+    reset();
     sourceTaskId_ = sourceTaskId;
     active_ = true;
-    query_.clear();
-    candidates_.clear();
-    selectedId_.clear();
-    setError(QString());
-    emit queryChanged();
-    emit candidatesChanged();
-    emit selectionChanged();
     search();
 }
 
-void WorklogDestinationSearch::cancel() {
+void WorklogDestinationSearch::reset() {
     ++generation_;
     active_ = false;
     setSearchState(false, false);
-}
-
-void WorklogDestinationSearch::reset() {
-    cancel();
     const bool hadQuery = !query_.isEmpty();
     const bool hadCandidates = !candidates_.isEmpty();
     query_.clear();
@@ -107,8 +98,7 @@ void WorklogDestinationSearch::acceptCandidates(const BridgeReply &reply) {
     candidates_ = next;
     emit candidatesChanged();
     // Keep the chosen task while it is still listed; otherwise the best match is chosen.
-    const bool stillListed = currentIndex() >= 0;
-    if (!stillListed) {
+    if (currentIndex() < 0) {
         setSelectedTaskId(next.isEmpty() ? QString() : next.first().toMap().value(QStringLiteral("id")).toString());
     }
     setSearchState(false, true);
