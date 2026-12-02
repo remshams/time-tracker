@@ -4,7 +4,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tracker_application::{ApplicationFailureCategory, WorklogCursor};
 use tracker_domain::{TaskId, Worklog, WorklogSplitHalf, WorklogSplitMove, WorklogTimes};
-use tracker_protocol::{WorklogCursorDto, parse_worklog_cursor};
+use tracker_protocol::{WorklogCursorDto, WorklogSplitHalfDto, parse_worklog_cursor};
 
 use crate::Bridge;
 use crate::backend::BridgeError;
@@ -200,14 +200,12 @@ pub unsafe extern "C" fn tt_bridge_split_worklog_at(
             }
             let movement = moved_half
                 .map(|half| {
-                    let half = match half.as_str() {
-                        "earlier" => WorklogSplitHalf::Earlier,
-                        "later" => WorklogSplitHalf::Later,
-                        _ => return Err(BridgeError::from("Invalid split half".to_owned())),
-                    };
+                    let half = serde_json::from_value::<WorklogSplitHalfDto>(Value::String(half))
+                        .map(WorklogSplitHalf::from)
+                        .map_err(|_| BridgeError::from("Invalid split half".to_owned()))?;
                     let destination_task_id =
                         read_text(destination_task_id, "Invalid destination task ID")?;
-                    Ok(WorklogSplitMove {
+                    Ok::<_, BridgeError>(WorklogSplitMove {
                         half,
                         destination_task_id,
                     })
