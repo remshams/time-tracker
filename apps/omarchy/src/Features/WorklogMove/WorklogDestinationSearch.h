@@ -4,8 +4,7 @@
 #include <QString>
 #include <QVariantList>
 
-#include "Contracts/BridgeReply.h"
-
+struct BridgeReply;
 class TrackerGateway;
 
 // The destination search of a dialog that moves worklog time: the query, the matching tasks
@@ -37,12 +36,11 @@ public:
     bool fresh() const { return fresh_; }
     QString error() const { return error_; }
 
-    // Clears the previous search and searches for an empty query. The core leaves the
-    // source task out of the candidates.
+    // Resets the search and searches for an empty query. The core leaves the source task out
+    // of the candidates.
     void begin(const QString &sourceTaskId);
-    // Stops the search and drops answers that are still on their way. The state stays.
-    void cancel();
-    // Cancels and clears the query, the candidates, the choice and the error.
+    // Stops the search, drops answers that are still on their way and clears the query, the
+    // candidates, the choice and the error.
     void reset();
     // Selects the previous or next candidate, stopping at the ends.
     Q_INVOKABLE void moveSelection(int step);

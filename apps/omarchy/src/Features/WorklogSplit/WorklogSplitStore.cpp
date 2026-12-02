@@ -229,7 +229,7 @@ bool WorklogSplitStore::begin(const QString &worklogId) {
 void WorklogSplitStore::cancel() {
     ++session_;
     active_ = false;
-    destination_->cancel();
+    destination_->reset();
     refreshCanSplit();
 }
 

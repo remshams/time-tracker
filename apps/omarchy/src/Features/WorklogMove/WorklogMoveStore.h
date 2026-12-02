@@ -64,7 +64,6 @@ private:
     WorklogHistoryStore *history_;
     std::optional<WorklogItem> original_;
     WorklogDestinationSearch *destination_;
-    bool active_ = false;
     bool canMove_ = false;
     bool pending_ = false;
     QString error_;
