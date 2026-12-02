@@ -53,6 +53,12 @@ WorklogSplitStore::WorklogSplitStore(TrackerGateway *gateway, WorklogHistoryStor
     // the destination, drops it.
     connect(destination_, &WorklogDestinationSearch::queryChanged, this, [this] { setError(QString()); });
     connect(destination_, &WorklogDestinationSearch::selectionChanged, this, [this] { setError(QString()); });
+    // A failed search only matters while a half moves, and then it shares the dialog's error line.
+    connect(destination_, &WorklogDestinationSearch::errorChanged, this, [this] {
+        if (moving_) {
+            setError(destination_->error());
+        }
+    });
     connect(clock_, &DisplayClock::ticked, this, [this] {
         // A running worklog ends now, so its later half grows and a typed time can become valid.
         if (active_ && running()) {
@@ -188,7 +194,8 @@ void WorklogSplitStore::setMovedHalf(const QString &half) {
 }
 
 bool WorklogSplitStore::canSplit() const {
-    return active_ && !pending_ && valid() && (!moving_ || destination_->fresh() && destination_->currentIndex() >= 0);
+    return active_ && !pending_ && valid() &&
+           (!moving_ || (destination_->fresh() && destination_->currentIndex() >= 0));
 }
 
 bool WorklogSplitStore::begin(const QString &worklogId) {
