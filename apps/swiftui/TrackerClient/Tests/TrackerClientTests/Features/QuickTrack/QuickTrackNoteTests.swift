@@ -121,7 +121,7 @@ final class QuickTrackNoteTests: XCTestCase {
         store.openNote()
         XCTAssertEqual(store.noteTaskID, firstTask.id)
         XCTAssertEqual(store.noteCard?.text, "")
-        XCTAssertEqual(store.noteCard?.copiesAs, "First task \u{21E5} 1h 0m \u{21E5} ")
+        XCTAssertEqual(store.noteCard?.copiesAs, "First task \u{21E5} 1h 0m")
     }
 
     @MainActor
@@ -165,7 +165,7 @@ final class QuickTrackNoteTests: XCTestCase {
         save.savedNote(DailyNote(taskId: secondTask.id, date: "2025-01-01", text: "Estimated\tepics"))
         let copied = try await fixture.taskValue(copying)
         XCTAssertEqual(copied, "Second task\t45m\tEstimated epics")
-        XCTAssertEqual(store.toast?.text, "Copied Second task \u{21E5} 45m \u{21E5} Estimated epics")
+        XCTAssertEqual(store.toasts.current?.text, "Copied Second task \u{21E5} 45m \u{21E5} Estimated epics")
         XCTAssertNil(store.noteTaskID)
     }
 
@@ -185,7 +185,7 @@ final class QuickTrackNoteTests: XCTestCase {
         XCTAssertEqual(store.noteTaskID, secondTask.id)
         XCTAssertEqual(store.noteCard?.conflict, true)
         XCTAssertNil(store.noteCard?.error)
-        XCTAssertNil(store.toast)
+        XCTAssertNil(store.toasts.current)
     }
 
     @MainActor
@@ -226,15 +226,15 @@ final class QuickTrackNoteTests: XCTestCase {
         XCTAssertNil(store.copyNoteRow(), "Nothing is highlighted.")
         store.highlight(.task(secondTask.id))
         XCTAssertEqual(store.copyNoteRow(), "Second task\t45m\tReviewed; the PR")
-        let toast = try XCTUnwrap(store.toast)
+        let toast = try XCTUnwrap(store.toasts.current)
         XCTAssertEqual(toast.text, "Copied Second task \u{21E5} 45m \u{21E5} Reviewed; the PR")
         store.highlight(.header)
         XCTAssertEqual(store.copyNoteRow(), "First task\t1h 0m\t")
-        XCTAssertEqual(store.toast?.text, "Copied First task \u{21E5} 1h 0m")
+        XCTAssertEqual(store.toasts.current?.text, "Copied First task \u{21E5} 1h 0m")
         store.dismissToast(toast)
-        XCTAssertNotNil(store.toast, "An older toast's timer leaves the newer one.")
-        store.dismissToast(try XCTUnwrap(store.toast))
-        XCTAssertNil(store.toast)
+        XCTAssertNotNil(store.toasts.current, "An older toast's timer leaves the newer one.")
+        store.dismissToast(try XCTUnwrap(store.toasts.current))
+        XCTAssertNil(store.toasts.current)
         store.highlight(.task(thirdTask.id))
         XCTAssertNil(store.copyNoteRow(), "A task without time today has no row.")
         store.highlight(.task(secondTask.id))

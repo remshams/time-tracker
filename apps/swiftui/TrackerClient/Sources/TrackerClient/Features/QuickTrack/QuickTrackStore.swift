@@ -22,8 +22,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// The task whose note card shows in place of the list, or `nil` while the list shows.
     public private(set) var noteTaskID: String?
     /// The confirmation after a copy from the dialog.
-    public private(set) var toast: NoteToast?
-    @ObservationIgnored private var toastCount = 0
+    public private(set) var toasts = Toasts()
     @ObservationIgnored private var revision = 0
     /// Counts the openings, so a create request that ends after the dialog closed doesn't touch a later opening.
     @ObservationIgnored private var session = 0
@@ -69,7 +68,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         set(\.searchError, nil)
         set(\.createError, nil)
         set(\.noteTaskID, nil)
-        set(\.toast, nil)
+        toasts.clear()
         activatesAfterSearch = false
         session += 1
         isPresented = true
@@ -227,7 +226,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
             name: row.name, duration: row.durationText, note: normalized.isEmpty ? nil : normalized)
         return QuickTrackNoteCard(
             taskID: taskID, name: row.name, durationText: row.durationText, text: text,
-            copiesAs: preview.cells.joined(separator: " \u{21E5} "), counterText: draft?.counterText,
+            copiesAs: preview.previewText, counterText: draft?.counterText,
             isSaving: draft?.isSaving ?? false, conflict: draft?.conflict ?? false, error: draft?.error)
     }
 
@@ -285,23 +284,16 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return copyRow(taskID: taskID)
     }
 
+    /// Copies the task's row through the notes store and shows it in the dialog's toast.
     private func copyRow(taskID: String) -> String? {
         guard let row = dailyNotes.copyRow(taskID: taskID) else { return nil }
-        let note = row.note.map { [$0] } ?? []
-        toastCount += 1
-        set(
-            \.toast,
-            NoteToast(
-                id: toastCount,
-                text: "Copied "
-                    + ([row.name, row.duration] + note.map(DayCopyFormatter.noteCell)).joined(
-                        separator: " \u{21E5} ")))
-        return DayCopyFormatter.row(row)
+        toasts.show("Copied \(row.previewText)")
+        return row.text
     }
 
     /// Hides the toast once it has shown, unless a newer one replaced it.
-    public func dismissToast(_ toast: NoteToast) {
-        if self.toast == toast { set(\.toast, nil) }
+    public func dismissToast(_ toast: Toast) {
+        toasts.dismiss(toast)
     }
 
     private var highlightedTaskID: String? {
