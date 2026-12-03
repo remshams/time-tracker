@@ -85,7 +85,6 @@ private struct DailyTotalsBar: View {
     let selected: String?
     @Binding var hovered: String?
     @Environment(TaskCatalogStore.self) private var catalog
-    @Environment(DailyNotesStore.self) private var notes
 
     private static let height: CGFloat = 8
     /// The selected task's segment. The bar keeps this height, so selecting a task doesn't move the list.
@@ -118,7 +117,6 @@ private struct DailyTotalsBar: View {
         let color = ColorRole.task(TaskColor.forTaskID(share.taskID))
         let isSelected = share.id == selected
         return Button {
-            notes.closePage()
             catalog.showTask(id: share.taskID)
         } label: {
             RoundedRectangle(cornerRadius: CornerRadius.small, style: .continuous)
