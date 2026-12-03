@@ -6,13 +6,21 @@ import TrackerClient
 struct TrackerSidebar: View {
     let availability: TrackingAvailability
     @Environment(TaskCatalogStore.self) private var catalog
+    @Environment(DailyNotesStore.self) private var notes
 
     private var tabBinding: Binding<TaskTab> {
         Binding(get: { catalog.tab }, set: { catalog.changeTab($0) })
     }
 
+    /// While today's notes show, no task row is selected, so clicking any task, also the selected one, shows it again.
     private var selectionBinding: Binding<String?> {
-        Binding(get: { catalog.selectedTaskID }, set: { catalog.select($0) })
+        Binding(
+            get: { notes.isPageOpen ? nil : catalog.selectedTaskID },
+            set: { taskID in
+                guard let taskID else { return }
+                notes.closePage()
+                catalog.select(taskID)
+            })
     }
 
     var body: some View {
