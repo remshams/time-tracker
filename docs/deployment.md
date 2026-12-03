@@ -43,6 +43,7 @@ Upgrade the server and every client together for each protocol change; mismatche
 - **Protocol 5.** Adds `expected_name` to task rename and archive requests. No database migration is needed, and saved history tokens keep working. Regenerate saved remote archive previews. See [ADR 0027](architecture/adr/0027-check-reviewed-task-names-on-the-server.md).
 - **Protocol 6.** See [Protocol 6 cutover](#protocol-6-cutover).
 - **Worklog split route.** Adds `POST /v1/worklogs/{id}/split` and keeps protocol 6, so older `tt` and `tt-cli` clients keep working. Upgrade the server before the macOS app and `tt-desktop`; until then, splitting in those apps reports that the server needs an update. No database migration is needed. See [ADR 0046](architecture/adr/0046-split-a-worklog-in-one-write.md).
+- **Migration 8 and daily notes.** Migration 8 adds the empty `daily_notes` table and changes no existing rows. The server adds `GET /v1/daily-notes/{date}` and `PUT /v1/daily-notes/{date}/{task_id}` and keeps protocol 6, so older `tt` and `tt-cli` clients keep working. Upgrade the server before the macOS app and `tt-desktop`; until then, their notes views report that the server needs an update. The deploy checks compare today's served notes with the database. See [ADR 0047](architecture/adr/0047-keep-a-daily-note-per-task-and-local-date.md).
 
 ## Protocol 6 cutover
 

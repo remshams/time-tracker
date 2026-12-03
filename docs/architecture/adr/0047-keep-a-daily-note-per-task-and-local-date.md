@@ -1,0 +1,36 @@
+# 0047: keep a daily note per task and local date
+
+## Status
+
+Accepted
+
+## Date
+
+2026-12-03
+
+## Context
+
+The user copies what they worked on into a spreadsheet at the end of the day: one row per task with the rounded time and a short description. Worklogs only hold intervals, and one task often has several worklogs a day, so a description on a worklog would be split or repeated. The description belongs to the task and the day, not to an interval.
+
+The clients decide where a day starts: the macOS app and `tt-desktop` send the local day as UTC bounds to the daily overview, and the server never knows the user's time zone.
+
+## Decision
+
+- A daily note is plain text for one task on one local calendar date, stored separately from worklogs. Each task has at most one note per date.
+- The date is the client's local date as `YYYY-MM-DD` text. The client picks it from its own clock and time zone; the core and the server treat it as a key and never derive it from timestamps. Notes don't need UTC bounds, so a notes read takes only the date.
+- The text is trimmed, uses `\n` line endings, keeps tabs and line breaks, rejects other control characters and has at most 2,000 Unicode scalar values. Saving empty text deletes the note. Clients count scalars, not graphemes, so their counters match the core.
+- A save carries the reviewed text: the note the user saw, or none. The repository compares it with the stored text and writes in one SQLite transaction. A mismatch fails with `daily_note_changed` (HTTP 409), and the client offers a reload. Saving the stored text again changes nothing.
+- Tasks are never deleted, so notes stay with their task. Archived tasks keep and accept notes.
+- The core accepts any date. Clients reject future dates from their own clock: the desktop apps only offer today, and `tt-cli notes set` checks its local date. The server can't check "future" without trusting a client's idea of today, so it doesn't.
+- Migration 8 adds the STRICT table `daily_notes` with primary key `(task_id, note_date)`, checks for the date form and the text length, and an index by date.
+- The server adds `GET /v1/daily-notes/{date}` and `PUT /v1/daily-notes/{date}/{task_id}`. The protocol version stays at 6, because the change only adds routes and older clients never call them. A client talking to an older server gets a bare 404 and reports that the server needs an update, for the read as well as the save.
+- Notes are not cached in the application or the remote client. A failed note save needs no recovery read, and the bridge doesn't ask the client to refresh other resources after one.
+- Copying for the spreadsheet happens in each desktop client: `task ⇥ rounded duration ⇥ note`, with line breaks joined by `"; "`, tabs turned into spaces and rows separated by line breaks. The rounding is the 15-minute rounding the macOS app already uses for its rounded copy. The format stays in the clients because it is presentation, and both clients test it against the same cases.
+
+## Consequences
+
+The server has to be upgraded before the desktop clients, or their notes views report that the server needs an update. Old `tt` and `tt-cli` clients keep working against the new server.
+
+Editing notes of past days needs no schema or protocol change, because the core already accepts any date. Only the desktop views limit themselves to today.
+
+A note whose task has no time on a date stays stored. The desktop views list only tasks with time that day, so such a note is hidden until time is tracked again.
