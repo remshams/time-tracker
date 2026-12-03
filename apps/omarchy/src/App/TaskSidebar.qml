@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "../Shared"
+import "../Features/DailyNotes"
 
 // The task list with its Active and Archived tabs and the filter.
 Rectangle {
@@ -10,11 +11,16 @@ Rectangle {
 
     property bool focused: true
     property alias filterField: filter
+    // Today's notes fills the main area, so the Notes line is the selection.
+    property bool notesSelected: false
 
     signal renameRequested(string taskId)
     signal archiveRequested(string taskId)
     signal createRequested
     signal bulkArchiveRequested
+    signal notesRequested
+    // A task row was clicked.
+    signal taskActivated(string taskId)
     // The filter field let go of the keyboard.
     signal filterDone
 
@@ -23,6 +29,22 @@ Rectangle {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
+
+        NotesEntry {
+            Layout.fillWidth: true
+            Layout.topMargin: Tokens.spacing.small
+            selected: root.notesSelected
+            focusedList: root.focused
+            onActivated: root.notesRequested()
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.leftMargin: Tokens.spacing.large
+            Layout.rightMargin: Tokens.spacing.large
+            Layout.topMargin: Tokens.spacing.small
+            Layout.preferredHeight: Tokens.border.hairline
+            color: theme.line
+        }
 
         RowLayout {
             Layout.fillWidth: true
@@ -137,6 +159,8 @@ Rectangle {
             delegate: TaskRowDelegate {
                 width: ListView.view.width
                 focusedList: root.focused
+                selectionShown: !root.notesSelected
+                onActivated: id => root.taskActivated(id)
                 onRenameRequested: id => root.renameRequested(id)
                 onArchiveRequested: id => root.archiveRequested(id)
             }

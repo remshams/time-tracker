@@ -13,8 +13,10 @@ Item {
     required property string lastWorked
     required property bool archived
     property bool focusedList: true
+    // Off while another sidebar line, such as Notes, is the selection.
+    property bool selectionShown: true
 
-    readonly property bool selected: catalog.selectedTaskId === taskId
+    readonly property bool selected: selectionShown && catalog.selectedTaskId === taskId
     readonly property bool running: tracking.runningTaskId === taskId
     readonly property color taskColor: theme.taskColor(colorName)
     readonly property var todaySeconds: {
@@ -25,6 +27,8 @@ Item {
 
     signal renameRequested(string id)
     signal archiveRequested(string id)
+    // The row was clicked.
+    signal activated(string id)
 
     implicitHeight: Tokens.size.taskRowHeight
 
@@ -63,6 +67,7 @@ Item {
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onClicked: event => {
             catalog.select(row.taskId)
+            row.activated(row.taskId)
             if (event.button === Qt.RightButton)
                 menu.popup()
         }
