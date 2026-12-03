@@ -108,11 +108,11 @@ public final class DailyNotesStore: ChangeGuardedStore {
             set(\.loadError, nil)
             loads = load()
         }
-        let tasks = Dictionary(catalog.tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let archived = Set(catalog.tasks.filter(\.archived).map(\.id))
         let runningID = tracking.active?.taskId
         let rows = dailyTotals.shares.map { share in
             DailyNoteRow(
-                taskID: share.taskID, name: share.name, archived: tasks[share.taskID]?.archived ?? false,
+                taskID: share.taskID, name: share.name, archived: archived.contains(share.taskID),
                 durationText: DayCopyFormatter.duration(TimeInterval(share.seconds)),
                 isRunning: share.taskID == runningID, note: notes[share.taskID])
         }

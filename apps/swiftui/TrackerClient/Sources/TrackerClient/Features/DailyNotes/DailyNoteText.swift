@@ -7,7 +7,7 @@ public enum DailyNoteText {
     /// The most Unicode scalars a note may have.
     public static let limit = 2_000
     /// The editor shows its counter from this many scalars on.
-    public static let counterThreshold = 1_900
+    private static let counterThreshold = 1_900
 
     /// The text as the core stores it: `\n` line endings, without leading or trailing whitespace.
     public static func normalized(_ text: String) -> String {
@@ -16,7 +16,7 @@ public enum DailyNoteText {
     }
 
     /// The number of Unicode scalars the core counts for `text`.
-    public static func length(_ text: String) -> Int {
+    static func length(_ text: String) -> Int {
         normalized(text).unicodeScalars.count
     }
 
@@ -31,18 +31,12 @@ public enum DailyNoteText {
     public static var limitMessage: String { "A note can have at most \(grouped(limit)) characters." }
 
     /// Whether the core would reject `text` as too long.
-    public static func isTooLong(_ text: String) -> Bool {
+    static func isTooLong(_ text: String) -> Bool {
         length(text) > limit
     }
 
-    /// Groups thousands with a comma, independent of the locale, so the counter reads like the design.
+    /// Groups thousands with a comma, independent of the user's locale, so the counter reads like the design.
     private static func grouped(_ value: Int) -> String {
-        let digits = String(value)
-        var result = ""
-        for (index, digit) in digits.enumerated() {
-            if index > 0 && (digits.count - index) % 3 == 0 { result.append(",") }
-            result.append(digit)
-        }
-        return result
+        value.formatted(.number.locale(Locale(identifier: "en_US")))
     }
 }
