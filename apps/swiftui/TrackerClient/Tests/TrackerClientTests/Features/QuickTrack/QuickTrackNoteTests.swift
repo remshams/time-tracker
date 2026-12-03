@@ -36,7 +36,7 @@ final class QuickTrackNoteTests: XCTestCase {
             }
         }
         try await fixture.waitUntil("the search and the notes") {
-            !store.isSearching && fixture.features.dailyNotes.notesLoaded
+            !store.isSearching && fixture.features.dailyNotes.rows.contains { $0.note == "Reviewed\nthe PR" }
         }
         return fixture
     }
