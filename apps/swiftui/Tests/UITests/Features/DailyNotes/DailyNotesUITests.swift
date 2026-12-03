@@ -88,7 +88,7 @@ class DailyNotesUITests: TrackerUITestCase {
         try completedToday(written, duration: 1_800)
         try completedToday(missing, duration: 120)
         try fixture.setNote(written, "Line one\nLine two")
-        try withRestoredClipboard {
+        withRestoredClipboard {
             launch()
             openNotesPage()
             let copyDay = element("daily-notes.copy-day")
