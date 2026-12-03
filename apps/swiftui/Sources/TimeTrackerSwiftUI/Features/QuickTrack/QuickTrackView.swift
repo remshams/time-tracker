@@ -351,11 +351,11 @@ private struct QuickTrackCreateRow: View {
 private struct QuickTrackKeyHints: View {
     var body: some View {
         HStack(spacing: Spacing.large) {
-            QuickTrackKeyHint(key: "return", action: "Start or stop")
-            QuickTrackKeyHint(key: "↑ ↓", action: "Move")
-            QuickTrackKeyHint(key: "⌘E", action: "Note")
-            QuickTrackKeyHint(key: "⌘D", action: "Copy row")
-            QuickTrackKeyHint(key: "esc", action: "Clear or close")
+            KeyHint(key: "return", action: "Start or stop")
+            KeyHint(key: "↑ ↓", action: "Move")
+            KeyHint(key: "⌘E", action: "Note")
+            KeyHint(key: "⌘D", action: "Copy row")
+            KeyHint(key: "esc", action: "Clear or close")
             Spacer()
         }
         .font(TextRole.caption)
@@ -363,19 +363,6 @@ private struct QuickTrackKeyHints: View {
         .padding(.horizontal, Spacing.large)
         .padding(.vertical, Spacing.small)
         .accessibilityHidden(true)
-    }
-}
-
-/// A key and what it does, in the dialog's footer.
-struct QuickTrackKeyHint: View {
-    let key: String
-    let action: String
-
-    var body: some View {
-        HStack(spacing: Spacing.xSmall) {
-            Text(key).font(TextRole.captionEmphasis)
-            Text(action)
-        }
     }
 }
 

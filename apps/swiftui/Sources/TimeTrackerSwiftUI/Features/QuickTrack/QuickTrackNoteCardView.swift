@@ -57,9 +57,9 @@ struct QuickTrackNoteCardView: View {
             .padding(Spacing.large)
             Divider()
             HStack(spacing: Spacing.large) {
-                QuickTrackKeyHint(key: "⌘↩", action: "Save")
-                QuickTrackKeyHint(key: "⌘D", action: "Save and copy row")
-                QuickTrackKeyHint(key: "esc", action: "Back")
+                KeyHint(key: "⌘↩", action: "Save")
+                KeyHint(key: "⌘D", action: "Save and copy row")
+                KeyHint(key: "esc", action: "Back")
                 Spacer()
             }
             .font(TextRole.caption)
