@@ -43,6 +43,8 @@ struct DailyNotesPage: View {
                             focusedTaskID: $focusedTaskID)
                         Divider()
                     }
+                }
+                if !notes.rows.isEmpty || !notes.earlierRows.isEmpty {
                     DailyNotesKeyHints()
                 }
             }
@@ -258,7 +260,7 @@ private struct DailyNoteRowView: View {
     private var taskColumn: some View {
         HStack(alignment: .top, spacing: Spacing.small) {
             // The indicator sits on the name's line.
-            TaskIndicatorView(taskID: row.taskID, isRunning: row.isRunning, hasTimeToday: true)
+            TaskIndicatorView(taskID: row.taskID, isRunning: row.isRunning, hasTimeToday: !row.durationText.isEmpty)
                 .padding(.top, Spacing.xxSmall)
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 HStack(spacing: Spacing.small) {
