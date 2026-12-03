@@ -1,6 +1,7 @@
 //! JSON bridge between the native desktop clients and the application service.
 
 mod backend;
+mod daily_notes;
 mod database;
 mod ffi;
 mod inactive;
@@ -14,6 +15,7 @@ use backend::{Backend, InactivePreview};
 use ffi::timestamp;
 use reports::{ReportJson, ReportRowJson};
 
+pub use daily_notes::{tt_bridge_daily_notes, tt_bridge_save_daily_note_at};
 pub use database::tt_bridge_open_path;
 pub use ffi::tt_bridge_string_free;
 pub use inactive::{tt_bridge_archive_inactive_tasks_at, tt_bridge_preview_inactive_tasks_at};
@@ -101,6 +103,9 @@ mod search_tests;
 
 #[cfg(test)]
 mod split_tests;
+
+#[cfg(test)]
+mod daily_note_tests;
 
 #[cfg(test)]
 mod deletion_tests;
