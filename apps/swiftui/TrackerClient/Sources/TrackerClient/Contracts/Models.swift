@@ -162,6 +162,8 @@ nonisolated public struct BridgeFailure: LocalizedError, Sendable {
     public var uncertain: Bool
     public var requiresRefresh: Bool
     public var errorDescription: String? { message }
+    /// The kind of a daily note save whose reviewed note no longer matches the stored one.
+    public static let noteChangedKind = "note_changed"
 
     public init(
         message: String, kind: String = "general", uncertain: Bool = false,
