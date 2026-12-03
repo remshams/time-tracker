@@ -309,8 +309,7 @@ nonisolated private final class RustBridge {
     }
 
     func dailyNotes(date: String) throws -> [DailyNote] {
-        guard !date.utf8.contains(0) else { throw BridgeFailure(message: "Invalid note date") }
-        return try date.withCString { try decode(tt_bridge_daily_notes(handle, $0)) }
+        try date.withCString { try decode(tt_bridge_daily_notes(handle, $0)) }
     }
 
     func saveDailyNote(taskID: String, date: String, expectedText: String?, text: String?, occurredAt: String) throws
