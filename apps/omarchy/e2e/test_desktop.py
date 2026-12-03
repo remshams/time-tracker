@@ -184,6 +184,14 @@ def rounded(minutes: int) -> str:
 
 
 class DailyNoteTests(DesktopTestCase):
+    def launch(self):
+        app = super().launch()
+        # The app reads today's date as it starts. After midnight the seeded time is yesterday's and today's page has
+        # no row for it.
+        if datetime.now().astimezone().date() != self.now.date():
+            self.skipTest("midnight passed while the app started")
+        return app
+
     def worked_today(self, name: str) -> tuple[str, int]:
         """A task with time today, kept after midnight so it has a row on today's page."""
         midnight = self.now.replace(hour=0, minute=0)
@@ -214,7 +222,7 @@ class DailyNoteTests(DesktopTestCase):
         app.wait_for("list item", contains="Drafted the summary")
         app.wait_for("label", contains="all notes written")
         app.wait_for("button", name="Notes, 1 of 1 written")
-        self.assertEqual(self.data.notes(), {task: "Drafted the summary"})
+        self.assertEqual(self.data.notes(self.now.date()), {task: "Drafted the summary"})
 
         app.chord(["ctrl", "shift"], "c")
         app.wait_for("label", contains="Copied 1 row. Paste into a spreadsheet")
@@ -227,14 +235,62 @@ class DailyNoteTests(DesktopTestCase):
 
         app.shifted("n")
         app.wait_for("heading", name="Today's notes")
-        # Start, rename and archive would act on the task the page hides.
-        app.key("Return", "space", "e", "a")
-        # The page's own Tab still works, and its editor appears after the keys above were handled.
+        # Start, stop, rename and archive would act on the task the page hides.
+        for key in ("Return", "space", "e", "a"):
+            with self.subTest(key=key):
+                app.key(key)
+                # The page's own Tab still works, and its editor appears after the key above was handled.
+                app.key("Tab")
+                app.wait_for("text", name="Note for Write release notes")
+                self.assertIsNone(app.find("heading", name="Rename task"))
+                self.assertIsNone(app.find("heading", name="Archive task"))
+                self.assertEqual(self.data.tracking()["state"], "idle")
+                app.key("Escape")
+                app.wait_gone("text", name="Note for Write release notes")
+
+    def test_escape_hint_follows_the_draft(self) -> None:
+        self.worked_today("Write release notes")
+        app = self.launch()
+        app.wait_for("button", name="Start Write release notes")
+
+        app.shifted("n")
+        app.wait_for("heading", name="Today's notes")
+        # Without a draft Escape closes the page.
+        app.wait_shown("back to tasks")
+        app.wait_shown("discard", shown=False)
         app.key("Tab")
         app.wait_for("text", name="Note for Write release notes")
-        self.assertIsNone(app.find("heading", name="Rename task"))
-        self.assertIsNone(app.find("heading", name="Archive task"))
-        self.assertEqual(self.data.tracking()["state"], "idle")
+        app.wait_shown("discard")
+        app.wait_shown("back to tasks", shown=False)
+
+    def test_tab_in_the_note_dialog_moves_to_its_buttons(self) -> None:
+        self.worked_today("Write release notes")
+        app = self.launch()
+        app.wait_for("button", name="Start Write release notes")
+
+        app.key("w")
+        app.wait_focused("Note for Write release notes")
+        app.key("Tab")
+        # Space presses the focused dialog button, which closes the dialog. In the editor it would type a space.
+        app.key("space")
+        app.wait_gone("text", name="Note for Write release notes")
+        self.assertEqual(self.data.notes(self.now.date()), {})
+
+    def test_pressing_a_task_row_closes_the_notes_page(self) -> None:
+        self.worked_today("Write release notes")
+        app = self.launch()
+        app.wait_for("button", name="Start Write release notes")
+
+        app.shifted("n")
+        app.wait_for("heading", name="Today's notes")
+        # The sidebar row, not the page's row, ends with the time today.
+        row = next(
+            node
+            for node in app.nodes()
+            if node.role == "list item" and node.name.startswith("Write release notes") and node.name.endswith("today")
+        )
+        app.press(row)
+        app.wait_shown("Today's notes", shown=False)
 
 
 class WorklogTests(DesktopTestCase):

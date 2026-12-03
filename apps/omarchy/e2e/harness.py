@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import gi
@@ -122,9 +122,9 @@ class TrackerData:
     def worklogs(self, task_id: str) -> list[dict]:
         return self.run("worklogs", "list", "--task", task_id)["worklogs"]
 
-    def notes(self) -> dict[str, str]:
-        """Today's notes by task ID."""
-        return {row["task_id"]: row["text"] for row in self.run("notes", "get")["notes"]}
+    def notes(self, day: date) -> dict[str, str]:
+        """The notes of `day` by task ID."""
+        return {row["task_id"]: row["text"] for row in self.run("notes", "get", "--date", day.isoformat())["notes"]}
 
 
 class TrackerApp:
@@ -229,6 +229,23 @@ class TrackerApp:
             return None
 
         return wait_for(enabled, f"{button!r} to be enabled")
+
+    def wait_shown(self, name: str, shown: bool = True) -> None:
+        """Waits until a node with the name is on screen, or with `shown` false, until none is. Hidden items stay in
+        the accessibility tree, so `find` still sees them."""
+
+        def matches():
+            showing = any(
+                node.name == name and node.accessible.get_state_set().contains(Atspi.StateType.SHOWING)
+                for node in self.nodes()
+            )
+            return showing == shown
+
+        wait_for(matches, f"{name!r} to be {'shown' if shown else 'hidden'}")
+
+    def press(self, node: Node) -> None:
+        """Runs the node's press action, the way a screen reader activates it. Qt lists Press first."""
+        node.accessible.do_action(0)
 
     def wait_gone(self, role: str | None = None, name: str | None = None, contains: str | None = None) -> None:
         wait_for(lambda: self.find(role, name, contains) is None, f"{role} {name or contains!r} to go away")
