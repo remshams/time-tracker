@@ -244,9 +244,20 @@ def database_state(path):
                     "SELECT id,name,archived,created_at_us,updated_at_us FROM tasks ORDER BY id")],
                 "worklogs": [list(row) for row in connection.execute(
                     "SELECT id,task_id,start_us,end_us FROM worklogs ORDER BY id")],
+                "daily_notes": daily_note_rows(connection),
             }
     except sqlite3.Error as error:
         raise DeployError(f"Could not read the database {path}: {error}") from error
+
+
+def daily_note_rows(connection):
+    """Returns one row per note keyed by task and date; databases before migration 8 have none."""
+    exists = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'daily_notes'").fetchone()
+    if not exists:
+        return []
+    return [list(row) for row in connection.execute(
+        "SELECT task_id || '/' || note_date, text, updated_at_us FROM daily_notes ORDER BY 1")]
 
 
 def fingerprint(state):
@@ -261,8 +272,8 @@ def row_changes(before, after):
 
 def describe_changes(before, after):
     parts = [f"schema version {before['schema']} -> {after['schema']}"] if before["schema"] != after["schema"] else []
-    for table in ("tasks", "worklogs"):
-        counts = row_changes(before[table], after[table])
+    for table in ("tasks", "worklogs", "daily_notes"):
+        counts = row_changes(before.get(table, []), after.get(table, []))
         listed = ", ".join(f"{count} {kind}" for kind, count in counts.items() if count)
         if listed:
             parts.append(f"{table}: {listed}")
@@ -355,6 +366,11 @@ def verify(base, expected, now=None):
     require(get_json(base, "/v1/tracking")["active_worklog"] == active, "The tracking route differs from the task list")
     require(set(get_json(base, "/v1/worklogs")) == {"worklogs", "next_cursor"},
             "The worklog route has an unexpected shape")
+    date = now.date().isoformat()
+    notes = get_json(base, f"/v1/daily-notes/{date}")
+    served = [[f"{note['task_id']}/{date}", note["text"]] for note in notes["notes"]]
+    stored = [row[:2] for row in expected.get("daily_notes", []) if row[0].endswith(f"/{date}")]
+    require(notes["date"] == date and served == stored, "The served daily notes differ from the database")
 
 
 def free_port():
