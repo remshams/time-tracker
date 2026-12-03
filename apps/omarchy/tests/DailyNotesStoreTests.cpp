@@ -997,6 +997,7 @@ private slots:
 
     void theRunningTaskCopiesItsDurationAtCopyTime() {
         Fixture f;
+        f.load();
         f.tracking.accept(WorklogItem::fromJson(worklogJson("w1", "c", "2026-11-10T11:00:00.000Z")));
         // No tick: the copy still counts the time since the last one.
         f.test.set("2026-11-10T12:30:00.000Z");
@@ -1010,6 +1011,29 @@ private slots:
         QVERIFY(f.notes.copyRow("b"));
         QCOMPARE(f.copied, QStringList({"Code review\t1h 30m\tReviewed"}));
         QCOMPARE(f.notes.message(), QStringLiteral("Copied Code review."));
+    }
+
+    void copyBeforeTheNotesAreReadGivesAHint() {
+        Fixture f;
+        f.notes.reload();
+        QVERIFY(f.gateway.respond("dailyNotes", BridgeReply::failure("Server unreachable")));
+        f.notes.copyDay();
+        QVERIFY(!f.notes.copyRow("b"));
+        QVERIFY(f.copied.isEmpty());
+        QVERIFY(f.notes.messageIsHint());
+        QVERIFY(f.notes.message().contains(QStringLiteral("aren't read yet")));
+        f.load({note("b", "Reviewed")});
+        QVERIFY(f.notes.copyRow("b"));
+        QCOMPARE(f.copied, QStringList({"Code review\t1h 30m\tReviewed"}));
+    }
+
+    void saveAndCopyBeforeTheNotesAreReadCopiesTheSavedRow() {
+        Fixture f;
+        f.notes.edit("b");
+        f.notes.setDraft("Reviewed");
+        f.notes.saveAndCopy();
+        f.gateway.respond("saveDailyNote", savedReply("b", "Reviewed"));
+        QCOMPARE(f.copied, QStringList({"Code review\t1h 30m\tReviewed"}));
     }
 
     void copyRowWithoutTimeGivesAHint() {

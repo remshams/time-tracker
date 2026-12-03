@@ -448,7 +448,7 @@ void DailyNotesStore::afterSave() {
     const bool copy = copyAfterSave_;
     endDraft();
     if (copy) {
-        copyRow(taskId);
+        copyRowNow(taskId);
     }
     // A next row that lost its time takes no draft, so the dialog closes as after a plain save.
     if (next.isEmpty() || !edit(next)) {
@@ -487,8 +487,19 @@ void DailyNotesStore::reloadAfterConflict() {
     reload();
 }
 
+bool DailyNotesStore::hintUnreadNotes() {
+    if (known_) {
+        return false;
+    }
+    showMessage(tr("The notes aren't read yet, so a copy would leave them out. Try again once they show."), true);
+    return true;
+}
+
 void DailyNotesStore::copyDay() {
     takeTotals();
+    if (rowIds_.isEmpty() || hintUnreadNotes()) {
+        return;
+    }
     const QList<Row> rows = rowsNow();
     if (rows.isEmpty()) {
         return;
@@ -508,6 +519,14 @@ void DailyNotesStore::copyDay() {
 }
 
 bool DailyNotesStore::copyRow(const QString &taskId) {
+    takeTotals();
+    if (hasTime(taskId) && hintUnreadNotes()) {
+        return false;
+    }
+    return copyRowNow(taskId);
+}
+
+bool DailyNotesStore::copyRowNow(const QString &taskId) {
     takeTotals();
     const std::optional<Row> row = rowFor(taskId);
     if (!row) {

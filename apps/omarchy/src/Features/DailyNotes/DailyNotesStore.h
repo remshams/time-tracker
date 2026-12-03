@@ -116,8 +116,10 @@ public:
     // save: reads the notes and expects the stored note on the next save, keeping the draft.
     Q_INVOKABLE void reloadAfterConflict();
 
+    // Copies every row. Before the notes were read it copies nothing and gives a hint.
     Q_INVOKABLE void copyDay();
-    // Copies one task's row. False, with a hint, when the task has no time on the shown date.
+    // Copies one task's row. False, with a hint, when the task has no time on the shown date or
+    // the notes weren't read yet.
     Q_INVOKABLE bool copyRow(const QString &taskId);
     // Shows the hint that only tasks with time today take a note.
     Q_INVOKABLE void hintNoTime();
@@ -172,6 +174,10 @@ private:
     void afterSave();
     // Takes the stored note of the shown date into the draft that asked for a reload.
     void takeReloadedNote(const DraftReload &request);
+    // Copies the row without checking that the notes were read.
+    bool copyRowNow(const QString &taskId);
+    // Hints that a copy waits for the notes. True when they weren't read yet.
+    bool hintUnreadNotes();
     void showMessage(const QString &text, bool hint);
     // The draft differs from the note the user saw.
     bool edited() const;
