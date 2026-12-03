@@ -494,7 +494,7 @@ impl Backend {
     /// the notes, and a remote write that may have reached the server is
     /// uncertain. Only an unreachable server or an invalid response asks for
     /// a refresh of the other resources, as for any other request.
-    fn daily_note_error(&self, error: ApplicationError, write: bool) -> BridgeError {
+    fn daily_note_error(&mut self, error: ApplicationError, write: bool) -> BridgeError {
         let failure = error.failure();
         let kind = match (failure.source(), failure.category()) {
             (_, ApplicationFailureCategory::DailyNoteChanged) => "note_changed",
@@ -509,6 +509,7 @@ impl Backend {
                 .application
                 .remote_application()
                 .is_some_and(|application| application.last_write_attempted());
+        self.requires_refresh |= remote_failure;
         BridgeError {
             message: failure.message().to_owned(),
             kind,
