@@ -224,8 +224,16 @@ private slots:
     void aFailedRefreshLeavesTheNotesAlone() {
         Fixture f;
         f.sync.refresh();
+        f.answer(overview());
+        QVERIFY(f.gateway.respond(
+            "dailyNotes", BridgeReply::success(QJsonArray{
+                              QJsonObject{{"taskId", "a"}, {"date", "2026-11-10"}, {"text", "Wrote the summary"}}})));
+        QCOMPARE(f.notes.doneCount(), 1);
+        f.sync.refresh();
         f.answer(BridgeReply::failure("Server unreachable"));
-        QCOMPARE(f.gateway.count("dailyNotes"), 0);
+        QCOMPARE(f.gateway.count("dailyNotes"), 1);
+        QVERIFY(f.notes.known());
+        QCOMPARE(f.notes.doneCount(), 1);
     }
 
     void aNewConnectionForgetsTheNotesOfTheOldSource() {

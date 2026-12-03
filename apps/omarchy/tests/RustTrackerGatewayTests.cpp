@@ -338,6 +338,7 @@ private slots:
         QCOMPARE(notes.size(), 1);
         QCOMPARE(notes.at(0).toObject().value("taskId").toString(), task);
         QCOMPARE(notes.at(0).toObject().value("date").toString(), date);
+        QCOMPARE(notes.at(0).toObject().value("text").toString(), QStringLiteral("Wrote the summary"));
 
         // The empty reviewed text claims there was no note, which is no longer true.
         const BridgeReply stale = await([&](const Done &done) {
@@ -352,7 +353,10 @@ private slots:
         });
         QVERIFY2(deleted.ok, qPrintable(deleted.error));
         QVERIFY(deleted.data.toObject().value("text").isNull());
-        QVERIFY(await([&](const Done &done) { gateway.dailyNotes(date, done); }).data.toArray().isEmpty());
+        const BridgeReply afterDelete = await([&](const Done &done) { gateway.dailyNotes(date, done); });
+        QVERIFY2(afterDelete.ok, qPrintable(afterDelete.error));
+        QVERIFY(afterDelete.data.isArray());
+        QVERIFY(afterDelete.data.toArray().isEmpty());
     }
 
     void aWorklogCanBeCorrectedMovedAndDeleted() {

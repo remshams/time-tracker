@@ -124,7 +124,8 @@ private slots:
     void equalTimesFollowTheNameThenTheId() {
         Fixture f;
         // The catalog lists the most recently started task first, the reverse of the expected order.
-        TaskItem alpha = item("a", "Alpha");
+        // Alpha's ID sorts last, so only the name puts it first.
+        TaskItem alpha = item("z", "Alpha");
         alpha.latestStart = utc("2026-11-10T08:00:00.000Z");
         TaskItem beta = item("b", "Beta");
         beta.latestStart = utc("2026-11-10T09:00:00.000Z");
@@ -132,12 +133,12 @@ private slots:
         gamma.latestStart = utc("2026-11-10T10:00:00.000Z");
         f.catalog.accept({alpha, beta, gamma});
         f.totals.accept(
-            report("2026-11-10T12:00:00.000Z", {{"a", 60 * second}, {"b", 60 * second}, {"c", 60 * second}}));
+            report("2026-11-10T12:00:00.000Z", {{"z", 60 * second}, {"b", 60 * second}, {"c", 60 * second}}));
         const QVariantList shares = f.totals.shares();
-        QCOMPARE(shares.at(0).toMap().value("taskId").toString(), QStringLiteral("a"));
+        QCOMPARE(shares.at(0).toMap().value("taskId").toString(), QStringLiteral("z"));
         QCOMPARE(shares.at(1).toMap().value("taskId").toString(), QStringLiteral("b"));
         QCOMPARE(shares.at(2).toMap().value("taskId").toString(), QStringLiteral("c"));
-        QCOMPARE(f.totals.leaderTaskId(), QStringLiteral("a"));
+        QCOMPARE(f.totals.leaderTaskId(), QStringLiteral("z"));
     }
 
     void byTimeTodayPutsMoreTimeFirst() {

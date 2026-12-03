@@ -89,8 +89,13 @@ struct Fixture {
 
 class DailyNotesStoreTests : public QObject {
     Q_OBJECT
+    QLocale defaultLocale;
 private slots:
-    void initTestCase() { QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates)); }
+    void initTestCase() {
+        defaultLocale = QLocale();
+        QLocale::setDefault(QLocale(QLocale::English, QLocale::UnitedStates));
+    }
+    void cleanupTestCase() { QLocale::setDefault(defaultLocale); }
 
     // Rows
 
