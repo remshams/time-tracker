@@ -46,8 +46,13 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   within a period, 14 days by default, captured at a fixed time. Confirmation
   rechecks eligibility in one transaction
   ([ADR 0016](adr/0016-configurable-inactive-task-archiving.md)).
-- **Reviewed values**: the values a user saw before a write, such as a task name
-  or the active worklog. Guarded writes carry them, and storage rejects the write
+- **Daily note**: what was worked on for one task on one local calendar date,
+  separate from its worklogs. The client picks the date; each task has at most
+  one note per date, and saving empty text deletes it. Owner:
+  [daily note model](../../crates/tracker-domain/src/daily_note.rs)
+  ([ADR 0047](adr/0047-keep-a-daily-note-per-task-and-local-date.md)).
+- **Reviewed values**: the values a user saw before a write, such as a task name,
+  the active worklog or a daily note's text. Guarded writes carry them, and storage rejects the write
   when the stored values differ
   ([ADR 0023](adr/0023-enforce-reviewed-intent-at-application-boundaries.md)).
 
@@ -194,8 +199,8 @@ such as `Features/WorklogCorrection` in both targets.
 ### Module responsibilities
 
 - [tracker-domain](../../crates/tracker-domain/src/lib.rs): task and worklog
-  identities, validated names, interval rules, tracking transitions and
-  inactivity periods. No database, network or UI work; operation instants are
+  identities, validated names, interval rules, tracking transitions,
+  inactivity periods and daily note dates and text. No database, network or UI work; operation instants are
   inputs.
 - [tracker-application](../../crates/tracker-application/src/service/mod.rs):
   synchronous use cases through one
@@ -221,10 +226,11 @@ such as `Features/WorklogCorrection` in both targets.
   responses before publishing them and recovers after failed writes
   ([ADR 0018](adr/0018-compose-resource-state-in-client-workflows.md)). A write
   that gets a 404 without an error body reports that the server needs an update,
-  and splits are validated locally before they are sent.
+  and so does a daily notes read. Splits are validated locally before they are
+  sent.
 - [tracker-client](../../crates/tracker-client/src/lib.rs): the `TrackerBackend`
-  enum, which dispatches task, tracking, history, report and archive operations
-  to the local application or `RemoteApplication`.
+  enum, which dispatches task, tracking, history, report, archive and daily note
+  operations to the local application or `RemoteApplication`.
 - [tracker-tui](../../apps/tui/src/app.rs): the `tt` client. One event loop
   handles input, redraw ticks and request completions; a monotonic clock drives
   the elapsed timer
@@ -457,7 +463,7 @@ local and remote mode.
 
 | Mechanism | Stored in | Protects against |
 | --- | --- | --- |
-| Reviewed values | The request | A write based on an outdated worklog, active timer or task name |
+| Reviewed values | The request | A write based on an outdated worklog, active timer, task name or daily note |
 | Request ID | Server memory, at most 1,024 successful receipts | A resent command running twice while its receipt is cached |
 | Per-task history counter | `history_order_revision` on each task | Continuing a task's history after a worklog start changed or a worklog moved |
 | Global history counter | One `global_worklog_revision` row | Continuing the all-worklogs history after any worklog write |
@@ -467,7 +473,10 @@ split and deletion also compare the original task. A mismatch returns HTTP 409
 `worklog_changed`. Start and switch compare the expected active worklog; stop
 rejects a replacement timer and succeeds when no timer remains. Rename and archive
 compare `expected_name` when the request carries it. A changed timer or name
-returns HTTP 409 `conflict`. Writes to unrelated tasks or worklogs never reject a
+returns HTTP 409 `conflict`. A daily note save compares `expected_text`, where
+an absent value expects no note; a mismatch returns HTTP 409
+`daily_note_changed`
+([ADR 0047](adr/0047-keep-a-daily-note-per-task-and-local-date.md)). Writes to unrelated tasks or worklogs never reject a
 command. Create, restore, bulk archive, and rename or archive without
 `expected_name` carry no reviewed values; `tt-cli tasks rename` and
 `tasks archive` send no expected name and act on the current task.
