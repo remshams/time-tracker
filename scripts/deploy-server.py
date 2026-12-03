@@ -273,7 +273,7 @@ def row_changes(before, after):
 def describe_changes(before, after):
     parts = [f"schema version {before['schema']} -> {after['schema']}"] if before["schema"] != after["schema"] else []
     for table in ("tasks", "worklogs", "daily_notes"):
-        counts = row_changes(before.get(table, []), after.get(table, []))
+        counts = row_changes(before[table], after[table])
         listed = ", ".join(f"{count} {kind}" for kind, count in counts.items() if count)
         if listed:
             parts.append(f"{table}: {listed}")
@@ -369,7 +369,7 @@ def verify(base, expected, now=None):
     date = now.date().isoformat()
     notes = get_json(base, f"/v1/daily-notes/{date}")
     served = [[f"{note['task_id']}/{date}", note["text"]] for note in notes["notes"]]
-    stored = [row[:2] for row in expected.get("daily_notes", []) if row[0].endswith(f"/{date}")]
+    stored = [row[:2] for row in expected["daily_notes"] if row[0].endswith(f"/{date}")]
     require(notes["date"] == date and served == stored, "The served daily notes differ from the database")
 
 
