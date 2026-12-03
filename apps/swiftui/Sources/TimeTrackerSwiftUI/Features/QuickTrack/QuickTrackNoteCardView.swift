@@ -51,12 +51,15 @@ struct QuickTrackNoteCardView: View {
                         .foregroundStyle(ColorRole.error)
                         .accessibilityIdentifier("quick-track.note-error")
                 }
-                Text("Copies as \(card.copiesAs)")
-                    .font(TextRole.copyPreview)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .accessibilityIdentifier("quick-track.note-copies-as")
+                // A note for an earlier day isn't part of today's copy.
+                if let copiesAs = card.copiesAs {
+                    Text("Copies as \(copiesAs)")
+                        .font(TextRole.copyPreview)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .accessibilityIdentifier("quick-track.note-copies-as")
+                }
             }
             .padding(Spacing.large)
             Divider()

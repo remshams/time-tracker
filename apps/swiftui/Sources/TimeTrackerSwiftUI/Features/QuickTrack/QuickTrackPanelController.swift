@@ -100,7 +100,7 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
     private func handleNoteCardKey(_ key: String) -> Bool {
         switch key {
         case "\r":
-            store.saveNote()
+            if !store.saveNote() { NSSound.beep() }
         case "d":
             Task { [store] in
                 // A failed save keeps the card with its message and beeps like the other rejected keys.
