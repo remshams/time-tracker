@@ -1,10 +1,10 @@
+use tracker_application::ApplicationFailureSource;
 use tracker_application::timestamps::canonical_worklog;
 use tracker_domain::{DailyNote, DailyNoteText, NoteDate};
 use tracker_protocol::{DailyNotesDto, SaveDailyNoteRequest};
 
 use super::daily_notes::{daily_note_result, decode_daily_notes};
 use super::error::map_write_error;
-
 use super::{
     ApplicationError, ApplicationFailureCategory, ArchiveInactiveTasksRequest,
     ClearActiveTaskOutcome, CreateTaskRequest, DateTime, DeleteWorklogRequest, GlobalWorklogCursor,
@@ -572,6 +572,16 @@ impl RemoteApplication {
         &mut self,
         date: NoteDate,
     ) -> Result<Vec<DailyNote>, ApplicationError> {
+        let previous = self.session.last_failure();
+        let result = self.read_daily_notes(date).await;
+        self.keep_failure_state(previous, &result);
+        result
+    }
+
+    async fn read_daily_notes(
+        &mut self,
+        date: NoteDate,
+    ) -> Result<Vec<DailyNote>, ApplicationError> {
         self.session
             .ensure_version()
             .await
@@ -583,9 +593,25 @@ impl RemoteApplication {
             // The write mapping also turns a bare 404 into "update the server",
             // which is what a server without daily notes answers.
             .map_err(|error| map_write_error(&error, None))?;
-        let notes = decode_daily_notes(dto, date)?;
-        self.session.confirmed();
-        Ok(notes)
+        decode_daily_notes(dto, date)
+    }
+
+    /// Notes have no cached state, so a note request that the server
+    /// answered, with notes or a refusal, neither sets nor clears the
+    /// failure that gates task and tracking writes. Unreachable servers and
+    /// invalid responses stay recorded.
+    fn keep_failure_state<T>(
+        &mut self,
+        previous: Option<RemoteFailureKind>,
+        result: &Result<T, ApplicationError>,
+    ) {
+        let answered = match result {
+            Ok(_) => true,
+            Err(error) => error.failure().source() == ApplicationFailureSource::Operation,
+        };
+        if answered {
+            self.session.restore_failure(previous);
+        }
     }
 
     /// Stores, replaces or deletes the task's note for the day while the
@@ -600,6 +626,7 @@ impl RemoteApplication {
         occurred_at: DateTime<Utc>,
     ) -> Result<Option<DailyNote>, ApplicationError> {
         self.session.begin_command();
+        let previous = self.session.last_failure();
         let body = SaveDailyNoteRequest {
             expected_text: expected.map(|text| text.as_str().to_owned()),
             text: text.map_or_else(String::new, |text| text.as_str().to_owned()),
@@ -616,9 +643,9 @@ impl RemoteApplication {
                 None,
                 |result| daily_note_result(result, task_id, date, text),
             )
-            .await?;
-        self.session.confirmed();
-        Ok(note)
+            .await;
+        self.keep_failure_state(previous, &note);
+        note
     }
 
     pub async fn correct_worklog(

@@ -4082,6 +4082,8 @@ async fn daily_notes_round_trip_and_a_stale_save_reports_the_changed_note() {
         error.failure().category(),
         ApplicationFailureCategory::DailyNoteChanged
     );
+    // A refused note doesn't gate the next task or tracking write.
+    assert_eq!(client.last_failure(), None);
     assert_eq!(
         client
             .save_daily_note(
@@ -4125,6 +4127,7 @@ async fn a_server_without_daily_notes_asks_for_an_update() {
 
     assert_eq!(read.failure().message(), update);
     assert_eq!(save.failure().message(), update);
+    assert_eq!(client.last_failure(), None);
 }
 
 #[tokio::test]
@@ -4138,4 +4141,5 @@ async fn daily_notes_report_an_unavailable_server() {
         error.failure().source(),
         tracker_application::ApplicationFailureSource::RemoteUnavailable
     );
+    assert_eq!(client.last_failure(), Some(RemoteFailureKind::Unavailable));
 }
