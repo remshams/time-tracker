@@ -23,6 +23,8 @@ public struct DailyNoteDraft: Equatable, Sendable {
     /// reviewed text.
     public let expectedText: String?
     public var text: String
+    /// The start of the draft's day, for naming it once a new day has begun.
+    public var day: Date?
     public var isSaving = false
     /// The note changed in another window or on another computer, so the save stored nothing.
     public var conflict = false

@@ -515,6 +515,64 @@ final class DailyNotesStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testEscAndReloadLeaveASavingDraftAlone() async throws {
+        let fixture = try await started()
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        let saving = try await save(fixture, firstTask, text: "Mine")
+        store.discard(firstTask.id)
+        store.reload(firstTask.id)
+        XCTAssertEqual(store.drafts[firstTask.id]?.isSaving, true, "Esc and Reload wait for the save.")
+        XCTAssertEqual(fixture.client.operations.last, saving.operation, "Reload sends no read while the note saves.")
+        try await fixture.update("the conflict") {
+            saving.fail(BridgeFailure(message: "Daily note changed in another client", kind: "note_changed"))
+        } until: {
+            store.drafts[firstTask.id]?.isSaving == false
+        }
+        XCTAssertEqual(store.drafts[firstTask.id]?.text, "Mine", "The failed save keeps the text.")
+        XCTAssertEqual(store.drafts[firstTask.id]?.conflict, true)
+    }
+
+    @MainActor
+    func testMidnightDropsAnUnchangedDraftAndNamesTheDayOfAChangedOne() async throws {
+        let fixture = try await started(notes: [note(firstTask, "Kept as is")])
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        store.edit(secondTask.id)
+        store.setDraftText("Late work", for: secondTask.id)
+        store.endEditing(secondTask.id)
+        store.edit(firstTask.id)
+        XCTAssertEqual(store.drafts[firstTask.id]?.text, "Kept as is")
+        let draft = try XCTUnwrap(store.drafts[secondTask.id])
+        XCTAssertEqual(draft.day, try XCTUnwrap(parseTimestamp("2025-01-01T00:00:00.000Z")))
+        XCTAssertFalse(store.savesToAnotherDay(draft))
+        fixture.advanceClock(by: 86_400)
+        fixture.sync.refresh()
+        let report = try await fixture.client.next()
+        try await fixture.update("the new day's report") {
+            report.succeed(
+                TaskListTotalsRefresh(
+                    taskList: TaskListResources(tasks: allTasks, active: nil), rows: [total(secondTask, 60)]))
+        }
+        XCTAssertNil(store.drafts[firstTask.id], "An unchanged draft from yesterday has nothing to save.")
+        let kept = try XCTUnwrap(store.drafts[secondTask.id])
+        XCTAssertTrue(store.savesToAnotherDay(kept), "The editor names the day a changed draft saves to.")
+        XCTAssertNil(store.focusedTaskID, "The dropped draft's editor closes.")
+    }
+
+    @MainActor
+    func testMidnightMovesTheNotesToTheNewDayWhileNoWorklogRuns() async throws {
+        let fixture = try await started()
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        fixture.advanceClock(by: 86_400)
+        let rollover = try XCTUnwrap(fixture.scheduler.active.first { !$0.repeating && $0.tolerance == 0 })
+        rollover.fire()
+        XCTAssertEqual(store.date, tomorrow, "The rollover moves the notes without a display tick.")
+        XCTAssertEqual(store.rows, [])
+    }
+
+    @MainActor
     func testClosingThePageKeepsAChangedDraft() async throws {
         let fixture = try await started()
         defer { fixture.cleanup() }

@@ -107,6 +107,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
         let currentDate = currentDay.map { localDateKey($0.start, calendar: dailyTotals.calendar) }
         // Before the connection sent a task list there's nothing to read the notes from.
         if currentDate != date && catalog.loaded {
+            dropUnchangedDrafts()
             set(\.date, currentDate)
             set(\.day, currentDay?.start)
             set(\.notes, [:])
@@ -129,6 +130,19 @@ public final class DailyNotesStore: ChangeGuardedStore {
                 total: rows.count, written: rows.count { $0.note != nil },
                 durationText: dailyTotals.dayTotal.map(DayCopyFormatter.duration), notesLoaded: notesLoaded))
         return loads
+    }
+
+    /// Drops the drafts of the day that just ended that hold nothing to save. A changed one stays and still saves to
+    /// its day.
+    private func dropUnchangedDrafts() {
+        let kept = drafts.filter { !$0.value.isUnchanged || $0.value.isSaving || $0.value.conflict }
+        set(\.drafts, kept)
+        if let focusedTaskID, kept[focusedTaskID] == nil { set(\.focusedTaskID, nil) }
+    }
+
+    /// Whether a draft saves to a day that has ended, so the editor names that day.
+    public func savesToAnotherDay(_ draft: DailyNoteDraft) -> Bool {
+        draft.date != date
     }
 
     /// Loads the notes of the shown day. A result for an older request or another day is dropped. Returns whether it
@@ -172,9 +186,8 @@ public final class DailyNotesStore: ChangeGuardedStore {
     /// Opens the editor of a row. A draft for another row is saved when it changed and dropped when it didn't. Before
     /// the notes have loaded nothing opens, because the draft wouldn't know the note it replaces.
     public func edit(_ taskID: String) {
-        guard focusedTaskID != taskID, notesLoaded || drafts[taskID] != nil else { return }
+        guard focusedTaskID != taskID, startDraft(taskID) else { return }
         if let previous = focusedTaskID { leave(previous) }
-        startDraft(taskID)
         set(\.focusedTaskID, taskID)
     }
 
@@ -185,7 +198,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
         if drafts[taskID] != nil { return true }
         guard notesLoaded, let date else { return false }
         let note = notes[taskID]
-        updateDraft(DailyNoteDraft(taskID: taskID, date: date, expectedText: note, text: note ?? ""))
+        updateDraft(DailyNoteDraft(taskID: taskID, date: date, expectedText: note, text: note ?? "", day: day))
         return true
     }
 
@@ -217,16 +230,17 @@ public final class DailyNotesStore: ChangeGuardedStore {
         updateDraft(draft)
     }
 
-    /// Esc: drops the draft and shows the stored note.
-    @discardableResult
-    public func discard(_ taskID: String) -> Bool {
+    /// Esc: drops the draft and shows the stored note. A draft that is saving stays, so a failed save keeps its text.
+    public func discard(_ taskID: String) {
+        guard drafts[taskID]?.isSaving != true else { return }
         removeDraft(taskID)
-        return refresh()
     }
 
-    /// Drops a draft whose save found a changed note and loads the stored notes.
+    /// Drops a draft whose save found a changed note and loads the stored notes. Does nothing while the draft saves.
     public func reload(_ taskID: String) {
-        if !discard(taskID) { load() }
+        guard drafts[taskID]?.isSaving != true else { return }
+        removeDraft(taskID)
+        load()
     }
 
     /// ⌘↩: saves the draft.
@@ -251,14 +265,12 @@ public final class DailyNotesStore: ChangeGuardedStore {
     /// is dropped. Returns whether the note is stored.
     @discardableResult
     func saveDraft(_ taskID: String) async -> Bool {
-        guard var draft = drafts[taskID], !draft.isSaving else { return false }
+        guard var draft = drafts[taskID], !draft.isSaving, let client else { return false }
         let text = DailyNoteText.normalized(draft.text)
         if draft.isUnchanged {
             discard(taskID)
             return true
         }
-        // A draft starts only from loaded notes, which only a notes client loads.
-        guard let client else { return false }
         if DailyNoteText.isTooLong(text) {
             draft.error = DailyNoteText.limitMessage
             updateDraft(draft)
@@ -281,7 +293,8 @@ public final class DailyNotesStore: ChangeGuardedStore {
             }
             if let current = drafts[taskID], DailyNoteText.normalized(current.text) != text {
                 updateDraft(
-                    DailyNoteDraft(taskID: taskID, date: draft.date, expectedText: saved.text, text: current.text))
+                    DailyNoteDraft(
+                        taskID: taskID, date: draft.date, expectedText: saved.text, text: current.text, day: draft.day))
             } else {
                 removeDraft(taskID)
             }
