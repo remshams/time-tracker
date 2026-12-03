@@ -116,6 +116,7 @@ class DailyNotesUITests: TrackerUITestCase {
             openNotesPage()
             let copyDay = element("daily-notes.copy-day")
             XCTAssertTrue(copyDay.waitForExistence(timeout: timeout))
+            waitUntil("Copy day is enabled once the notes load") { copyDay.isEnabled }
             copyDay.hover()
             XCTAssertTrue(
                 element("daily-notes.copy-preview").waitForExistence(timeout: timeout), "Hovering shows the preview.")
