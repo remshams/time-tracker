@@ -89,6 +89,11 @@ ApplicationWindow {
             if (!plain)
                 return
             event.accepted = true
+            // These keys act on the selected task or worklog, which the page hides.
+            if (window.notesOpen && [Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Slash, Qt.Key_H, Qt.Key_Left].includes(event.key))
+                return
+            if (window.notesOpen && ["e", "a", "A", "t", "m", "x", "d"].includes(event.text))
+                return
             // Moving through the tasks leaves Today's notes for the selected task.
             if ([Qt.Key_J, Qt.Key_K, Qt.Key_L, Qt.Key_H, Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right].includes(event.key))
                 window.closeNotes()

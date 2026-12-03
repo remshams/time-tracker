@@ -184,15 +184,19 @@ def rounded(minutes: int) -> str:
 
 
 class DailyNoteTests(DesktopTestCase):
-    def test_a_note_written_on_the_notes_page_is_saved_and_copied(self) -> None:
-        # Time today, kept after midnight so the task has a row on today's page.
+    def worked_today(self, name: str) -> tuple[str, int]:
+        """A task with time today, kept after midnight so it has a row on today's page."""
         midnight = self.now.replace(hour=0, minute=0)
         start = max(midnight, self.now - timedelta(minutes=50))
         minutes = min(45, int((self.now - start).total_seconds() // 60) - 1)
         if minutes < 1:
             self.skipTest("too close to midnight for time today")
-        task = self.data.create_task("Write release notes", at=start - timedelta(minutes=1))
+        task = self.data.create_task(name, at=start - timedelta(minutes=1))
         self.data.work(task, start, minutes)
+        return task, minutes
+
+    def test_a_note_written_on_the_notes_page_is_saved_and_copied(self) -> None:
+        task, minutes = self.worked_today("Write release notes")
         app = self.launch()
         app.wait_for("button", name="Notes, 0 of 1 written")
 
@@ -215,6 +219,22 @@ class DailyNoteTests(DesktopTestCase):
         app.chord(["ctrl", "shift"], "c")
         app.wait_for("label", contains="Copied 1 row. Paste into a spreadsheet")
         self.assertEqual(app.clipboard(), f"Write release notes\t{rounded(minutes)}\tDrafted the summary")
+
+    def test_task_keys_do_nothing_on_the_notes_page(self) -> None:
+        self.worked_today("Write release notes")
+        app = self.launch()
+        app.wait_for("button", name="Start Write release notes")
+
+        app.shifted("n")
+        app.wait_for("heading", name="Today's notes")
+        # Start, rename and archive would act on the task the page hides.
+        app.key("Return", "space", "e", "a")
+        # The page's own Tab still works, and its editor appears after the keys above were handled.
+        app.key("Tab")
+        app.wait_for("text", name="Note for Write release notes")
+        self.assertIsNone(app.find("heading", name="Rename task"))
+        self.assertIsNone(app.find("heading", name="Archive task"))
+        self.assertEqual(self.data.tracking()["state"], "idle")
 
 
 class WorklogTests(DesktopTestCase):
