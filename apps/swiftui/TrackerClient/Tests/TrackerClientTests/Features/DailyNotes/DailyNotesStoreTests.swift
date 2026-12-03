@@ -625,6 +625,22 @@ final class DailyNotesStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testWakingOnANewDayMovesTheNotesToItAndKeepsASaveInFlight() async throws {
+        let fixture = try await started(notes: [note(firstTask, "Original")])
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        _ = try await save(fixture, firstTask, text: "Changed")
+        store.setDraftText("Original", for: firstTask.id)
+        fixture.sync.sleep()
+        fixture.advanceClock(by: 86_400)
+        fixture.sync.wake()
+        XCTAssertEqual(store.date, tomorrow, "Yesterday's notes stop showing before the task list reloads.")
+        XCTAssertFalse(store.notesLoaded)
+        XCTAssertNil(store.copyDay())
+        XCTAssertEqual(store.drafts[firstTask.id]?.isSaving, true, "The save in flight keeps its draft.")
+    }
+
+    @MainActor
     func testMidnightMovesTheNotesToTheNewDayWhileNoWorklogRuns() async throws {
         let fixture = try await started()
         defer { fixture.cleanup() }

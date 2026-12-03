@@ -110,6 +110,8 @@ public final class TrackerSync {
         sleeping = false
         tracking.resetElapsedAnchor()
         dailyTotals.wake()
+        // The notes follow a day that changed during sleep before the task list reloads.
+        dailyNotes.refresh()
         displayClock.setAwake(true)
         refresh()
     }
