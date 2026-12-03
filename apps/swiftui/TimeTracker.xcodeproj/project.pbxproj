@@ -119,6 +119,7 @@
 		1ADDB65E6220641A64C0BDA1 /* DailyNotesUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6021743A496C9CADE716E677 /* DailyNotesUITests.swift */; };
 		A44CA7A19EEBCFDC181788E4 /* DailyNotesUITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F56834A7A72F3975E9F7165B /* DailyNotesUITestSupport.swift */; };
 		C4CA75C100552C373F949568 /* QuickTrackNoteUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3924C44B5A07C69AD181912D /* QuickTrackNoteUITests.swift */; };
+		70CFFA638258678FEE45A6A3 /* KeyHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9CB6DE0B4FB9AFDA3A29A66 /* KeyHint.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -249,6 +250,7 @@
 		6021743A496C9CADE716E677 /* DailyNotesUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyNotesUITests.swift; sourceTree = "<group>"; };
 		F56834A7A72F3975E9F7165B /* DailyNotesUITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyNotesUITestSupport.swift; sourceTree = "<group>"; };
 		3924C44B5A07C69AD181912D /* QuickTrackNoteUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTrackNoteUITests.swift; sourceTree = "<group>"; };
+		E9CB6DE0B4FB9AFDA3A29A66 /* KeyHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyHint.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -353,6 +355,7 @@
 		AC1476C09A87163B4E5F6BE0 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
+				B6E402145736B1CBAE98E926 /* KeyHints */,
 				61B0DCDA108EBD079CD77960 /* Toasts */,
 				B37F6E685A6DC999026F1A12 /* DesignTokens */,
 				8C0E2AD77BE57DADA769AAA5 /* Durations */,
@@ -878,6 +881,14 @@
 			path = DailyNotes;
 			sourceTree = "<group>";
 		};
+		B6E402145736B1CBAE98E926 /* KeyHints */ = {
+			isa = PBXGroup;
+			children = (
+				E9CB6DE0B4FB9AFDA3A29A66 /* KeyHint.swift */,
+			);
+			path = KeyHints;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -1001,6 +1012,7 @@
 				22D80E05CB887B1A1D29B4B2 /* DailyNotesPage.swift in Sources */,
 				A1E7890D2D904C99D6DDBAC0 /* QuickTrackNoteCardView.swift in Sources */,
 				614599BC500EAF6307638689 /* ToastView.swift in Sources */,
+				70CFFA638258678FEE45A6A3 /* KeyHint.swift in Sources */,
 				687268B1AB9067BF07B092E5 /* QuickTrackView.swift in Sources */,
 				A1C0DE0000000000000000A1 /* TaskPasteboard.swift in Sources */,
 				B1C0DE0000000000000000A1 /* GlobalShortcutError.swift in Sources */,
