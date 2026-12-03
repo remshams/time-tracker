@@ -21,7 +21,8 @@ class QuickTrackNoteUITests: TrackerUITestCase {
         let editor = element("quick-track.note-editor")
         XCTAssertTrue(editor.waitForExistence(timeout: timeout), "⌘E opens the note card.")
         editor.typeText("Fixed the flaky test")
-        XCTAssertTrue(element("quick-track.note-copies-as").label.contains("Fixed the flaky test"))
+        // A static text exposes its text as its value on macOS.
+        XCTAssertTrue((element("quick-track.note-copies-as").value as? String ?? "").contains("Fixed the flaky test"))
         app.typeKey(.return, modifierFlags: .command)
         waitForStoredNote(missing, "Fixed the flaky test")
         XCTAssertTrue(quickTrackSearch.waitForExistence(timeout: timeout), "Saving returns to the list.")
