@@ -305,6 +305,21 @@ private slots:
         QVERIFY(f.notes.conflict());
     }
 
+    void editPastADraftOverTheLimitStartsNoSave() {
+        Fixture f;
+        f.load();
+        QSignalSpy finished(&f.notes, &DailyNotesStore::saveFinished);
+        f.notes.edit("a");
+        f.notes.setDraft(repeated(2001));
+        // The dialog sees no running save, so it opens at once on the old draft with its error.
+        QVERIFY(f.notes.edit("b"));
+        QVERIFY(!f.notes.saving());
+        QCOMPARE(f.notes.editingTaskId(), QStringLiteral("a"));
+        QCOMPARE(f.notes.saveError(), QStringLiteral("A note can have at most 2,000 characters."));
+        QCOMPARE(f.gateway.count("saveDailyNote"), 0);
+        QCOMPARE(finished.count(), 0);
+    }
+
     void aResetDuringASaveFinishesIt() {
         Fixture f;
         f.load();

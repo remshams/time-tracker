@@ -17,15 +17,16 @@ TrackerDialog {
 
     // Opens the dialog for a task with time today, or shows why not. When another task's draft
     // has to be saved first, the dialog opens once that save ends: on this task, or on the other
-    // one with its error.
+    // one with its error. A draft over the limit doesn't start a save, so the dialog opens on it
+    // at once.
     function openFor(taskId) {
         root.waitingForSave = false
         if (!dailyNotes.edit(taskId))
             dailyNotes.hintWhyNoEdit()
-        else if (dailyNotes.editingTaskId === taskId)
-            root.open()
-        else
+        else if (dailyNotes.saving)
             root.waitingForSave = true
+        else
+            root.open()
     }
 
     title: root.task.name ?? ""
