@@ -335,6 +335,27 @@ fn apply_positive_worklog_duration(transaction: &Transaction<'_>) -> Result<(), 
     Ok(())
 }
 
+/// Stores what the user worked on for a task on one local calendar day.
+///
+/// Notes are keyed by task and day. The day is the client's local date as
+/// `YYYY-MM-DD` text; the server never derives it. Tasks are never deleted,
+/// so the task reference needs no delete action.
+fn apply_daily_notes(transaction: &Transaction<'_>) -> Result<(), StorageError> {
+    transaction.execute_batch(
+        "CREATE TABLE daily_notes (
+             task_id TEXT NOT NULL REFERENCES tasks (id),
+             note_date TEXT NOT NULL CHECK (
+                 note_date GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+             ),
+             text TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 2000),
+             updated_at_us INTEGER NOT NULL,
+             PRIMARY KEY (task_id, note_date)
+         ) STRICT;
+         CREATE INDEX daily_notes_by_date ON daily_notes (note_date, task_id);",
+    )?;
+    Ok(())
+}
+
 type Migration = fn(&Transaction<'_>) -> Result<(), StorageError>;
 
 /// The migrations in order; index plus one is the version each one produces.
@@ -346,6 +367,7 @@ const MIGRATIONS: &[Migration] = &[
     apply_active_worklog_delete_guard,
     apply_global_worklog_revision,
     apply_positive_worklog_duration,
+    apply_daily_notes,
 ];
 
 /// The newest schema version this build understands.
@@ -381,7 +403,7 @@ mod tests {
 
     #[test]
     fn latest_version_counts_the_scripts() {
-        assert_eq!(LATEST_VERSION, 7);
+        assert_eq!(LATEST_VERSION, 8);
     }
 
     #[test]

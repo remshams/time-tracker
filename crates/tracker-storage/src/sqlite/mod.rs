@@ -1,5 +1,6 @@
 //! SQLite repository implementation.
 
+mod daily_notes;
 mod mapping;
 mod reports;
 mod tasks;
@@ -16,7 +17,10 @@ use tracker_application::{
     ReportRead, RepositoryError, TaskListItem, TaskListReportRead, TrackerRepository,
     WorklogCorrection, WorklogCursor, WorklogDeletion, WorklogMove, WorklogPage, WorklogSplit,
 };
-use tracker_domain::{InactivityPeriod, Task, TaskId, TaskName, Worklog, WorklogId, WorklogTimes};
+use tracker_domain::{
+    DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Task, TaskId, TaskName, Worklog,
+    WorklogId, WorklogTimes,
+};
 
 use crate::{StorageError, error, migrate, paths};
 
@@ -277,6 +281,29 @@ impl TrackerRepository for SqliteRepository {
         after: Option<&WorklogCursor>,
     ) -> Result<WorklogPage, RepositoryError> {
         SqliteRepository::worklog_page(self, task_id, after).map_err(Into::into)
+    }
+
+    fn daily_notes(&self, date: NoteDate) -> Result<Vec<DailyNote>, RepositoryError> {
+        SqliteRepository::daily_notes(self, date).map_err(Into::into)
+    }
+
+    fn compare_and_set_daily_note(
+        &self,
+        task_id: TaskId,
+        date: NoteDate,
+        expected: Option<&DailyNoteText>,
+        text: Option<&DailyNoteText>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<Option<DailyNote>, RepositoryError> {
+        SqliteRepository::compare_and_set_daily_note(
+            self,
+            task_id,
+            date,
+            expected,
+            text,
+            occurred_at,
+        )
+        .map_err(Into::into)
     }
 }
 
