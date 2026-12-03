@@ -107,6 +107,24 @@ class DailyNotesUITests: TrackerUITestCase {
         }
     }
 
+    func testHoveringCopyDayPreviewsTheRowsAndTheClickStillCopies() throws {
+        let task = try fixture.create("Written task")
+        try completedToday(task, duration: 1_800)
+        try fixture.setNote(task, "Done")
+        withRestoredClipboard {
+            launch()
+            openNotesPage()
+            let copyDay = element("daily-notes.copy-day")
+            XCTAssertTrue(copyDay.waitForExistence(timeout: timeout))
+            copyDay.hover()
+            XCTAssertTrue(
+                element("daily-notes.copy-preview").waitForExistence(timeout: timeout), "Hovering shows the preview.")
+            // A preview that took the click, as a transient popover does, would leave the pasteboard unchanged.
+            copyDay.click()
+            waitForPasteboard("Written task\t30m\tDone")
+        }
+    }
+
     func testADayWithoutTrackedTimeHasNothingToCopy() throws {
         _ = try fixture.create("Idle task")
         launch()
