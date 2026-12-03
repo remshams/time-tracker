@@ -82,15 +82,17 @@ impl DailyNoteText {
     /// Normalizes line endings to `\n`, trims, and validates the text.
     pub fn new(raw: &str) -> Result<Self, DailyNoteTextError> {
         let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
-        let trimmed = normalized.trim();
-        if trimmed.is_empty() {
-            return Err(DailyNoteTextError::Empty);
-        }
-        if trimmed
+        // Checked before trimming, because trimming also removes control
+        // characters such as vertical tab, form feed and next line.
+        if normalized
             .chars()
             .any(|character| character.is_control() && character != '\n' && character != '\t')
         {
             return Err(DailyNoteTextError::Control);
+        }
+        let trimmed = normalized.trim();
+        if trimmed.is_empty() {
+            return Err(DailyNoteTextError::Empty);
         }
         if trimmed.chars().count() > Self::MAX_LEN {
             return Err(DailyNoteTextError::TooLong);
@@ -249,7 +251,9 @@ mod tests {
 
     #[test]
     fn note_text_rejects_other_control_characters() {
-        for raw in ["a\u{1b}b", "a\u{7f}b", "a\u{85}b", "a\u{0}b"] {
+        for raw in [
+            "a\u{1b}b", "a\u{7f}b", "a\u{85}b", "a\u{0}b", "x\u{b}", "\u{c}x", "\u{85}x", "\u{b}",
+        ] {
             assert_eq!(
                 DailyNoteText::new(raw),
                 Err(DailyNoteTextError::Control),
