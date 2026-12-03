@@ -276,6 +276,19 @@ private slots:
         QVERIFY(f.notes.conflict());
     }
 
+    void aNextRowThatLostItsTimeClosesTheDialog() {
+        Fixture f;
+        f.load();
+        QSignalSpy saved(&f.notes, &DailyNotesStore::saved);
+        f.notes.edit("a");
+        f.notes.setDraft("Moved");
+        QVERIFY(f.notes.edit("b"));
+        f.report({{"a", duration(3, 14, 42) * second}});
+        QVERIFY(f.gateway.respond("saveDailyNote", savedReply("a", "Moved")));
+        QVERIFY(f.notes.editingTaskId().isEmpty());
+        QCOMPARE(saved.count(), 1);
+    }
+
     void aDraftStartedBeforeTheFirstReadTakesTheStoredNote() {
         Fixture f;
         f.notes.reload();

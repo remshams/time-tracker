@@ -399,10 +399,9 @@ void DailyNotesStore::afterSave() {
     if (copy) {
         copyRow(taskId);
     }
-    if (next.isEmpty()) {
+    // A next row that lost its time takes no draft, so the dialog closes as after a plain save.
+    if (next.isEmpty() || !edit(next)) {
         emit saved();
-    } else {
-        edit(next);
     }
     // Shows what the core kept, and moves to a new day that began while the draft was open.
     reload();
