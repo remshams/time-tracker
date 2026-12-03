@@ -64,6 +64,8 @@ TrackerDialog {
         id: editor
         Layout.fillWidth: true
         taskName: root.task.name ?? ""
+        // Tab reaches Reload and the dialog's buttons.
+        advancesRows: false
         onSaveRequested: root.accept()
         onSaveAndCopyRequested: dailyNotes.saveAndCopy()
         // A running save keeps the dialog open, so a failure has somewhere to show.

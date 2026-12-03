@@ -10,6 +10,8 @@ ColumnLayout {
     id: root
 
     property string taskName
+    // Tab and shift+tab move to the next or previous row. Off, they move the focus as usual.
+    property bool advancesRows: true
     property int editorHeight: dailyNotes.counterVisible ? Tokens.notes.tallEditorHeight : Tokens.notes.editorHeight
 
     signal saveRequested
@@ -17,6 +19,16 @@ ColumnLayout {
     signal discardRequested
     signal advanceRequested(int step)
     signal copyDayRequested
+
+    // Moves the keyboard to the next or previous control that can take it. The chain also holds
+    // the hidden Reload buttons, so those are skipped.
+    function moveFocus(forward) {
+        let next = area.nextItemInFocusChain(forward)
+        while (next && next !== area && !(next.visible && next.enabled))
+            next = next.nextItemInFocusChain(forward)
+        if (next)
+            next.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+    }
 
     function focusEditor() {
         area.forceActiveFocus()
@@ -70,10 +82,12 @@ ColumnLayout {
                         root.saveAndCopyRequested()
                     } else if (event.key === Qt.Key_Escape) {
                         root.discardRequested()
-                    } else if (event.key === Qt.Key_Tab) {
-                        root.advanceRequested(1)
-                    } else if (event.key === Qt.Key_Backtab) {
-                        root.advanceRequested(-1)
+                    } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                        const forward = event.key === Qt.Key_Tab
+                        if (root.advancesRows)
+                            root.advanceRequested(forward ? 1 : -1)
+                        else
+                            root.moveFocus(forward)
                     } else {
                         return
                     }
