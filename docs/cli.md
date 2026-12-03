@@ -101,6 +101,19 @@ Reports default to today. Presets cover the selected local calendar period, incl
 
 Timezone selection uses `--timezone`, a valid `TZ` IANA name, the system timezone, then UTC. Use `--timezone` for repeatable automation across machines. Report output includes the effective interval, timezone, per-task durations, and total duration in integer microseconds. Reports include archived tasks and clip running work at the command's current time.
 
+## Daily notes
+
+```text
+tt-cli notes get [--date YYYY-MM-DD] [--timezone IANA_NAME]
+tt-cli notes set TASK_ID TEXT [--date YYYY-MM-DD] [--timezone IANA_NAME] [--expected TEXT]
+```
+
+A daily note says what was worked on for one task on one local calendar day. Each task has at most one note per day, separate from its worklogs. `--date` defaults to today in the selected timezone, chosen the same way as for reports. Future days are rejected with `invalid_input` before the CLI opens the database or contacts the server.
+
+`get` returns the day and its notes, ordered by task ID and including notes of archived tasks. `set` trims the text, turns Windows and old Mac line breaks into `\n`, and stores at most 2,000 Unicode characters. Tabs and line breaks are allowed; other control characters are rejected. Empty text deletes the note. Pass the note text you read as `--expected` so another client's change in between fails with `daily_note_changed`. Without `--expected`, `set` reads the current note and uses it, like `tracking start` does with the timer.
+
+Server mode needs a server that supports daily notes. An older server reports that it doesn't support the command.
+
 ## Recovery and retries
 
 On a concurrency conflict, read the current task, timer, or history before preparing a new command. Do not replace old values automatically just to make a mutation pass.

@@ -65,7 +65,7 @@ pub(crate) fn range(args: &ReportArgs, now: DateTime<Utc>) -> Result<Range, CliE
     })
 }
 
-fn default_timezone() -> Tz {
+pub(crate) fn default_timezone() -> Tz {
     select_timezone(
         std::env::var("TZ").ok().as_deref(),
         iana_time_zone::get_timezone().ok().as_deref(),

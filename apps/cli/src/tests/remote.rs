@@ -345,3 +345,32 @@ async fn report_metadata_failure_keeps_the_existing_semantic_cli_error() {
     assert_eq!(error.exit_code, 3);
     assert_eq!(error.message, "Report task was not found");
 }
+
+#[test]
+fn server_mode_notes_use_the_server_and_report_a_changed_note() {
+    let server = Server::start();
+    let at = "2026-01-01T12:00:00Z";
+    let task = server.command(at, &["tasks", "create", "Review"]).unwrap();
+    let id = task["id"].as_str().unwrap();
+    let day = ["--date", "2026-01-01", "--timezone", "UTC"];
+    let set = |text: &str, expected: Option<&str>| {
+        let mut arguments = vec!["notes", "set", id, text];
+        arguments.extend(day);
+        if let Some(expected) = expected {
+            arguments.extend(["--expected", expected]);
+        }
+        server.command(at, &arguments)
+    };
+
+    assert_eq!(set("Reviewed", None).unwrap()["text"], "Reviewed");
+    assert_eq!(
+        set("Mine", Some("Old")).unwrap_err().code,
+        "daily_note_changed"
+    );
+    let mut get = vec!["notes", "get"];
+    get.extend(day);
+    assert_eq!(
+        server.command(at, &get).unwrap()["notes"][0]["text"],
+        "Reviewed"
+    );
+}
