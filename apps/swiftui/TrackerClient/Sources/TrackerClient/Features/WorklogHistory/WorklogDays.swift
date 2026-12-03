@@ -179,8 +179,7 @@ struct WorklogDayFormat {
 
     /// A day as "2026-11-18", for row IDs.
     func key(_ day: Date) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: day)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        localDateKey(day, calendar: calendar)
     }
 
     /// A format with no fields yet in the user's calendar, time zone and locale.
