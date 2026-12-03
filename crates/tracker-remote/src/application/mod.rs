@@ -1,6 +1,7 @@
 //! Remote resource reads and shared command recovery.
 
 mod coordinator;
+mod daily_notes;
 mod decoding;
 mod error;
 mod reports;

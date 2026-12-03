@@ -84,6 +84,7 @@ pub(super) fn error_category(
         ErrorCode::InactiveTaskCandidatesChanged => {
             ApplicationFailureCategory::InactiveTaskCandidatesChanged
         }
+        ErrorCode::DailyNoteChanged => ApplicationFailureCategory::DailyNoteChanged,
         ErrorCode::Internal => ApplicationFailureCategory::General,
     }
 }
