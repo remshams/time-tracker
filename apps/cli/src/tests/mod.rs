@@ -8,6 +8,7 @@ use crate::{Cli, run};
 mod archive;
 mod backend;
 mod errors;
+mod notes;
 mod parser;
 mod process;
 mod remote;

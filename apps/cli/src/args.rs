@@ -44,6 +44,40 @@ pub enum Command {
     },
     /// Sum time in a half-open UTC interval or inclusive local calendar dates.
     Reports(ReportArgs),
+    /// Read or write what was worked on for a task on one local calendar day.
+    Notes {
+        #[command(subcommand)]
+        command: Notes,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct NoteDay {
+    /// Local calendar date, YYYY-MM-DD. Defaults to today in the timezone.
+    #[arg(long)]
+    pub date: Option<NaiveDate>,
+    /// IANA timezone that decides today. Defaults to valid TZ, the system timezone, then UTC.
+    #[arg(long)]
+    pub timezone: Option<Tz>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Notes {
+    /// List every note of the day, including notes of archived tasks.
+    Get {
+        #[command(flatten)]
+        day: NoteDay,
+    },
+    /// Store the task's note for the day. Empty text deletes the note.
+    Set {
+        task_id: TaskId,
+        text: String,
+        #[command(flatten)]
+        day: NoteDay,
+        /// The note text you read before. Without it, the current note is read and used.
+        #[arg(long)]
+        expected: Option<String>,
+    },
 }
 
 #[derive(Debug, Subcommand)]

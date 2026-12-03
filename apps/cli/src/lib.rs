@@ -3,6 +3,7 @@
 mod args;
 mod backend;
 mod error;
+mod notes;
 mod process;
 mod reports;
 mod tasks;
@@ -25,6 +26,7 @@ pub async fn run(cli: Cli) -> Result<Value, CliError> {
         Request::Tracking(command) => tracking::execute(&mut backend, command, now).await,
         Request::Worklogs(request) => worklogs::execute(&mut backend, request, now).await,
         Request::Reports(range) => reports::execute(&mut backend, range, now).await,
+        Request::Notes(request) => notes::execute(&mut backend, request, now).await,
     }
 }
 
@@ -68,6 +70,8 @@ enum Request {
     Worklogs(worklogs::Request),
     /// A report whose interval and timezone were already resolved.
     Reports(reports::Range),
+    /// A note read or write whose date and text were already checked.
+    Notes(notes::Request),
 }
 
 /// Rejects invalid input before a backend is opened, so it never creates a database.
@@ -85,6 +89,7 @@ fn validate(
         }
         args::Command::Reports(args) => Request::Reports(reports::range(&args, now)?),
         args::Command::Tracking { command } => Request::Tracking(command),
+        args::Command::Notes { command } => Request::Notes(notes::validate(command, now)?),
     })
 }
 
