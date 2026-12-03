@@ -93,12 +93,14 @@ public:
 
     // Starts a draft for the task with its stored note, or continues the task's open draft.
     // Another task's changed draft is saved first, as with moveTo(), and stays open when that
-    // save fails. False when the task has no time on the shown date or a save is running.
+    // save fails. False when the task has no time on the shown date, a save is running, or an
+    // unchanged draft held over midnight ended instead.
     Q_INVOKABLE bool edit(const QString &taskId);
     // Saves the draft, then edits the next (`step` 1) or previous (-1) row. Without a draft it
-    // edits the first or last row.
+    // edits the first or last row. With a single row it only saves.
     Q_INVOKABLE void advance(int step);
-    // Saves the draft, then edits `taskId`. An unchanged draft just ends.
+    // Saves the draft, then edits `taskId`. An unchanged draft just ends. After midnight no new
+    // draft starts on the previous day.
     Q_INVOKABLE void moveTo(const QString &taskId);
     // Sends the draft with the note the user saw as the expected one. The same text again
     // only closes the draft. A draft over the limit gets a save error instead.

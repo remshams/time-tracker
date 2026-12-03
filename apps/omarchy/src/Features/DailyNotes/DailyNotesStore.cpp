@@ -298,7 +298,8 @@ bool DailyNotesStore::edit(const QString &taskId) {
         return false;
     }
     moveTo(taskId);
-    return true;
+    // After midnight an unchanged draft ends without starting this one.
+    return saving_ || !editingTaskId_.isEmpty();
 }
 
 void DailyNotesStore::beginDraft(const QString &taskId) {
@@ -335,6 +336,11 @@ void DailyNotesStore::advance(int step) {
     if (current >= 0) {
         target = ((current + step) % count + count) % count;
     }
+    // The only row wraps to itself: the key saves the draft, as on the last row.
+    if (rowIds_.at(target) == editingTaskId_) {
+        save();
+        return;
+    }
     moveTo(rowIds_.at(target));
 }
 
@@ -343,6 +349,11 @@ void DailyNotesStore::moveTo(const QString &taskId) {
         return;
     }
     if (editingTaskId_.isEmpty() || !edited()) {
+        // After midnight the rows are the new day's, so the unchanged draft ends without a next one.
+        if (!editingTaskId_.isEmpty() && date_ != today()) {
+            discard();
+            return;
+        }
         beginDraft(taskId);
         return;
     }

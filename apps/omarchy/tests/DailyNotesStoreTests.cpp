@@ -814,6 +814,24 @@ private slots:
         QCOMPARE(f.notes.row("a").value("note").toString(), QStringLiteral("Moved"));
     }
 
+    void tabOnTheOnlyRowSavesTheDraft() {
+        Fixture f;
+        f.report({{"a", 3600 * second}});
+        f.load();
+        QSignalSpy saved(&f.notes, &DailyNotesStore::saved);
+        f.notes.edit("a");
+        f.notes.setDraft("Moved");
+        f.notes.advance(1);
+        QCOMPARE(f.gateway.count("saveDailyNote"), 1);
+        QVERIFY(f.gateway.respond("saveDailyNote", savedReply("a", "Moved")));
+        QVERIFY(f.notes.editingTaskId().isEmpty());
+        QCOMPARE(saved.count(), 1);
+        f.notes.edit("a");
+        f.notes.setDraft("Moved again");
+        f.notes.advance(-1);
+        QCOMPARE(f.gateway.count("saveDailyNote"), 2);
+    }
+
     void aFailedSaveStaysOnTheRow() {
         Fixture f;
         f.load();
@@ -889,6 +907,31 @@ private slots:
         QVERIFY(f.notes.editingTaskId().isEmpty());
         QCOMPARE(f.notes.date(), QStringLiteral("2026-11-11"));
         QCOMPARE(f.gateway.lastArgs("dailyNotes"), QStringList({"2026-11-11"}));
+    }
+
+    void anotherRowAfterMidnightStartsNoDraftOnThePreviousDay() {
+        Fixture f;
+        f.test.advanceTo("2026-11-10T22:50:00.000Z");
+        f.load();
+        f.notes.edit("a");
+        f.test.advanceTo("2026-11-10T23:05:00.000Z");
+        f.notes.moveTo("b");
+        QVERIFY(f.notes.editingTaskId().isEmpty());
+        QCOMPARE(f.notes.date(), QStringLiteral("2026-11-11"));
+        QCOMPARE(f.gateway.lastArgs("dailyNotes"), QStringList({"2026-11-11"}));
+        QCOMPARE(f.gateway.count("saveDailyNote"), 0);
+    }
+
+    void editAfterMidnightEndsTheDraftAndReportsNoEdit() {
+        Fixture f;
+        f.test.advanceTo("2026-11-10T22:50:00.000Z");
+        f.load();
+        f.notes.edit("a");
+        f.test.advanceTo("2026-11-10T23:05:00.000Z");
+        // The rows still show the previous day until the read ends.
+        QVERIFY(!f.notes.edit("b"));
+        QVERIFY(f.notes.editingTaskId().isEmpty());
+        QCOMPARE(f.notes.date(), QStringLiteral("2026-11-11"));
     }
 
     void discardingADraftAfterMidnightMovesToTheNewDay() {
