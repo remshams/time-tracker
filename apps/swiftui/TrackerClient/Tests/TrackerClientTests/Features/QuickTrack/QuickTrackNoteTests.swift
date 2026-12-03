@@ -260,6 +260,70 @@ final class QuickTrackNoteTests: XCTestCase {
     }
 
     @MainActor
+    func testThePageSavesTheDraftTheCardShowsAndEscOnTheCardDropsIt() async throws {
+        let fixture = try await opened()
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        let notes = fixture.features.dailyNotes
+        store.highlight(.task(secondTask.id))
+        store.openNote()
+        store.setNoteText("From the card")
+        XCTAssertEqual(notes.drafts[secondTask.id]?.text, "From the card", "The card and the page share the draft.")
+        notes.save(secondTask.id)
+        let save = try await fixture.client.next()
+        XCTAssertEqual(store.noteCard?.isSaving, true)
+        save.savedNote(DailyNote(taskId: secondTask.id, date: "2025-01-01", text: "From the card"))
+        try await fixture.waitUntil("the saved note") { notes.drafts[secondTask.id] == nil }
+        XCTAssertEqual(store.noteCard?.text, "From the card", "The card shows the stored note.")
+        store.setNoteText("Ignored without a draft")
+        XCTAssertNil(notes.drafts[secondTask.id])
+        store.closeNote()
+        store.highlight(.task(secondTask.id))
+        store.openNote()
+        store.setNoteText("Changed again")
+        store.closeNote()
+        XCTAssertNil(notes.drafts[secondTask.id], "Esc on the card drops the shared draft.")
+    }
+
+    @MainActor
+    func testTheCardGivesWayToTheListWhenItsRowLeavesTodaysNotes() async throws {
+        let fixture = try await opened()
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.highlight(.task(secondTask.id))
+        store.openNote()
+        XCTAssertNotNil(store.noteCard)
+        fixture.sync.refresh()
+        let report = try await fixture.client.next()
+        try await fixture.update("a report without the second task") {
+            report.succeed(
+                TaskListTotalsRefresh(
+                    taskList: TaskListResources(tasks: [firstTask, secondTask, thirdTask], active: activeWorklog),
+                    rows: [TaskReportTotal(taskId: firstTask.id, durationMicroseconds: 3_600_000_000)]))
+        }
+        XCTAssertNil(store.noteTaskID)
+        XCTAssertNil(store.noteCard)
+        store.highlight(.header)
+        store.openNote()
+        XCTAssertEqual(store.noteTaskID, firstTask.id, "With the list back, ⌘E opens another card.")
+    }
+
+    @MainActor
+    func testTheCardDoesntOpenBeforeTheNotesLoad() async throws {
+        let fixture = try await opened()
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        var rejections = 0
+        store.onReject = { rejections += 1 }
+        fixture.features.dailyNotes.acceptConnection()
+        store.highlight(.task(secondTask.id))
+        store.openNote()
+        XCTAssertNil(store.noteTaskID)
+        XCTAssertEqual(rejections, 1)
+        XCTAssertNil(store.copyNoteRow(), "Nothing copies without the notes.")
+    }
+
+    @MainActor
     func testADisplayTickRefreshesTheRoundedDurations() async throws {
         let fixture = try await opened()
         defer { fixture.cleanup() }

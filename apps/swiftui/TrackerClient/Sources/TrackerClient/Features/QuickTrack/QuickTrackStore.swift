@@ -19,8 +19,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
     public private(set) var isCreating = false
     /// Whether a search for the current query is still running.
     public private(set) var isSearching = false
-    /// The task whose note card shows in place of the list, or `nil` while the list shows.
-    public private(set) var noteTaskID: String?
+    /// The task whose note card the user opened. The card shows only while that task has a row today.
+    private(set) var cardTaskID: String?
     /// The confirmation after a copy from the dialog.
     public private(set) var toasts = Toasts()
     @ObservationIgnored private var revision = 0
@@ -67,7 +67,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         set(\.highlight, nil)
         set(\.searchError, nil)
         set(\.createError, nil)
-        set(\.noteTaskID, nil)
+        set(\.cardTaskID, nil)
         set(\.toasts, toasts.cleared())
         activatesAfterSearch = false
         session += 1
@@ -82,7 +82,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         guard isPresented else { return }
         isPresented = false
         // An open card's draft stays with the notes, so the page or the next card shows it again.
-        set(\.noteTaskID, nil)
+        set(\.cardTaskID, nil)
         activatesAfterSearch = false
         // A late result is dropped.
         revision += 1
@@ -214,6 +214,13 @@ public final class QuickTrackStore: ChangeGuardedStore {
 
     // MARK: Notes
 
+    /// The task whose note card shows in place of the list, or `nil` while the list shows. A card whose row left today's
+    /// notes, such as after a connection change, gives way to the list.
+    public var noteTaskID: String? {
+        guard let cardTaskID, dailyNotes.rows.contains(where: { $0.taskID == cardTaskID }) else { return nil }
+        return cardTaskID
+    }
+
     /// The note card's values, or `nil` while the list shows.
     public var noteCard: QuickTrackNoteCard? {
         guard let taskID = noteTaskID, let row = dailyNotes.rows.first(where: { $0.taskID == taskID }) else {
@@ -231,14 +238,13 @@ public final class QuickTrackStore: ChangeGuardedStore {
     }
 
     /// ⌘E: opens the note card of the highlighted task, or the running task from the header. Calls `onReject` for a
-    /// task without time today, which has no row to note.
+    /// task without time today, which has no row to note, and while the notes haven't loaded.
     public func openNote() {
         guard isPresented, noteTaskID == nil else { return }
-        guard let taskID = highlightedTaskID, dailyNotes.rows.contains(where: { $0.taskID == taskID }) else {
-            return onReject()
-        }
-        dailyNotes.startDraft(taskID)
-        set(\.noteTaskID, taskID)
+        guard let taskID = highlightedTaskID, dailyNotes.rows.contains(where: { $0.taskID == taskID }),
+            dailyNotes.startDraft(taskID)
+        else { return onReject() }
+        set(\.cardTaskID, taskID)
     }
 
     public func setNoteText(_ text: String) {
@@ -250,14 +256,14 @@ public final class QuickTrackStore: ChangeGuardedStore {
     public func closeNote() {
         guard let noteTaskID else { return }
         dailyNotes.discard(noteTaskID)
-        set(\.noteTaskID, nil)
+        set(\.cardTaskID, nil)
     }
 
     /// Reload on the card after a conflict: drops the draft, loads the stored notes and shows the list again.
     public func reloadNote() {
         guard let noteTaskID else { return }
         dailyNotes.reload(noteTaskID)
-        set(\.noteTaskID, nil)
+        set(\.cardTaskID, nil)
     }
 
     /// ⌘↩ on the card: saves the note and shows the list again. A failed save keeps the card with its message.
@@ -274,7 +280,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     private func saveNoteNow() async -> Bool {
         guard let taskID = noteTaskID else { return false }
         let saved = await dailyNotes.saveDraft(taskID)
-        if saved && noteTaskID == taskID { set(\.noteTaskID, nil) }
+        if saved && cardTaskID == taskID { set(\.cardTaskID, nil) }
         return saved
     }
 
