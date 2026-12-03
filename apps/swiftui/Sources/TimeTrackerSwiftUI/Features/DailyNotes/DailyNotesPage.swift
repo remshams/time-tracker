@@ -49,17 +49,9 @@ struct DailyNotesPage: View {
             width = $0
         }
         .overlay(alignment: .bottom) {
-            if let toast = notes.toast {
-                ToastView(text: toast.text)
-                    .padding(.bottom, Spacing.xLarge)
-                    .transition(.opacity)
-                    .task(id: toast.id) {
-                        try? await Task.sleep(for: ToastView.duration)
-                        notes.dismissToast(toast)
-                    }
-            }
+            ToastPresenter(toast: notes.toasts.current, dismiss: notes.dismissToast)
+                .padding(.bottom, Spacing.xLarge)
         }
-        .animation(Motion.standard, value: notes.toast)
         .onChange(of: notes.focusedTaskID) { _, taskID in
             // A new editor appears in this update, so focus moves to it on the next turn of the run loop.
             DispatchQueue.main.async { focusedTaskID = taskID }
