@@ -11,7 +11,7 @@ Rectangle {
     implicitWidth: row.implicitWidth + 2 * Tokens.spacing.large
     implicitHeight: row.implicitHeight + 2 * Tokens.spacing.medium
     color: theme.panel
-    border.color: dailyNotes.messageIsHint ? theme.line : theme.noteComplete
+    border.color: dailyNotes.messageIsHint ? theme.line : theme.success
     border.width: Tokens.border.focus
     radius: theme.radius
 
@@ -32,7 +32,7 @@ Rectangle {
             visible: !dailyNotes.messageIsHint
             text: "✓"
             font.bold: true
-            color: theme.noteComplete
+            color: theme.success
         }
         Txt {
             Layout.fillWidth: true

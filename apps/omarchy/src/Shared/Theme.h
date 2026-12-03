@@ -23,6 +23,8 @@ class Theme : public QObject {
     Q_PROPERTY(QColor danger READ danger NOTIFY changed)
     // Something close to a limit, such as a note near its maximum length.
     Q_PROPERTY(QColor warning READ warning NOTIFY changed)
+    // An action that worked, such as a copy.
+    Q_PROPERTY(QColor success READ success NOTIFY changed)
     // A task without a note today, and a day whose tasks all have one.
     Q_PROPERTY(QColor noteMissing READ noteMissing NOTIFY changed)
     Q_PROPERTY(QColor noteComplete READ noteComplete NOTIFY changed)
@@ -49,8 +51,10 @@ public:
     // Errors and failed actions, such as a note that wasn't saved.
     QColor danger() const { return color("red"); }
     QColor warning() const { return color("orange"); }
+    QColor success() const { return color("green"); }
     // Roles of their own, so a view never asks for a task color to mark a note. They take the
     // theme's orange and green slots, like the approved designs.
+    // Shares the orange slot with warning() on purpose, so each view names its purpose.
     QColor noteMissing() const { return color("orange"); }
     QColor noteComplete() const { return color("green"); }
     int radius() const { return radius_; }
