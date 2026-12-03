@@ -165,3 +165,28 @@ fn dates_outside_the_padded_form_are_rejected_by_the_parser() {
         assert!(parsed.is_err(), "{date}");
     }
 }
+
+#[test]
+fn note_text_and_the_reviewed_text_may_start_with_a_hyphen() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("tt.db");
+    let task = command(&path, T0, &["tasks", "create", "Review"]).unwrap();
+    let id = task["id"].as_str().unwrap();
+    let day = ["--date", "2026-01-01", "--timezone", "UTC"];
+    let mut first = vec!["notes", "set", id, "- fixed the bug"];
+    first.extend(day);
+    assert_eq!(
+        command(&path, NOON, &first).unwrap()["text"],
+        "- fixed the bug"
+    );
+    let mut second = vec![
+        "notes",
+        "set",
+        id,
+        "- shipped",
+        "--expected",
+        "- fixed the bug",
+    ];
+    second.extend(day);
+    assert_eq!(command(&path, NOON, &second).unwrap()["text"], "- shipped");
+}
