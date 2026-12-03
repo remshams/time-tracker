@@ -68,7 +68,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         set(\.searchError, nil)
         set(\.createError, nil)
         set(\.noteTaskID, nil)
-        toasts.clear()
+        set(\.toasts, toasts.cleared())
         activatesAfterSearch = false
         session += 1
         isPresented = true
@@ -287,13 +287,13 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// Copies the task's row through the notes store and shows it in the dialog's toast.
     private func copyRow(taskID: String) -> String? {
         guard let row = dailyNotes.copyRow(taskID: taskID) else { return nil }
-        toasts.show("Copied \(row.previewText)")
+        set(\.toasts, toasts.showing("Copied \(row.previewText)"))
         return row.text
     }
 
     /// Hides the toast once it has shown, unless a newer one replaced it.
     public func dismissToast(_ toast: Toast) {
-        toasts.dismiss(toast)
+        set(\.toasts, toasts.dismissing(toast))
     }
 
     private var highlightedTaskID: String? {

@@ -36,7 +36,7 @@ final class QuickTrackNoteTests: XCTestCase {
             }
         }
         try await fixture.waitUntil("the search and the notes") {
-            !store.isSearching && !fixture.features.dailyNotes.isLoading
+            !store.isSearching && fixture.features.dailyNotes.notesLoaded
         }
         return fixture
     }
@@ -52,8 +52,6 @@ final class QuickTrackNoteTests: XCTestCase {
         let request = try await fixture.client.next()
         try await fixture.update("the notes") {
             request.notes([])
-        } until: {
-            !fixture.features.dailyNotes.isLoading
         }
         XCTAssertEqual(fixture.features.quickTrack.content.tasks.first?.note, .missing)
     }
@@ -212,8 +210,6 @@ final class QuickTrackNoteTests: XCTestCase {
         XCTAssertEqual(load.operation, .notes(date: "2025-01-01"))
         try await fixture.update("the notes") {
             load.notes([DailyNote(taskId: secondTask.id, date: "2025-01-01", text: "Theirs")])
-        } until: {
-            !fixture.features.dailyNotes.isLoading
         }
         XCTAssertEqual(fixture.features.dailyNotes.notes[secondTask.id], "Theirs")
     }
