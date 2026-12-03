@@ -48,7 +48,8 @@ TrackerDialog {
         taskName: root.task.name ?? ""
         onSaveRequested: root.accept()
         onSaveAndCopyRequested: dailyNotes.saveAndCopy()
-        onDiscardRequested: root.close()
+        // A running save keeps the dialog open, so a failure has somewhere to show.
+        onDiscardRequested: if (!dailyNotes.saving) root.close()
         onCopyDayRequested: dailyNotes.copyDay()
     }
     Txt {
