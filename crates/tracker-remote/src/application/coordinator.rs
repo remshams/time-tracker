@@ -611,6 +611,10 @@ impl RemoteApplication {
         };
         if answered {
             self.session.restore_failure(previous);
+        } else if self.session.last_failure().is_none() {
+            // A response that failed validation never went through the
+            // transport's failure recording.
+            self.session.set_failure(RemoteFailureKind::Protocol);
         }
     }
 

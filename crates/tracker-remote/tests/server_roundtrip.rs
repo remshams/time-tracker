@@ -4143,3 +4143,27 @@ async fn daily_notes_report_an_unavailable_server() {
     );
     assert_eq!(client.last_failure(), Some(RemoteFailureKind::Unavailable));
 }
+
+#[tokio::test]
+async fn a_note_response_for_another_date_is_recorded_as_a_protocol_failure() {
+    let router = healthy_router().route(
+        "/v1/daily-notes/{date}",
+        get(|| async { Json(serde_json::json!({"date": "2026-12-03", "notes": []})) }),
+    );
+    let server = StubServer::from_router(router);
+    let mut client = RemoteApplication::connect(&server.endpoint())
+        .await
+        .unwrap();
+    assert_eq!(client.last_failure(), None);
+
+    let error = client
+        .daily_notes(note_date("2026-12-02"))
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        error.failure().source(),
+        tracker_application::ApplicationFailureSource::RemoteProtocol
+    );
+    assert_eq!(client.last_failure(), Some(RemoteFailureKind::Protocol));
+}
