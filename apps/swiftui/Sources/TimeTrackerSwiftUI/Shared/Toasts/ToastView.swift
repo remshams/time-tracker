@@ -1,6 +1,7 @@
 import SwiftUI
+import TrackerClient
 
-/// A short confirmation in a capsule, such as "Copied Code review.". The owner shows it and hides it after
+/// A short confirmation in a capsule, such as "Copied Code review.". `ToastPresenter` shows it and hides it after
 /// `ToastView.duration`.
 struct ToastView: View {
     let text: String
@@ -25,5 +26,25 @@ struct ToastView: View {
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityIdentifier("toast")
         .onAppear { AccessibilityNotification.Announcement(text).post() }
+    }
+}
+
+/// Shows a store's current toast and dismisses it after `ToastView.duration`. A newer toast restarts the wait.
+struct ToastPresenter: View {
+    let toast: Toast?
+    let dismiss: (Toast) -> Void
+
+    var body: some View {
+        Group {
+            if let toast {
+                ToastView(text: toast.text)
+                    .transition(.opacity)
+                    .task(id: toast.id) {
+                        try? await Task.sleep(for: ToastView.duration)
+                        dismiss(toast)
+                    }
+            }
+        }
+        .animation(Motion.standard, value: toast)
     }
 }
