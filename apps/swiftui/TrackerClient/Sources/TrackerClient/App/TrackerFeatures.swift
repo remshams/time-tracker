@@ -114,6 +114,8 @@ public final class TrackerFeatures {
         dailyTotals.acceptReportedTaskList = { [weak sync] resources in sync?.acceptReportedTaskList(resources) }
         dailyTotals.recordReadFailure = { [weak sync] failure in sync?.recordReadFailure(failure) }
         dailyTotals.refreshTaskList = { [weak sync] in sync?.refresh() }
+        // Showing a task leaves today's notes. The notes store reads the catalog, so the catalog gets a closure.
+        taskCatalog.taskShown = { [weak dailyNotes] in dailyNotes?.closePage() }
         quickTrack = QuickTrackStore(
             client: client, clock: clock,
             sources: QuickTrackSources(
