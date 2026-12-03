@@ -66,6 +66,10 @@ DISPLAY_CLOCK = "Shared/DisplayClock.swift"
 QUICK_TRACK_STORE = "Features/QuickTrack/QuickTrackStore.swift"
 QUICK_TRACK_CONTENT = "Features/QuickTrack/QuickTrackContent.swift"
 QUICK_TRACK_SOURCES = "Features/QuickTrack/QuickTrackSources.swift"
+DAILY_NOTES_STORE = "Features/DailyNotes/DailyNotesStore.swift"
+DAILY_NOTES_CONTENT = "Features/DailyNotes/DailyNotesContent.swift"
+DAILY_NOTE_TEXT = "Features/DailyNotes/DailyNoteText.swift"
+DAY_COPY_FORMATTER = "Features/TaskCopying/DayCopyFormatter.swift"
 
 # Map each suite's assertions to complete files, including the code that creates and syncs its stores.
 # Update this map when a suite gains assertions about another production component.
@@ -137,6 +141,14 @@ TEST_PRODUCTION = {
         MENU_VALUES, TOTALS, TRACKING, CATALOG, CONNECTION, MENU_BAR_STORE, INDICATOR,
     ],
     "Features/TaskCopying/TaskCopyFormatterTests.swift": [TASK_COPY_FORMATTER],
+    "Features/TaskCopying/DayCopyFormatterTests.swift": [DAY_COPY_FORMATTER, TASK_COPY_FORMATTER],
+    "Features/DailyNotes/DailyNoteTextTests.swift": [
+        DAILY_NOTE_TEXT, DAILY_NOTES_CONTENT, DAILY_NOTES_STORE, DAY_COPY_FORMATTER,
+    ],
+    "Features/DailyNotes/DailyNotesStoreTests.swift": [
+        FEATURES, SYNC, DAILY_NOTES_STORE, DAILY_NOTES_CONTENT, DAILY_NOTE_TEXT, DAY_COPY_FORMATTER,
+        TASK_COPY_FORMATTER, TASK_COPYING, TOTALS, TRACKING, CATALOG, CONNECTION, HISTORY,
+    ],
     "Features/TaskCopying/TaskCopyingTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, TASK_COPYING, TASK_COPY_ACTION, TASK_COPY_FORMATTER, TOTALS, TRACKING,
         CATALOG, CONNECTION, HISTORY, MENU_OBSERVER, MENU_SOURCES, MENU, MENU_VALUES, MENU_BAR_STORE, AUTOMATION,
@@ -184,6 +196,11 @@ TEST_PRODUCTION = {
         FEATURES, SYNC, QUICK_TRACK_STORE, QUICK_TRACK_CONTENT, QUICK_TRACK_SOURCES, TASK_COPYING,
         TASK_COPY_FORMATTER, TRACKING, CATALOG, CONNECTION, TOTALS,
     ],
+    "Features/QuickTrack/QuickTrackNoteTests.swift": [
+        FEATURES, SYNC, QUICK_TRACK_STORE, QUICK_TRACK_CONTENT, QUICK_TRACK_SOURCES, DAILY_NOTES_STORE,
+        DAILY_NOTES_CONTENT, DAILY_NOTE_TEXT, DAY_COPY_FORMATTER, TASK_COPY_FORMATTER, TASK_COPYING, TOTALS,
+        TRACKING, CATALOG, CONNECTION,
+    ],
     "Features/QuickTrack/QuickTrackCreationTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, QUICK_TRACK_STORE, QUICK_TRACK_CONTENT, QUICK_TRACK_SOURCES, NAME_POLICY,
         WRITE_FAILURE, TRACKING, CATALOG, CONNECTION,
@@ -230,6 +247,7 @@ TEST_PRODUCTION_COMPANIONS = {
     **{store: (CHANGE_GUARD,) for store in (CATALOG, HISTORY, CONNECTION, AUTOMATION)},
     TOTALS: (CHANGE_GUARD, DISPLAY_CLOCK, TOTAL_SHARE, LAST_TRACKED),
     MENU_BAR_STORE: (CHANGE_GUARD, DISPLAY_CLOCK),
+    DAILY_NOTES_STORE: (CHANGE_GUARD, DISPLAY_CLOCK),
     SPLIT: (CHANGE_GUARD, DISPLAY_CLOCK, WRITE_FAILURE, PRESENTATION_GATE),
     MENU_SOURCES: (DURATION_LINE,),
     QUICK_TRACK_SOURCES: (DURATION_LINE,),
@@ -390,6 +408,31 @@ REVIEWED_SUPPORT_ADAPTATIONS: tuple = (
         ),
         ("Features/WorklogSplit/WorklogSplitTests.swift",),
         ("Features/WorklogSplit/WorklogSplitTests.swift",),
+    ),
+    (
+        "The fake client answers daily note reads and saves, which only fixtures created with notes send",
+        None,
+        ("3c24bca416a048fc9ee89b1339d019a150a30e2b", "afd8988eb82919b6593245b416e1f5fda982c0ca"),
+        (
+            (
+                "public protocol TrackerClock {\n",
+                "/// Reads and saves daily notes: what was worked on for one task on one local date (ADR 0047). Dates are local\n"
+                "/// calendar dates as `YYYY-MM-DD`.\n"
+                "public protocol DailyNotesClient: Sendable {\n"
+                "    /// The notes stored for `date`.\n"
+                "    func dailyNotes(date: String) async throws -> [DailyNote]\n"
+                "    /// Stores `text` as the task's note for `date` while the stored note still equals `expectedText`, the note the\n"
+                "    /// user saw. `nil` expects no note, and `nil` text deletes the note. A changed note fails with the kind\n"
+                "    /// `note_changed`.\n"
+                "    func saveDailyNote(taskID: String, date: String, expectedText: String?, text: String?, occurredAt: String)\n"
+                "        async throws -> DailyNote\n"
+                "}\n"
+                "\n"
+                "public protocol TrackerClock {\n",
+            ),
+        ),
+        ("Features/DailyNotes/DailyNotesStoreTests.swift", "Features/QuickTrack/QuickTrackNoteTests.swift"),
+        ("Features/DailyNotes/DailyNotesStoreTests.swift", "Features/QuickTrack/QuickTrackNoteTests.swift"),
     ),
 )
 # Test support with its own assertions selects the production files it asserts.
