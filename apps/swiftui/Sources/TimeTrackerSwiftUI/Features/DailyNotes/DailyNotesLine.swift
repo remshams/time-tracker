@@ -23,7 +23,8 @@ struct DailyNotesLine: View {
                     .font(TextRole.status)
                 Spacer(minLength: Spacing.small)
                 if summary.showsProgress {
-                    NotesProgressRing(written: summary.written, total: summary.total)
+                    NotesProgressRing(
+                        written: summary.written, total: summary.total, isComplete: summary.isComplete)
                     Text("\(summary.written)/\(summary.total)")
                         .font(TextRole.caption)
                         .monospacedDigit()
@@ -60,17 +61,19 @@ struct DailyNotesLine: View {
     }
 }
 
-/// A small ring that fills with the share of written notes.
+/// A small ring that fills with the share of written notes. It shows only while something was tracked, so `total` is
+/// never zero.
 private struct NotesProgressRing: View {
     let written: Int
     let total: Int
+    let isComplete: Bool
 
     var body: some View {
-        let color = written == total ? ColorRole.complete : ColorRole.attention
+        let color = isComplete ? ColorRole.complete : ColorRole.attention
         ZStack {
             Circle().stroke(color.opacity(Emphasis.halo), lineWidth: BorderWidth.progress)
             Circle()
-                .trim(from: 0, to: total == 0 ? 0 : CGFloat(written) / CGFloat(total))
+                .trim(from: 0, to: CGFloat(written) / CGFloat(total))
                 .stroke(color, style: StrokeStyle(lineWidth: BorderWidth.progress, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
