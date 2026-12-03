@@ -30,9 +30,9 @@ The CI workflow has an opt-in `native_benchmark` dispatch. Supply the full SHA o
 | Index | Group | Suites |
 | --- | --- | --- |
 | 1 | `core` | Smoke, catalog, creation, tracking, history, daily totals, today's notes, worklog move, and their server variants |
-| 2 | `editing` | Rename, individual archive, existing and extended bulk archive, worklog correction and deletion, and server variants |
-| 3 | `server` | Connection, outages, concurrency, pagination races, unconfirmed-write reporting, rejected tracking conflicts, settings, per-source remembered tasks, appearance, and worklog split with its server variant |
-| 4 | `mac` | Menu actions, Quick Track with its note card, clipboard, shortcuts, and lifecycle; the menu bar, Quick Track and lifecycle suites have server variants; this group's job also runs the Swift package and Rust workspace tests, the arm64 Release build, and the layout check |
+| 2 | `editing` | Rename, individual archive, existing and extended bulk archive, worklog correction and deletion, and server variants; the local Quick Track note card |
+| 3 | `server` | Connection, outages, concurrency, pagination races, unconfirmed-write reporting, rejected tracking conflicts, settings, per-source remembered tasks, appearance, worklog split with its server variant, and the server Quick Track note card |
+| 4 | `mac` | Menu actions, Quick Track, clipboard, shortcuts, and lifecycle; the menu bar, Quick Track and lifecycle suites have server variants; this group's job also runs the Swift package and Rust workspace tests, the arm64 Release build, and the layout check |
 
 ## Fixtures and failure evidence
 
