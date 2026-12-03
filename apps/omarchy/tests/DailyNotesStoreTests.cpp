@@ -564,6 +564,54 @@ private slots:
         QCOMPARE(f.notes.draft(), QStringLiteral("Written elsewhere"));
     }
 
+    void reloadAfterAConflictLeavesADraftOpenedSinceAlone() {
+        Fixture f;
+        f.load({note("c", "Planned")});
+        f.notes.edit("b");
+        f.notes.setDraft("Mine");
+        f.notes.save();
+        f.gateway.respond("saveDailyNote", BridgeReply::failure("The note changed", "note_changed"));
+        f.gateway.respond("dailyNotes", notesReply({note("b", "Written elsewhere"), note("c", "Planned")}));
+        f.notes.reloadAfterConflict();
+        f.notes.discard();
+        f.notes.edit("c");
+        f.notes.setDraft("Planned the sprint");
+        QVERIFY(f.gateway.respond("dailyNotes", notesReply({note("b", "Written elsewhere"), note("c", "Planned")})));
+        QCOMPARE(f.notes.editingTaskId(), QStringLiteral("c"));
+        QCOMPARE(f.notes.draft(), QStringLiteral("Planned the sprint"));
+        // The draft still expects the note it started from.
+        f.notes.save();
+        QCOMPARE(f.gateway.lastArgs("saveDailyNote").at(2), QStringLiteral("Planned"));
+    }
+
+    void reloadAfterAConflictKeepsTextTypedWhileTheReadRuns() {
+        Fixture f;
+        f.load();
+        f.notes.edit("b");
+        f.notes.setDraft("Mine");
+        f.notes.save();
+        f.gateway.respond("saveDailyNote", BridgeReply::failure("The note changed", "note_changed"));
+        f.gateway.respond("dailyNotes", notesReply({note("b", "Written elsewhere")}));
+        f.notes.reloadAfterConflict();
+        f.notes.setDraft("Mine, and more");
+        QVERIFY(f.gateway.respond("dailyNotes", notesReply({note("b", "Written elsewhere")})));
+        QCOMPARE(f.notes.draft(), QStringLiteral("Mine, and more"));
+        // The conflict stays, so Reload can still take the stored note.
+        QVERIFY(f.notes.conflict());
+        QCOMPARE(f.notes.row("b").value("note").toString(), QStringLiteral("Written elsewhere"));
+        f.notes.reloadAfterConflict();
+        QVERIFY(f.gateway.respond("dailyNotes", notesReply({note("b", "Written elsewhere")})));
+        QCOMPARE(f.notes.draft(), QStringLiteral("Written elsewhere"));
+        QVERIFY(!f.notes.conflict());
+    }
+
+    void reloadWithoutADraftDoesNothingToTheNextDraft() {
+        Fixture f;
+        f.load({note("b", "Reviewed")});
+        f.notes.reloadAfterConflict();
+        QCOMPARE(f.gateway.count("dailyNotes"), 1);
+    }
+
     void aPlainReloadKeepsTheDraft() {
         Fixture f;
         f.load();
@@ -598,6 +646,82 @@ private slots:
         reply.uncertain = true;
         f.gateway.respond("saveDailyNote", reply);
         QVERIFY(f.notes.saveError().contains(QStringLiteral("may have been saved")));
+        QVERIFY(f.notes.uncertain());
+        QVERIFY(!f.notes.conflict());
+        // Typing keeps the message, because Reload still applies.
+        f.notes.setDraft("Reviewed it");
+        QVERIFY(f.notes.saveError().contains(QStringLiteral("Reload")));
+        f.notes.setDraft("Reviewed");
+    }
+
+    void reloadAfterAStoredUncertainSaveKeepsTheDraftAndExpectsIt() {
+        Fixture f;
+        f.load();
+        QSignalSpy saved(&f.notes, &DailyNotesStore::saved);
+        f.notes.edit("b");
+        f.notes.setDraft("Reviewed");
+        f.notes.save();
+        BridgeReply reply = BridgeReply::failure("Timed out", "unavailable");
+        reply.uncertain = true;
+        f.gateway.respond("saveDailyNote", reply);
+        f.notes.reloadAfterConflict();
+        QVERIFY(f.gateway.respond("dailyNotes", notesReply({note("b", "Reviewed")})));
+        QVERIFY(!f.notes.uncertain());
+        QVERIFY(f.notes.saveError().isEmpty());
+        QCOMPARE(f.notes.draft(), QStringLiteral("Reviewed"));
+        // The draft matches what is stored, so saving only closes it.
+        f.notes.save();
+        QCOMPARE(f.gateway.count("saveDailyNote"), 1);
+        QVERIFY(f.notes.editingTaskId().isEmpty());
+        QCOMPARE(saved.count(), 1);
+    }
+
+    void reloadAfterALostUncertainSaveKeepsTheDraftToSaveAgain() {
+        Fixture f;
+        f.load();
+        f.notes.edit("b");
+        f.notes.setDraft("Reviewed");
+        f.notes.save();
+        BridgeReply reply = BridgeReply::failure("Timed out", "unavailable");
+        reply.uncertain = true;
+        f.gateway.respond("saveDailyNote", reply);
+        f.notes.reloadAfterConflict();
+        QVERIFY(f.gateway.respond("dailyNotes", notesReply({})));
+        QCOMPARE(f.notes.draft(), QStringLiteral("Reviewed"));
+        f.notes.save();
+        QCOMPARE(f.gateway.count("saveDailyNote"), 2);
+        QCOMPARE(f.gateway.lastArgs("saveDailyNote").at(2), QString());
+    }
+
+    void aFailedReloadAfterAnUncertainSaveKeepsTheMessage() {
+        Fixture f;
+        f.load();
+        f.notes.edit("b");
+        f.notes.setDraft("Reviewed");
+        f.notes.save();
+        BridgeReply reply = BridgeReply::failure("Timed out", "unavailable");
+        reply.uncertain = true;
+        f.gateway.respond("saveDailyNote", reply);
+        f.notes.reloadAfterConflict();
+        QVERIFY(f.gateway.respond("dailyNotes", BridgeReply::failure("Server unreachable")));
+        QVERIFY(f.notes.uncertain());
+        QVERIFY(!f.notes.saveError().isEmpty());
+    }
+
+    void aNewDraftClearsAnUncertainSave() {
+        Fixture f;
+        f.load();
+        f.notes.edit("b");
+        f.notes.setDraft("Reviewed");
+        f.notes.save();
+        BridgeReply reply = BridgeReply::failure("Timed out", "unavailable");
+        reply.uncertain = true;
+        f.gateway.respond("saveDailyNote", reply);
+        f.notes.discard();
+        QVERIFY(!f.notes.uncertain());
+        f.notes.edit("c");
+        QVERIFY(!f.notes.uncertain());
+        QVERIFY(f.notes.saveError().isEmpty());
     }
 
     void discardDropsTheDraft() {

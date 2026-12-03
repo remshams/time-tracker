@@ -5,7 +5,7 @@ import QtQuick.Layouts
 import "../../Shared"
 
 // The editor of the store's draft, with the length counter, the conflict message, a failed
-// read after a conflict and the save error under it. The page and the note dialog both use it and decide what the keys do.
+// read after a conflict and the save error under it, with Reload after an unconfirmed save. The page and the note dialog both use it and decide what the keys do.
 ColumnLayout {
     id: root
 
@@ -149,14 +149,31 @@ ColumnLayout {
         Accessible.name: text
     }
 
-    Txt {
+    RowLayout {
         visible: dailyNotes.saveError.length > 0
         Layout.fillWidth: true
-        text: dailyNotes.saveError
-        color: theme.danger
-        wrapMode: Text.Wrap
-        elide: Text.ElideNone
-        Accessible.role: Accessible.AlertMessage
-        Accessible.name: text
+        spacing: Tokens.spacing.small
+
+        Txt {
+            Layout.fillWidth: true
+            text: dailyNotes.saveError
+            color: theme.danger
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+        // An unconfirmed save may have stored the note; Reload reads it and keeps the draft.
+        Button {
+            visible: dailyNotes.uncertain
+            text: qsTr("Reload")
+            flat: true
+            font.family: theme.fontFamily
+            Material.foreground: theme.text
+            onClicked: {
+                dailyNotes.reloadAfterConflict()
+                root.focusEditor()
+            }
+        }
     }
 }

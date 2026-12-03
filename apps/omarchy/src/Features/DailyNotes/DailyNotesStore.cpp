@@ -191,16 +191,17 @@ void DailyNotesStore::finishRead(int generation, const QDate &date, const Bridge
             const bool firstDraftRead = !known_ && !edited();
             known_ = true;
             loadError_.clear();
-            if ((resetDraftOnRead_ || firstDraftRead) && !editingTaskId_.isEmpty()) {
+            if (draftReload_) {
+                takeReloadedNote(*draftReload_);
+            } else if (firstDraftRead && !editingTaskId_.isEmpty()) {
                 reviewedText_ = notes_.value(editingTaskId_);
                 draft_ = reviewedText_;
-                conflict_ = false;
                 emit draftChanged();
             }
         } else {
             loadError_ = reply.error;
         }
-        resetDraftOnRead_ = false;
+        draftReload_.reset();
         emit notesChanged();
         refreshRows();
     } else {
@@ -213,10 +214,29 @@ void DailyNotesStore::finishRead(int generation, const QDate &date, const Bridge
     }
 }
 
+void DailyNotesStore::takeReloadedNote(const DraftReload &request) {
+    // A draft that was closed, replaced or edited since keeps its text.
+    if (request.taskId != editingTaskId_) {
+        return;
+    }
+    const QString stored = notes_.value(editingTaskId_);
+    if (uncertain_) {
+        // The draft stays; the next save expects what is stored, which may be the draft itself.
+        reviewedText_ = stored;
+        uncertain_ = false;
+        saveError_.clear();
+        emit draftChanged();
+    } else if (conflict_ && draft_ == request.draft) {
+        reviewedText_ = stored;
+        draft_ = stored;
+        conflict_ = false;
+        emit draftChanged();
+    }
+}
+
 void DailyNotesStore::reset() {
     ++generation_;
     readAgain_ = reading_;
-    resetDraftOnRead_ = false;
     const bool wasSaving = saving_;
     saving_ = false;
     endDraft();
@@ -240,7 +260,10 @@ void DailyNotesStore::setDraft(const QString &draft) {
         return;
     }
     draft_ = draft;
-    saveError_.clear();
+    // An unconfirmed save keeps its message next to Reload until the stored note is read.
+    if (!uncertain_) {
+        saveError_.clear();
+    }
     emit draftChanged();
 }
 
@@ -283,6 +306,8 @@ void DailyNotesStore::beginDraft(const QString &taskId) {
     reviewedText_ = notes_.value(taskId);
     draft_ = reviewedText_;
     conflict_ = false;
+    uncertain_ = false;
+    draftReload_.reset();
     saveError_.clear();
     emit draftChanged();
 }
@@ -292,6 +317,8 @@ void DailyNotesStore::endDraft() {
     reviewedText_.clear();
     draft_.clear();
     conflict_ = false;
+    uncertain_ = false;
+    draftReload_.reset();
     saveError_.clear();
     nextTaskId_.clear();
     copyAfterSave_ = false;
@@ -347,6 +374,8 @@ void DailyNotesStore::saveThen(const QString &nextTaskId, bool copy) {
     }
     saving_ = true;
     conflict_ = false;
+    uncertain_ = false;
+    draftReload_.reset();
     saveError_.clear();
     emit draftChanged();
     const int generation = generation_;
@@ -380,7 +409,9 @@ void DailyNotesStore::takeSaveReply(const BridgeReply &reply) {
             reload();
             return;
         }
-        saveError_ = reply.userMessage(tr("The note may have been saved. Reload to see what was stored."));
+        uncertain_ = reply.uncertain;
+        saveError_ =
+            reply.userMessage(tr("The note may have been saved. Reload to see what was stored; your text stays."));
         emit draftChanged();
         return;
     }
@@ -438,7 +469,10 @@ void DailyNotesStore::leave() {
 }
 
 void DailyNotesStore::reloadAfterConflict() {
-    resetDraftOnRead_ = true;
+    if (editingTaskId_.isEmpty()) {
+        return;
+    }
+    draftReload_ = DraftReload{editingTaskId_, draft_};
     reload();
 }
 

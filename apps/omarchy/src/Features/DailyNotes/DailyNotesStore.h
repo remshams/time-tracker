@@ -42,6 +42,8 @@ class DailyNotesStore : public QObject {
     Q_PROPERTY(bool saving READ saving NOTIFY draftChanged)
     // The last save found a note other than the one the user saw.
     Q_PROPERTY(bool conflict READ conflict NOTIFY draftChanged)
+    // The last save failed in a way that may have stored the note anyway.
+    Q_PROPERTY(bool uncertain READ uncertain NOTIFY draftChanged)
     Q_PROPERTY(QString saveError READ saveError NOTIFY draftChanged)
     Q_PROPERTY(bool counterVisible READ counterVisible NOTIFY draftChanged)
     Q_PROPERTY(QString counterText READ counterText NOTIFY draftChanged)
@@ -69,6 +71,7 @@ public:
     void setDraft(const QString &draft);
     bool saving() const { return saving_; }
     bool conflict() const { return conflict_; }
+    bool uncertain() const { return uncertain_; }
     QString saveError() const { return saveError_; }
     bool counterVisible() const;
     QString counterText() const;
@@ -106,7 +109,9 @@ public:
     // The notes page closes: an unchanged draft ends and a changed one is saved. A draft that
     // fails to save stays open, and the page shows it when it opens again.
     Q_INVOKABLE void leave();
-    // After a conflict: reads the notes and puts the stored note into the draft.
+    // After a conflict: reads the notes and puts the stored note into the draft, unless the user
+    // edited the draft or moved to another one before the read ended. After an unconfirmed
+    // save: reads the notes and expects the stored note on the next save, keeping the draft.
     Q_INVOKABLE void reloadAfterConflict();
 
     Q_INVOKABLE void copyDay();
@@ -131,6 +136,12 @@ signals:
     void saveFinished();
 
 private:
+    // The draft a reload after a conflict or an unconfirmed save was asked for, and its text then.
+    struct DraftReload {
+        QString taskId;
+        QString draft;
+    };
+
     struct Row {
         QString taskId;
         QString name;
@@ -157,6 +168,8 @@ private:
     // Closes the draft after it was stored or found unchanged, then runs what was waiting for
     // the save.
     void afterSave();
+    // Takes the stored note of the shown date into the draft that asked for a reload.
+    void takeReloadedNote(const DraftReload &request);
     void showMessage(const QString &text, bool hint);
     // The draft differs from the note the user saw.
     bool edited() const;
@@ -177,8 +190,8 @@ private:
     QString loadError_;
     bool reading_ = false;
     bool readAgain_ = false;
-    // The read after a conflict puts the stored note into the draft.
-    bool resetDraftOnRead_ = false;
+    // The draft that asked for a reload after a conflict or an unconfirmed save.
+    std::optional<DraftReload> draftReload_;
 
     // Today's seconds per task, taken from the totals while they cover the shown date.
     QHash<QString, qint64> seconds_;
@@ -191,6 +204,7 @@ private:
     QString draft_;
     bool saving_ = false;
     bool conflict_ = false;
+    bool uncertain_ = false;
     QString saveError_;
     // What follows a successful save: the task to edit next, and whether to copy the row.
     QString nextTaskId_;
