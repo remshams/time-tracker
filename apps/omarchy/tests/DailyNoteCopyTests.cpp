@@ -3,6 +3,15 @@
 #include "Features/DailyNotes/DailyNoteCopy.h"
 #include "TestRegistry.h"
 
+namespace {
+
+// Seconds of a duration, in 64 bits from the start.
+constexpr qint64 duration(qint64 hours, qint64 minutes, qint64 seconds = 0) {
+    return hours * 3600 + minutes * 60 + seconds;
+}
+
+} // namespace
+
 // The copy contract shared with the macOS app (ADR 0047).
 class DailyNoteCopyTests : public QObject {
     Q_OBJECT
@@ -11,13 +20,13 @@ private slots:
         QTest::addColumn<qint64>("seconds");
         QTest::addColumn<QString>("expected");
         QTest::newRow("nothing") << qint64{0} << QStringLiteral("0m");
-        QTest::newRow("just under half a quarter hour") << qint64{7 * 60 + 29} << QStringLiteral("0m");
-        QTest::newRow("half a quarter hour rounds up") << qint64{7 * 60 + 30} << QStringLiteral("15m");
-        QTest::newRow("a half rounds away from zero") << qint64{3600 + 22 * 60 + 30} << QStringLiteral("1h 30m");
-        QTest::newRow("hours and minutes") << qint64{3 * 3600 + 14 * 60 + 42} << QStringLiteral("3h 15m");
-        QTest::newRow("minutes only") << qint64{45 * 60} << QStringLiteral("45m");
-        QTest::newRow("whole hours keep the minutes") << qint64{2 * 3600} << QStringLiteral("2h 0m");
-        QTest::newRow("rounding up reaches the hour") << qint64{52 * 60 + 30} << QStringLiteral("1h 0m");
+        QTest::newRow("just under half a quarter hour") << duration(0, 7, 29) << QStringLiteral("0m");
+        QTest::newRow("half a quarter hour rounds up") << duration(0, 7, 30) << QStringLiteral("15m");
+        QTest::newRow("a half rounds away from zero") << duration(1, 22, 30) << QStringLiteral("1h 30m");
+        QTest::newRow("hours and minutes") << duration(3, 14, 42) << QStringLiteral("3h 15m");
+        QTest::newRow("minutes only") << duration(0, 45) << QStringLiteral("45m");
+        QTest::newRow("whole hours keep the minutes") << duration(2, 0) << QStringLiteral("2h 0m");
+        QTest::newRow("rounding up reaches the hour") << duration(0, 52, 30) << QStringLiteral("1h 0m");
         QTest::newRow("negative counts as zero") << qint64{-600} << QStringLiteral("0m");
     }
     void roundedDuration() {
@@ -27,35 +36,37 @@ private slots:
     }
 
     void roundedSecondsMatchTheShownDuration() {
-        QCOMPARE(DailyNoteCopy::roundedSeconds(3 * 3600 + 14 * 60 + 42), qint64{3 * 3600 + 15 * 60});
-        QCOMPARE(DailyNoteCopy::roundedSeconds(7 * 60 + 29), qint64{0});
+        QCOMPARE(DailyNoteCopy::roundedSeconds(duration(3, 14, 42)), duration(3, 15));
+        QCOMPARE(DailyNoteCopy::roundedSeconds(duration(0, 7, 29)), qint64{0});
         QCOMPARE(DailyNoteCopy::roundedSeconds(-1), qint64{0});
     }
 
     void aRowHasThreeTabSeparatedCells() {
-        QCOMPARE(DailyNoteCopy::row({QStringLiteral("Code review"), 90 * 60, QStringLiteral("Reviewed the PR")}),
-                 QStringLiteral("Code review\t1h 30m\tReviewed the PR"));
+        QCOMPARE(
+            DailyNoteCopy::row({QStringLiteral("Code review"), duration(1, 30), QStringLiteral("Reviewed the PR")}),
+            QStringLiteral("Code review\t1h 30m\tReviewed the PR"));
     }
 
     void lineBreaksInTheNoteBecomeSemicolons() {
-        QCOMPARE(DailyNoteCopy::row({QStringLiteral("Billing"), 45 * 60,
+        QCOMPARE(DailyNoteCopy::row({QStringLiteral("Billing"), duration(0, 45),
                                      QStringLiteral("Moved the endpoints\nFixed rounding\r\nAdded tests")}),
                  QStringLiteral("Billing\t45m\tMoved the endpoints; Fixed rounding; Added tests"));
     }
 
     void tabsInTheNameAndNoteBecomeOneSpace() {
-        QCOMPARE(DailyNoteCopy::row({QStringLiteral("Bug\ttriage"), 15 * 60, QStringLiteral("Sorted\t\tissues")}),
-                 QStringLiteral("Bug triage\t15m\tSorted  issues"));
+        QCOMPARE(
+            DailyNoteCopy::row({QStringLiteral("Bug\ttriage"), duration(0, 15), QStringLiteral("Sorted\t\tissues")}),
+            QStringLiteral("Bug triage\t15m\tSorted  issues"));
     }
 
     void aMissingNoteLeavesTheThirdCellEmpty() {
-        QCOMPARE(DailyNoteCopy::row({QStringLiteral("Planning"), 45 * 60, QString()}),
+        QCOMPARE(DailyNoteCopy::row({QStringLiteral("Planning"), duration(0, 45), QString()}),
                  QStringLiteral("Planning\t45m\t"));
     }
 
     void rowsAreJoinedWithoutATrailingLineBreak() {
-        QCOMPARE(DailyNoteCopy::rows({{QStringLiteral("Billing"), 3 * 3600 + 14 * 60 + 42, QStringLiteral("Moved")},
-                                      {QStringLiteral("Code review"), 90 * 60, QString()}}),
+        QCOMPARE(DailyNoteCopy::rows({{QStringLiteral("Billing"), duration(3, 14, 42), QStringLiteral("Moved")},
+                                      {QStringLiteral("Code review"), duration(1, 30), QString()}}),
                  QStringLiteral("Billing\t3h 15m\tMoved\nCode review\t1h 30m\t"));
         QCOMPARE(DailyNoteCopy::rows({}), QString());
     }

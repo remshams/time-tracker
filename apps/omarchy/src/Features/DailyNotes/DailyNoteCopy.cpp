@@ -6,7 +6,7 @@ namespace DailyNoteCopy {
 
 namespace {
 
-constexpr qint64 quarterHour = 15 * 60;
+constexpr qint64 quarterHour = qint64{15} * 60;
 
 QString cell(QString text) {
     return text.replace(QLatin1Char('\t'), QLatin1Char(' '));

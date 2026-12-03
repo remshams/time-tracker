@@ -97,7 +97,7 @@ int DailyNotesStore::doneCount() const {
 }
 
 QString DailyNotesStore::subtitle() const {
-    const QString day = QLocale().toString(date_, QStringLiteral("dddd, d MMMM"));
+    QString day = QLocale().toString(date_, QStringLiteral("dddd, d MMMM"));
     if (!totalsKnown_) {
         return day;
     }
@@ -183,12 +183,13 @@ void DailyNotesStore::finishRead(int generation, const QDate &date, const Bridge
     if (generation == generation_ && date == date_) {
         if (reply.ok) {
             QHash<QString, QString> notes;
-            for (const QJsonValue &value : reply.data.toArray()) {
+            const QJsonArray stored = reply.data.toArray();
+            for (const auto &value : stored) {
                 const QJsonObject note = value.toObject();
                 notes.insert(note.value(QStringLiteral("taskId")).toString(),
                              note.value(QStringLiteral("text")).toString());
             }
-            notes_ = notes;
+            notes_ = std::move(notes);
             known_ = true;
             loadError_.clear();
             if (resetDraftOnRead_ && !editingTaskId_.isEmpty()) {
@@ -322,7 +323,8 @@ void DailyNotesStore::save() {
         return;
     }
     if (!edited()) {
-        afterSave(editingTaskId_);
+        const QString taskId = editingTaskId_;
+        afterSave(taskId);
         return;
     }
     saving_ = true;
@@ -355,9 +357,13 @@ void DailyNotesStore::finishSave(int generation, const BridgeReply &reply) {
         copyAfterSave_ = false;
         if (reply.kind == QStringLiteral("note_changed")) {
             conflict_ = true;
-        } else {
-            saveError_ = reply.userMessage(tr("The note may have been saved. Reload to see what was stored."));
+            emit draftChanged();
+            // The row shows the stored note once the draft is discarded; the draft keeps its
+            // expected text until the user asks for the stored one.
+            reload();
+            return;
         }
+        saveError_ = reply.userMessage(tr("The note may have been saved. Reload to see what was stored."));
         emit draftChanged();
         return;
     }
@@ -373,10 +379,11 @@ void DailyNotesStore::finishSave(int generation, const BridgeReply &reply) {
         emit notesChanged();
         refreshRows();
     }
-    afterSave(editingTaskId_);
+    const QString taskId = editingTaskId_;
+    afterSave(taskId);
 }
 
-void DailyNotesStore::afterSave(QString taskId) {
+void DailyNotesStore::afterSave(const QString &taskId) {
     const QString next = nextTaskId_;
     const bool copy = copyAfterSave_;
     endDraft();

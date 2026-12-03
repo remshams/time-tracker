@@ -18,6 +18,11 @@ namespace {
 
 constexpr qint64 second = 1000000;
 
+// Seconds of a duration, in 64 bits from the start.
+constexpr qint64 duration(qint64 hours, qint64 minutes, qint64 seconds = 0) {
+    return hours * 3600 + minutes * 60 + seconds;
+}
+
 TaskItem item(const QString &id, const QString &name, bool archived = false) {
     TaskItem task;
     task.id = id;
@@ -59,10 +64,10 @@ struct Fixture {
         catalog.accept({item("a", "Billing"), item("b", "Code review"), item("c", "Sprint planning"),
                         item("d", "Legacy cleanup", true), item("e", "Idle task")});
         tracking.accept(std::nullopt);
-        report({{"a", (3 * 3600 + 14 * 60 + 42) * second},
-                {"b", 90 * 60 * second},
-                {"c", (45 * 60 + 5) * second},
-                {"d", 30 * 60 * second}});
+        report({{"a", duration(3, 14, 42) * second},
+                {"b", duration(1, 30) * second},
+                {"c", duration(0, 45, 5) * second},
+                {"d", duration(0, 30) * second}});
     }
 
     void report(const QHash<QString, qint64> &microseconds,
@@ -104,7 +109,7 @@ private slots:
         const QVariantMap billing = f.notes.row("a");
         QCOMPARE(billing.value("name").toString(), QStringLiteral("Billing"));
         QCOMPARE(billing.value("duration").toString(), QStringLiteral("3h 15m"));
-        QCOMPARE(billing.value("seconds").toLongLong(), qint64{3 * 3600 + 14 * 60 + 42});
+        QCOMPARE(billing.value("seconds").toLongLong(), duration(3, 14, 42));
         QCOMPARE(billing.value("note").toString(), QStringLiteral("Moved endpoints"));
         QVERIFY(!billing.value("archived").toBool());
         QVERIFY(!billing.value("running").toBool());
@@ -317,6 +322,16 @@ private slots:
         QCOMPARE(f.notes.editingTaskId(), QStringLiteral("b"));
         QCOMPARE(f.notes.draft(), QStringLiteral("Reviewed the PR"));
         QCOMPARE(saved.count(), 0);
+        // The notes reload, but the draft and the note it expects stay.
+        QCOMPARE(f.gateway.count("dailyNotes"), 2);
+        QVERIFY(f.gateway.respond("dailyNotes", notesReply({note("b", "Written elsewhere")})));
+        QVERIFY(f.notes.conflict());
+        QCOMPARE(f.notes.draft(), QStringLiteral("Reviewed the PR"));
+        f.notes.save();
+        QCOMPARE(f.gateway.lastArgs("saveDailyNote").at(2), QString());
+        f.gateway.respond("saveDailyNote", BridgeReply::failure("The note changed", "note_changed"));
+        f.notes.discard();
+        QCOMPARE(f.notes.row("b").value("note").toString(), QStringLiteral("Written elsewhere"));
     }
 
     void reloadAfterAConflictPutsTheStoredNoteIntoTheDraft() {

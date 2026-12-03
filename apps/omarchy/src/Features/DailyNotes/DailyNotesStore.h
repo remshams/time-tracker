@@ -144,7 +144,8 @@ private:
     void finishSave(int generation, const BridgeReply &reply);
     // Closes the draft of `taskId` after it was stored or found unchanged, then runs what was
     // waiting for the save.
-    void afterSave(QString taskId);
+    // Takes a copy of the task ID, because endDraft() clears the draft's own.
+    void afterSave(const QString &taskId);
     void showMessage(const QString &text, bool hint);
     // The draft differs from the note the user saw.
     bool edited() const;
