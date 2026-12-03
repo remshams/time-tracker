@@ -1,0 +1,190 @@
+#pragma once
+
+#include <QDate>
+#include <QHash>
+#include <QObject>
+#include <QStringList>
+#include <QTimer>
+#include <QVariantMap>
+#include <functional>
+#include <optional>
+
+#include "Contracts/BridgeReply.h"
+#include "Features/DailyNotes/DailyNoteCopy.h"
+
+class DailyTotalsStore;
+class DisplayClock;
+class TaskCatalogStore;
+class TrackerGateway;
+class TrackingStore;
+
+// Today's notes: one note per task with time today (ADR 0047). Holds the notes of the shown
+// date, one draft at a time, and the copy for a spreadsheet.
+//
+// A draft keeps the date it was started on. When the day rolls over while a draft is open, the
+// page stays on that date until the draft is saved or discarded, then moves to the new day on
+// the next reload.
+class DailyNotesStore : public QObject {
+    Q_OBJECT
+    // The shown date as "2026-12-03".
+    Q_PROPERTY(QString date READ date NOTIFY notesChanged)
+    // The notes of the shown date were read at least once.
+    Q_PROPERTY(bool known READ known NOTIFY notesChanged)
+    // Why the last read failed. The page shows it and keeps the notes it had.
+    Q_PROPERTY(QString loadError READ loadError NOTIFY notesChanged)
+    // The rows' task IDs in their order. Changes only when tasks come, go or swap places, so a
+    // view built on it keeps its rows, and the editor its focus, while durations tick.
+    Q_PROPERTY(QStringList rowIds READ rowIds NOTIFY rowIdsChanged)
+    // Counts every change of the rows' values; bindings read it to re-run.
+    Q_PROPERTY(int revision READ revision NOTIFY rowsChanged)
+    Q_PROPERTY(int doneCount READ doneCount NOTIFY rowsChanged)
+    Q_PROPERTY(int totalCount READ totalCount NOTIFY rowsChanged)
+    Q_PROPERTY(QString subtitle READ subtitle NOTIFY rowsChanged)
+    Q_PROPERTY(QString editingTaskId READ editingTaskId NOTIFY draftChanged)
+    Q_PROPERTY(QString draft READ draft WRITE setDraft NOTIFY draftChanged)
+    Q_PROPERTY(bool saving READ saving NOTIFY draftChanged)
+    // The last save found a note other than the one the user saw.
+    Q_PROPERTY(bool conflict READ conflict NOTIFY draftChanged)
+    Q_PROPERTY(QString saveError READ saveError NOTIFY draftChanged)
+    Q_PROPERTY(bool counterVisible READ counterVisible NOTIFY draftChanged)
+    Q_PROPERTY(QString counterText READ counterText NOTIFY draftChanged)
+    Q_PROPERTY(bool canSave READ canSave NOTIFY draftChanged)
+    // A short confirmation after a copy, or a hint why a key did nothing. It clears itself.
+    Q_PROPERTY(QString message READ message NOTIFY messageChanged)
+    Q_PROPERTY(bool messageIsHint READ messageIsHint NOTIFY messageChanged)
+public:
+    using Clipboard = std::function<void(const QString &)>;
+
+    DailyNotesStore(TrackerGateway *gateway, TaskCatalogStore *catalog, TrackingStore *tracking,
+                    DailyTotalsStore *totals, DisplayClock *clock, Clipboard clipboard, QObject *parent = nullptr);
+
+    QString date() const;
+    bool known() const { return known_; }
+    QString loadError() const { return loadError_; }
+    QStringList rowIds() const { return rowIds_; }
+    int revision() const { return revision_; }
+    int doneCount() const;
+    int totalCount() const { return static_cast<int>(rowIds_.size()); }
+    QString subtitle() const;
+    QString editingTaskId() const { return editingTaskId_; }
+    QString draft() const { return draft_; }
+    void setDraft(const QString &draft);
+    bool saving() const { return saving_; }
+    bool conflict() const { return conflict_; }
+    QString saveError() const { return saveError_; }
+    bool counterVisible() const;
+    QString counterText() const;
+    bool canSave() const;
+    QString message() const { return message_; }
+    bool messageIsHint() const { return messageIsHint_; }
+
+    // One row for QML: {taskId, name, colorName, archived, running, seconds, duration, note}.
+    Q_INVOKABLE QVariantMap row(const QString &taskId) const;
+    // The task has time on the shown date, so it can have a note there.
+    Q_INVOKABLE bool hasTime(const QString &taskId) const;
+    // What the draft copies as, with the tabs shown as arrows.
+    Q_INVOKABLE QString draftPreview() const;
+
+    // Reads the notes of the shown date. A read already running runs once more when it ends.
+    Q_INVOKABLE void reload();
+    // Forgets everything from the previous data source.
+    void reset();
+
+    // Starts a draft for the task with its stored note, or continues the task's open draft.
+    // Another task's draft is dropped. False when the task has no time on the shown date.
+    Q_INVOKABLE bool edit(const QString &taskId);
+    // Saves the draft, then edits the next (`step` 1) or previous (-1) row. Without a draft it
+    // edits the first or last row.
+    Q_INVOKABLE void advance(int step);
+    // Saves the draft, then edits `taskId`.
+    Q_INVOKABLE void moveTo(const QString &taskId);
+    // Sends the draft with the note the user saw as the expected one. The same text again
+    // only closes the draft.
+    Q_INVOKABLE void save();
+    // Saves, then copies the task's row.
+    Q_INVOKABLE void saveAndCopy();
+    Q_INVOKABLE void discard();
+    // After a conflict: reads the notes and puts the stored note into the draft.
+    Q_INVOKABLE void reloadAfterConflict();
+
+    Q_INVOKABLE void copyDay();
+    // Copies one task's row. False, with a hint, when the task has no time on the shown date.
+    Q_INVOKABLE bool copyRow(const QString &taskId);
+    // Shows the hint that only tasks with time today take a note.
+    Q_INVOKABLE void hintNoTime();
+    Q_INVOKABLE void clearMessage();
+
+signals:
+    void notesChanged();
+    void rowIdsChanged();
+    void rowsChanged();
+    void draftChanged();
+    void messageChanged();
+    // A draft was stored or turned out unchanged; the dialog closes.
+    void saved(const QString &taskId);
+
+private:
+    struct Row {
+        QString taskId;
+        QString name;
+        bool archived = false;
+        qint64 seconds = 0;
+        QString note;
+    };
+
+    QDate today() const;
+    QList<Row> rowsNow() const;
+    std::optional<Row> rowFor(const QString &taskId) const;
+    void takeTotals();
+    void refreshRows();
+    void catchUpDay();
+    void beginDraft(const QString &taskId);
+    void endDraft();
+    void finishRead(int generation, const QDate &date, const BridgeReply &reply);
+    void finishSave(int generation, const BridgeReply &reply);
+    // Closes the draft of `taskId` after it was stored or found unchanged, then runs what was
+    // waiting for the save.
+    void afterSave(QString taskId);
+    void showMessage(const QString &text, bool hint);
+    // The draft differs from the note the user saw.
+    bool edited() const;
+
+    TrackerGateway *gateway_;
+    TaskCatalogStore *catalog_;
+    TrackingStore *tracking_;
+    DailyTotalsStore *totals_;
+    DisplayClock *clock_;
+    Clipboard clipboard_;
+
+    // Counts data sources, so an answer from the previous one is dropped.
+    int generation_ = 0;
+    QDate date_;
+    QHash<QString, QString> notes_;
+    bool known_ = false;
+    QString loadError_;
+    bool reading_ = false;
+    bool readAgain_ = false;
+    // The read after a conflict puts the stored note into the draft.
+    bool resetDraftOnRead_ = false;
+
+    // Today's seconds per task, taken from the totals while they cover the shown date.
+    QHash<QString, qint64> seconds_;
+    bool totalsKnown_ = false;
+    QStringList rowIds_;
+    int revision_ = 0;
+
+    QString editingTaskId_;
+    QDate draftDate_;
+    QString reviewedText_;
+    QString draft_;
+    bool saving_ = false;
+    bool conflict_ = false;
+    QString saveError_;
+    // What follows a successful save: the task to edit next, and whether to copy the row.
+    QString nextTaskId_;
+    bool copyAfterSave_ = false;
+
+    QString message_;
+    bool messageIsHint_ = false;
+    QTimer messageTimer_;
+};
