@@ -698,6 +698,43 @@ private slots:
         QCOMPARE(f.gateway.lastArgs("saveDailyNote").at(2), QString());
     }
 
+    void reloadAfterAnUncertainSaveShowsANoteAnotherClientStored() {
+        Fixture f;
+        f.load({note("b", "Before")});
+        f.notes.edit("b");
+        f.notes.setDraft("Reviewed");
+        f.notes.save();
+        BridgeReply reply = BridgeReply::failure("Timed out", "unavailable");
+        reply.uncertain = true;
+        f.gateway.respond("saveDailyNote", reply);
+        f.notes.reloadAfterConflict();
+        QVERIFY(f.gateway.respond("dailyNotes", notesReply({note("b", "Other client")})));
+        QVERIFY(!f.notes.uncertain());
+        QVERIFY(f.notes.conflict());
+        QCOMPARE(f.notes.draft(), QStringLiteral("Reviewed"));
+        // A save still expects the note the user saw, so it can't replace the other client's text.
+        f.notes.save();
+        QCOMPARE(f.gateway.lastArgs("saveDailyNote").at(2), QStringLiteral("Before"));
+    }
+
+    void reloadAfterAnUncertainSaveThenShowsTheOtherClientsNote() {
+        Fixture f;
+        f.load({note("b", "Before")});
+        f.notes.edit("b");
+        f.notes.setDraft("Reviewed");
+        f.notes.save();
+        BridgeReply reply = BridgeReply::failure("Timed out", "unavailable");
+        reply.uncertain = true;
+        f.gateway.respond("saveDailyNote", reply);
+        f.notes.reloadAfterConflict();
+        QVERIFY(f.gateway.respond("dailyNotes", notesReply({note("b", "Other client")})));
+        // The second Reload is the conflict's: it replaces the draft with the stored note.
+        f.notes.reloadAfterConflict();
+        QVERIFY(f.gateway.respond("dailyNotes", notesReply({note("b", "Other client")})));
+        QCOMPARE(f.notes.draft(), QStringLiteral("Other client"));
+        QVERIFY(!f.notes.conflict());
+    }
+
     void aFailedReloadAfterAnUncertainSaveKeepsTheMessage() {
         Fixture f;
         f.load();

@@ -209,6 +209,8 @@ private:
 
     QString editingTaskId_;
     QString reviewedText_;
+    // The text of the last save request, which an unconfirmed save may have stored.
+    QString sentText_;
     QString draft_;
     bool saving_ = false;
     bool conflict_ = false;

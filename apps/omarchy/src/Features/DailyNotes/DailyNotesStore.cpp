@@ -221,10 +221,15 @@ void DailyNotesStore::takeReloadedNote(const DraftReload &request) {
     }
     const QString stored = notes_.value(editingTaskId_);
     if (uncertain_) {
-        // The draft stays; the next save expects what is stored, which may be the draft itself.
-        reviewedText_ = stored;
         uncertain_ = false;
         saveError_.clear();
+        if (stored == sentText_ || stored == reviewedText_) {
+            // The save was stored or lost: the draft stays and the next save expects what is stored.
+            reviewedText_ = stored;
+        } else {
+            // Another client changed the note, so Reload shows its text before a save can replace it.
+            conflict_ = true;
+        }
         emit draftChanged();
     } else if (conflict_ && draft_ == request.draft) {
         reviewedText_ = stored;
@@ -397,7 +402,8 @@ void DailyNotesStore::saveThen(const QString &nextTaskId, bool copy) {
     emit draftChanged();
     const int generation = generation_;
     QPointer<DailyNotesStore> self(this);
-    gateway_->saveDailyNote(editingTaskId_, date(), reviewedText_, DailyNoteText::normalized(draft_), clock_->now(),
+    sentText_ = DailyNoteText::normalized(draft_);
+    gateway_->saveDailyNote(editingTaskId_, date(), reviewedText_, sentText_, clock_->now(),
                             [self, generation](const BridgeReply &reply) {
         if (self) {
             self->finishSave(generation, reply);
