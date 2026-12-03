@@ -114,6 +114,8 @@ public:
     Q_INVOKABLE bool copyRow(const QString &taskId);
     // Shows the hint that only tasks with time today take a note.
     Q_INVOKABLE void hintNoTime();
+    // Shows why edit() returned false: a save is running, or the task has no time today.
+    Q_INVOKABLE void hintWhyNoEdit();
     Q_INVOKABLE void clearMessage();
 
 signals:
@@ -124,6 +126,9 @@ signals:
     void messageChanged();
     // A draft was stored or turned out unchanged, and no other draft follows; the dialog closes.
     void saved();
+    // A save ended, stored or not. An edit() that had to save another draft first has its draft
+    // open now, or the other draft stays open with its error.
+    void saveFinished();
 
 private:
     struct Row {
@@ -148,6 +153,7 @@ private:
     // Starts a save that edits `nextTaskId` or copies the row once it succeeds.
     void saveThen(const QString &nextTaskId, bool copy);
     void finishSave(int generation, const BridgeReply &reply);
+    void takeSaveReply(const BridgeReply &reply);
     // Closes the draft after it was stored or found unchanged, then runs what was waiting for
     // the save.
     void afterSave();

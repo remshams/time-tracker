@@ -12,12 +12,20 @@ TrackerDialog {
         return dailyNotes.row(dailyNotes.editingTaskId)
     }
 
-    // Opens the dialog for a task with time today, or shows why not.
+    // Waits for the save of another task's draft that edit() started.
+    property bool waitingForSave: false
+
+    // Opens the dialog for a task with time today, or shows why not. When another task's draft
+    // has to be saved first, the dialog opens once that save ends: on this task, or on the other
+    // one with its error.
     function openFor(taskId) {
-        if (dailyNotes.edit(taskId))
+        root.waitingForSave = false
+        if (!dailyNotes.edit(taskId))
+            dailyNotes.hintWhyNoEdit()
+        else if (dailyNotes.editingTaskId === taskId)
             root.open()
         else
-            dailyNotes.hintNoTime()
+            root.waitingForSave = true
     }
 
     title: root.task.name ?? ""
@@ -39,6 +47,15 @@ TrackerDialog {
         target: dailyNotes
         function onSaved() {
             root.close()
+        }
+        function onSaveFinished() {
+            if (!root.waitingForSave)
+                return
+            root.waitingForSave = false
+            if (dailyNotes.editingTaskId.length > 0)
+                root.open()
+            else
+                dailyNotes.hintNoTime()
         }
     }
 

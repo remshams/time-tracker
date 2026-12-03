@@ -217,9 +217,13 @@ void DailyNotesStore::reset() {
     ++generation_;
     readAgain_ = reading_;
     resetDraftOnRead_ = false;
+    const bool wasSaving = saving_;
     saving_ = false;
     endDraft();
     startToday();
+    if (wasSaving) {
+        emit saveFinished();
+    }
 }
 
 void DailyNotesStore::startToday() {
@@ -359,6 +363,11 @@ void DailyNotesStore::finishSave(int generation, const BridgeReply &reply) {
     if (generation != generation_) {
         return;
     }
+    takeSaveReply(reply);
+    emit saveFinished();
+}
+
+void DailyNotesStore::takeSaveReply(const BridgeReply &reply) {
     saving_ = false;
     if (!reply.ok) {
         nextTaskId_.clear();
@@ -467,6 +476,14 @@ bool DailyNotesStore::copyRow(const QString &taskId) {
 
 void DailyNotesStore::hintNoTime() {
     showMessage(tr("Only tasks with time today take a note."), true);
+}
+
+void DailyNotesStore::hintWhyNoEdit() {
+    if (saving_) {
+        showMessage(tr("Wait until the note is saved."), true);
+    } else {
+        hintNoTime();
+    }
 }
 
 void DailyNotesStore::showMessage(const QString &text, bool hint) {

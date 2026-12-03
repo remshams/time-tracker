@@ -276,6 +276,63 @@ private slots:
         QVERIFY(f.notes.conflict());
     }
 
+    void editWaitsForTheHiddenDraftsSaveAndStartsAfterIt() {
+        Fixture f;
+        f.load();
+        QString editingWhenFinished = QStringLiteral("none");
+        connect(&f.notes, &DailyNotesStore::saveFinished, &f.notes,
+                [&] { editingWhenFinished = f.notes.editingTaskId(); });
+        f.notes.edit("a");
+        f.notes.setDraft("Moved");
+        QVERIFY(f.notes.edit("b"));
+        QCOMPARE(editingWhenFinished, QStringLiteral("none"));
+        QVERIFY(f.gateway.respond("saveDailyNote", savedReply("a", "Moved")));
+        // The dialog opens once the save is done, on the task it was asked for.
+        QCOMPARE(editingWhenFinished, QStringLiteral("b"));
+    }
+
+    void editWaitingForAFailedSaveFinishesOnTheOldDraft() {
+        Fixture f;
+        f.load();
+        QString editingWhenFinished;
+        connect(&f.notes, &DailyNotesStore::saveFinished, &f.notes,
+                [&] { editingWhenFinished = f.notes.editingTaskId(); });
+        f.notes.edit("a");
+        f.notes.setDraft("Moved");
+        QVERIFY(f.notes.edit("b"));
+        QVERIFY(f.gateway.respond("saveDailyNote", BridgeReply::failure("The note changed", "note_changed")));
+        QCOMPARE(editingWhenFinished, QStringLiteral("a"));
+        QVERIFY(f.notes.conflict());
+    }
+
+    void aResetDuringASaveFinishesIt() {
+        Fixture f;
+        f.load();
+        QSignalSpy finished(&f.notes, &DailyNotesStore::saveFinished);
+        f.notes.edit("a");
+        f.notes.setDraft("Moved");
+        f.notes.save();
+        f.notes.reset();
+        QCOMPARE(finished.count(), 1);
+        QVERIFY(f.notes.editingTaskId().isEmpty());
+    }
+
+    void editDuringASaveSaysToWait() {
+        Fixture f;
+        f.load();
+        f.notes.edit("a");
+        f.notes.setDraft("Moved");
+        f.notes.save();
+        QVERIFY(!f.notes.edit("b"));
+        f.notes.hintWhyNoEdit();
+        QCOMPARE(f.notes.message(), QStringLiteral("Wait until the note is saved."));
+        QVERIFY(f.notes.messageIsHint());
+        f.gateway.respond("saveDailyNote", savedReply("a", "Moved"));
+        QVERIFY(!f.notes.edit("e"));
+        f.notes.hintWhyNoEdit();
+        QCOMPARE(f.notes.message(), QStringLiteral("Only tasks with time today take a note."));
+    }
+
     void aNextRowThatLostItsTimeClosesTheDialog() {
         Fixture f;
         f.load();
