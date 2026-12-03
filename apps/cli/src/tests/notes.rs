@@ -86,7 +86,9 @@ fn the_default_day_is_today_in_the_timezone_and_future_days_are_rejected() {
             late,
             &[
                 "notes",
-                "get",
+                "set",
+                id,
+                "x",
                 "--date",
                 "2026-01-03",
                 "--timezone",
@@ -97,6 +99,33 @@ fn the_default_day_is_today_in_the_timezone_and_future_days_are_rejected() {
         assert_eq!(error.code, "invalid_input");
         assert_eq!(error.message, "notes cannot be written for future days");
     }
+    // Berlin's today is 2 January, so a note for that day can be written there.
+    assert!(
+        command(
+            &path,
+            late,
+            &[
+                "notes",
+                "set",
+                id,
+                "y",
+                "--date",
+                "2026-01-02",
+                "--timezone",
+                "Europe/Berlin"
+            ],
+        )
+        .is_ok()
+    );
+    assert_eq!(
+        command(
+            &path,
+            late,
+            &["notes", "get", "--date", "2026-01-03", "--timezone", "UTC"]
+        )
+        .unwrap(),
+        serde_json::json!({"date": "2026-01-03", "notes": []})
+    );
     assert!(
         command(
             &path,
