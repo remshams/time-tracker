@@ -281,14 +281,13 @@ private struct DailyNoteRowView: View {
                 .frame(width: taskColumnWidth, alignment: .leading)
             noteColumn
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                if let text = notes.copyRowText(taskID: row.taskID) { TaskPasteboard.copy(text) }
-            } label: {
+            Button(action: copy) {
                 Image(systemName: "doc.on.doc")
             }
             .buttonStyle(.icon(.compact))
-            // A row from before midnight isn't part of today's copy.
-            .disabled(!notes.notesLoaded || row.durationText.isEmpty)
+            // Hidden, the button must not take keyboard focus and copy a row nobody sees. The row's accessibility
+            // action copies without hovering.
+            .disabled(!isHovered || !canCopy)
             .opacity(isHovered ? 1 : 0)
             .help("Copy this row")
             .accessibilityLabel("Copy \(row.name)")
@@ -305,6 +304,16 @@ private struct DailyNoteRowView: View {
         .animation(Motion.standard, value: isHovered)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("daily-notes.row.\(row.taskID)")
+        .accessibilityActions {
+            if canCopy { Button("Copy \(row.name)", action: copy) }
+        }
+    }
+
+    /// A row from before midnight isn't part of today's copy.
+    private var canCopy: Bool { notes.notesLoaded && !row.durationText.isEmpty }
+
+    private func copy() {
+        if let text = notes.copyRowText(taskID: row.taskID) { TaskPasteboard.copy(text) }
     }
 
     private var taskColumn: some View {
