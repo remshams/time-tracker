@@ -51,11 +51,29 @@ private let fixtureTotals: [TaskReportTotal] = [
     TaskReportTotal(taskId: "t3", durationMicroseconds: Int64(1.5 * hour * 1_000_000)),
 ]
 
+/// Today's notes: the first and third tasks have one, the second and the archived task don't.
+private let fixtureNotes: [String: String] = [
+    "t1": "Moved invoice endpoints to the v2 schema\nFixed rounding bug in the tax calculation",
+    "t3": "Estimated the Q1 reporting epics with the team",
+]
+
+/// The fixture totals plus half an hour on an archived task, for the notes page's "Archived" tag.
+private let notesTotals =
+    fixtureTotals + [TaskReportTotal(taskId: "t8", durationMicroseconds: Int64(0.5 * hour * 1_000_000))]
+
 private struct Scenario {
     let name: String
     let tasks: [TaskItem]
     let active: WorklogItem?
     let select: String?
+    /// Today's report rows.
+    var totals = fixtureTotals
+    /// Changes the stores once the window has loaded, such as opening today's notes. The capture shows the result.
+    var setup: ((TrackerFeatures) -> Void)? = nil
+    /// Shows the Copy day preview, which otherwise needs the pointer over the button.
+    var showsCopyDayPreview = false
+    /// Renders only the default window size.
+    var defaultSizeOnly = false
     /// Shows every icon button as hovered, for reviewing the hover circle.
     var showsHover = false
     /// Opens a dialog once the window has loaded. The capture then shows the sheet over the window.
@@ -70,6 +88,55 @@ private let scenarios: [Scenario] = [
     Scenario(name: "tracking-hover", tasks: fixtureTasks, active: fixtureActive, select: "t1", showsHover: true),
     Scenario(name: "idle", tasks: fixtureTasks, active: nil, select: "t2"),
     Scenario(name: "empty", tasks: [], active: nil, select: nil),
+    Scenario(
+        name: "notes-line", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
+        defaultSizeOnly: true),
+    Scenario(
+        name: "notes-page", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
+        setup: { $0.dailyNotes.openPage() }),
+    Scenario(
+        name: "notes-editing", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
+        setup: { features in
+            features.dailyNotes.openPage()
+            features.dailyNotes.edit("t2")
+            features.dailyNotes.setDraftText("Reviewed the PDF export PR", for: "t2")
+        }, defaultSizeOnly: true),
+    Scenario(
+        name: "notes-length-limit", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
+        setup: { features in
+            features.dailyNotes.openPage()
+            features.dailyNotes.edit("t2")
+            let sentence = "Walked through the pagination fix, the font embedding change and the retry backoff. "
+            let text = String(String(repeating: sentence, count: 30).prefix(1_986))
+            features.dailyNotes.setDraftText(text, for: "t2")
+        }, defaultSizeOnly: true),
+    Scenario(
+        name: "notes-copy-preview", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
+        setup: { $0.dailyNotes.openPage() }, showsCopyDayPreview: true, defaultSizeOnly: true),
+    Scenario(
+        name: "notes-copied-row", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
+        setup: { features in
+            features.dailyNotes.openPage()
+            _ = features.dailyNotes.copyRowText(taskID: "t1")
+        }, defaultSizeOnly: true),
+    Scenario(
+        name: "notes-copied-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
+        setup: { features in
+            features.dailyNotes.openPage()
+            _ = features.dailyNotes.copyDay()
+        }, defaultSizeOnly: true),
+    // The fixture client reports every note save as a changed note.
+    Scenario(
+        name: "notes-conflict", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
+        setup: { features in
+            features.dailyNotes.openPage()
+            features.dailyNotes.edit("t2")
+            features.dailyNotes.setDraftText("Reviewed the PDF export PR", for: "t2")
+            features.dailyNotes.save("t2")
+        }, defaultSizeOnly: true),
+    Scenario(
+        name: "notes-empty-day", tasks: fixtureTasks, active: nil, select: "t1", totals: [],
+        setup: { $0.dailyNotes.openPage() }, defaultSizeOnly: true),
     Scenario(
         name: "sheet-task-new", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
@@ -169,9 +236,10 @@ private let scenarios: [Scenario] = [
         }, mustFitUITestWindow: true),
 ]
 
-private struct FixtureClient: TrackerClient, ReportClient {
+private struct FixtureClient: TrackerClient, ReportClient, DailyNotesClient {
     let tasks: [TaskItem]
     let active: WorklogItem?
+    var totals = fixtureTotals
 
     private var resources: TaskListResources {
         TaskListResources(catalog: .init(value: tasks), tracking: .init(value: active))
@@ -188,8 +256,7 @@ private struct FixtureClient: TrackerClient, ReportClient {
     {
         let ids = Set(tasks.map(\.id))
         return TaskListTotalsRefresh(
-            taskList: resources, report: TrackerReport(rows: fixtureTotals.filter { ids.contains($0.taskId) }, now: now)
-        )
+            taskList: resources, report: TrackerReport(rows: totals.filter { ids.contains($0.taskId) }, now: now))
     }
     func createTask(name: String, occurredAt: String) async throws -> TaskCreationResult { throw unsupported() }
     func previewInactiveTasks(inactiveDays: Int, asOf: String) async throws -> InactiveTaskPreview {
@@ -236,6 +303,14 @@ private struct FixtureClient: TrackerClient, ReportClient {
     }
     func history(taskID: String, cursor: String?) async throws -> HistoryPage {
         HistoryPage(worklogs: fixtureHistory.filter { $0.taskId == taskID }, nextCursor: nil, reset: false)
+    }
+    func dailyNotes(date: String) async throws -> [DailyNote] {
+        fixtureNotes.map { DailyNote(taskId: $0.key, date: date, text: $0.value) }
+    }
+    func saveDailyNote(taskID: String, date: String, expectedText: String?, text: String?, occurredAt: String)
+        async throws -> DailyNote
+    {
+        throw BridgeFailure(message: "Daily note changed in another client", kind: "note_changed")
     }
 }
 
@@ -284,10 +359,11 @@ private let sheetFitMargin: CGFloat = 24
 private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: NSSize, to directory: URL) throws
     -> (url: URL, flat: Bool, sheetGap: CGFloat?)
 {
-    let client = FixtureClient(tasks: scenario.tasks, active: scenario.active)
+    let client = FixtureClient(tasks: scenario.tasks, active: scenario.active, totals: scenario.totals)
     let features = TrackerFeatures(
         client: client, clock: FixedClock(), scheduler: RunLoopTrackerScheduler(), settings: MemorySettings(),
-        trackingPreferences: MemoryPreferences(), reports: client, calendar: Calendar(identifier: .gregorian))
+        trackingPreferences: MemoryPreferences(), reports: client, dailyNotes: client,
+        calendar: Calendar(identifier: .gregorian))
     let runtime = TrackerAppRuntime(features: features)
     features.sync.start()
     features.sync.setWindowVisible(true)
@@ -302,6 +378,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         .environment(features.tracking)
         .environment(features.trackingPill)
         .environment(features.dailyTotals)
+        .environment(features.dailyNotes)
         .environment(features.trackingAutomation)
         .environment(features.taskRename)
         .environment(features.taskArchiving)
@@ -312,6 +389,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         .environment(features.bulkTaskArchiving)
         .environment(features.worklogCorrection)
         .environment(\.iconButtonsShowHover, scenario.showsHover)
+        .environment(\.showsCopyDayPreview, scenario.showsCopyDayPreview)
 
     let controller = NSHostingController(rootView: root)
     controller.sceneBridgingOptions = [.toolbars, .title]
@@ -328,6 +406,10 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
     window.orderFrontRegardless()
     spinRunLoop(1.5)
+    if let setup = scenario.setup {
+        setup(features)
+        spinRunLoop(1.5)
+    }
     if let sheet = scenario.sheet {
         sheet(features)
         spinRunLoop(1.5)
@@ -343,7 +425,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     let lockedBefore = isScreenLocked()
     // A sheet that the window server doesn't return fails the whole capture, so no PNG shows the window without it.
     let image = lockedBefore ? nil : windowServerImage(of: window).flatMap { base -> CGImage? in
-        guard let sheet = window.attachedSheet else { return base }
+        guard let sheet = window.attachedSheet ?? popoverWindow(of: window) else { return base }
         return windowServerImage(of: sheet).map { composite($0, from: sheet, over: base, of: window) }
     }
     let lockedAfter = isScreenLocked()
@@ -355,7 +437,8 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     } else if lockedBefore || lockedAfter {
         flat = true
         bitmap = try inProcessImage(of: window)
-        if let sheet = window.attachedSheet, let base = bitmap.cgImage, let overlay = try inProcessImage(of: sheet).cgImage
+        if let sheet = window.attachedSheet ?? popoverWindow(of: window), let base = bitmap.cgImage,
+            let overlay = try inProcessImage(of: sheet).cgImage
         {
             bitmap = NSBitmapImageRep(cgImage: composite(overlay, from: sheet, over: base, of: window))
         }
@@ -391,6 +474,8 @@ private struct QuickTrackScenario {
     let active: WorklogItem?
     var query = ""
     var moves: [Bool] = []
+    /// Runs after the moves, such as opening the note card.
+    var setup: ((QuickTrackStore) -> Void)? = nil
 }
 
 private let quickTrackScenarios: [QuickTrackScenario] = [
@@ -399,6 +484,16 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-search", active: fixtureActive, query: "re"),
     QuickTrackScenario(name: "quick-track-idle", active: nil, moves: [true, true]),
     QuickTrackScenario(name: "quick-track-create", active: nil, query: "Quarterly planning"),
+    QuickTrackScenario(name: "quick-track-notes", active: fixtureActive, moves: [true]),
+    QuickTrackScenario(
+        name: "quick-track-note-card", active: fixtureActive, moves: [true],
+        setup: { store in
+            store.openNote()
+            store.setNoteText("Reviewed the PDF export PR\nLeft comments on the retry backoff")
+        }),
+    QuickTrackScenario(
+        name: "quick-track-note-copied", active: fixtureActive, moves: [true, true],
+        setup: { _ = $0.copyNoteRow() }),
 ]
 
 /// Renders the Quick Track dialog in a borderless offscreen window over a plain backdrop, which stands in for the
@@ -409,7 +504,8 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
     let client = FixtureClient(tasks: fixtureTasks, active: scenario.active)
     let features = TrackerFeatures(
         client: client, clock: FixedClock(), scheduler: RunLoopTrackerScheduler(), settings: MemorySettings(),
-        trackingPreferences: MemoryPreferences(), reports: client, calendar: Calendar(identifier: .gregorian))
+        trackingPreferences: MemoryPreferences(), reports: client, dailyNotes: client,
+        calendar: Calendar(identifier: .gregorian))
     features.sync.start()
     spinRunLoop(0.5)
     features.quickTrack.open()
@@ -417,6 +513,10 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
     if !scenario.query.isEmpty { features.quickTrack.setQuery(scenario.query) }
     spinRunLoop(0.3)
     for down in scenario.moves { features.quickTrack.moveHighlight(down: down) }
+    if let setup = scenario.setup {
+        setup(features.quickTrack)
+        spinRunLoop(0.3)
+    }
     let root = QuickTrackView(store: features.quickTrack)
         .padding(Spacing.xxLarge)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -457,6 +557,14 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
     window.close()
     features.quickTrack.close()
     return (url, flat)
+}
+
+/// The window of a popover the window shows, such as the Copy day preview.
+private func popoverWindow(of window: NSWindow) -> NSWindow? {
+    let popover = NSApplication.shared.windows.first {
+        $0 !== window && $0.isVisible && String(describing: type(of: $0)).contains("Popover")
+    }
+    return popover
 }
 
 /// AppKit moves a titled window back onto a screen when it's shown or resized, which put the snapshot windows on the
@@ -567,8 +675,11 @@ struct DesignSnapshots {
                 // A sheet looks the same at the window sizes, so its scenarios use the default size only, plus the UI test window
                 // when they must fit it.
                 let sizes =
-                    scenario.sheet == nil
-                    ? windowSizes : scenario.mustFitUITestWindow ? [windowSizes[0], uiTestWindowSize] : [windowSizes[0]]
+                    scenario.defaultSizeOnly
+                    ? [windowSizes[0]]
+                    : scenario.sheet == nil
+                        ? windowSizes
+                        : scenario.mustFitUITestWindow ? [windowSizes[0], uiTestWindowSize] : [windowSizes[0]]
                 for size in sizes {
                     let (url, flat, sheetGap) = try render(
                         scenario, appearance: appearance, size: size, to: directory)
