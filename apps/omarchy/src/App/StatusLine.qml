@@ -62,7 +62,7 @@ Rectangle {
             action: qsTr("save")
         }
         KeyHint {
-            visible: root.notesListed
+            visible: root.notesListed && dailyNotes.editingTaskId.length > 0
             keys: "esc"
             action: qsTr("discard")
         }
@@ -72,7 +72,7 @@ Rectangle {
             action: qsTr("copy day")
         }
         KeyHint {
-            visible: root.notesOpen && !root.notesListed
+            visible: root.notesOpen && dailyNotes.editingTaskId.length === 0
             keys: "esc"
             action: qsTr("back to tasks")
         }
