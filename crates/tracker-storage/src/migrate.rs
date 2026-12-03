@@ -339,7 +339,9 @@ fn apply_positive_worklog_duration(transaction: &Transaction<'_>) -> Result<(), 
 ///
 /// Notes are keyed by task and day. The day is the client's local date as
 /// `YYYY-MM-DD` text; the server never derives it. Tasks are never deleted,
-/// so the task reference needs no delete action.
+/// so the task reference needs no delete action. The length check matches
+/// `DailyNoteText::MAX_LEN`; migrations are frozen, so a later limit change
+/// needs a new migration.
 fn apply_daily_notes(transaction: &Transaction<'_>) -> Result<(), StorageError> {
     transaction.execute_batch(
         "CREATE TABLE daily_notes (

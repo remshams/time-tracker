@@ -140,6 +140,13 @@ fn task_or_backend_error(error: StorageError) -> RepositoryError {
         StorageError::DailyNoteChanged { task_id, date } => {
             RepositoryError::DailyNoteChanged { task_id, date }
         }
+        other => backend_error(other),
+    }
+}
+
+/// Converts constraint, data and SQLite failures to repository diagnostics.
+fn backend_error(error: StorageError) -> RepositoryError {
+    match error {
         StorageError::InvalidInactiveTaskTime => RepositoryError::Constraint {
             message: "inactive task cutoff is outside the supported timestamp range".to_owned(),
         },
