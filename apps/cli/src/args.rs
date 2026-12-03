@@ -71,11 +71,13 @@ pub enum Notes {
     /// Store the task's note for the day. Empty text deletes the note.
     Set {
         task_id: TaskId,
+        /// The note text. It may start with `-`, such as a bullet list.
+        #[arg(allow_hyphen_values = true)]
         text: String,
         #[command(flatten)]
         day: NoteDay,
         /// The note text you read before. Without it, the current note is read and used.
-        #[arg(long)]
+        #[arg(long, allow_hyphen_values = true)]
         expected: Option<String>,
     },
 }
