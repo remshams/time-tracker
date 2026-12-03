@@ -575,6 +575,20 @@ private slots:
         QVERIFY(!f.notes.known());
     }
 
+    void tabAfterMidnightMovesToTheNewDayInsteadOfTheNextRow() {
+        Fixture f;
+        f.test.advanceTo("2026-11-10T22:50:00.000Z");
+        f.load();
+        f.notes.edit("a");
+        f.notes.setDraft("Moved late");
+        f.test.advanceTo("2026-11-10T23:05:00.000Z");
+        f.notes.advance(1);
+        QVERIFY(f.gateway.respond("saveDailyNote", savedReply("a", "Moved late")));
+        QVERIFY(f.notes.editingTaskId().isEmpty());
+        QCOMPARE(f.notes.date(), QStringLiteral("2026-11-11"));
+        QCOMPARE(f.gateway.lastArgs("dailyNotes"), QStringList({"2026-11-11"}));
+    }
+
     void discardingADraftAfterMidnightMovesToTheNewDay() {
         Fixture f;
         f.test.advanceTo("2026-11-10T22:50:00.000Z");

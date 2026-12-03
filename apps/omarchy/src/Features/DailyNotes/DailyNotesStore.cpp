@@ -394,7 +394,8 @@ void DailyNotesStore::finishSave(int generation, const BridgeReply &reply) {
 
 void DailyNotesStore::afterSave() {
     const QString taskId = editingTaskId_;
-    const QString next = nextTaskId_;
+    // After midnight the rows are the new day's, so the next draft doesn't start.
+    const QString next = date_ == today() ? nextTaskId_ : QString();
     const bool copy = copyAfterSave_;
     endDraft();
     if (copy) {
