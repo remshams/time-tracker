@@ -84,11 +84,14 @@ struct DailyNotesPage: View {
     }
 }
 
-/// The title, the date with today's total and the missing notes, and "Copy day".
+/// The title, the date with today's total and the missing notes, and "Copy day". Hovering Copy day previews the copy
+/// under the whole header, so the preview never hides a wrapped subtitle.
 private struct DailyNotesHeader: View {
     /// The room the Copy day preview may take.
     let previewWidth: CGFloat
     @Environment(DailyNotesStore.self) private var notes
+    @Environment(\.showsCopyDayPreview) private var alwaysShowsPreview
+    @State private var hoversCopyDay = false
 
     var body: some View {
         HStack(alignment: .top, spacing: Spacing.large) {
@@ -100,16 +103,44 @@ private struct DailyNotesHeader: View {
                 Text(notes.summary.subtitle(date: dateText))
                     .font(TextRole.detail)
                     .foregroundStyle(.secondary)
+                    // Next to Copy day in a narrow column the subtitle wraps, so the missing count is never cut off.
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("daily-notes.subtitle")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !notes.rows.isEmpty {
-                CopyDayButton(previewWidth: previewWidth)
+                CopyDayButton(isHovered: $hoversCopyDay)
                     // A copy before the notes load would present unknown notes as missing.
                     .disabled(!notes.notesLoaded)
             }
         }
         .padding(.bottom, Spacing.large)
+        // The preview draws under the header instead of in a popover: a transient popover closes on the next click
+        // outside it and swallows that click, which would be the click on Copy day itself. It takes no clicks.
+        .overlay(alignment: .bottomTrailing) {
+            // A line with no height on the header's bottom edge, which the preview hangs from.
+            Color.clear.frame(height: 0).overlay(alignment: .topTrailing) { preview }.allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder private var preview: some View {
+        // The overlay checks that the notes are loaded, so notes that load while the pointer rests still preview,
+        // and a reload hides the preview until they're back.
+        if !notes.rows.isEmpty && ((hoversCopyDay && notes.notesLoaded) || alwaysShowsPreview) {
+            DayCopyPreviewView(preview: notes.copyPreview(), maxWidth: previewWidth)
+                .fixedSize()
+                .background(.thickMaterial, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
+                .overlay {
+                    RoundedRectangle(cornerRadius: CornerRadius.medium)
+                        .stroke(.separator, lineWidth: BorderWidth.hairline)
+                }
+                // Lifts the preview off the rows, which share its background in dark mode.
+                .shadow(
+                    color: .black.opacity(Elevation.floatingShadowOpacity), radius: Elevation.floatingShadowRadius,
+                    y: Elevation.floatingShadowOffset
+                )
+                .allowsHitTesting(false)
+        }
     }
 
     private var dateText: String {
@@ -122,16 +153,14 @@ extension EnvironmentValues {
     @Entry var showsCopyDayPreview = false
 }
 
-/// Copies the day's rows. Hovering it previews them as spreadsheet cells.
+/// Copies the day's rows. Hovering it shows the header's preview of them as spreadsheet cells.
 private struct CopyDayButton: View {
-    let previewWidth: CGFloat
+    @Binding var isHovered: Bool
     @Environment(DailyNotesStore.self) private var notes
-    @Environment(\.showsCopyDayPreview) private var alwaysShowsPreview
-    @State private var showsPreview = false
 
     var body: some View {
         Button {
-            showsPreview = false
+            isHovered = false
             if let text = notes.copyDay() { TaskPasteboard.copy(text) }
         } label: {
             Label("Copy day", systemImage: "doc.on.doc")
@@ -141,29 +170,7 @@ private struct CopyDayButton: View {
         .keyboardShortcut("c", modifiers: [.command, .shift])
         .help("Copy every row for a spreadsheet (⌘⇧C)")
         .accessibilityIdentifier("daily-notes.copy-day")
-        // The overlay checks that the notes are loaded, so notes that load while the pointer rests still preview.
-        .onHover { showsPreview = $0 }
-        // The preview draws under the button instead of in a popover: a transient popover closes on the next click
-        // outside it and swallows that click, which would be the click on Copy day itself. It takes no clicks.
-        .overlay(alignment: .topTrailing) {
-            // A reload while the pointer rests on the button hides the preview until the notes are back.
-            if (showsPreview && notes.notesLoaded) || alwaysShowsPreview {
-                DayCopyPreviewView(preview: notes.copyPreview(), maxWidth: previewWidth)
-                    .fixedSize()
-                    .background(.thickMaterial, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: CornerRadius.medium)
-                            .stroke(.separator, lineWidth: BorderWidth.hairline)
-                    }
-                    // Lifts the preview off the rows, which share its background in dark mode.
-                    .shadow(
-                        color: .black.opacity(Elevation.floatingShadowOpacity), radius: Elevation.floatingShadowRadius,
-                        y: Elevation.floatingShadowOffset
-                    )
-                    .offset(y: DailyNotesLayout.previewOffset)
-                    .allowsHitTesting(false)
-            }
-        }
+        .onHover { isHovered = $0 }
     }
 }
 
@@ -522,6 +529,4 @@ enum DailyNotesLayout {
     static let editorMinHeight: CGFloat = 72
     /// The empty state sits in this much room, so it doesn't hug the divider.
     static let emptyStateHeight: CGFloat = 320
-    /// How far below the Copy day button's top the preview draws.
-    static let previewOffset: CGFloat = 48
 }
