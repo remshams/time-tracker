@@ -29,10 +29,10 @@ The CI workflow has an opt-in `native_benchmark` dispatch. Supply the full SHA o
 
 | Index | Group | Suites |
 | --- | --- | --- |
-| 1 | `core` | Smoke, catalog, creation, tracking, history, daily totals, worklog move, and their server variants |
+| 1 | `core` | Smoke, catalog, creation, tracking, history, daily totals, today's notes, worklog move, and their server variants |
 | 2 | `editing` | Rename, individual archive, existing and extended bulk archive, worklog correction and deletion, and server variants |
 | 3 | `server` | Connection, outages, concurrency, pagination races, unconfirmed-write reporting, rejected tracking conflicts, settings, per-source remembered tasks, appearance, and worklog split with its server variant |
-| 4 | `mac` | Menu actions, Quick Track, clipboard, shortcuts, and lifecycle; the menu bar, Quick Track and lifecycle suites have server variants; this group's job also runs the Swift package and Rust workspace tests, the arm64 Release build, and the layout check |
+| 4 | `mac` | Menu actions, Quick Track with its note card, clipboard, shortcuts, and lifecycle; the menu bar, Quick Track and lifecycle suites have server variants; this group's job also runs the Swift package and Rust workspace tests, the arm64 Release build, and the layout check |
 
 ## Fixtures and failure evidence
 
@@ -75,6 +75,8 @@ Paths below are relative to this directory. Local feature suites also have real-
 | 23 | One dialog at a time: the task row and task list context menus, and the worklog row context menu open normally and stay closed while a sheet or the tracking failure alert is open | [OpenDialogUITests](Tests/UITests/App/OpenDialogUITests.swift) |
 | 24 | Quick Track: opening over another app without activating Time Tracker, search and Return, arrow keys, stopping from the header, Escape, closing on the shortcut or an outside click, copy keys and the context menu, creating and starting a task, a rejected name | [QuickTrackUITests](Tests/UITests/Features/QuickTrack/QuickTrackUITests.swift) and `ServerQuickTrackUITests` in the same file |
 | 25 | Completed/running splits, the default split time, stepping the picker, a moved earlier or later half, a worklog too short to split, destination search, overlap, conflict on confirm | [WorklogSplitUITests](Tests/UITests/Features/WorklogSplit/WorklogSplitUITests.swift) |
+| 26 | Today's notes: the sidebar Notes line and its count, rows only for tasks with time today, writing a note with ⌘↩, Esc discarding a draft, Tab saving and moving on, a note changed by another client with Reload, Copy day by button and ⌘⇧C, copying one row, a day without tracked time | [DailyNotesUITests](Tests/UITests/Features/DailyNotes/DailyNotesUITests.swift) and `ServerDailyNotesUITests` in the same file |
+| 27 | Quick Track notes: note states in the list, ⌘E with the note card, ⌘↩ save, Esc back without saving, ⌘D copying the row from the list and saving and copying from the card, ⌘C, ⌘S and ⌘T next to ⌘D | [QuickTrackNoteUITests](Tests/UITests/Features/QuickTrack/QuickTrackNoteUITests.swift) and `ServerQuickTrackNoteUITests` in the same file |
 
 ## Dedicated-Mac acceptance
 
