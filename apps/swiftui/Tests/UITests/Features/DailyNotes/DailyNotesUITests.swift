@@ -1,0 +1,125 @@
+import AppKit
+import XCTest
+
+@MainActor
+class DailyNotesUITests: TrackerUITestCase {
+    func testTheSidebarLineCountsNotesAndOpensThePage() throws {
+        let written = try fixture.create("Written task")
+        let missing = try fixture.create("Missing task")
+        let idle = try fixture.create("Idle task")
+        try completedToday(written, duration: 1_800)
+        try completedToday(missing)
+        try fixture.setNote(written, "Shipped the parser")
+        launch()
+        let count = element("daily-notes.line.count")
+        XCTAssertTrue(count.waitForExistence(timeout: timeout))
+        XCTAssertEqual(count.label, "1/2")
+        openNotesPage()
+        XCTAssertTrue(noteRow(written).waitForExistence(timeout: timeout))
+        XCTAssertTrue(noteRow(missing).exists)
+        XCTAssertFalse(noteRow(idle).exists, "A task without time today has no row.")
+        XCTAssertTrue(element("daily-notes.subtitle").label.hasSuffix("1 note missing"))
+        XCTAssertEqual(noteText(written).label, "Shipped the parser")
+
+        select(idle)
+        waitUntil("Selecting a task closes the notes page") { !self.element("daily-notes.title").exists }
+    }
+
+    func testWritingANoteSavesItWithCommandReturn() throws {
+        let task = try fixture.create("Code review")
+        try completedToday(task)
+        launch()
+        openNotesPage()
+        let text = noteText(task)
+        XCTAssertTrue(text.waitForExistence(timeout: timeout))
+        text.click()
+        let editor = noteEditor(task)
+        XCTAssertTrue(editor.waitForExistence(timeout: timeout))
+        editor.typeText("Reviewed the PDF export PR")
+        app.typeKey(.return, modifierFlags: .command)
+        waitForStoredNote(task, "Reviewed the PDF export PR")
+        waitUntil("The page shows every note written") {
+            self.element("daily-notes.subtitle").label.hasSuffix("All notes written")
+        }
+    }
+
+    func testEscapeDiscardsAndTabMovesToTheNextTask() throws {
+        let longer = try fixture.create("Longer task")
+        let shorter = try fixture.create("Shorter task")
+        try completedToday(longer, duration: 1_800)
+        try completedToday(shorter, duration: 120)
+        launch()
+        openNotesPage()
+        noteText(longer).click()
+        XCTAssertTrue(noteEditor(longer).waitForExistence(timeout: timeout))
+        noteEditor(longer).typeText("Thrown away")
+        app.typeKey(.escape, modifierFlags: [])
+        waitUntil("Escape closes the editor") { !self.noteEditor(longer).exists }
+        XCTAssertNil(try fixture.notes().text(longer))
+
+        noteText(longer).click()
+        noteEditor(longer).typeText("First")
+        app.typeKey(.tab, modifierFlags: [])
+        XCTAssertTrue(noteEditor(shorter).waitForExistence(timeout: timeout), "Tab opens the next task's editor.")
+        waitForStoredNote(longer, "First")
+    }
+
+    func testASaveOverAChangedNoteKeepsTheTextUntilReload() throws {
+        let task = try fixture.create("Shared task")
+        try completedToday(task)
+        launch()
+        openNotesPage()
+        noteText(task).click()
+        XCTAssertTrue(noteEditor(task).waitForExistence(timeout: timeout))
+        try fixture.setNote(task, "From the other computer")
+        noteEditor(task).typeText("Mine")
+        app.typeKey(.return, modifierFlags: .command)
+        let reload = element("daily-notes.reload")
+        XCTAssertTrue(reload.waitForExistence(timeout: timeout), "The page explains the conflict.")
+        XCTAssertEqual(noteEditor(task).value as? String, "Mine")
+        XCTAssertEqual(try fixture.notes().text(task), "From the other computer")
+        reload.click()
+        waitUntil("Reload shows the stored note") { self.noteText(task).label == "From the other computer" }
+    }
+
+    func testCopyDayAndCopyRowWriteSpreadsheetRows() throws {
+        let written = try fixture.create("Written task")
+        let missing = try fixture.create("Missing task")
+        try completedToday(written, duration: 1_800)
+        try completedToday(missing, duration: 120)
+        try fixture.setNote(written, "Line one\nLine two")
+        try withRestoredClipboard {
+            launch()
+            openNotesPage()
+            let copyDay = element("daily-notes.copy-day")
+            XCTAssertTrue(copyDay.waitForExistence(timeout: timeout))
+            copyDay.click()
+            waitForPasteboard("Written task\t30m\tLine one; Line two\nMissing task\t0m\t")
+            XCTAssertTrue(element("toast").waitForExistence(timeout: timeout))
+
+            NSPasteboard.general.clearContents()
+            app.typeKey("c", modifierFlags: [.command, .shift])
+            waitForPasteboard("Written task\t30m\tLine one; Line two\nMissing task\t0m\t")
+
+            noteRow(missing).hover()
+            let copyRow = element("daily-notes.copy-row.\(missing.id)")
+            XCTAssertTrue(copyRow.waitForExistence(timeout: timeout))
+            copyRow.click()
+            waitForPasteboard("Missing task\t0m\t")
+        }
+    }
+
+    func testADayWithoutTrackedTimeHasNothingToCopy() throws {
+        _ = try fixture.create("Idle task")
+        launch()
+        openNotesPage()
+        XCTAssertTrue(element("daily-notes.empty").waitForExistence(timeout: timeout))
+        XCTAssertFalse(element("daily-notes.copy-day").exists)
+        XCTAssertFalse(element("daily-notes.line.count").exists, "The progress hides while nothing was tracked.")
+    }
+}
+
+@MainActor
+final class ServerDailyNotesUITests: DailyNotesUITests {
+    override var fixtureSource: TrackerFixture.Source { .server }
+}
