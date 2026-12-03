@@ -59,6 +59,13 @@ enum BorderWidth {
     static let progress: CGFloat = 2
 }
 
+/// The shadow of something that floats over the page, such as the Copy day preview.
+enum Elevation {
+    static let floatingShadowRadius: CGFloat = 12
+    static let floatingShadowOffset: CGFloat = 4
+    static let floatingShadowOpacity = 0.3
+}
+
 /// Animation timing for interaction feedback.
 enum Motion {
     /// A press.
