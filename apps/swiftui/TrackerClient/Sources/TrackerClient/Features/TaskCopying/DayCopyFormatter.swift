@@ -19,6 +19,15 @@ public struct DayCopyRow: Equatable, Sendable {
     public var cells: [String] {
         [DayCopyFormatter.cell(name), duration, note.map(DayCopyFormatter.noteCell) ?? ""]
     }
+
+    /// The text a copy puts on the pasteboard: the cells separated by tabs.
+    public var text: String { DayCopyFormatter.row(self) }
+
+    /// The cells with arrows between them, for showing what a copy pastes, such as
+    /// "Code review ⇥ 1h 30m ⇥ Reviewed the PR". A row without a note ends after its duration.
+    public var previewText: String {
+        (note == nil ? Array(cells.prefix(2)) : cells).joined(separator: " \u{21E5} ")
+    }
 }
 
 /// Writes the rows a day copy puts on the pasteboard, in the format the desktop clients share (ADR 0047): one line
