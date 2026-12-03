@@ -11,8 +11,11 @@ class QuickTrackNoteUITests: TrackerUITestCase {
         try fixture.setNote(written, "Done")
         launch()
         openQuickTrack()
-        XCTAssertTrue(element("quick-track.note.\(written.id).written").waitForExistence(timeout: timeout))
-        XCTAssertTrue(element("quick-track.note.\(missing.id).missing").exists)
+        // A row is one accessibility element; its label names the note state.
+        waitUntil("The rows name their note state") {
+            self.quickTrackRow(written).label.contains(", has a note")
+                && self.quickTrackRow(missing).label.contains(", no note yet")
+        }
 
         quickTrackSearch.typeText("Missing")
         let row = quickTrackRow(missing)
@@ -26,7 +29,7 @@ class QuickTrackNoteUITests: TrackerUITestCase {
         app.typeKey(.return, modifierFlags: .command)
         waitForStoredNote(missing, "Fixed the flaky test")
         XCTAssertTrue(quickTrackSearch.waitForExistence(timeout: timeout), "Saving returns to the list.")
-        XCTAssertTrue(element("quick-track.note.\(missing.id).written").waitForExistence(timeout: timeout))
+        waitUntil("The written note shows in the list") { self.quickTrackRow(missing).label.contains(", has a note") }
     }
 
     func testEscapeLeavesTheCardWithoutSaving() throws {
