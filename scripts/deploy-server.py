@@ -250,6 +250,11 @@ def database_state(path):
         raise DeployError(f"Could not read the database {path}: {error}") from error
 
 
+# The schema version of migration 8, which added daily notes and their routes. Older
+# candidates have neither, so their deployments skip the daily-note checks.
+DAILY_NOTES_SCHEMA = 8
+
+
 def daily_note_rows(connection):
     """Returns one row per note keyed by task and date; databases before migration 8 have none."""
     exists = connection.execute(
@@ -366,6 +371,8 @@ def verify(base, expected, now=None):
     require(get_json(base, "/v1/tracking")["active_worklog"] == active, "The tracking route differs from the task list")
     require(set(get_json(base, "/v1/worklogs")) == {"worklogs", "next_cursor"},
             "The worklog route has an unexpected shape")
+    if expected["schema"] < DAILY_NOTES_SCHEMA:
+        return
     stored_dates = {row[0].rsplit("/", 1)[1] for row in expected["daily_notes"]}
     for date in sorted(stored_dates | {now.date().isoformat()}):
         notes = get_json(base, f"/v1/daily-notes/{date}")

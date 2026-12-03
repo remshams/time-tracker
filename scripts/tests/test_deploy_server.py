@@ -38,7 +38,7 @@ pub(crate) const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 """
 
 
-def create_database(path, active=True, zero_duration=False, notes=()):
+def create_database(path, active=True, zero_duration=False, notes=None):
     with contextlib.closing(sqlite3.connect(path)) as connection, connection:
         connection.execute("CREATE TABLE tasks (id TEXT, name TEXT, archived INTEGER, "
                            "created_at_us INTEGER, updated_at_us INTEGER)")
@@ -50,7 +50,8 @@ def create_database(path, active=True, zero_duration=False, notes=()):
             connection.execute("INSERT INTO worklogs VALUES ('worklog-2', 'task-1', 5000000, NULL)")
         if zero_duration:
             connection.execute("INSERT INTO worklogs VALUES ('worklog-0', 'task-1', 4500000, 4500000)")
-        if notes:
+        if notes is not None:
+            connection.execute("PRAGMA user_version = 8")
             connection.execute("CREATE TABLE daily_notes (task_id TEXT, note_date TEXT, text TEXT, "
                                "updated_at_us INTEGER)")
             connection.executemany("INSERT INTO daily_notes VALUES ('task-1', ?, ?, 6000000)", notes)
@@ -311,6 +312,30 @@ class VerifyTests(unittest.TestCase):
                 with fake_server(served_routes(notes=served, earlier=["Older"])) as base:
                     with self.assertRaisesRegex(DEPLOY.DeployError, "daily notes differ"):
                         DEPLOY.verify(base, expected, now=NOW)
+
+    def test_candidates_before_daily_notes_skip_the_note_routes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "tt.db"
+            create_database(database)
+            expected = DEPLOY.database_state(database)
+            self.assertEqual(expected["schema"], 7)
+            routes = served_routes()
+            del routes["/v1/daily-notes/2026-10-16"]
+            del routes["/v1/daily-notes/2026-10-15"]
+            with fake_server(routes) as base:
+                DEPLOY.verify(base, expected, now=NOW)
+
+    def test_an_empty_note_table_still_checks_the_note_routes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "tt.db"
+            create_database(database, notes=[])
+            expected = DEPLOY.database_state(database)
+            self.assertEqual((expected["schema"], expected["daily_notes"]), (8, []))
+            with fake_server(served_routes()) as base:
+                DEPLOY.verify(base, expected, now=NOW)
+            with fake_server(served_routes(notes=["Unexpected"])) as base:
+                with self.assertRaisesRegex(DEPLOY.DeployError, "daily notes differ"):
+                    DEPLOY.verify(base, expected, now=NOW)
 
     def test_databases_before_daily_notes_have_no_notes(self):
         with tempfile.TemporaryDirectory() as directory:
