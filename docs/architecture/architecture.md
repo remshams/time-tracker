@@ -281,9 +281,16 @@ such as `Features/WorklogCorrection` in both targets.
   day and row copies that `DayCopyFormatter` in `TaskCopying` writes. It loads
   the notes when the day changes, when the notes page or Quick Track opens, and
   after a save, and `TrackerSync` hands it each task list after the daily totals.
-  Quick Track reads the notes for its rows and saves through the store from its
-  note card
+  Quick Track reads the notes for its rows and saves and copies through the store
+  from its note card
   ([ADR 0047](adr/0047-keep-a-daily-note-per-task-and-local-date.md)).
+  `TaskCatalogStore` reports each shown task through a closure that
+  `TrackerFeatures` points at `DailyNotesStore.closePage()`, because the notes
+  store reads the catalog. Both stores keep their copy confirmations in the
+  shared `Toasts` value from `Shared/`. In the app target, `Features/DailyNotes`
+  holds the Notes line and the notes page, `Features/DailyTotals` shows the
+  Notes line under today's summary and so uses `Features/DailyNotes`, and
+  `Shared/Toasts` holds the toast view and the presenter that hides it.
   `TrackerSync` loads,
   refreshes and polls the stores, handles visibility, sleep
   and wake, switches the connection, and reloads after dialog writes ([ADR 0032](adr/0032-move-the-dialogs-into-feature-stores.md)).
