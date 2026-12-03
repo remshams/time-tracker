@@ -153,7 +153,7 @@ ColumnLayout {
 
     // The page shows a failed read in its header; the note dialog has only this line.
     Txt {
-        visible: dailyNotes.conflict && dailyNotes.loadError.length > 0
+        visible: (dailyNotes.conflict || dailyNotes.uncertain) && dailyNotes.loadError.length > 0
         Layout.fillWidth: true
         text: qsTr("Notes could not be read: %1").arg(dailyNotes.loadError)
         color: theme.danger
