@@ -21,7 +21,7 @@ struct TrackerDetailPresentation: View {
     }
 
     var body: some View {
-        TaskDetails()
+        TrackerDetailContent()
             .background {
                 EditorSheet(
                     isPresented: { taskCreation.isPresented },
@@ -77,6 +77,15 @@ struct TrackerDetailPresentation: View {
             } message: {
                 Text(tracking.error ?? "Please try again.")
             }
+    }
+}
+
+/// Today's notes while their page is open, otherwise the selected task.
+private struct TrackerDetailContent: View {
+    @Environment(DailyNotesStore.self) private var dailyNotes
+
+    var body: some View {
+        if dailyNotes.isPageOpen { DailyNotesPage() } else { TaskDetails() }
     }
 }
 
