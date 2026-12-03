@@ -140,12 +140,10 @@ private struct CopyDayButton: View {
         .accessibilityIdentifier("daily-notes.copy-day")
         // A disabled button has nothing to preview.
         .onHover { showsPreview = $0 && notes.notesLoaded }
-        .popover(isPresented: $showsPreview, arrowEdge: .bottom) {
-            DayCopyPreviewView(preview: notes.copyPreview())
-        }
+        // The preview draws under the button instead of in a popover: a transient popover closes on the next click
+        // outside it and swallows that click, which would be the click on Copy day itself. It takes no clicks.
         .overlay(alignment: .topTrailing) {
-            // An offscreen snapshot can't capture a popover, so it draws the preview under the button instead.
-            if alwaysShowsPreview {
+            if showsPreview || alwaysShowsPreview {
                 DayCopyPreviewView(preview: notes.copyPreview())
                     .fixedSize()
                     .background(.background, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
@@ -153,7 +151,8 @@ private struct CopyDayButton: View {
                         RoundedRectangle(cornerRadius: CornerRadius.medium)
                             .stroke(.separator, lineWidth: BorderWidth.hairline)
                     }
-                    .offset(y: DailyNotesLayout.snapshotPreviewOffset)
+                    .offset(y: DailyNotesLayout.previewOffset)
+                    .allowsHitTesting(false)
             }
         }
     }
@@ -479,6 +478,6 @@ enum DailyNotesLayout {
     static let editorMinHeight: CGFloat = 72
     /// The empty state sits in this much room, so it doesn't hug the divider.
     static let emptyStateHeight: CGFloat = 320
-    /// How far below the Copy day button's top the snapshot draws the preview.
-    static let snapshotPreviewOffset: CGFloat = 48
+    /// How far below the Copy day button's top the preview draws.
+    static let previewOffset: CGFloat = 48
 }
