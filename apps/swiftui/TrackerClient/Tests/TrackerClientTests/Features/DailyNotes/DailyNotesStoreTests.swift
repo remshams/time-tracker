@@ -39,8 +39,6 @@ final class DailyNotesStoreTests: XCTestCase {
         XCTAssertEqual(request.operation, .notes(date: date))
         try await fixture.update("the notes") {
             request.notes(notes)
-        } until: {
-            !fixture.features.dailyNotes.isLoading
         }
     }
 
@@ -125,6 +123,8 @@ final class DailyNotesStoreTests: XCTestCase {
         try await answerLoad(fixture, with: [])
         catalog.select(nil)
         XCTAssertTrue(store.isPageOpen, "Selecting no task shows none.")
+        catalog.select("missing")
+        XCTAssertTrue(store.isPageOpen, "A task the catalog doesn't hold isn't shown.")
         catalog.select(catalog.selectedTaskID)
         XCTAssertFalse(store.isPageOpen, "Clicking the selected task shows it.")
         store.openPage()
@@ -167,7 +167,7 @@ final class DailyNotesStoreTests: XCTestCase {
         try await fixture.update("the failure") {
             request.fail(BridgeFailure(message: "The server needs an update for daily notes."))
         } until: {
-            !store.isLoading
+            store.loadError != nil
         }
         XCTAssertEqual(store.loadError, "The server needs an update for daily notes.")
         XCTAssertEqual(store.rows.first?.note, "Kept")
@@ -175,6 +175,33 @@ final class DailyNotesStoreTests: XCTestCase {
         store.load()
         try await answerLoad(fixture, with: [])
         XCTAssertNil(store.loadError, "A successful read clears the message.")
+    }
+
+    @MainActor
+    func testAFailedReadAsksTheSyncToRecoverTheConnection() async throws {
+        let fixture = try await started()
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        store.load()
+        let request = try await fixture.client.next()
+        try await fixture.update("the failure") {
+            request.fail(BridgeFailure(message: "Tracker server unavailable", kind: "unavailable"))
+        } until: {
+            store.loadError != nil
+        }
+        XCTAssertTrue(fixture.features.connection.stale, "The connection records the failure.")
+        XCTAssertEqual(store.loadError, "Tracker server unavailable")
+    }
+
+    @MainActor
+    func testOpeningThePageDropsAToastThatNeverHid() async throws {
+        let fixture = try await started()
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        _ = store.copyRowText(taskID: firstTask.id)
+        XCTAssertNotNil(store.toasts.current)
+        store.openPage()
+        XCTAssertNil(store.toasts.current)
     }
 
     @MainActor

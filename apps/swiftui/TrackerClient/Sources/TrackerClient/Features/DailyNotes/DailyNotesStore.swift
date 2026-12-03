@@ -25,7 +25,6 @@ public final class DailyNotesStore: ChangeGuardedStore {
     public private(set) var notes: [String: String] = [:]
     /// Whether `notes` holds the notes of `date`.
     public private(set) var notesLoaded = false
-    public private(set) var isLoading = false
     /// Why the last read failed, as the tracker reported it.
     public private(set) var loadError: String?
     /// The drafts by task. A row with a draft shows the editor.
@@ -41,6 +40,9 @@ public final class DailyNotesStore: ChangeGuardedStore {
     private let dailyTotals: DailyTotalsStore
     private let taskCopying: TaskCopying
     @ObservationIgnored private var revision = 0
+    /// Receives a failed read, so that `TrackerSync` can recover the connection. `TrackerFeatures` sets it. A failed
+    /// save doesn't report: it needs no recovery read (ADR 0047), and the draft shows its message.
+    @ObservationIgnored var recordReadFailure: @MainActor (Error) -> Void = { _ in }
 
     init(
         client: (any DailyNotesClient)?, clock: any TrackerClock, catalog: TaskCatalogStore, tracking: TrackingStore,
@@ -62,6 +64,8 @@ public final class DailyNotesStore: ChangeGuardedStore {
     /// changed.
     public func openPage() {
         set(\.isPageOpen, true)
+        // A toast whose page closed before it hid would show again.
+        set(\.toasts, toasts.cleared())
         if !refresh() { load() }
     }
 
@@ -127,7 +131,6 @@ public final class DailyNotesStore: ChangeGuardedStore {
     public func load() -> Bool {
         guard let client, let date else { return false }
         revision += 1
-        set(\.isLoading, true)
         Task { [weak self, revision] in
             let result: Result<[DailyNote], Error>
             do {
@@ -142,7 +145,6 @@ public final class DailyNotesStore: ChangeGuardedStore {
 
     private func finishLoad(_ result: Result<[DailyNote], Error>, date: String, revision: Int) {
         guard revision == self.revision, date == self.date else { return }
-        set(\.isLoading, false)
         switch result {
         case .success(let loaded):
             var notes: [String: String] = [:]
@@ -154,6 +156,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
             set(\.loadError, nil)
         case .failure(let error):
             set(\.loadError, error.localizedDescription)
+            recordReadFailure(error)
         }
         refresh()
     }
@@ -299,7 +302,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
     }
 
     private func copyRow(_ row: DailyNoteRow) -> DayCopyRow {
-        let duration = taskCopying.dailyDuration(taskID: row.taskID).map { DayCopyFormatter.duration($0) }
+        let duration = taskCopying.dailyDuration(taskID: row.taskID).map(DayCopyFormatter.duration)
         return DayCopyRow(name: row.name, duration: duration ?? row.durationText, note: notes[row.taskID])
     }
 
@@ -314,7 +317,9 @@ public final class DailyNotesStore: ChangeGuardedStore {
         guard !rows.isEmpty else { return nil }
         let missing = rows.count { $0.note == nil }
         let without = missing == 0 ? "" : ", \(missing) without a note"
-        toasts.show("Copied \(rowCount(rows.count))\(without). Paste into Numbers with a cell selected.")
+        set(
+            \.toasts,
+            toasts.showing("Copied \(rowCount(rows.count))\(without). Paste into Numbers with a cell selected."))
         return DayCopyFormatter.day(rows)
     }
 
@@ -327,13 +332,13 @@ public final class DailyNotesStore: ChangeGuardedStore {
     /// The text a row's copy button puts on the pasteboard, or `nil` for a task without time today. Shows its toast.
     public func copyRowText(taskID: String) -> String? {
         guard let row = copyRow(taskID: taskID) else { return nil }
-        toasts.show("Copied \(row.name).")
+        set(\.toasts, toasts.showing("Copied \(row.name)."))
         return row.text
     }
 
     /// Hides the toast once it has shown, unless a newer one replaced it.
     public func dismissToast(_ toast: Toast) {
-        toasts.dismiss(toast)
+        set(\.toasts, toasts.dismissing(toast))
     }
 
     /// The local calendar date of `date` as `YYYY-MM-DD`.
