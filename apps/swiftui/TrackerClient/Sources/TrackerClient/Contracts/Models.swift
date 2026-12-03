@@ -235,6 +235,19 @@ nonisolated public struct WorklogSplitResult: Decodable, Equatable, Sendable {
     }
 }
 
+/// A task's note for one local date. `text` is `nil` after a save deleted the note.
+nonisolated public struct DailyNote: Decodable, Equatable, Sendable {
+    public let taskId: String
+    public let date: String
+    public let text: String?
+
+    public init(taskId: String, date: String, text: String?) {
+        self.taskId = taskId
+        self.date = date
+        self.text = text
+    }
+}
+
 nonisolated public struct InactiveTaskPreview: Decodable, Equatable, Sendable {
     public let asOf: String
     public let inactiveDays: Int
