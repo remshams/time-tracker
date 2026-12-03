@@ -199,7 +199,7 @@ final class DailyNotesStoreTests: XCTestCase {
         let sent = fixture.client.operations.count
         store.edit(firstTask.id)
         store.setDraftText("Same  \n", for: firstTask.id)
-        let saved = await store.saveDraft(firstTask.id)
+        let saved = try await fixture.taskValue(Task { await store.saveDraft(firstTask.id) })
         XCTAssertTrue(saved)
         XCTAssertEqual(fixture.client.operations.count, sent)
         XCTAssertNil(store.drafts[firstTask.id])
@@ -254,7 +254,7 @@ final class DailyNotesStoreTests: XCTestCase {
         store.edit(firstTask.id)
         store.setDraftText(String(repeating: "x", count: 2_001), for: firstTask.id)
         XCTAssertEqual(store.drafts[firstTask.id]?.counterText, "2,001 / 2,000")
-        let saved = await store.saveDraft(firstTask.id)
+        let saved = try await fixture.taskValue(Task { await store.saveDraft(firstTask.id) })
         XCTAssertFalse(saved)
         XCTAssertEqual(store.drafts[firstTask.id]?.error, "A note can have at most 2,000 characters.")
         XCTAssertEqual(fixture.client.operations.count, sent)
@@ -462,7 +462,7 @@ final class DailyNotesStoreTests: XCTestCase {
         XCTAssertFalse(store.summary.showsProgress)
         store.edit(firstTask.id)
         store.setDraftText("x", for: firstTask.id)
-        let saved = await store.saveDraft(firstTask.id)
+        let saved = try await fixture.taskValue(Task { await store.saveDraft(firstTask.id) })
         XCTAssertFalse(saved)
     }
 }
