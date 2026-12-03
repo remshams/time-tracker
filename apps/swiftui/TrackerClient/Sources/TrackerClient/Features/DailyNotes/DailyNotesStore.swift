@@ -222,9 +222,10 @@ public final class DailyNotesStore: ChangeGuardedStore {
         return true
     }
 
-    /// Saves the focused draft and opens the editor of the next row. From the last row it only saves.
+    /// Saves the focused draft and opens the editor of the next row in the page's order: the earlier rows, then today's.
+    /// From the last row it only saves.
     public func editNext(after taskID: String) {
-        let ids = rows.map(\.taskID)
+        let ids = (earlierRows + rows).map(\.taskID)
         let index = ids.firstIndex(of: taskID).map { $0 + 1 }
         if let index, ids.indices.contains(index) {
             edit(ids[index])

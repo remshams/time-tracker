@@ -611,6 +611,33 @@ final class DailyNotesStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testTabMovesFromAnEarlierRowToTodaysFirstRow() async throws {
+        let fixture = try await started()
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        store.edit(firstTask.id)
+        store.setDraftText("Late work", for: firstTask.id)
+        fixture.advanceClock(by: 86_400)
+        fixture.sync.refresh()
+        let report = try await fixture.client.next()
+        try await fixture.update("the new day's report") {
+            report.succeed(
+                TaskListTotalsRefresh(
+                    taskList: TaskListResources(tasks: allTasks, active: nil), rows: [total(secondTask, 60)]))
+        }
+        try await answerLoad(fixture, date: tomorrow, with: [])
+        XCTAssertEqual(store.earlierRows.map(\.taskID), [firstTask.id])
+        store.editNext(after: firstTask.id)
+        XCTAssertEqual(store.focusedTaskID, secondTask.id, "Tab goes on to today's rows.")
+        let save = try await fixture.client.next()
+        XCTAssertEqual(
+            save.operation,
+            .saveNote(
+                task: firstTask.id, date: today, expected: nil, text: "Late work", at: "2025-01-02T00:00:00.000Z"),
+            "The left draft saves to its own day.")
+    }
+
+    @MainActor
     func testDiscardingAnEarlierDraftRemovesItsRow() async throws {
         let fixture = try await started()
         defer { fixture.cleanup() }
