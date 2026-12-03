@@ -71,9 +71,12 @@ pub enum DailyNoteTextError {
     /// The text contains a control character other than a line break or tab.
     #[error("daily note must not contain control characters")]
     Control,
+    /// Stored or received text is not in the normalized form.
+    #[error("daily note must be trimmed and use line feeds")]
+    NotNormalized,
     /// The trimmed text is longer than [`DailyNoteText::MAX_LEN`] Unicode
     /// scalar values.
-    #[error("daily note must be at most 2000 characters")]
+    #[error("daily note must be at most {} characters", DailyNoteText::MAX_LEN)]
     TooLong,
 }
 
@@ -98,6 +101,18 @@ impl DailyNoteText {
             return Err(DailyNoteTextError::TooLong);
         }
         Ok(Self(trimmed.to_owned()))
+    }
+
+    /// Rebuilds text that must already be in normalized form, such as text
+    /// read from storage or from a server. Text that [`DailyNoteText::new`]
+    /// would store differently is rejected like invalid text.
+    pub fn from_normalized(raw: &str) -> Result<Self, DailyNoteTextError> {
+        let text = Self::new(raw)?;
+        if text.as_str() == raw {
+            Ok(text)
+        } else {
+            Err(DailyNoteTextError::NotNormalized)
+        }
     }
 
     /// Reads text that may be empty: empty or whitespace-only text means
@@ -216,6 +231,29 @@ mod tests {
         assert_eq!(
             DailyNoteText::optional("a\u{7}b"),
             Err(DailyNoteTextError::Control)
+        );
+    }
+
+    #[test]
+    fn normalized_text_is_accepted_only_in_its_stored_form() {
+        assert_eq!(
+            DailyNoteText::from_normalized("a\nb"),
+            Ok(DailyNoteText::new("a\nb").unwrap())
+        );
+        for raw in [" a", "a\r\nb", "a\rb"] {
+            assert_eq!(
+                DailyNoteText::from_normalized(raw),
+                Err(DailyNoteTextError::NotNormalized),
+                "{raw:?}"
+            );
+        }
+        assert_eq!(
+            DailyNoteText::from_normalized(""),
+            Err(DailyNoteTextError::Empty)
+        );
+        assert_eq!(
+            DailyNoteTextError::NotNormalized.to_string(),
+            "daily note must be trimmed and use line feeds"
         );
     }
 
