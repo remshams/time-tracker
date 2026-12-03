@@ -25,11 +25,11 @@ struct ToastView: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityIdentifier("toast")
-        .onAppear { AccessibilityNotification.Announcement(text).post() }
     }
 }
 
-/// Shows a store's current toast and dismisses it after `ToastView.duration`. A newer toast restarts the wait.
+/// Shows a store's current toast, announces it and dismisses it after `ToastView.duration`. A newer toast is announced
+/// again and restarts the wait, also when it replaces a visible one with the same text.
 struct ToastPresenter: View {
     let toast: Toast?
     let dismiss: (Toast) -> Void
@@ -40,6 +40,7 @@ struct ToastPresenter: View {
                 ToastView(text: toast.text)
                     .transition(.opacity)
                     .task(id: toast.id) {
+                        AccessibilityNotification.Announcement(toast.text).post()
                         try? await Task.sleep(for: ToastView.duration)
                         dismiss(toast)
                     }
