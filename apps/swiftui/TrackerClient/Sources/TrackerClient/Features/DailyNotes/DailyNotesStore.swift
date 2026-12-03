@@ -20,9 +20,9 @@ public final class DailyNotesStore: ChangeGuardedStore {
     /// The start of that day, for the page's subtitle.
     public private(set) var day: Date?
     public private(set) var rows: [DailyNoteRow] = []
-    /// The changed drafts from a day that has ended whose task has no time today, so it has no row in `rows`. The page
-    /// lists them above today's rows until they're saved to their day or discarded. They count neither in the summary
-    /// nor in the copies.
+    /// The drafts whose task has no row in `rows`, such as a changed draft from a day that has ended whose task has no
+    /// time today. The page lists them above today's rows until they're saved or discarded. They count neither in the
+    /// summary nor in the copies.
     public private(set) var earlierRows: [DailyNoteRow] = []
     public private(set) var summary = DailyNotesSummary.empty
     /// The stored note of each task that has one on `date`.
@@ -149,7 +149,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
         let today = Set(rows.map(\.taskID))
         let names = Dictionary(catalog.tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let earlier = drafts.values
-            .filter { $0.date != date && !today.contains($0.taskID) }
+            .filter { !today.contains($0.taskID) }
             .sorted { ($0.date, $0.taskID) < ($1.date, $1.taskID) }
             .map { draft in
                 let task = names[draft.taskID]

@@ -615,6 +615,9 @@ final class DailyNotesStoreTests: XCTestCase {
         let fixture = try await started()
         defer { fixture.cleanup() }
         let store = fixture.features.dailyNotes
+        store.edit(secondTask.id)
+        store.setDraftText("Other late work", for: secondTask.id)
+        store.endEditing(secondTask.id)
         store.edit(firstTask.id)
         store.setDraftText("Late work", for: firstTask.id)
         fixture.advanceClock(by: 86_400)
@@ -624,7 +627,8 @@ final class DailyNotesStoreTests: XCTestCase {
             report.succeed(
                 TaskListTotalsRefresh(taskList: TaskListResources(tasks: allTasks, active: nil), rows: []))
         }
-        XCTAssertEqual(store.earlierRows.map(\.taskID), [firstTask.id])
+        XCTAssertEqual(store.earlierRows.map(\.taskID), [firstTask.id, secondTask.id], "Ordered by task.")
+        store.discard(secondTask.id)
         store.discard(firstTask.id)
         XCTAssertEqual(store.earlierRows, [])
         XCTAssertFalse(store.save(firstTask.id), "Nothing is left to save.")
