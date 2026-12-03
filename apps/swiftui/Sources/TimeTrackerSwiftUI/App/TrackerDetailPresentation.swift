@@ -3,6 +3,7 @@ import TrackerClient
 
 struct TrackerDetailPresentation: View {
     @Environment(TrackingStore.self) private var tracking
+    @Environment(DailyNotesStore.self) private var dailyNotes
     @Environment(TaskCreationStore.self) private var taskCreation
     @Environment(TaskRenameStore.self) private var taskRename
     @Environment(WorklogCorrectionStore.self) private var worklogCorrection
@@ -21,62 +22,68 @@ struct TrackerDetailPresentation: View {
     }
 
     var body: some View {
-        TaskDetails()
-            .background {
-                EditorSheet(
-                    isPresented: { taskCreation.isPresented },
-                    cancel: taskCreation.cancel
-                ) {
-                    TaskCreationSheet()
-                }
-                EditorSheet(
-                    isPresented: { taskRename.isPresented },
-                    cancel: taskRename.cancel
-                ) {
-                    TaskRenameSheet()
-                }
-                EditorSheet(
-                    isPresented: { worklogCorrection.isPresented },
-                    cancel: worklogCorrection.cancel
-                ) {
-                    WorklogCorrectionSheet()
-                }
-                EditorSheet(
-                    isPresented: { worklogMove.isPresented },
-                    cancel: worklogMove.cancel
-                ) {
-                    WorklogMoveSheet()
-                }
-                EditorSheet(
-                    isPresented: { worklogSplit.isPresented },
-                    cancel: worklogSplit.cancel
-                ) {
-                    WorklogSplitSheet()
-                }
-                EditorSheet(
-                    isPresented: { worklogDeletion.isPresented },
-                    cancel: worklogDeletion.cancel
-                ) {
-                    WorklogDeletionSheet()
-                }
-                EditorSheet(
-                    isPresented: { bulkTaskArchiving.isPresented },
-                    cancel: bulkTaskArchiving.cancel
-                ) {
-                    BulkTaskArchivingSheet()
-                }
-                EditorSheet(
-                    isPresented: { taskArchiving.isPresented },
-                    cancel: taskArchiving.cancel
-                ) {
-                    TaskArchivingSheet()
-                }
+        Group {
+            if dailyNotes.isPageOpen {
+                DailyNotesPage()
+            } else {
+                TaskDetails()
             }
-            .alert("Could not change tracking", isPresented: trackingFailurePresented) {
-                Button("OK", role: .cancel) { tracking.dismissError() }
-            } message: {
-                Text(tracking.error ?? "Please try again.")
+        }
+        .background {
+            EditorSheet(
+                isPresented: { taskCreation.isPresented },
+                cancel: taskCreation.cancel
+            ) {
+                TaskCreationSheet()
             }
+            EditorSheet(
+                isPresented: { taskRename.isPresented },
+                cancel: taskRename.cancel
+            ) {
+                TaskRenameSheet()
+            }
+            EditorSheet(
+                isPresented: { worklogCorrection.isPresented },
+                cancel: worklogCorrection.cancel
+            ) {
+                WorklogCorrectionSheet()
+            }
+            EditorSheet(
+                isPresented: { worklogMove.isPresented },
+                cancel: worklogMove.cancel
+            ) {
+                WorklogMoveSheet()
+            }
+            EditorSheet(
+                isPresented: { worklogSplit.isPresented },
+                cancel: worklogSplit.cancel
+            ) {
+                WorklogSplitSheet()
+            }
+            EditorSheet(
+                isPresented: { worklogDeletion.isPresented },
+                cancel: worklogDeletion.cancel
+            ) {
+                WorklogDeletionSheet()
+            }
+            EditorSheet(
+                isPresented: { bulkTaskArchiving.isPresented },
+                cancel: bulkTaskArchiving.cancel
+            ) {
+                BulkTaskArchivingSheet()
+            }
+            EditorSheet(
+                isPresented: { taskArchiving.isPresented },
+                cancel: taskArchiving.cancel
+            ) {
+                TaskArchivingSheet()
+            }
+        }
+        .alert("Could not change tracking", isPresented: trackingFailurePresented) {
+            Button("OK", role: .cancel) { tracking.dismissError() }
+        } message: {
+            Text(tracking.error ?? "Please try again.")
+        }
     }
 }
 
