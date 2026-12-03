@@ -99,7 +99,7 @@ FocusScope {
                 Layout.alignment: Qt.AlignTop
                 implicitWidth: copyLabel.implicitWidth + 2 * Tokens.spacing.large
                 implicitHeight: copyLabel.implicitHeight + 2 * Tokens.spacing.medium
-                color: copyMouse.containsMouse ? Qt.lighter(theme.accent, 1.1) : theme.accent
+                color: copyMouse.containsMouse ? Qt.alpha(theme.accent, Tokens.emphasis.accentHover) : theme.accent
                 radius: theme.radius
 
                 Accessible.role: Accessible.Button

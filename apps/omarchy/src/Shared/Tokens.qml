@@ -55,6 +55,8 @@ QtObject {
         // The seconds after a duration's hours and minutes.
         readonly property real seconds: 0.45
         readonly property real hover: 0.45
+        // A button filled with the accent while the pointer is over it.
+        readonly property real accentHover: 0.85
         // A selected row while its list doesn't have the keyboard.
         readonly property real unfocusedSelection: 0.6
         readonly property real disabled: 0.4
@@ -69,7 +71,7 @@ QtObject {
         readonly property real staleResults: 0.55
         // The dimmed window behind a dialog.
         readonly property real scrim: 0.7
-        // The background of a note conflict, tinted with its border color.
+        // The background of a note conflict, tinted with its danger border.
         readonly property real noteTint: 0.16
     }
 
