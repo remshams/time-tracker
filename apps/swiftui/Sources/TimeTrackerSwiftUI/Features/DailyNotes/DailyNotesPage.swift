@@ -141,8 +141,8 @@ private struct CopyDayButton: View {
         .keyboardShortcut("c", modifiers: [.command, .shift])
         .help("Copy every row for a spreadsheet (⌘⇧C)")
         .accessibilityIdentifier("daily-notes.copy-day")
-        // A disabled button has nothing to preview.
-        .onHover { showsPreview = $0 && notes.notesLoaded }
+        // The overlay checks that the notes are loaded, so notes that load while the pointer rests still preview.
+        .onHover { showsPreview = $0 }
         // The preview draws under the button instead of in a popover: a transient popover closes on the next click
         // outside it and swallows that click, which would be the click on Copy day itself. It takes no clicks.
         .overlay(alignment: .topTrailing) {
@@ -168,8 +168,8 @@ private struct CopyDayButton: View {
 }
 
 /// The rows "Copy day" pastes, as cells. A missing note's cell is tinted, with a line that names the task. It fits
-/// `maxWidth`: the note column gives up its width first, then the task column. A long day shows its first rows and
-/// how many more the copy holds.
+/// `maxWidth`: the task column gives up its width first, then the note column, which is what the preview is for. A
+/// long day shows its first rows and how many more the copy holds, and the same for the lines about missing notes.
 struct DayCopyPreviewView: View {
     let preview: DailyNotesCopyPreview
     let maxWidth: CGFloat
@@ -198,23 +198,29 @@ struct DayCopyPreviewView: View {
                     .font(TextRole.caption)
                     .foregroundStyle(.secondary)
             }
-            ForEach(
-                preview.missingLines.prefix(DayCopyPreviewLayout.maxMissingLines), id: \.self
-            ) { line in
-                HStack(spacing: Spacing.xSmall) {
-                    Circle().fill(ColorRole.attention).frame(width: IconSize.dot, height: IconSize.dot)
-                    Text(line)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                .font(TextRole.caption)
-                .foregroundStyle(.secondary)
+            let missing = preview.missingLines
+            ForEach(missing.prefix(DayCopyPreviewLayout.maxMissingLines), id: \.self) { line in
+                missingLine(line)
+            }
+            if missing.count > DayCopyPreviewLayout.maxMissingLines {
+                missingLine("+\(missing.count - DayCopyPreviewLayout.maxMissingLines) more without a note")
             }
         }
         .padding(Spacing.large)
         .frame(width: widths.total + 2 * Spacing.large, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("daily-notes.copy-preview")
+    }
+
+    private func missingLine(_ text: String) -> some View {
+        HStack(spacing: Spacing.xSmall) {
+            Circle().fill(ColorRole.attention).frame(width: IconSize.dot, height: IconSize.dot)
+            Text(text)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .font(TextRole.caption)
+        .foregroundStyle(.secondary)
     }
 
     private func cell(_ text: String, tint: Color? = nil) -> some View {
@@ -243,12 +249,12 @@ enum DayCopyPreviewLayout {
     /// The lines about missing notes the preview shows at most.
     static let maxMissingLines = 3
 
-    /// The column widths that fit `width`: the note column shrinks first, then the task column.
+    /// The column widths that fit `width`: the task column shrinks first, then the note column.
     static func columnWidths(fitting width: CGFloat) -> (
         name: CGFloat, duration: CGFloat, note: CGFloat, total: CGFloat
     ) {
-        let note = min(noteWidth, max(minimumColumnWidth, width - nameWidth - durationWidth))
-        let name = min(nameWidth, max(minimumColumnWidth, width - durationWidth - note))
+        let name = min(nameWidth, max(minimumColumnWidth, width - durationWidth - noteWidth))
+        let note = min(noteWidth, max(minimumColumnWidth, width - durationWidth - name))
         return (name, durationWidth, note, name + durationWidth + note)
     }
 }
