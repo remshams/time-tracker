@@ -502,8 +502,9 @@ impl Backend {
             (ApplicationFailureSource::RemoteProtocol, _) => "protocol",
             _ => "general",
         };
+        let remote_failure = matches!(kind, "unavailable" | "protocol");
         let uncertain = write
-            && matches!(kind, "unavailable" | "protocol")
+            && remote_failure
             && self
                 .application
                 .remote_application()
@@ -512,7 +513,7 @@ impl Backend {
             message: failure.message().to_owned(),
             kind,
             uncertain,
-            requires_refresh: matches!(kind, "unavailable" | "protocol"),
+            requires_refresh: remote_failure,
         }
     }
 
