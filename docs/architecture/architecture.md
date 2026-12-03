@@ -370,9 +370,11 @@ such as `Features/WorklogCorrection` in both targets.
   stores under `src/Features` hold the task list and selection
   (`TaskCatalogStore`), the running worklog (`TrackingStore`), today's totals
   (`DailyTotalsStore`), the selected task's history (`WorklogHistoryStore`),
-  the connection (`ConnectionStore`) and each dialog's draft. `App/TrackerSync`
+  today's notes with their one open draft (`DailyNotesStore`), the connection
+  (`ConnectionStore`) and each dialog's draft. `App/TrackerSync`
   reads tasks, tracking and today's report in one worker job after connecting,
-  after every write, at midnight and on a 30-second poll. `Shared/Theme`
+  after every write, at midnight and on a 30-second poll, then reads today's
+  notes in a job of their own, so a failed notes read never holds up the rest. `Shared/Theme`
   follows the Omarchy theme's `colors.toml` and Hyprland's rounding, and the
   views take font sizes, spacing, opacities and fixed sizes from the
   `Shared/Tokens` singleton, which `scripts/omarchy-qml-style.py` enforces
