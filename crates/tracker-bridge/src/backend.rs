@@ -492,7 +492,8 @@ impl Backend {
 
     /// Maps a daily note failure. A changed note asks the client to reload
     /// the notes, and a remote write that may have reached the server is
-    /// uncertain. Other resources need no refresh.
+    /// uncertain. Only an unreachable server or an invalid response asks for
+    /// a refresh of the other resources, as for any other request.
     fn daily_note_error(&self, error: ApplicationError, write: bool) -> BridgeError {
         let failure = error.failure();
         let kind = match (failure.source(), failure.category()) {
@@ -511,7 +512,7 @@ impl Backend {
             message: failure.message().to_owned(),
             kind,
             uncertain,
-            requires_refresh: false,
+            requires_refresh: matches!(kind, "unavailable" | "protocol"),
         }
     }
 

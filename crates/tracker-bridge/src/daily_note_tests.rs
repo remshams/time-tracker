@@ -232,6 +232,7 @@ fn an_unreachable_server_makes_a_note_save_uncertain() {
     let read = notes(&mut bridge, "2026-12-02");
     assert_eq!(read["kind"], "unavailable", "{read}");
     assert_eq!(read["uncertain"], false);
+    assert_eq!(read["requiresRefresh"], true);
     let result = save(&mut bridge, &task, "2026-12-02", None, Some("x"));
     assert_eq!(result["kind"], "unavailable", "{result}");
 }

@@ -94,14 +94,11 @@ pub unsafe extern "C" fn tt_bridge_save_daily_note_at(
                 text.as_ref(),
                 occurred_at,
             )?;
-            Ok(note.as_ref().map_or_else(
-                || DailyNoteJson {
-                    task_id: task_id.to_string(),
-                    date: date.to_string(),
-                    text: None,
-                },
-                DailyNoteJson::stored,
-            ))
+            Ok(DailyNoteJson {
+                task_id: task_id.to_string(),
+                date: date.to_string(),
+                text: note.map(|note| note.text().as_str().to_owned()),
+            })
         })
     }
 }
