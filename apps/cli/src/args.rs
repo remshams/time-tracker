@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use chrono::{DateTime, NaiveDate, Utc};
 use chrono_tz::Tz;
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use tracker_domain::{TaskId, WorklogId};
+use tracker_domain::{NoteDate, TaskId, WorklogId};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -55,7 +55,7 @@ pub enum Command {
 pub struct NoteDay {
     /// Local calendar date, YYYY-MM-DD. Defaults to today in the timezone.
     #[arg(long)]
-    pub date: Option<NaiveDate>,
+    pub date: Option<NoteDate>,
     /// IANA timezone that decides today. Defaults to valid TZ, the system timezone, then UTC.
     #[arg(long)]
     pub timezone: Option<Tz>,
