@@ -118,6 +118,8 @@ public final class TrackerFeatures {
         taskCatalog.taskShown = { [weak dailyNotes] in dailyNotes?.closePage() }
         // A failed notes read only needs the connection recovered. The sync holds the notes store.
         dailyNotes.recordReadFailure = { [weak sync] failure in sync?.recordReadFailure(failure) }
+        // The notes follow the day at midnight also while no worklog runs. The notes store reads the daily totals.
+        dailyTotals.rolledOver = { [weak dailyNotes] in dailyNotes?.refresh() }
         quickTrack = QuickTrackStore(
             client: client, clock: clock,
             sources: QuickTrackSources(
