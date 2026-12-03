@@ -713,6 +713,23 @@ private slots:
         QVERIFY(!f.notes.saveError().isEmpty());
     }
 
+    void aSaveOverTheLimitReplacesTheUncertainSaveMessage() {
+        Fixture f;
+        f.load();
+        f.notes.edit("b");
+        f.notes.setDraft("Reviewed");
+        f.notes.save();
+        BridgeReply reply = BridgeReply::failure("Timed out", "unavailable");
+        reply.uncertain = true;
+        f.gateway.respond("saveDailyNote", reply);
+        f.notes.setDraft(repeated(2001));
+        f.notes.save();
+        QCOMPARE(f.notes.saveError(), QStringLiteral("A note can have at most 2,000 characters."));
+        QVERIFY(!f.notes.uncertain());
+        f.notes.setDraft("Reviewed");
+        QVERIFY(f.notes.saveError().isEmpty());
+    }
+
     void aNewDraftClearsAnUncertainSave() {
         Fixture f;
         f.load();
@@ -1030,6 +1047,19 @@ private slots:
         f.load({note("b", "Reviewed")});
         QVERIFY(f.notes.copyRow("b"));
         QCOMPARE(f.copied, QStringList({"Code review\t1h 30m\tReviewed"}));
+    }
+
+    void saveAndCopyOfAnUnchangedDraftBeforeTheNotesAreReadGivesAHint() {
+        Fixture f;
+        f.notes.reload();
+        QVERIFY(f.gateway.respond("dailyNotes", BridgeReply::failure("Server unreachable")));
+        f.notes.edit("b");
+        f.notes.saveAndCopy();
+        QVERIFY(f.copied.isEmpty());
+        QVERIFY(f.notes.messageIsHint());
+        QVERIFY(f.notes.message().contains(QStringLiteral("aren't read yet")));
+        QCOMPARE(f.notes.editingTaskId(), QStringLiteral("b"));
+        QCOMPARE(f.gateway.count("saveDailyNote"), 0);
     }
 
     void saveAndCopyBeforeTheNotesAreReadCopiesTheSavedRow() {

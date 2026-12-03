@@ -374,7 +374,13 @@ void DailyNotesStore::saveThen(const QString &nextTaskId, bool copy) {
     }
     if (draftLength() > DailyNoteText::maximumLength) {
         saveError_ = tr("A note can have at most %1 characters.").arg(grouped(DailyNoteText::maximumLength));
+        // The length message replaces an unconfirmed save's message, so typing clears it again.
+        uncertain_ = false;
         emit draftChanged();
+        return;
+    }
+    // An unchanged draft copies the note shown, which is blank while the notes are unread.
+    if (copy && !edited() && hintUnreadNotes()) {
         return;
     }
     nextTaskId_ = nextTaskId;
