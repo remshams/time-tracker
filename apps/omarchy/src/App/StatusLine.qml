@@ -8,7 +8,6 @@ Rectangle {
 
     property bool historyFocused: false
     property bool notesOpen: false
-    readonly property bool tasksShown: !notesOpen
     readonly property bool notesListed: notesOpen && dailyNotes.totalCount > 0
 
     implicitHeight: Tokens.size.statusLineHeight
@@ -27,28 +26,28 @@ Rectangle {
         spacing: Tokens.spacing.large
 
         KeyHint {
-            visible: root.tasksShown
+            visible: !root.notesOpen
             keys: "space"
             action: tracking.running && tracking.runningTaskId === catalog.selectedTaskId ? qsTr("stop") : qsTr("start")
             active: tracking.available
         }
         KeyHint {
-            visible: root.tasksShown && !root.historyFocused
+            visible: !root.notesOpen && !root.historyFocused
             keys: "n"
             action: qsTr("new")
         }
         KeyHint {
-            visible: root.tasksShown && !root.historyFocused
+            visible: !root.notesOpen && !root.historyFocused
             keys: "e"
             action: qsTr("rename")
         }
         KeyHint {
-            visible: root.tasksShown && !root.historyFocused
+            visible: !root.notesOpen && !root.historyFocused
             keys: "/"
             action: qsTr("filter")
         }
         KeyHint {
-            visible: root.tasksShown && !root.historyFocused
+            visible: !root.notesOpen && !root.historyFocused
             keys: "N"
             action: qsTr("notes")
         }
@@ -78,22 +77,22 @@ Rectangle {
             action: qsTr("back to tasks")
         }
         KeyHint {
-            visible: root.tasksShown && root.historyFocused
+            visible: !root.notesOpen && root.historyFocused
             keys: "t"
             action: qsTr("edit times")
         }
         KeyHint {
-            visible: root.tasksShown && root.historyFocused
+            visible: !root.notesOpen && root.historyFocused
             keys: "m"
             action: qsTr("move")
         }
         KeyHint {
-            visible: root.tasksShown && root.historyFocused
+            visible: !root.notesOpen && root.historyFocused
             keys: "x"
             action: qsTr("split")
         }
         KeyHint {
-            visible: root.tasksShown && root.historyFocused
+            visible: !root.notesOpen && root.historyFocused
             keys: "d"
             action: qsTr("delete")
         }
