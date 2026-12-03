@@ -43,6 +43,9 @@ public:
                       const QString &destinationTaskId, const QDateTime &at, Callback done) override;
     void deleteWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,
                        const QString &expectedEnd, Callback done) override;
+    void dailyNotes(const QString &date, Callback done) override;
+    void saveDailyNote(const QString &taskId, const QString &date, const QString &expectedText, const QString &text,
+                       const QDateTime &at, Callback done) override;
 
 private:
     using Job = std::function<BridgeReply(Bridge *&bridge)>;

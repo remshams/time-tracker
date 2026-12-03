@@ -115,6 +115,11 @@ public:
                        const QString &expectedEnd, Callback done) override {
         record("deleteWorklog", {worklogId, expectedTaskId, expectedStart, expectedEnd}, std::move(done));
     }
+    void dailyNotes(const QString &date, Callback done) override { record("dailyNotes", {date}, std::move(done)); }
+    void saveDailyNote(const QString &taskId, const QString &date, const QString &expectedText, const QString &text,
+                       const QDateTime &at, Callback done) override {
+        record("saveDailyNote", {taskId, date, expectedText, text, stamp(at)}, std::move(done));
+    }
 
 private:
     static QString stamp(const QDateTime &value) { return value.toUTC().toString(Qt::ISODateWithMs); }
