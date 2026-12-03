@@ -217,7 +217,9 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// The task whose note card shows in place of the list, or `nil` while the list shows. A card whose row left today's
     /// notes, such as after a connection change, gives way to the list.
     public var noteTaskID: String? {
-        guard let cardTaskID, dailyNotes.rows.contains(where: { $0.taskID == cardTaskID }) else { return nil }
+        guard let cardTaskID, dailyNotes.rows.contains(where: { $0.taskID == cardTaskID }),
+            dailyNotes.drafts[cardTaskID] != nil
+        else { return nil }
         return cardTaskID
     }
 
@@ -227,14 +229,15 @@ public final class QuickTrackStore: ChangeGuardedStore {
             return nil
         }
         let draft = dailyNotes.drafts[taskID]
+        let savesToDay = draft.flatMap { dailyNotes.savesToAnotherDay($0) ? $0.day : nil }
         let text = draft?.text ?? row.note ?? ""
         let normalized = DailyNoteText.normalized(text)
         let preview = DayCopyRow(
             name: row.name, duration: row.durationText, note: normalized.isEmpty ? nil : normalized)
         return QuickTrackNoteCard(
             taskID: taskID, name: row.name, durationText: row.durationText, text: text,
-            copiesAs: preview.previewText, counterText: draft?.counterText,
-            savesToDay: draft.flatMap { dailyNotes.savesToAnotherDay($0) ? $0.day : nil },
+            copiesAs: savesToDay == nil ? preview.previewText : nil, counterText: draft?.counterText,
+            savesToDay: savesToDay,
             isSaving: draft?.isSaving ?? false, conflict: draft?.conflict ?? false, error: draft?.error)
     }
 
@@ -269,13 +272,18 @@ public final class QuickTrackStore: ChangeGuardedStore {
     }
 
     /// ⌘↩ on the card: saves the note and shows the list again. A failed save keeps the card with its message.
-    public func saveNote() {
+    /// Returns `false` when there's nothing to send right now, such as while the note saves, so the app can beep.
+    @discardableResult
+    public func saveNote() -> Bool {
+        guard let noteTaskID, dailyNotes.drafts[noteTaskID]?.isSaving != true else { return false }
         Task { [weak self] in _ = await self?.saveNoteNow() }
+        return true
     }
 
-    /// ⌘D on the card: saves the note, then returns the row to copy. Returns `nil` when the save failed.
+    /// ⌘D on the card: saves the note, then returns the row to copy. Returns `nil` when the save failed, and for a note
+    /// that saves to an earlier day, whose row today's copy doesn't hold.
     public func saveNoteAndCopy() async -> String? {
-        guard let taskID = noteTaskID, await saveNoteNow() else { return nil }
+        guard let taskID = noteTaskID, noteCard?.savesToDay == nil, await saveNoteNow() else { return nil }
         return copyRow(taskID: taskID)
     }
 
@@ -360,8 +368,9 @@ public struct QuickTrackNoteCard: Equatable, Sendable {
     public let name: String
     public let durationText: String
     public let text: String
-    /// The row ⌘D copies, with arrows between the cells, such as "Code review ⇥ 1h 30m ⇥ Reviewed the PR".
-    public let copiesAs: String
+    /// The row ⌘D copies, with arrows between the cells, such as "Code review ⇥ 1h 30m ⇥ Reviewed the PR", or `nil`
+    /// for a note that saves to an earlier day, which ⌘D doesn't copy.
+    public let copiesAs: String?
     public let counterText: String?
     /// The day the note saves to when it was started before midnight, or `nil` for today.
     public let savesToDay: Date?

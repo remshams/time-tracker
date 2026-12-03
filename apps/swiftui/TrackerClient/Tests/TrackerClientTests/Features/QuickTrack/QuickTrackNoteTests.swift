@@ -274,10 +274,10 @@ final class QuickTrackNoteTests: XCTestCase {
         XCTAssertEqual(store.noteCard?.isSaving, true)
         save.savedNote(DailyNote(taskId: secondTask.id, date: "2025-01-01", text: "From the card"))
         try await fixture.waitUntil("the saved note") { notes.drafts[secondTask.id] == nil }
-        XCTAssertEqual(store.noteCard?.text, "From the card", "The card shows the stored note.")
-        store.setNoteText("Ignored without a draft")
+        XCTAssertNil(store.noteTaskID, "Without its draft the card gives way to the list.")
+        XCTAssertNil(store.noteCard)
+        store.setNoteText("Ignored without a card")
         XCTAssertNil(notes.drafts[secondTask.id])
-        store.closeNote()
         store.highlight(.task(secondTask.id))
         store.openNote()
         store.setNoteText("Changed again")
@@ -342,6 +342,71 @@ final class QuickTrackNoteTests: XCTestCase {
         XCTAssertEqual(store.noteTaskID, secondTask.id, "The text typed during the save stays open.")
         XCTAssertEqual(store.noteCard?.text, "First part and more")
         XCTAssertNil(store.noteCard?.savesToDay)
+    }
+
+    @MainActor
+    func testSavingAgainWhileTheNoteSavesIsRefused() async throws {
+        let fixture = try await opened()
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.highlight(.task(secondTask.id))
+        store.openNote()
+        store.setNoteText("Once")
+        XCTAssertTrue(store.saveNote())
+        _ = try await fixture.client.next()
+        try await fixture.waitUntil("the save starts") { store.noteCard?.isSaving == true }
+        XCTAssertFalse(store.saveNote(), "A second ⌘↩ during the save beeps.")
+        store.close()
+        XCTAssertFalse(store.saveNote(), "Without a card there's nothing to save.")
+    }
+
+    @MainActor
+    func testACardFromBeforeMidnightNamesItsDayAndDoesntCopy() async throws {
+        let fixture = try await opened()
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.highlight(.task(secondTask.id))
+        store.openNote()
+        store.setNoteText("Late work")
+        XCTAssertNotNil(store.noteCard?.copiesAs)
+        fixture.advanceClock(by: 86_400)
+        fixture.sync.refresh()
+        let report = try await fixture.client.next()
+        try await fixture.update("the new day's report") {
+            report.succeed(
+                TaskListTotalsRefresh(
+                    taskList: TaskListResources(tasks: [firstTask, secondTask, thirdTask], active: nil),
+                    rows: [TaskReportTotal(taskId: secondTask.id, durationMicroseconds: 60_000_000)]))
+        }
+        let card = try XCTUnwrap(store.noteCard)
+        XCTAssertEqual(card.savesToDay, try XCTUnwrap(parseTimestamp("2025-01-01T00:00:00.000Z")))
+        XCTAssertNil(card.copiesAs, "Today's copy doesn't hold yesterday's note.")
+        let sent = fixture.client.operations.count
+        let copied = try await fixture.taskValue(Task { await store.saveNoteAndCopy() })
+        XCTAssertNil(copied)
+        XCTAssertFalse(
+            fixture.client.operations.dropFirst(sent).contains { if case .saveNote = $0 { true } else { false } },
+            "⌘D saves nothing for an earlier day.")
+    }
+
+    @MainActor
+    func testACardWhoseDraftWasDroppedAtMidnightGivesWayToTheList() async throws {
+        let fixture = try await opened()
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.highlight(.task(secondTask.id))
+        store.openNote()
+        fixture.advanceClock(by: 86_400)
+        fixture.sync.refresh()
+        let report = try await fixture.client.next()
+        try await fixture.update("the new day's report") {
+            report.succeed(
+                TaskListTotalsRefresh(
+                    taskList: TaskListResources(tasks: [firstTask, secondTask, thirdTask], active: nil),
+                    rows: [TaskReportTotal(taskId: secondTask.id, durationMicroseconds: 60_000_000)]))
+        }
+        XCTAssertNil(fixture.features.dailyNotes.drafts[secondTask.id], "The unchanged draft closed at midnight.")
+        XCTAssertNil(store.noteTaskID)
     }
 
     @MainActor
