@@ -118,6 +118,8 @@ Item {
                     visible: row.note.length > 0
                     Layout.fillWidth: true
                     text: row.note
+                    // The note shows its characters as typed, markup included.
+                    textFormat: Text.PlainText
                     wrapMode: Text.Wrap
                     elide: Text.ElideNone
                 }

@@ -80,6 +80,8 @@ TrackerDialog {
             dailyNotes.draft
             return qsTr("Copies as: %1").arg(dailyNotes.draftPreview())
         }
+        // The note shows its characters as typed, markup included.
+        textFormat: Text.PlainText
         font.pixelSize: Tokens.text.caption
         color: theme.accent
         Accessible.role: Accessible.StaticText
