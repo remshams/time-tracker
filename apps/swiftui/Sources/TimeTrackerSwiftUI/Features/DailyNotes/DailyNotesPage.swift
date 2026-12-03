@@ -128,7 +128,8 @@ private struct CopyDayButton: View {
         .keyboardShortcut("c", modifiers: [.command, .shift])
         .help("Copy every row for a spreadsheet (⌘⇧C)")
         .accessibilityIdentifier("daily-notes.copy-day")
-        .onHover { showsPreview = $0 }
+        // A disabled button has nothing to preview.
+        .onHover { showsPreview = $0 && notes.notesLoaded }
         .popover(isPresented: $showsPreview, arrowEdge: .bottom) {
             DayCopyPreviewView(preview: notes.copyPreview())
         }
@@ -332,6 +333,14 @@ private struct DailyNoteEditor: View {
     var body: some View {
         let isFocused = focusedTaskID.wrappedValue == draft.taskID
         VStack(alignment: .trailing, spacing: Spacing.small) {
+            if notes.savesToAnotherDay(draft), let day = draft.day {
+                // A draft from before midnight still saves to its day.
+                Text("Note for \(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))")
+                    .font(TextRole.caption)
+                    .foregroundStyle(ColorRole.attention)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("daily-notes.draft-day")
+            }
             TextEditor(text: Binding(get: { draft.text }, set: { notes.setDraftText($0, for: draft.taskID) }))
                 .font(TextRole.note)
                 .scrollContentBackground(.hidden)
@@ -345,7 +354,8 @@ private struct DailyNoteEditor: View {
                             lineWidth: isFocused ? BorderWidth.focus : BorderWidth.hairline)
                 }
                 .focused(focusedTaskID, equals: draft.taskID)
-                .disabled(draft.isSaving)
+                // The editor stays enabled while the note saves, so it keeps the focus; the store keeps text typed
+                // during the save as a new draft.
                 .onKeyPress(.tab) {
                     notes.editNext(after: draft.taskID)
                     return .handled
