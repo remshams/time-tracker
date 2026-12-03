@@ -236,9 +236,44 @@ private slots:
         // Editing the same task again keeps the draft.
         QVERIFY(f.notes.edit("a"));
         QCOMPARE(f.notes.draft(), QStringLiteral("Moved more"));
-        // Another task drops it.
+    }
+
+    void editingAnotherTaskEndsAnUnchangedDraft() {
+        Fixture f;
+        f.load({note("a", "Moved")});
+        f.notes.edit("a");
         QVERIFY(f.notes.edit("b"));
+        QCOMPARE(f.notes.editingTaskId(), QStringLiteral("b"));
         QCOMPARE(f.notes.draft(), QString());
+        QCOMPARE(f.gateway.count("saveDailyNote"), 0);
+    }
+
+    void editingAnotherTaskSavesAChangedDraftFirst() {
+        Fixture f;
+        f.load();
+        QSignalSpy saved(&f.notes, &DailyNotesStore::saved);
+        f.notes.edit("a");
+        f.notes.setDraft("Moved");
+        QVERIFY(f.notes.edit("b"));
+        QCOMPARE(f.notes.editingTaskId(), QStringLiteral("a"));
+        QVERIFY(f.notes.saving());
+        QVERIFY(f.gateway.respond("saveDailyNote", savedReply("a", "Moved")));
+        QCOMPARE(f.notes.editingTaskId(), QStringLiteral("b"));
+        QCOMPARE(f.notes.row("a").value("note").toString(), QStringLiteral("Moved"));
+        // The dialog stays open for the next task.
+        QCOMPARE(saved.count(), 0);
+    }
+
+    void editingAnotherTaskKeepsADraftThatFailedToSave() {
+        Fixture f;
+        f.load();
+        f.notes.edit("a");
+        f.notes.setDraft("Moved");
+        QVERIFY(f.notes.edit("b"));
+        f.gateway.respond("saveDailyNote", BridgeReply::failure("The note changed", "note_changed"));
+        QCOMPARE(f.notes.editingTaskId(), QStringLiteral("a"));
+        QCOMPARE(f.notes.draft(), QStringLiteral("Moved"));
+        QVERIFY(f.notes.conflict());
     }
 
     void aTaskWithoutTimeTodayTakesNoDraft() {

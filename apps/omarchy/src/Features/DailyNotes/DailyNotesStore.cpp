@@ -269,7 +269,7 @@ bool DailyNotesStore::edit(const QString &taskId) {
     if (saving_) {
         return false;
     }
-    beginDraft(taskId);
+    moveTo(taskId);
     return true;
 }
 
@@ -397,11 +397,12 @@ void DailyNotesStore::afterSave() {
     const QString next = nextTaskId_;
     const bool copy = copyAfterSave_;
     endDraft();
-    emit saved(taskId);
     if (copy) {
         copyRow(taskId);
     }
-    if (!next.isEmpty()) {
+    if (next.isEmpty()) {
+        emit saved(taskId);
+    } else {
         edit(next);
     }
     // Shows what the core kept, and moves to a new day that began while the draft was open.
