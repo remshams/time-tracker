@@ -53,3 +53,9 @@ public func spokenDuration(_ seconds: Int) -> String {
 private func counted(_ value: Int, _ unit: String) -> String {
     "\(value) \(unit)\(value == 1 ? "" : "s")"
 }
+
+/// The local calendar date of `date` in `calendar`'s time zone as `YYYY-MM-DD`, such as "2026-11-18".
+func localDateKey(_ date: Date, calendar: Calendar) -> String {
+    let parts = calendar.dateComponents([.year, .month, .day], from: date)
+    return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+}
