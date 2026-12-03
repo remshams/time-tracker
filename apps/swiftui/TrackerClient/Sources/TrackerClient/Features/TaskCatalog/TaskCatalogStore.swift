@@ -54,7 +54,7 @@ public final class TaskCatalogStore: ChangeGuardedStore {
     /// Selects `taskID`, or no task, and reloads the history when the selection changed. Selecting a task shows it,
     /// also when it was selected already.
     public func select(_ taskID: String?) {
-        if taskID != nil { taskShown() }
+        if let taskID, tasks.contains(where: { $0.id == taskID }) { taskShown() }
         if switchSelection(to: taskID) { reloadHistory() }
     }
 
