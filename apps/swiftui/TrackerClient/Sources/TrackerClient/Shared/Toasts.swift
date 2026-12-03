@@ -7,21 +7,26 @@ public struct Toast: Equatable, Sendable {
 }
 
 /// The toast a store shows. A new toast replaces the current one, and dismissing an older toast leaves the newer one.
-/// The app's toast presenter hides the current toast after a few seconds.
+/// The app's toast presenter hides the current toast after a few seconds. Stores assign the returned values through
+/// `ChangeGuardedStore.set`, so dismissing or clearing an absent toast redraws nothing.
 public struct Toasts: Equatable, Sendable {
     public private(set) var current: Toast?
     private var shown = 0
 
-    mutating func show(_ text: String) {
-        shown += 1
-        current = Toast(id: shown, text: text)
+    func showing(_ text: String) -> Toasts {
+        var next = self
+        next.shown += 1
+        next.current = Toast(id: next.shown, text: text)
+        return next
     }
 
-    mutating func dismiss(_ toast: Toast) {
-        if current == toast { current = nil }
+    func dismissing(_ toast: Toast) -> Toasts {
+        current == toast ? cleared() : self
     }
 
-    mutating func clear() {
-        current = nil
+    func cleared() -> Toasts {
+        var next = self
+        next.current = nil
+        return next
     }
 }
