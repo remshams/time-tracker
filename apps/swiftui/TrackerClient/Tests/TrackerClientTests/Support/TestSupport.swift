@@ -7,7 +7,7 @@ struct TestTimeout: Error, CustomStringConvertible {
 }
 
 @MainActor
-final class FakeClient: TrackerClient, ReportClient {
+final class FakeClient: TrackerClient, ReportClient, DailyNotesClient {
     enum Operation: Equatable {
         case open(ConnectionSettings)
         case test(ConnectionSettings)
@@ -31,6 +31,8 @@ final class FakeClient: TrackerClient, ReportClient {
         case resume(task: String, at: String)
         case history(task: String, cursor: String?)
         case report(settings: ConnectionSettings, start: String, end: String, now: String)
+        case notes(date: String)
+        case saveNote(task: String, date: String, expected: String?, text: String?, at: String)
     }
 
     enum Reply {
@@ -50,6 +52,8 @@ final class FakeClient: TrackerClient, ReportClient {
         case report(TaskListTotalsRefresh)
         case task(TaskCommandResult)
         case tracking(TrackingCommandResult)
+        case notes([DailyNote])
+        case savedNote(DailyNote)
     }
 
     @MainActor
@@ -146,6 +150,8 @@ final class FakeClient: TrackerClient, ReportClient {
             complete(.success(.archivedInactive(InactiveTaskArchiveResult(archivedCount: count))))
         }
         func tested() { complete(.success(.tested)) }
+        func notes(_ values: [DailyNote]) { complete(.success(.notes(values))) }
+        func savedNote(_ note: DailyNote) { complete(.success(.savedNote(note))) }
         func fail(_ error: Error) { complete(.failure(error)) }
     }
 
@@ -374,6 +380,22 @@ final class FakeClient: TrackerClient, ReportClient {
         }
         return value
     }
+    func dailyNotes(date: String) async throws -> [DailyNote] {
+        let operation = Operation.notes(date: date)
+        guard case .notes(let value) = try await perform(operation) else {
+            throw wrongReply("daily notes", operation: operation)
+        }
+        return value
+    }
+    func saveDailyNote(taskID: String, date: String, expectedText: String?, text: String?, occurredAt: String)
+        async throws -> DailyNote
+    {
+        let operation = Operation.saveNote(task: taskID, date: date, expected: expectedText, text: text, at: occurredAt)
+        guard case .savedNote(let value) = try await perform(operation) else {
+            throw wrongReply("daily note save", operation: operation)
+        }
+        return value
+    }
 
 }
 
@@ -466,14 +488,16 @@ final class Fixture {
     }
     let preferences: MemoryTrackingPreferences
     private let reportsEnabled: Bool
+    private let notesEnabled: Bool
 
     init(
         saved: ConnectionSettings? = nil, pauseOnScreenLock: Bool = false,
-        reports: Bool = false, calendar: Calendar = .autoupdatingCurrent,
+        reports: Bool = false, notes: Bool = false, calendar: Calendar = .autoupdatingCurrent,
         lastTrackedTasks: (any LastTrackedTaskRepository)? = nil,
         taskOrder: (any TaskOrderRepository)? = nil
     ) {
         reportsEnabled = reports
+        notesEnabled = notes
         let settings = MemorySettings(saved)
         self.settings = settings
         let preferences = MemoryTrackingPreferences(TrackingPreferences(pauseOnScreenLock: pauseOnScreenLock))
@@ -481,7 +505,7 @@ final class Fixture {
         features = TrackerFeatures(
             client: client, clock: clock, scheduler: scheduler, settings: settings,
             trackingPreferences: preferences, lastTrackedTasks: lastTrackedTasks, taskOrder: taskOrder,
-            reports: reports ? client : nil, calendar: calendar)
+            reports: reports ? client : nil, dailyNotes: notes ? client : nil, calendar: calendar)
     }
 
     func cleanup() {
@@ -489,13 +513,15 @@ final class Fixture {
         client.close()
     }
 
-    func start(_ resources: TaskListResources = emptyTaskListResources, rows: [TaskReportTotal] = []) async throws {
+    func start(
+        _ resources: TaskListResources = emptyTaskListResources, rows: [TaskReportTotal] = [], notes: [DailyNote] = []
+    ) async throws {
         sync.start()
         let open = try await client.next()
         XCTAssertEqual(open.operation, .open(settings.saved ?? .local))
         open.succeed(resources)
         let needsHistory = resources.catalog.value.contains { !$0.archived }
-        for _ in 0..<(Int(needsHistory ? 1 : 0) + Int(reportsEnabled ? 1 : 0)) {
+        for _ in 0..<(Int(needsHistory ? 1 : 0) + Int(reportsEnabled ? 1 : 0) + Int(notesEnabled ? 1 : 0)) {
             let request = try await client.next()
             switch request.operation {
             case .history(let taskID, nil):
@@ -503,6 +529,8 @@ final class Fixture {
                 request.succeed(emptyPage)
             case .report where reportsEnabled:
                 request.succeed(TaskListTotalsRefresh(taskList: resources, rows: rows))
+            case .notes where notesEnabled:
+                request.notes(notes)
             default:
                 XCTFail("Unexpected startup request: \(request.operation)")
                 throw TestTimeout(description: "Unexpected startup request.")
