@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use tracker_application::{
     GlobalWorklogCursor, GlobalWorklogPage, ReportTotals, TaskListItem, WorklogCursor, WorklogPage,
 };
-use tracker_domain::{Task, Worklog, WorklogId, WorklogSplitHalf};
+use tracker_domain::{DailyNote, Task, Worklog, WorklogId, WorklogSplitHalf};
 
 pub const VERSION: u32 = 6;
 
@@ -282,6 +282,46 @@ pub struct DeleteWorklogRequest {
     pub guard: WriteGuard,
 }
 
+/// One task's note for the day of the enclosing read or write.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct DailyNoteDto {
+    pub task_id: String,
+    pub text: String,
+}
+
+impl From<&DailyNote> for DailyNoteDto {
+    fn from(note: &DailyNote) -> Self {
+        Self {
+            task_id: note.task_id().to_string(),
+            text: note.text().as_str().to_owned(),
+        }
+    }
+}
+
+/// Every note stored for one local date, `YYYY-MM-DD`, ordered by task ID.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct DailyNotesDto {
+    pub date: String,
+    pub notes: Vec<DailyNoteDto>,
+}
+
+/// Stores `text` as the task's note for the date in the route. Empty text
+/// deletes the note. `expected_text` is the text the user saw, or absent
+/// when they saw no note; the server rejects the write when the stored text
+/// differs.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct SaveDailyNoteRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expected_text: Option<String>,
+    pub text: String,
+    pub occurred_at: DateTime<Utc>,
+    #[serde(flatten)]
+    pub guard: WriteGuard,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(
     tag = "kind",
@@ -305,6 +345,13 @@ pub enum MutationResultDto {
         started: WorklogDto,
     },
     TrackingAlreadyIdle,
+    /// The note as stored after a save. `text` is absent after a delete.
+    DailyNote {
+        task_id: String,
+        date: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -456,6 +503,7 @@ pub enum ErrorCode {
     ActiveWorklog,
     ActiveTask,
     InactiveTaskCandidatesChanged,
+    DailyNoteChanged,
     Internal,
 }
 
@@ -486,6 +534,50 @@ mod tests {
         };
         assert_eq!(TaskDto::from(&item).latest_work_start, Some(at));
         assert_eq!(TaskDto::from(&task).latest_work_start, None);
+    }
+
+    #[test]
+    fn daily_notes_and_saves_use_the_documented_wire_form() {
+        let task_id = tracker_domain::TaskId::generate();
+        let note = DailyNote::new(
+            task_id,
+            "2026-12-02".parse().unwrap(),
+            tracker_domain::DailyNoteText::new("Reviewed").unwrap(),
+        );
+        assert_eq!(
+            serde_json::to_value(DailyNoteDto::from(&note)).unwrap(),
+            serde_json::json!({ "task_id": task_id.to_string(), "text": "Reviewed" })
+        );
+        let request: SaveDailyNoteRequest = serde_json::from_value(serde_json::json!({
+            "text": "",
+            "occurred_at": "2026-12-02T10:00:00Z",
+            "request_id": ID,
+        }))
+        .unwrap();
+        assert_eq!(request.expected_text, None);
+        assert!(
+            !serde_json::to_value(&request)
+                .unwrap()
+                .as_object()
+                .unwrap()
+                .contains_key("expected_text")
+        );
+        assert_eq!(
+            serde_json::to_value(MutationResultDto::DailyNote {
+                task_id: ID.to_owned(),
+                date: "2026-12-02".to_owned(),
+                text: None,
+            })
+            .unwrap(),
+            serde_json::json!({
+                "kind": "daily_note",
+                "value": { "task_id": ID, "date": "2026-12-02" }
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(ErrorCode::DailyNoteChanged).unwrap(),
+            serde_json::json!("daily_note_changed")
+        );
     }
 
     #[test]

@@ -9,3 +9,6 @@ chrono = { workspace = true, features = ["serde"] }
 serde = { workspace = true, features = ["derive"] }
 tracker-application = { path = "../tracker-application" }
 tracker-domain = { path = "../tracker-domain" }
+
+[dev-dependencies]
+serde_json.workspace = true
