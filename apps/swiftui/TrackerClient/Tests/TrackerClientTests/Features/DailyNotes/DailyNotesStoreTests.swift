@@ -508,10 +508,13 @@ final class DailyNotesStoreTests: XCTestCase {
         } until: {
             store.loadError != nil
         }
+        store.edit(firstTask.id)
         store.acceptConnection()
         XCTAssertEqual(store.notes, [:])
         XCTAssertFalse(store.notesLoaded)
         XCTAssertNil(store.loadError)
+        XCTAssertEqual(store.drafts, [:])
+        XCTAssertNil(store.focusedTaskID, "The old connection's editor closes at once.")
     }
 
     @MainActor
