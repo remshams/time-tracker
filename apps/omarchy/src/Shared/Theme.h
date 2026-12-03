@@ -52,9 +52,9 @@ public:
     QColor danger() const { return color("red"); }
     QColor warning() const { return color("orange"); }
     QColor success() const { return color("green"); }
-    // Roles of their own, so a view never asks for a task color to mark a note. They take the
-    // theme's orange and green slots, like the approved designs.
-    // Shares the orange slot with warning() on purpose, so each view names its purpose.
+    // Roles of their own, so a view never asks for a task color to mark a note. They share the
+    // orange and green slots with warning() and success() on purpose, like the approved designs,
+    // so each view names its purpose.
     QColor noteMissing() const { return color("orange"); }
     QColor noteComplete() const { return color("green"); }
     int radius() const { return radius_; }
