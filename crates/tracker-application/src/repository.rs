@@ -16,10 +16,14 @@
 //! worklog to its earlier half and inserts the later half in one
 //! transaction. The task-list read model carries each task's latest
 //! worklog start as a per-task `MAX(start)` aggregate, without loading full
-//! worklogs.
+//! worklogs. Daily notes are keyed by task and local date and are written
+//! only while the stored text still matches the reviewed text.
 
 use chrono::{DateTime, Utc};
-use tracker_domain::{InactivityPeriod, Task, TaskId, TaskName, Worklog, WorklogId, WorklogTimes};
+use tracker_domain::{
+    DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Task, TaskId, TaskName, Worklog,
+    WorklogId, WorklogTimes,
+};
 
 use crate::{
     GlobalWorklogCursor, GlobalWorklogPage, ReportRow, TaskListItem, WorklogCursor, WorklogPage,
@@ -59,6 +63,8 @@ pub enum RepositoryError {
     TaskIsActive { id: TaskId },
     #[error("inactive task candidates changed since preview")]
     InactiveTaskCandidatesChanged,
+    #[error("daily note for task {task_id} on {date} changed since it was read")]
+    DailyNoteChanged { task_id: TaskId, date: NoteDate },
     #[error("{message}")]
     Constraint { message: String },
     #[error("stored data is invalid: {field}")]
@@ -315,4 +321,20 @@ pub trait TrackerRepository {
         end: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> Result<ReportRead, RepositoryError>;
+
+    /// Reads every note stored for the day, ordered by task identifier.
+    fn daily_notes(&self, date: NoteDate) -> Result<Vec<DailyNote>, RepositoryError>;
+
+    /// Stores `text` as the task's note for the day, or deletes the note when
+    /// `text` is `None`, only while the stored text still equals `expected`.
+    /// `None` expects no stored note. Writing the stored text again changes
+    /// nothing. Returns the note as stored afterwards.
+    fn compare_and_set_daily_note(
+        &self,
+        task_id: TaskId,
+        date: NoteDate,
+        expected: Option<&DailyNoteText>,
+        text: Option<&DailyNoteText>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<Option<DailyNote>, RepositoryError>;
 }
