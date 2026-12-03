@@ -76,12 +76,12 @@ pub(super) fn error_category(
         ErrorCode::InvalidRequest | ErrorCode::Conflict => ApplicationFailureCategory::General,
         ErrorCode::NotFound if worklog_id.is_some() => ApplicationFailureCategory::WorklogNotFound,
         ErrorCode::NotFound => ApplicationFailureCategory::TaskNotFound,
-        other => conflict_category(other),
+        other => change_category(other),
     }
 }
 
-/// Maps the conflict codes that name what another client changed.
-fn conflict_category(code: ErrorCode) -> ApplicationFailureCategory {
+/// Maps the codes that name what changed or blocked the request.
+fn change_category(code: ErrorCode) -> ApplicationFailureCategory {
     match code {
         ErrorCode::WorklogChanged => ApplicationFailureCategory::WorklogChanged,
         ErrorCode::WorklogHistoryChanged => ApplicationFailureCategory::WorklogHistoryChanged,
@@ -92,7 +92,10 @@ fn conflict_category(code: ErrorCode) -> ApplicationFailureCategory {
             ApplicationFailureCategory::InactiveTaskCandidatesChanged
         }
         ErrorCode::DailyNoteChanged => ApplicationFailureCategory::DailyNoteChanged,
-        _ => ApplicationFailureCategory::General,
+        ErrorCode::InvalidRequest
+        | ErrorCode::Conflict
+        | ErrorCode::NotFound
+        | ErrorCode::Internal => ApplicationFailureCategory::General,
     }
 }
 
