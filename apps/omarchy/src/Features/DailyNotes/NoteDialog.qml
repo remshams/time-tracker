@@ -53,10 +53,10 @@ TrackerDialog {
             if (!root.waitingForSave)
                 return
             root.waitingForSave = false
+            // Without a draft the data source changed or the task lost its time; the dialog
+            // stays closed.
             if (dailyNotes.editingTaskId.length > 0)
                 root.open()
-            else
-                dailyNotes.hintNoTime()
         }
     }
 
