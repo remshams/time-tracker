@@ -167,7 +167,6 @@ FocusScope {
                     delegate: NoteRow {
                         id: noteRow
                         width: column.width
-                        onEditRequested: taskId => dailyNotes.moveTo(taskId)
                         onEditorShown: root.ensureVisible(noteRow)
                     }
                 }

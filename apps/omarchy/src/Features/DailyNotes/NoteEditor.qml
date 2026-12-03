@@ -57,7 +57,7 @@ ColumnLayout {
                 Material.accent: theme.accent
                 Accessible.name: qsTr("Note for %1").arg(root.taskName)
 
-                onTextChanged: if (text !== dailyNotes.draft) dailyNotes.draft = text
+                onTextChanged: dailyNotes.draft = text
 
                 Keys.onPressed: event => {
                     const control = event.modifiers & Qt.ControlModifier

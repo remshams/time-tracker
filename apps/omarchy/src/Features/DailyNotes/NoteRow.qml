@@ -17,7 +17,6 @@ Item {
     readonly property color taskColor: theme.taskColor(task.colorName ?? "")
     readonly property string note: task.note ?? ""
 
-    signal editRequested(string taskId)
     // The editor appeared; the page scrolls it into view.
     signal editorShown
 
@@ -143,7 +142,7 @@ Item {
                 anchors.fill: noteView
                 enabled: !row.editing
                 cursorShape: Qt.IBeamCursor
-                onClicked: row.editRequested(row.taskId)
+                onClicked: dailyNotes.moveTo(row.taskId)
             }
 
             Loader {
