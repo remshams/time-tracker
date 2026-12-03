@@ -314,7 +314,8 @@ jobs:
         # Four groups leave a macOS runner free under GitHub's five-job concurrency limit.
         group: [core, editing, server, mac]
     runs-on: xcode-27
-    timeout-minutes: 40
+    # The UI tests alone take 27-29 minutes; a Rust dependency change adds a cold Rust build on top.
+    timeout-minutes: 55
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
     steps:
