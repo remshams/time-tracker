@@ -276,6 +276,27 @@ private slots:
         QVERIFY(f.notes.conflict());
     }
 
+    void aDraftStartedBeforeTheFirstReadTakesTheStoredNote() {
+        Fixture f;
+        f.notes.reload();
+        QVERIFY(f.notes.edit("a"));
+        QCOMPARE(f.notes.draft(), QString());
+        QVERIFY(f.gateway.respond("dailyNotes", notesReply({note("a", "Moved")})));
+        QCOMPARE(f.notes.draft(), QStringLiteral("Moved"));
+        f.notes.setDraft("Moved more");
+        f.notes.save();
+        QCOMPARE(f.gateway.lastArgs("saveDailyNote").at(2), QStringLiteral("Moved"));
+    }
+
+    void anEditedDraftKeepsItsTextWhenTheFirstReadArrives() {
+        Fixture f;
+        f.notes.reload();
+        f.notes.edit("a");
+        f.notes.setDraft("Mine");
+        QVERIFY(f.gateway.respond("dailyNotes", notesReply({note("a", "Moved")})));
+        QCOMPARE(f.notes.draft(), QStringLiteral("Mine"));
+    }
+
     void aTaskWithoutTimeTodayTakesNoDraft() {
         Fixture f;
         QVERIFY(!f.notes.edit("e"));

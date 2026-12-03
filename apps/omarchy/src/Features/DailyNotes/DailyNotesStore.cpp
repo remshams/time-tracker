@@ -187,9 +187,11 @@ void DailyNotesStore::finishRead(int generation, const QDate &date, const Bridge
                              note.value(QStringLiteral("text")).toString());
             }
             notes_ = std::move(notes);
+            // A draft started before the first read took no stored note; an unedited one takes it now.
+            const bool firstDraftRead = !known_ && !edited();
             known_ = true;
             loadError_.clear();
-            if (resetDraftOnRead_ && !editingTaskId_.isEmpty()) {
+            if ((resetDraftOnRead_ || firstDraftRead) && !editingTaskId_.isEmpty()) {
                 reviewedText_ = notes_.value(editingTaskId_);
                 draft_ = reviewedText_;
                 conflict_ = false;
