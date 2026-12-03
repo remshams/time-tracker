@@ -35,7 +35,7 @@ Command failures print one JSON object to stderr and leave stdout empty. Help an
 | 4 | Storage or output failure |
 | 5 | Remote endpoint, connection, or protocol failure |
 
-Errors include `code`, `message`, and `recovery_failed`. Codes include `invalid_input`, `operation_failed`, `storage`, `remote`, `worklog_not_found`, `worklog_changed`, `worklog_history_changed`, `worklog_overlap`, `active_worklog`, `active_task`, and `inactive_candidates_changed`. If recovery also fails, the original conflict code remains available and `recovery_failed` becomes true. The exit status then reflects the storage or remote failure.
+Errors include `code`, `message`, and `recovery_failed`. Codes include `invalid_input`, `operation_failed`, `storage`, `remote`, `worklog_not_found`, `worklog_changed`, `worklog_history_changed`, `worklog_overlap`, `active_worklog`, `active_task`, `inactive_candidates_changed`, and `daily_note_changed`. If recovery also fails, the original conflict code remains available and `recovery_failed` becomes true. The exit status then reflects the storage or remote failure.
 
 Identifiers are UUID strings. Timestamps are RFC3339 instants with explicit UTC offsets, such as `2026-10-04T09:00:00Z` or `2026-10-04T11:00:00+02:00`. Storage preserves microsecond precision. Keep the returned timestamp values when constructing concurrency guards. Bare local timestamps are rejected.
 
