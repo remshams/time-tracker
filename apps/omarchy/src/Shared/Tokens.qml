@@ -69,6 +69,8 @@ QtObject {
         readonly property real staleResults: 0.55
         // The dimmed window behind a dialog.
         readonly property real scrim: 0.7
+        // The background of a note conflict, tinted with its border color.
+        readonly property real noteTint: 0.16
     }
 
     // Fixed sizes of recurring elements, in pixels.
@@ -111,6 +113,22 @@ QtObject {
         readonly property int listRowHeight: 32
         readonly property int previewListHeight: 200
         readonly property int previewRowHeight: 28
+    }
+
+    // Today's notes.
+    readonly property QtObject notes: QtObject {
+        // The Notes line at the top of the sidebar.
+        readonly property int entryHeight: 36
+        // The progress ring on the Notes line and the width of its stroke.
+        readonly property int ring: 14
+        readonly property int ringStroke: 2
+        // The dot in front of "What did you work on?".
+        readonly property int missingDot: 7
+        // The task column of a row on the notes page.
+        readonly property int taskColumnWidth: 280
+        readonly property int editorHeight: 92
+        // The editor of a long note, so more of it shows.
+        readonly property int tallEditorHeight: 168
     }
 
     readonly property QtObject motion: QtObject {
