@@ -207,8 +207,8 @@ class NativeUIRunnerTests(unittest.TestCase):
         self.assertEqual([argument for argument in arguments if argument.startswith("-only-testing:")],
                          [f"-only-testing:TimeTrackerUITests/{suite}" for suite in
                           ("MenuBarUITests", "ServerMenuBarUITests", "QuickTrackUITests",
-                           "ServerQuickTrackUITests", "LifecycleUITests",
-                           "ServerLifecycleUITests")])
+                           "ServerQuickTrackUITests", "QuickTrackNoteUITests", "ServerQuickTrackNoteUITests",
+                           "LifecycleUITests", "ServerLifecycleUITests")])
         for flag, value in [("-test-timeouts-enabled", "YES"),
                             ("-default-test-execution-time-allowance", "360"),
                             ("-maximum-test-execution-time-allowance", "360")]:
