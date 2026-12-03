@@ -19,6 +19,11 @@ public final class QuickTrackStore: ChangeGuardedStore {
     public private(set) var isCreating = false
     /// Whether a search for the current query is still running.
     public private(set) var isSearching = false
+    /// The task whose note card shows in place of the list, or `nil` while the list shows.
+    public private(set) var noteTaskID: String?
+    /// The confirmation after a copy from the dialog.
+    public private(set) var toast: NoteToast?
+    @ObservationIgnored private var toastCount = 0
     @ObservationIgnored private var revision = 0
     /// Counts the openings, so a create request that ends after the dialog closed doesn't touch a later opening.
     @ObservationIgnored private var session = 0
@@ -33,11 +38,12 @@ public final class QuickTrackStore: ChangeGuardedStore {
     private let sources: QuickTrackSources
     private let taskCopying: TaskCopying
     private let tracking: TrackingStore
+    private let dailyNotes: DailyNotesStore
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
         client: any TrackerClient, clock: any TrackerClock, sources: QuickTrackSources, taskCopying: TaskCopying,
-        tracking: TrackingStore,
+        tracking: TrackingStore, dailyNotes: DailyNotesStore,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
@@ -45,6 +51,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         self.sources = sources
         self.taskCopying = taskCopying
         self.tracking = tracking
+        self.dailyNotes = dailyNotes
         self.reloadAfterWrite = reloadAfterWrite
     }
 
@@ -61,16 +68,22 @@ public final class QuickTrackStore: ChangeGuardedStore {
         set(\.highlight, nil)
         set(\.searchError, nil)
         set(\.createError, nil)
+        set(\.noteTaskID, nil)
+        set(\.toast, nil)
         activatesAfterSearch = false
         session += 1
         isPresented = true
         setVisible(true)
         search()
+        // The list shows which tasks still need a note, which another window or computer may have written.
+        dailyNotes.load()
     }
 
     public func close() {
         guard isPresented else { return }
         isPresented = false
+        // An open card's draft stays with the notes, so the page or the next card shows it again.
+        set(\.noteTaskID, nil)
         activatesAfterSearch = false
         // A late result is dropped.
         revision += 1
@@ -200,6 +213,97 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return taskCopying.value(action, taskID: id)
     }
 
+    // MARK: Notes
+
+    /// The note card's values, or `nil` while the list shows.
+    public var noteCard: QuickTrackNoteCard? {
+        guard let taskID = noteTaskID, let row = dailyNotes.rows.first(where: { $0.taskID == taskID }) else {
+            return nil
+        }
+        let draft = dailyNotes.drafts[taskID]
+        let text = draft?.text ?? row.note ?? ""
+        let normalized = DailyNoteText.normalized(text)
+        let preview = DayCopyRow(
+            name: row.name, duration: row.durationText, note: normalized.isEmpty ? nil : normalized)
+        return QuickTrackNoteCard(
+            taskID: taskID, name: row.name, durationText: row.durationText, text: text,
+            copiesAs: preview.cells.joined(separator: " \u{21E5} "), counterText: draft?.counterText,
+            isSaving: draft?.isSaving ?? false, conflict: draft?.conflict ?? false, error: draft?.error)
+    }
+
+    /// ⌘E: opens the note card of the highlighted task, or the running task from the header. Calls `onReject` for a
+    /// task without time today, which has no row to note.
+    public func openNote() {
+        guard isPresented, noteTaskID == nil else { return }
+        guard let taskID = highlightedTaskID, dailyNotes.rows.contains(where: { $0.taskID == taskID }) else {
+            return onReject()
+        }
+        dailyNotes.startDraft(taskID)
+        set(\.noteTaskID, taskID)
+    }
+
+    public func setNoteText(_ text: String) {
+        guard let noteTaskID else { return }
+        dailyNotes.setDraftText(text, for: noteTaskID)
+    }
+
+    /// Esc on the card: drops the draft and shows the list again.
+    public func closeNote() {
+        guard let noteTaskID else { return }
+        dailyNotes.discard(noteTaskID)
+        set(\.noteTaskID, nil)
+    }
+
+    /// Reload on the card after a conflict: drops the draft, loads the stored notes and shows the list again.
+    public func reloadNote() {
+        guard let noteTaskID else { return }
+        dailyNotes.reload(noteTaskID)
+        set(\.noteTaskID, nil)
+    }
+
+    /// ⌘↩ on the card: saves the note and shows the list again. A failed save keeps the card with its message.
+    public func saveNote() {
+        Task { [weak self] in _ = await self?.saveNoteNow() }
+    }
+
+    /// ⌘D on the card: saves the note, then returns the row to copy. Returns `nil` when the save failed.
+    public func saveNoteAndCopy() async -> String? {
+        guard let taskID = noteTaskID, await saveNoteNow() else { return nil }
+        return copyRow(taskID: taskID)
+    }
+
+    private func saveNoteNow() async -> Bool {
+        guard let taskID = noteTaskID else { return false }
+        let saved = await dailyNotes.saveDraft(taskID)
+        if saved && noteTaskID == taskID { set(\.noteTaskID, nil) }
+        return saved
+    }
+
+    /// ⌘D in the list: the highlighted task's row in the day copy format, or `nil` for a task without time today.
+    public func copyNoteRow() -> String? {
+        guard isPresented, noteTaskID == nil, let taskID = highlightedTaskID else { return nil }
+        return copyRow(taskID: taskID)
+    }
+
+    private func copyRow(taskID: String) -> String? {
+        guard let row = dailyNotes.copyRow(taskID: taskID) else { return nil }
+        let note = row.note.map { [$0] } ?? []
+        toastCount += 1
+        set(
+            \.toast,
+            NoteToast(
+                id: toastCount,
+                text: "Copied "
+                    + ([row.name, row.duration] + note.map(DayCopyFormatter.noteCell)).joined(
+                        separator: " \u{21E5} ")))
+        return DayCopyFormatter.row(row)
+    }
+
+    /// Hides the toast once it has shown, unless a newer one replaced it.
+    public func dismissToast(_ toast: NoteToast) {
+        if self.toast == toast { set(\.toast, nil) }
+    }
+
     private var highlightedTaskID: String? {
         switch content.highlight {
         case .task(let id): return id
@@ -247,4 +351,18 @@ public final class QuickTrackStore: ChangeGuardedStore {
         // A failed search leaves only the create row, so a pending Return must not create a task from it.
         if runsPendingReturn && error == nil { activate() }
     }
+}
+
+/// The Quick Track note card: the task, its rounded time, the editor's text and the copy preview.
+public struct QuickTrackNoteCard: Equatable, Sendable {
+    public let taskID: String
+    public let name: String
+    public let durationText: String
+    public let text: String
+    /// The row ⌘D copies, with arrows between the cells, such as "Code review ⇥ 1h 30m ⇥ Reviewed the PR".
+    public let copiesAs: String
+    public let counterText: String?
+    public let isSaving: Bool
+    public let conflict: Bool
+    public let error: String?
 }

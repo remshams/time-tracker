@@ -10,12 +10,20 @@ public enum QuickTrackHighlight: Equatable, Sendable {
     case create
 }
 
+/// Whether a task with time today has its note.
+public enum QuickTrackNoteState: Equatable, Sendable {
+    case written
+    case missing
+}
+
 /// A task row in the Quick Track list.
 public struct QuickTrackTask: Identifiable, Equatable, Sendable {
     public let task: TaskItem
     /// The task's time today, or `nil` when it has none.
     public let durationText: DurationLineText?
     public let canStart: Bool
+    /// The note state of a task with time today, or `nil` without time today or before the notes load.
+    public var note: QuickTrackNoteState? = nil
     public var id: String { task.id }
 }
 
@@ -80,9 +88,11 @@ public struct QuickTrackContent: Equatable, Sendable {
             QuickTrackContent.isBlank(query)
             ? matches.filter(workedToday) + matches.filter { !workedToday($0) } : matches
         tasks = ordered.map { task in
-            QuickTrackTask(
-                task: task, durationText: workedToday(task) ? inputs.durationText(taskID: task.id) : nil,
-                canStart: !inputs.isStale && inputs.startableTaskIDs.contains(task.id))
+            let worked = workedToday(task)
+            return QuickTrackTask(
+                task: task, durationText: worked ? inputs.durationText(taskID: task.id) : nil,
+                canStart: !inputs.isStale && inputs.startableTaskIDs.contains(task.id),
+                note: worked && inputs.notesLoaded ? (inputs.notes[task.id] == nil ? .missing : .written) : nil)
         }
         let name = TaskNameEditingPolicy.normalized(query)
         let taken = inputs.tasks.contains { !$0.archived && $0.name.lowercased() == name.lowercased() }
