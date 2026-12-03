@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TrackerClient
 
@@ -26,6 +27,13 @@ struct DailyNotesPage: View {
                         .accessibilityIdentifier("daily-notes.error")
                 }
                 Divider()
+                // Notes from before midnight whose task has no time today stay until they're saved or discarded.
+                ForEach(notes.earlierRows) { row in
+                    DailyNoteRowView(
+                        row: row, draft: notes.drafts[row.taskID], taskColumnWidth: taskColumnWidth,
+                        focusedTaskID: $focusedTaskID)
+                    Divider()
+                }
                 if notes.rows.isEmpty {
                     DailyNotesEmptyState()
                 } else {
@@ -227,7 +235,8 @@ private struct DailyNoteRowView: View {
                 Image(systemName: "doc.on.doc")
             }
             .buttonStyle(.icon(.compact))
-            .disabled(!notes.notesLoaded)
+            // A row from before midnight isn't part of today's copy.
+            .disabled(!notes.notesLoaded || row.durationText.isEmpty)
             .opacity(isHovered ? 1 : 0)
             .help("Copy this row")
             .accessibilityLabel("Copy \(row.name)")
@@ -264,17 +273,20 @@ private struct DailyNoteRowView: View {
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: CornerRadius.small))
                     }
                 }
-                HStack(spacing: Spacing.small) {
-                    Text(row.durationText)
-                        .font(TextRole.duration())
-                    if row.isRunning {
-                        Text("running")
-                            .font(TextRole.caption)
-                            .foregroundStyle(Color.accentColor)
+                // A row from before midnight has no time today.
+                if !row.durationText.isEmpty {
+                    HStack(spacing: Spacing.small) {
+                        Text(row.durationText)
+                            .font(TextRole.duration())
+                        if row.isRunning {
+                            Text("running")
+                                .font(TextRole.caption)
+                                .foregroundStyle(Color.accentColor)
+                        }
                     }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("daily-notes.duration.\(row.taskID)")
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("daily-notes.duration.\(row.taskID)")
             }
         }
     }
@@ -366,7 +378,8 @@ private struct DailyNoteEditor: View {
                 }
                 .onKeyPress(.return, phases: .down) { press in
                     guard press.modifiers.contains(.command) else { return .ignored }
-                    notes.save(draft.taskID)
+                    // A save that runs already keeps it; the beep says this ⌘↩ did nothing.
+                    if !notes.save(draft.taskID) { NSSound.beep() }
                     return .handled
                 }
                 .accessibilityLabel("Note")
