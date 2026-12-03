@@ -65,6 +65,9 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     @ObservationIgnored var recordReadFailure: @MainActor (Error) -> Void = { _ in }
     /// Reloads the task list when a new day starts. `TrackerFeatures` sets it to `TrackerSync`'s refresh.
     @ObservationIgnored var refreshTaskList: @MainActor () -> Void = {}
+    /// Runs after the midnight rollover refreshed the totals, so the stores that read the day can follow it even while
+    /// no worklog runs and the display clock doesn't tick. `TrackerFeatures` sets it.
+    @ObservationIgnored var rolledOver: @MainActor () -> Void = {}
     private let reports: (any ReportClient)?
     private let connection: ConnectionStore
     private let clock: any TrackerClock
@@ -387,6 +390,7 @@ public final class DailyTotalsStore: ChangeGuardedStore {
             updateDay()
             rollOver()
             refreshTotals()
+            rolledOver()
         }
     }
 
