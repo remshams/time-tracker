@@ -70,6 +70,7 @@ DAILY_NOTES_STORE = "Features/DailyNotes/DailyNotesStore.swift"
 DAILY_NOTES_CONTENT = "Features/DailyNotes/DailyNotesContent.swift"
 DAILY_NOTE_TEXT = "Features/DailyNotes/DailyNoteText.swift"
 DAY_COPY_FORMATTER = "Features/TaskCopying/DayCopyFormatter.swift"
+TOASTS = "Shared/Toasts.swift"
 
 # Map each suite's assertions to complete files, including the code that creates and syncs its stores.
 # Update this map when a suite gains assertions about another production component.
@@ -147,7 +148,7 @@ TEST_PRODUCTION = {
     ],
     "Features/DailyNotes/DailyNotesStoreTests.swift": [
         FEATURES, SYNC, DAILY_NOTES_STORE, DAILY_NOTES_CONTENT, DAILY_NOTE_TEXT, DAY_COPY_FORMATTER,
-        TASK_COPY_FORMATTER, TASK_COPYING, TOTALS, TRACKING, CATALOG, CONNECTION, HISTORY,
+        TASK_COPY_FORMATTER, TASK_COPYING, TOTALS, TRACKING, CATALOG, CONNECTION, HISTORY, CREATION,
     ],
     "Features/TaskCopying/TaskCopyingTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, TASK_COPYING, TASK_COPY_ACTION, TASK_COPY_FORMATTER, TOTALS, TRACKING,
@@ -228,6 +229,7 @@ TEST_PRODUCTION = {
         CORRECTION, MOVE, DELETION, TRACKING, CATALOG, HISTORY, CONNECTION,
     ],
     "Shared/DisplayClockTests.swift": [DISPLAY_CLOCK],
+    "Shared/ToastsTests.swift": [TOASTS],
     "Shared/DelayedProgressPresentationTests.swift": ["Shared/DelayedProgressPresentation.swift"],
     "Shared/TimeFormattingTests.swift": [TIME_FORMATTING],
     "Support/FixtureCleanupTests.swift": [
@@ -247,7 +249,8 @@ TEST_PRODUCTION_COMPANIONS = {
     **{store: (CHANGE_GUARD,) for store in (CATALOG, HISTORY, CONNECTION, AUTOMATION)},
     TOTALS: (CHANGE_GUARD, DISPLAY_CLOCK, TOTAL_SHARE, LAST_TRACKED),
     MENU_BAR_STORE: (CHANGE_GUARD, DISPLAY_CLOCK),
-    DAILY_NOTES_STORE: (CHANGE_GUARD, DISPLAY_CLOCK),
+    DAILY_NOTES_STORE: (CHANGE_GUARD, DISPLAY_CLOCK, TOASTS),
+    QUICK_TRACK_STORE: (TOASTS,),
     SPLIT: (CHANGE_GUARD, DISPLAY_CLOCK, WRITE_FAILURE, PRESENTATION_GATE),
     MENU_SOURCES: (DURATION_LINE,),
     QUICK_TRACK_SOURCES: (DURATION_LINE,),
