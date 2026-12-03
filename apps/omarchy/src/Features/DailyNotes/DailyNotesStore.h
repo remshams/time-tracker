@@ -25,8 +25,6 @@ class TrackingStore;
 // the next reload.
 class DailyNotesStore : public QObject {
     Q_OBJECT
-    // The shown date as "2026-12-03".
-    Q_PROPERTY(QString date READ date NOTIFY notesChanged)
     // The notes of the shown date were read at least once.
     Q_PROPERTY(bool known READ known NOTIFY notesChanged)
     // Why the last read failed. The page shows it and keeps the notes it had.
@@ -57,6 +55,7 @@ public:
     DailyNotesStore(TrackerGateway *gateway, TaskCatalogStore *catalog, TrackingStore *tracking,
                     DailyTotalsStore *totals, DisplayClock *clock, Clipboard clipboard, QObject *parent = nullptr);
 
+    // The shown date as "2026-12-03".
     QString date() const;
     bool known() const { return known_; }
     QString loadError() const { return loadError_; }
@@ -80,7 +79,7 @@ public:
     // One row for QML: {taskId, name, colorName, archived, running, seconds, duration, note}.
     Q_INVOKABLE QVariantMap row(const QString &taskId) const;
     // The task has time on the shown date, so it can have a note there.
-    Q_INVOKABLE bool hasTime(const QString &taskId) const;
+    bool hasTime(const QString &taskId) const;
     // What the draft copies as, with the tabs shown as arrows.
     Q_INVOKABLE QString draftPreview() const;
 
@@ -141,13 +140,13 @@ private:
     void endDraft();
     void finishRead(int generation, const QDate &date, const BridgeReply &reply);
     void finishSave(int generation, const BridgeReply &reply);
-    // Closes the draft of `taskId` after it was stored or found unchanged, then runs what was
-    // waiting for the save.
-    // Takes a copy of the task ID, because endDraft() clears the draft's own.
-    void afterSave(const QString &taskId);
+    // Closes the draft after it was stored or found unchanged, then runs what was waiting for
+    // the save.
+    void afterSave();
     void showMessage(const QString &text, bool hint);
     // The draft differs from the note the user saw.
     bool edited() const;
+    int draftLength() const;
 
     TrackerGateway *gateway_;
     TaskCatalogStore *catalog_;

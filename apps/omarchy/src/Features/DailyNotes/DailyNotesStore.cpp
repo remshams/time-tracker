@@ -243,18 +243,20 @@ bool DailyNotesStore::edited() const {
     return DailyNoteText::normalized(draft_) != DailyNoteText::normalized(reviewedText_);
 }
 
+int DailyNotesStore::draftLength() const {
+    return DailyNoteText::length(DailyNoteText::normalized(draft_));
+}
+
 bool DailyNotesStore::counterVisible() const {
-    return DailyNoteText::length(DailyNoteText::normalized(draft_)) >= DailyNoteText::counterThreshold;
+    return draftLength() >= DailyNoteText::counterThreshold;
 }
 
 QString DailyNotesStore::counterText() const {
-    return QStringLiteral("%1 / %2").arg(grouped(DailyNoteText::length(DailyNoteText::normalized(draft_))),
-                                         grouped(DailyNoteText::maximumLength));
+    return QStringLiteral("%1 / %2").arg(grouped(draftLength()), grouped(DailyNoteText::maximumLength));
 }
 
 bool DailyNotesStore::canSave() const {
-    return !editingTaskId_.isEmpty() && !saving_ &&
-           DailyNoteText::length(DailyNoteText::normalized(draft_)) <= DailyNoteText::maximumLength;
+    return !editingTaskId_.isEmpty() && !saving_ && draftLength() <= DailyNoteText::maximumLength;
 }
 
 bool DailyNotesStore::edit(const QString &taskId) {
@@ -325,8 +327,7 @@ void DailyNotesStore::save() {
         return;
     }
     if (!edited()) {
-        const QString taskId = editingTaskId_;
-        afterSave(taskId);
+        afterSave();
         return;
     }
     saving_ = true;
@@ -381,11 +382,11 @@ void DailyNotesStore::finishSave(int generation, const BridgeReply &reply) {
         emit notesChanged();
         refreshRows();
     }
-    const QString taskId = editingTaskId_;
-    afterSave(taskId);
+    afterSave();
 }
 
-void DailyNotesStore::afterSave(const QString &taskId) {
+void DailyNotesStore::afterSave() {
+    const QString taskId = editingTaskId_;
     const QString next = nextTaskId_;
     const bool copy = copyAfterSave_;
     endDraft();
