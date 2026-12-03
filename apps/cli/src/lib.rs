@@ -7,6 +7,7 @@ mod notes;
 mod process;
 mod reports;
 mod tasks;
+mod timezone;
 mod tracking;
 mod worklogs;
 

@@ -5,7 +5,7 @@ use tracker_domain::{DailyNote, DailyNoteText, NoteDate, TaskId};
 use crate::CliError;
 use crate::args::{NoteDay, Notes};
 use crate::backend::Backend;
-use crate::reports::default_timezone;
+use crate::timezone::default_timezone;
 
 /// A note command whose date and text were already checked.
 #[derive(Debug)]
