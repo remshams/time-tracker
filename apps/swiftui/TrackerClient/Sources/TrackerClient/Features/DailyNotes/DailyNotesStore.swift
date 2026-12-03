@@ -138,9 +138,10 @@ public final class DailyNotesStore: ChangeGuardedStore {
     }
 
     /// Drops the drafts of the day that just ended that hold nothing to save. A changed one stays and still saves to
-    /// its day. A draft only saves or conflicts with changed text, and one typed back to its note loses nothing.
+    /// its day. A saving one stays too: its text may have been typed back during the save, and its reply must find it,
+    /// so that today's row never starts a draft the reply would move to the earlier day.
     private func dropUnchangedDrafts() {
-        let kept = drafts.filter { !$0.value.isUnchanged }
+        let kept = drafts.filter { !$0.value.isUnchanged || $0.value.isSaving }
         set(\.drafts, kept)
         if let focusedTaskID, kept[focusedTaskID] == nil { set(\.focusedTaskID, nil) }
     }

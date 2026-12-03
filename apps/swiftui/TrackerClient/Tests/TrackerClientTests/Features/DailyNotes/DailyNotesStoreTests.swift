@@ -563,6 +563,67 @@ final class DailyNotesStoreTests: XCTestCase {
         XCTAssertNil(store.focusedTaskID, "The dropped draft's editor closes.")
     }
 
+    /// Saves "Changed" over firstTask's "Original", types the original back during the save and lets midnight pass
+    /// before the reply. Returns the unanswered save after the new day's notes have loaded.
+    @MainActor
+    private func typedBackAcrossMidnight(_ fixture: Fixture) async throws -> FakeClient.Request {
+        let store = fixture.features.dailyNotes
+        let saving = try await save(fixture, firstTask, text: "Changed")
+        store.setDraftText("Original", for: firstTask.id)
+        fixture.advanceClock(by: 86_400)
+        fixture.sync.refresh()
+        let report = try await fixture.client.next()
+        try await fixture.update("the new day's report") {
+            report.succeed(
+                TaskListTotalsRefresh(
+                    taskList: TaskListResources(tasks: allTasks, active: nil), rows: [total(firstTask, 60)]))
+        }
+        try await answerLoad(fixture, date: tomorrow, with: [])
+        return saving
+    }
+
+    @MainActor
+    func testMidnightKeepsADraftThatIsSavingAlsoWhenItsTextWasTypedBack() async throws {
+        let fixture = try await started(notes: [note(firstTask, "Original")])
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        let saving = try await typedBackAcrossMidnight(fixture)
+        XCTAssertEqual(store.drafts[firstTask.id]?.isSaving, true, "The saving draft stays past midnight.")
+        saving.savedNote(note(firstTask, "Changed"))
+        try await answerLoad(fixture, date: tomorrow, with: [])
+        let draft = try XCTUnwrap(store.drafts[firstTask.id], "The text typed back isn't lost.")
+        XCTAssertEqual(draft.text, "Original")
+        XCTAssertEqual(draft.expectedText, "Changed")
+        XCTAssertEqual(draft.date, today)
+        XCTAssertTrue(store.savesToAnotherDay(draft))
+    }
+
+    @MainActor
+    func testTodaysRowNeverTakesOverADraftOfTheEndedDayThatIsSaving() async throws {
+        let fixture = try await started(notes: [note(firstTask, "Original")])
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        let saving = try await typedBackAcrossMidnight(fixture)
+        store.edit(firstTask.id)
+        let reopened = try XCTUnwrap(store.drafts[firstTask.id])
+        XCTAssertEqual(reopened.date, today, "Today's row shows the saving draft and no new one for today.")
+        XCTAssertTrue(store.savesToAnotherDay(reopened), "The editor names the day the draft saves to.")
+        saving.savedNote(note(firstTask, "Changed"))
+        try await answerLoad(fixture, date: tomorrow, with: [])
+        XCTAssertEqual(store.drafts[firstTask.id]?.date, today, "The reply keeps the draft on its own day.")
+        store.discard(firstTask.id)
+        store.edit(firstTask.id)
+        store.setDraftText("Today's work", for: firstTask.id)
+        store.save(firstTask.id)
+        let save = try await fixture.client.next()
+        XCTAssertEqual(
+            save.operation,
+            .saveNote(
+                task: firstTask.id, date: tomorrow, expected: nil, text: "Today's work",
+                at: "2025-01-02T00:00:00.000Z"),
+            "A draft started on today's row saves to today.")
+    }
+
     @MainActor
     func testMidnightMovesTheNotesToTheNewDayWhileNoWorklogRuns() async throws {
         let fixture = try await started()
