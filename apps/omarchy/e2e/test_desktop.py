@@ -177,6 +177,46 @@ class TaskTests(DesktopTestCase):
         app.wait_for("list item", contains="Bug triage")
 
 
+def rounded(minutes: int) -> str:
+    """A duration rounded to 15 minutes the way a copied row shows it."""
+    quarter = (minutes * 60 + 450) // 900 * 15
+    return f"{quarter // 60}h {quarter % 60}m" if quarter >= 60 else f"{quarter}m"
+
+
+class DailyNoteTests(DesktopTestCase):
+    def test_a_note_written_on_the_notes_page_is_saved_and_copied(self) -> None:
+        # Time today, kept after midnight so the task has a row on today's page.
+        midnight = self.now.replace(hour=0, minute=0)
+        start = max(midnight, self.now - timedelta(minutes=50))
+        minutes = min(45, int((self.now - start).total_seconds() // 60) - 1)
+        if minutes < 1:
+            self.skipTest("too close to midnight for time today")
+        task = self.data.create_task("Write release notes", at=start - timedelta(minutes=1))
+        self.data.work(task, start, minutes)
+        app = self.launch()
+        app.wait_for("button", name="Notes, 0 of 1 written")
+
+        app.shifted("n")
+        app.wait_for("heading", name="Today's notes")
+        app.wait_for("label", contains="1 note missing")
+        app.key("Tab")
+        # The editor takes the keyboard as it appears. Between wtype runs the window may report no focus, so the test
+        # checks what arrived instead.
+        app.wait_for("text", name="Note for Write release notes")
+        app.type("Drafted the summary")
+        app.wait_text("Note for Write release notes", "Drafted the summary")
+        app.chord(["ctrl"], "Return")
+
+        app.wait_for("list item", contains="Drafted the summary")
+        app.wait_for("label", contains="all notes written")
+        app.wait_for("button", name="Notes, 1 of 1 written")
+        self.assertEqual(self.data.notes(), {task: "Drafted the summary"})
+
+        app.chord(["ctrl", "shift"], "c")
+        app.wait_for("label", contains="Copied 1 row. Paste into a spreadsheet")
+        self.assertEqual(app.clipboard(), f"Write release notes\t{rounded(minutes)}\tDrafted the summary")
+
+
 class WorklogTests(DesktopTestCase):
     def setUp(self) -> None:
         super().setUp()
