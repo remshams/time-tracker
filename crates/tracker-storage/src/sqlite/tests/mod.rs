@@ -289,6 +289,7 @@ fn insert_numbered_worklogs(repository: &SqliteRepository, task: &Task, worklogs
 
 mod concurrency;
 mod correction;
+mod daily_notes;
 mod deletion;
 mod global_history;
 mod history;

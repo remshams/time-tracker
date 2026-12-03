@@ -1,7 +1,7 @@
 //! Errors reported by SQLite persistence.
 
 use tracker_application::RepositoryError;
-use tracker_domain::{TaskId, WorklogId};
+use tracker_domain::{NoteDate, TaskId, WorklogId};
 
 /// Why a storage operation failed.
 #[derive(Debug, thiserror::Error)]
@@ -51,6 +51,9 @@ pub enum StorageError {
     /// The candidate set changed after the caller previewed it.
     #[error("inactive task candidates changed since preview")]
     InactiveTaskCandidatesChanged,
+    /// The stored note text no longer matches the reviewed text.
+    #[error("daily note for task {task_id} on {date} changed since it was read")]
+    DailyNoteChanged { task_id: TaskId, date: NoteDate },
     /// Subtracting the inactivity period exceeded the supported timestamp range.
     #[error("inactive task cutoff is outside the supported timestamp range")]
     InvalidInactiveTaskTime,
@@ -133,6 +136,9 @@ fn task_or_backend_error(error: StorageError) -> RepositoryError {
         StorageError::TaskIsActive { id } => RepositoryError::TaskIsActive { id },
         StorageError::InactiveTaskCandidatesChanged => {
             RepositoryError::InactiveTaskCandidatesChanged
+        }
+        StorageError::DailyNoteChanged { task_id, date } => {
+            RepositoryError::DailyNoteChanged { task_id, date }
         }
         StorageError::InvalidInactiveTaskTime => RepositoryError::Constraint {
             message: "inactive task cutoff is outside the supported timestamp range".to_owned(),
