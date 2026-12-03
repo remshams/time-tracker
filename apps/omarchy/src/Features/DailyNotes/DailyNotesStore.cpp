@@ -6,6 +6,8 @@
 #include <QPointer>
 
 #include "Contracts/TrackerGateway.h"
+#include "Features/DailyNotes/DailyNoteCopy.h"
+#include "Features/DailyNotes/DailyNoteText.h"
 #include "Features/DailyTotals/DailyTotalsStore.h"
 #include "Features/TaskCatalog/TaskCatalogStore.h"
 #include "Features/Tracking/TrackingStore.h"

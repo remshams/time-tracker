@@ -10,7 +10,6 @@
 #include <optional>
 
 #include "Contracts/BridgeReply.h"
-#include "Features/DailyNotes/DailyNoteCopy.h"
 
 class DailyTotalsStore;
 class DisplayClock;
