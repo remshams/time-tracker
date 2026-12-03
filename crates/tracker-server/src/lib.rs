@@ -2,6 +2,7 @@
 
 mod bootstrap;
 mod core;
+mod daily_notes;
 mod error;
 mod reports;
 mod resources;

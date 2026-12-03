@@ -11,13 +11,14 @@ use std::sync::{Arc, Mutex};
 
 use axum::extract::DefaultBodyLimit;
 use axum::middleware::from_fn;
-use axum::routing::{get, patch, post};
+use axum::routing::{get, patch, post, put};
 use axum::{Json, Router};
 use tracker_application::TrackerApplication;
 use tracker_protocol::HealthDto;
 use tracker_storage::SqliteRepository;
 
 use crate::core::Core;
+use crate::daily_notes::{daily_notes, save_daily_note};
 use crate::reports::report;
 use crate::resources::{daily_overview, task_list_state};
 use crate::security::{reject_unexpected_host, tailscale_address_matches, validate_bind_address};
@@ -55,6 +56,8 @@ pub fn router_for_database(path: &Path) -> Result<Router, Box<dyn Error + Send +
             patch(change_worklog).delete(delete_worklog),
         )
         .route("/v1/worklogs/{id}/split", post(split_worklog))
+        .route("/v1/daily-notes/{date}", get(daily_notes))
+        .route("/v1/daily-notes/{date}/{task_id}", put(save_daily_note))
         .route("/v1/reports/task-totals", get(report))
         .route("/v1/state/task-list", get(task_list_state))
         .route("/v1/state/daily-overview", get(daily_overview))

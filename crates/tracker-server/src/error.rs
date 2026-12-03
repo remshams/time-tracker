@@ -101,6 +101,9 @@ fn failure_status(category: ApplicationFailureCategory) -> (StatusCode, ErrorCod
             StatusCode::CONFLICT,
             ErrorCode::InactiveTaskCandidatesChanged,
         ),
+        ApplicationFailureCategory::DailyNoteChanged => {
+            (StatusCode::CONFLICT, ErrorCode::DailyNoteChanged)
+        }
         ApplicationFailureCategory::General => (StatusCode::BAD_REQUEST, ErrorCode::InvalidRequest),
     }
 }
@@ -194,6 +197,11 @@ mod tests {
                 Category::InactiveTaskCandidatesChanged,
                 StatusCode::CONFLICT,
                 ErrorCode::InactiveTaskCandidatesChanged,
+            ),
+            (
+                Category::DailyNoteChanged,
+                StatusCode::CONFLICT,
+                ErrorCode::DailyNoteChanged,
             ),
         ];
         for (category, status, code) in cases {
