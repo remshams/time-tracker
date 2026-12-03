@@ -1,0 +1,465 @@
+import SwiftUI
+import TrackerClient
+
+/// "Today's notes" in the detail area: one row per task with time today, its rounded time and its note, and "Copy day",
+/// which puts the rows on the pasteboard for a spreadsheet.
+///
+/// A note shows as plain text until the user clicks it; then an editor takes its place. Tab saves the note and moves to
+/// the next task, ⌘↩ saves, and Esc discards the draft. The editor with keyboard focus follows the store's
+/// `focusedTaskID`.
+struct DailyNotesPage: View {
+    @Environment(DailyNotesStore.self) private var notes
+    @FocusState private var focusedTaskID: String?
+    @State private var width: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                DailyNotesHeader()
+                    // The snapshots draw the Copy day preview over the rows.
+                    .zIndex(1)
+                if let error = notes.loadError {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(TextRole.detail)
+                        .foregroundStyle(ColorRole.error)
+                        .padding(.bottom, Spacing.medium)
+                        .accessibilityIdentifier("daily-notes.error")
+                }
+                Divider()
+                if notes.rows.isEmpty {
+                    DailyNotesEmptyState()
+                } else {
+                    ForEach(notes.rows) { row in
+                        DailyNoteRowView(
+                            row: row, draft: notes.drafts[row.taskID], taskColumnWidth: taskColumnWidth,
+                            focusedTaskID: $focusedTaskID)
+                        Divider()
+                    }
+                    DailyNotesKeyHints()
+                }
+            }
+            .padding(.horizontal, Spacing.xLarge)
+            .padding(.top, Spacing.xLarge)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(.background)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = $0
+        }
+        .overlay(alignment: .bottom) {
+            if let toast = notes.toast {
+                ToastView(text: toast.text)
+                    .padding(.bottom, Spacing.xLarge)
+                    .transition(.opacity)
+                    .task(id: toast.id) {
+                        try? await Task.sleep(for: ToastView.duration)
+                        notes.dismissToast(toast)
+                    }
+            }
+        }
+        .animation(Motion.standard, value: notes.toast)
+        .onChange(of: notes.focusedTaskID) { _, taskID in
+            // A new editor appears in this update, so focus moves to it on the next turn of the run loop.
+            DispatchQueue.main.async { focusedTaskID = taskID }
+        }
+        .onChange(of: focusedTaskID) { previous, taskID in
+            guard taskID != notes.focusedTaskID else { return }
+            if let taskID {
+                notes.edit(taskID)
+            } else if let previous {
+                notes.endEditing(previous)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("daily-notes.page")
+    }
+
+    /// The task column takes a share of the page, up to its full width, so every note starts at the same place.
+    private var taskColumnWidth: CGFloat {
+        min(DailyNotesLayout.taskColumnWidth, width * DailyNotesLayout.taskColumnShare)
+    }
+}
+
+/// The title, the date with today's total and the missing notes, and "Copy day".
+private struct DailyNotesHeader: View {
+    @Environment(DailyNotesStore.self) private var notes
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Spacing.large) {
+            VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                Text("Today's notes")
+                    .font(TextRole.display)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("daily-notes.title")
+                Text(notes.summary.subtitle(date: dateText))
+                    .font(TextRole.detail)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("daily-notes.subtitle")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !notes.rows.isEmpty {
+                CopyDayButton()
+            }
+        }
+        .padding(.bottom, Spacing.large)
+    }
+
+    private var dateText: String {
+        (notes.day ?? Date()).formatted(.dateTime.weekday(.wide).day().month(.wide))
+    }
+}
+
+extension EnvironmentValues {
+    /// Shows the Copy day preview without a pointer, so the design snapshots can render it.
+    @Entry var showsCopyDayPreview = false
+}
+
+/// Copies the day's rows. Hovering it previews them as spreadsheet cells.
+private struct CopyDayButton: View {
+    @Environment(DailyNotesStore.self) private var notes
+    @Environment(\.showsCopyDayPreview) private var alwaysShowsPreview
+    @State private var showsPreview = false
+
+    var body: some View {
+        Button {
+            showsPreview = false
+            if let text = notes.copyDay() { TaskPasteboard.copy(text) }
+        } label: {
+            Label("Copy day", systemImage: "doc.on.doc")
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .keyboardShortcut("c", modifiers: [.command, .shift])
+        .help("Copy every row for a spreadsheet (⌘⇧C)")
+        .accessibilityIdentifier("daily-notes.copy-day")
+        .onHover { showsPreview = $0 }
+        .popover(isPresented: $showsPreview, arrowEdge: .bottom) {
+            DayCopyPreviewView(preview: notes.copyPreview())
+        }
+        .overlay(alignment: .topTrailing) {
+            // An offscreen snapshot can't capture a popover, so it draws the preview under the button instead.
+            if alwaysShowsPreview {
+                DayCopyPreviewView(preview: notes.copyPreview())
+                    .fixedSize()
+                    .background(.background, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: CornerRadius.medium)
+                            .stroke(.separator, lineWidth: BorderWidth.hairline)
+                    }
+                    .offset(y: DailyNotesLayout.snapshotPreviewOffset)
+            }
+        }
+    }
+}
+
+/// The rows "Copy day" pastes, as cells. A missing note's cell is tinted, with a line that names the task.
+struct DayCopyPreviewView: View {
+    let preview: DailyNotesCopyPreview
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.small) {
+            Text(preview.heading)
+                .font(TextRole.captionEmphasis)
+                .foregroundStyle(.secondary)
+            Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+                ForEach(Array(preview.rows.enumerated()), id: \.offset) { _, row in
+                    GridRow {
+                        cell(row.cells[0])
+                            .frame(width: DayCopyPreviewLayout.nameWidth, alignment: .leading)
+                        cell(row.cells[1])
+                            .frame(width: DayCopyPreviewLayout.durationWidth, alignment: .leading)
+                        cell(row.cells[2], tint: row.note == nil ? ColorRole.attention : nil)
+                            .frame(width: DayCopyPreviewLayout.noteWidth, alignment: .leading)
+                    }
+                }
+            }
+            .overlay { Rectangle().stroke(.separator, lineWidth: BorderWidth.hairline) }
+            ForEach(preview.missingLines, id: \.self) { line in
+                HStack(spacing: Spacing.xSmall) {
+                    Circle().fill(ColorRole.attention).frame(width: IconSize.dot, height: IconSize.dot)
+                    Text(line)
+                }
+                .font(TextRole.caption)
+                .foregroundStyle(.secondary)
+            }
+        }
+        .padding(Spacing.large)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("daily-notes.copy-preview")
+    }
+
+    private func cell(_ text: String, tint: Color? = nil) -> some View {
+        Text(text)
+            .font(TextRole.caption)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(.horizontal, Spacing.small)
+            .padding(.vertical, Spacing.xSmall)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint.map { $0.opacity(Emphasis.restingTint) } ?? Color.clear)
+            .border(.separator, width: BorderWidth.hairline)
+    }
+}
+
+enum DayCopyPreviewLayout {
+    /// The task column. Long names end in an ellipsis.
+    static let nameWidth: CGFloat = 180
+    static let durationWidth: CGFloat = 72
+    /// The note column. Long notes end in an ellipsis.
+    static let noteWidth: CGFloat = 260
+}
+
+/// One task: its color, name and rounded time on the left, its note on the right. Hovering shows the copy-row button.
+private struct DailyNoteRowView: View {
+    let row: DailyNoteRow
+    let draft: DailyNoteDraft?
+    let taskColumnWidth: CGFloat
+    var focusedTaskID: FocusState<String?>.Binding
+    @Environment(DailyNotesStore.self) private var notes
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Spacing.large) {
+            taskColumn
+                .frame(width: taskColumnWidth, alignment: .leading)
+            noteColumn
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                if let text = notes.copyRowText(taskID: row.taskID) { TaskPasteboard.copy(text) }
+            } label: {
+                Image(systemName: "doc.on.doc")
+            }
+            .buttonStyle(.icon(.compact))
+            .opacity(isHovered ? 1 : 0)
+            .help("Copy this row")
+            .accessibilityLabel("Copy \(row.name)")
+            .accessibilityIdentifier("daily-notes.copy-row.\(row.taskID)")
+        }
+        .padding(.vertical, Spacing.medium)
+        .padding(.horizontal, Spacing.small)
+        .background(
+            RoundedRectangle(cornerRadius: CornerRadius.medium)
+                .fill(isHovered ? Color.primary.opacity(Emphasis.restingTint) : Color.clear)
+        )
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .animation(Motion.standard, value: isHovered)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("daily-notes.row.\(row.taskID)")
+    }
+
+    private var taskColumn: some View {
+        HStack(alignment: .top, spacing: Spacing.small) {
+            // The indicator sits on the name's line.
+            TaskIndicatorView(taskID: row.taskID, isRunning: row.isRunning, hasTimeToday: true)
+                .padding(.top, Spacing.xxSmall)
+            VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                HStack(spacing: Spacing.small) {
+                    Text(row.name)
+                        .font(TextRole.rowTitle)
+                        .lineLimit(2)
+                    if row.archived {
+                        Text("Archived")
+                            .font(TextRole.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, Spacing.xSmall)
+                            .background(.quaternary, in: RoundedRectangle(cornerRadius: CornerRadius.small))
+                    }
+                }
+                HStack(spacing: Spacing.small) {
+                    Text(row.durationText)
+                        .font(TextRole.duration())
+                    if row.isRunning {
+                        Text("running")
+                            .font(TextRole.caption)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("daily-notes.duration.\(row.taskID)")
+            }
+        }
+    }
+
+    @ViewBuilder private var noteColumn: some View {
+        if let draft {
+            DailyNoteEditor(draft: draft, focusedTaskID: focusedTaskID)
+        } else {
+            Button {
+                notes.edit(row.taskID)
+            } label: {
+                noteText
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Edit the note")
+            .accessibilityIdentifier("daily-notes.note.\(row.taskID)")
+        }
+    }
+
+    @ViewBuilder private var noteText: some View {
+        if let note = row.note {
+            Text(note)
+                .font(TextRole.note)
+                .multilineTextAlignment(.leading)
+                .accessibilityLabel(note)
+        } else {
+            HStack(spacing: Spacing.small) {
+                Circle()
+                    .fill(ColorRole.attention)
+                    .frame(width: IconSize.dot, height: IconSize.dot)
+                    .accessibilityHidden(true)
+                Text("What did you work on?")
+                    .font(TextRole.note)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("No note yet. What did you work on?")
+        }
+    }
+}
+
+/// The editor of a row's note, with the counter near the limit and the save failure under it.
+private struct DailyNoteEditor: View {
+    let draft: DailyNoteDraft
+    var focusedTaskID: FocusState<String?>.Binding
+    @Environment(DailyNotesStore.self) private var notes
+
+    var body: some View {
+        let isFocused = focusedTaskID.wrappedValue == draft.taskID
+        VStack(alignment: .trailing, spacing: Spacing.small) {
+            TextEditor(text: Binding(get: { draft.text }, set: { notes.setDraftText($0, for: draft.taskID) }))
+                .font(TextRole.note)
+                .scrollContentBackground(.hidden)
+                .frame(minHeight: DailyNotesLayout.editorMinHeight)
+                .padding(Spacing.small)
+                .background(.background, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
+                .overlay {
+                    RoundedRectangle(cornerRadius: CornerRadius.medium)
+                        .strokeBorder(
+                            isFocused ? Color.accentColor : Color.secondary.opacity(Emphasis.halo),
+                            lineWidth: isFocused ? BorderWidth.focus : BorderWidth.hairline)
+                }
+                .focused(focusedTaskID, equals: draft.taskID)
+                .disabled(draft.isSaving)
+                .onKeyPress(.tab) {
+                    notes.editNext(after: draft.taskID)
+                    return .handled
+                }
+                .onKeyPress(.escape) {
+                    notes.discard(draft.taskID)
+                    return .handled
+                }
+                .onKeyPress(.return, phases: .down) { press in
+                    guard press.modifiers.contains(.command) else { return .ignored }
+                    notes.save(draft.taskID)
+                    return .handled
+                }
+                .accessibilityLabel("Note")
+                .accessibilityIdentifier("daily-notes.editor.\(draft.taskID)")
+            if let counter = draft.counterText {
+                Text(counter)
+                    .font(TextRole.caption)
+                    .monospacedDigit()
+                    .foregroundStyle(ColorRole.attention)
+                    .accessibilityLabel("\(counter) characters")
+                    .accessibilityIdentifier("daily-notes.counter")
+            }
+            if draft.conflict {
+                NoteConflictMessage { notes.reload(draft.taskID) }
+            } else if let error = draft.error {
+                Text(error)
+                    .font(TextRole.caption)
+                    .foregroundStyle(ColorRole.error)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("daily-notes.save-error")
+            }
+        }
+    }
+}
+
+/// Tells the user that their save found a changed note, and offers to load it.
+struct NoteConflictMessage: View {
+    let reload: () -> Void
+
+    var body: some View {
+        HStack(spacing: Spacing.small) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(ColorRole.attention)
+                .accessibilityHidden(true)
+            Text("This note changed in another window or on another computer. Your text wasn't saved.")
+                .font(TextRole.caption)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Reload", action: reload)
+                .controlSize(.small)
+                .accessibilityIdentifier("daily-notes.reload")
+        }
+        .padding(Spacing.small)
+        .background(
+            ColorRole.attention.opacity(Emphasis.restingTint), in: RoundedRectangle(cornerRadius: CornerRadius.medium)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("daily-notes.conflict")
+    }
+}
+
+/// The keys the page understands.
+private struct DailyNotesKeyHints: View {
+    var body: some View {
+        HStack(spacing: Spacing.large) {
+            hint("tab", "Next task")
+            hint("⌘↩", "Save")
+            hint("esc", "Discard")
+            hint("⌘⇧C", "Copy day")
+        }
+        .font(TextRole.caption)
+        .foregroundStyle(.secondary)
+        .padding(.vertical, Spacing.large)
+        .accessibilityHidden(true)
+    }
+
+    private func hint(_ key: String, _ action: String) -> some View {
+        HStack(spacing: Spacing.xSmall) {
+            Text(key).font(TextRole.captionEmphasis)
+            Text(action)
+        }
+    }
+}
+
+/// A day without tracked time.
+private struct DailyNotesEmptyState: View {
+    var body: some View {
+        VStack(spacing: Spacing.small) {
+            Image(systemName: "note.text")
+                .font(.system(size: IconSize.emptyState))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+            Text("No notes to write yet")
+                .font(TextRole.heading)
+            Text("Each task you track today gets a line here for what you worked on.")
+                .font(TextRole.detail)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, minHeight: DailyNotesLayout.emptyStateHeight)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("daily-notes.empty")
+    }
+}
+
+/// Sizes of the page.
+enum DailyNotesLayout {
+    /// The widest task column. The note takes the rest.
+    static let taskColumnWidth: CGFloat = 300
+    /// The task column's share of a narrow page.
+    static let taskColumnShare: CGFloat = 0.4
+    static let editorMinHeight: CGFloat = 72
+    /// The empty state sits in this much room, so it doesn't hug the divider.
+    static let emptyStateHeight: CGFloat = 320
+    /// How far below the Copy day button's top the snapshot draws the preview.
+    static let snapshotPreviewOffset: CGFloat = 48
+}
