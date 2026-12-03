@@ -366,11 +366,12 @@ def verify(base, expected, now=None):
     require(get_json(base, "/v1/tracking")["active_worklog"] == active, "The tracking route differs from the task list")
     require(set(get_json(base, "/v1/worklogs")) == {"worklogs", "next_cursor"},
             "The worklog route has an unexpected shape")
-    date = now.date().isoformat()
-    notes = get_json(base, f"/v1/daily-notes/{date}")
-    served = [[f"{note['task_id']}/{date}", note["text"]] for note in notes["notes"]]
-    stored = [row[:2] for row in expected["daily_notes"] if row[0].endswith(f"/{date}")]
-    require(notes["date"] == date and served == stored, "The served daily notes differ from the database")
+    stored_dates = {row[0].rsplit("/", 1)[1] for row in expected["daily_notes"]}
+    for date in sorted(stored_dates | {now.date().isoformat()}):
+        notes = get_json(base, f"/v1/daily-notes/{date}")
+        served = [[f"{note['task_id']}/{date}", note["text"]] for note in notes["notes"]]
+        stored = [row[:2] for row in expected["daily_notes"] if row[0].endswith(f"/{date}")]
+        require(notes["date"] == date and served == stored, "The served daily notes differ from the database")
 
 
 def free_port():

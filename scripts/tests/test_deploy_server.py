@@ -81,7 +81,7 @@ class FakeCandidate:
         return 0
 
 
-def served_routes(task_name="Planning", notes=()):
+def served_routes(task_name="Planning", notes=(), earlier=()):
     tasks = [{"id": "task-1", "name": task_name, "archived": False,
               "created_at": "1970-01-01T00:00:01Z", "updated_at": "1970-01-01T00:00:02Z"}]
     active = {"id": "worklog-2", "task_id": "task-1", "start": "1970-01-01T00:00:05Z", "end": None}
@@ -96,6 +96,8 @@ def served_routes(task_name="Planning", notes=()):
         "/v1/worklogs": {"worklogs": [], "next_cursor": None},
         "/v1/daily-notes/2026-10-16": {"date": "2026-10-16",
                                        "notes": [{"task_id": "task-1", "text": text} for text in notes]},
+        "/v1/daily-notes/2026-10-15": {"date": "2026-10-15",
+                                       "notes": [{"task_id": "task-1", "text": text} for text in earlier]},
     }
 
 
@@ -293,17 +295,20 @@ class VerifyTests(unittest.TestCase):
                 with self.assertRaisesRegex(DEPLOY.DeployError, "running worklog that the database lacks"):
                     DEPLOY.verify(base, DEPLOY.database_state(idle), now=NOW)
 
-    def test_daily_notes_of_the_day_must_match_the_database(self):
+    def test_daily_notes_of_every_stored_date_and_today_must_match_the_database(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "tt.db"
             create_database(database, notes=[("2026-10-16", "Reviewed"), ("2026-10-15", "Older")])
             expected = DEPLOY.database_state(database)
             self.assertEqual(expected["daily_notes"], [["task-1/2026-10-15", "Older", 6000000],
                                                        ["task-1/2026-10-16", "Reviewed", 6000000]])
-            with fake_server(served_routes(notes=["Reviewed"])) as base:
+            with fake_server(served_routes(notes=["Reviewed"], earlier=["Older"])) as base:
                 DEPLOY.verify(base, expected, now=NOW)
+            with fake_server(served_routes(notes=["Reviewed"])) as base:
+                with self.assertRaisesRegex(DEPLOY.DeployError, "daily notes differ"):
+                    DEPLOY.verify(base, expected, now=NOW)
             for served in ([], ["Changed"], ["Reviewed", "Extra"]):
-                with fake_server(served_routes(notes=served)) as base:
+                with fake_server(served_routes(notes=served, earlier=["Older"])) as base:
                     with self.assertRaisesRegex(DEPLOY.DeployError, "daily notes differ"):
                         DEPLOY.verify(base, expected, now=NOW)
 
