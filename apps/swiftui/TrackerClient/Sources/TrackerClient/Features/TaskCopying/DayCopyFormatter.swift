@@ -8,7 +8,7 @@ public struct DayCopyRow: Equatable, Sendable {
     /// The note, or `nil` when the task has none. Its cell then stays empty.
     public let note: String?
 
-    public init(name: String, duration: String, note: String?) {
+    init(name: String, duration: String, note: String?) {
         self.name = name
         self.duration = duration
         self.note = note
@@ -25,7 +25,7 @@ public struct DayCopyRow: Equatable, Sendable {
 
     /// The cells with arrows between them, for showing what a copy pastes, such as
     /// "Code review ⇥ 1h 30m ⇥ Reviewed the PR". A row without a note ends after its duration.
-    public var previewText: String {
+    var previewText: String {
         (note == nil ? Array(cells.prefix(2)) : cells).joined(separator: " \u{21E5} ")
     }
 }
