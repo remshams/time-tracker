@@ -158,12 +158,7 @@ void DailyNotesStore::catchUpDay() {
 
 void DailyNotesStore::reload() {
     if (editingTaskId_.isEmpty() && date_ != today()) {
-        date_ = today();
-        notes_.clear();
-        known_ = false;
-        loadError_.clear();
-        emit notesChanged();
-        takeTotals();
+        startToday();
     }
     if (reading_) {
         readAgain_ = true;
@@ -222,6 +217,10 @@ void DailyNotesStore::reset() {
     resetDraftOnRead_ = false;
     saving_ = false;
     endDraft();
+    startToday();
+}
+
+void DailyNotesStore::startToday() {
     date_ = today();
     notes_.clear();
     known_ = false;
@@ -275,7 +274,6 @@ bool DailyNotesStore::edit(const QString &taskId) {
 
 void DailyNotesStore::beginDraft(const QString &taskId) {
     editingTaskId_ = taskId;
-    draftDate_ = date_;
     reviewedText_ = notes_.value(taskId);
     draft_ = reviewedText_;
     conflict_ = false;
@@ -285,7 +283,6 @@ void DailyNotesStore::beginDraft(const QString &taskId) {
 
 void DailyNotesStore::endDraft() {
     editingTaskId_.clear();
-    draftDate_ = {};
     reviewedText_.clear();
     draft_.clear();
     conflict_ = false;
@@ -348,7 +345,7 @@ void DailyNotesStore::saveThen(const QString &nextTaskId, bool copy) {
     emit draftChanged();
     const int generation = generation_;
     QPointer<DailyNotesStore> self(this);
-    gateway_->saveDailyNote(editingTaskId_, draftDate_.toString(Qt::ISODate), reviewedText_,
+    gateway_->saveDailyNote(editingTaskId_, date(), reviewedText_,
                             DailyNoteText::normalized(draft_), clock_->now(),
                             [self, generation](const BridgeReply &reply) {
         if (self) {
@@ -402,7 +399,7 @@ void DailyNotesStore::afterSave() {
         copyRow(taskId);
     }
     if (next.isEmpty()) {
-        emit saved(taskId);
+        emit saved();
     } else {
         edit(next);
     }

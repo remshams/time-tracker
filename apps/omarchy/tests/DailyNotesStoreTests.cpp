@@ -316,7 +316,6 @@ private slots:
         QCOMPARE(f.notes.row("b").value("note").toString(), QStringLiteral("Reviewed"));
         QCOMPARE(f.notes.doneCount(), 1);
         QCOMPARE(saved.count(), 1);
-        QCOMPARE(saved.at(0).at(0).toString(), QStringLiteral("b"));
         QCOMPARE(f.gateway.count("dailyNotes"), 2);
     }
 

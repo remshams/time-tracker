@@ -20,9 +20,9 @@ class TrackingStore;
 // Today's notes: one note per task with time today (ADR 0047). Holds the notes of the shown
 // date, one draft at a time, and the copy for a spreadsheet.
 //
-// A draft keeps the date it was started on. When the day rolls over while a draft is open, the
-// page stays on that date until the draft is saved or discarded, then moves to the new day on
-// the next reload.
+// A draft keeps the shown date: the date moves only while no draft is open. When the day rolls
+// over during a draft, the page stays on that date until the draft is saved or discarded, then
+// moves to the new day on the next reload.
 class DailyNotesStore : public QObject {
     Q_OBJECT
     // The notes of the shown date were read at least once.
@@ -120,7 +120,7 @@ signals:
     void draftChanged();
     void messageChanged();
     // A draft was stored or turned out unchanged, and no other draft follows; the dialog closes.
-    void saved(const QString &taskId);
+    void saved();
 
 private:
     struct Row {
@@ -137,6 +137,8 @@ private:
     void takeTotals();
     void refreshRows();
     void catchUpDay();
+    // Shows today's date with nothing read yet.
+    void startToday();
     void beginDraft(const QString &taskId);
     void endDraft();
     void finishRead(int generation, const QDate &date, const BridgeReply &reply);
@@ -176,7 +178,6 @@ private:
     int revision_ = 0;
 
     QString editingTaskId_;
-    QDate draftDate_;
     QString reviewedText_;
     QString draft_;
     bool saving_ = false;
