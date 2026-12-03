@@ -197,6 +197,21 @@ fn remote_notes_round_trip_and_report_conflicts_without_blocking_other_writes() 
     assert_eq!(conflict["kind"], "note_changed", "{conflict}");
     assert_eq!(conflict["uncertain"], false);
     assert_eq!(conflict["requiresRefresh"], false);
+    let id = c(&task);
+    let name = c(&cached_task_name(&bridge.application, task.parse().unwrap()).to_string());
+    let renamed_to = c("Renamed after a note conflict");
+    let occurred_at = c(&timestamp(at(2_000)));
+    // SAFETY: The bridge and all strings remain live, with exclusive bridge access.
+    let renamed = response(unsafe {
+        tt_bridge_rename_task_with_expected_name_at(
+            &mut bridge,
+            id.as_ptr(),
+            name.as_ptr(),
+            renamed_to.as_ptr(),
+            occurred_at.as_ptr(),
+        )
+    });
+    assert!(renamed.get("error").is_none(), "{renamed}");
     let saved = save(
         &mut bridge,
         &task,
