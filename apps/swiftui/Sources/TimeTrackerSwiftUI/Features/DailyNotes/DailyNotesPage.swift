@@ -93,6 +93,8 @@ private struct DailyNotesHeader: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if !notes.rows.isEmpty {
                 CopyDayButton()
+                    // A copy before the notes load would present unknown notes as missing.
+                    .disabled(!notes.notesLoaded)
             }
         }
         .padding(.bottom, Spacing.large)
@@ -224,6 +226,7 @@ private struct DailyNoteRowView: View {
                 Image(systemName: "doc.on.doc")
             }
             .buttonStyle(.icon(.compact))
+            .disabled(!notes.notesLoaded)
             .opacity(isHovered ? 1 : 0)
             .help("Copy this row")
             .accessibilityLabel("Copy \(row.name)")
@@ -287,13 +290,19 @@ private struct DailyNoteRowView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(!notes.notesLoaded)
             .help("Edit the note")
             .accessibilityIdentifier("daily-notes.note.\(row.taskID)")
         }
     }
 
     @ViewBuilder private var noteText: some View {
-        if let note = row.note {
+        if !notes.notesLoaded {
+            // Until the notes load, a missing note can't be told from one that hasn't arrived.
+            Text("Notes aren't loaded")
+                .font(TextRole.note)
+                .foregroundStyle(.tertiary)
+        } else if let note = row.note {
             Text(note)
                 .font(TextRole.note)
                 .multilineTextAlignment(.leading)
@@ -403,22 +412,15 @@ struct NoteConflictMessage: View {
 private struct DailyNotesKeyHints: View {
     var body: some View {
         HStack(spacing: Spacing.large) {
-            hint("tab", "Next task")
-            hint("⌘↩", "Save")
-            hint("esc", "Discard")
-            hint("⌘⇧C", "Copy day")
+            KeyHint(key: "tab", action: "Next task")
+            KeyHint(key: "⌘↩", action: "Save")
+            KeyHint(key: "esc", action: "Discard")
+            KeyHint(key: "⌘⇧C", action: "Copy day")
         }
         .font(TextRole.caption)
         .foregroundStyle(.secondary)
         .padding(.vertical, Spacing.large)
         .accessibilityHidden(true)
-    }
-
-    private func hint(_ key: String, _ action: String) -> some View {
-        HStack(spacing: Spacing.xSmall) {
-            Text(key).font(TextRole.captionEmphasis)
-            Text(action)
-        }
     }
 }
 
