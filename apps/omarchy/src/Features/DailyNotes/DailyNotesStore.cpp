@@ -345,8 +345,7 @@ void DailyNotesStore::saveThen(const QString &nextTaskId, bool copy) {
     emit draftChanged();
     const int generation = generation_;
     QPointer<DailyNotesStore> self(this);
-    gateway_->saveDailyNote(editingTaskId_, date(), reviewedText_,
-                            DailyNoteText::normalized(draft_), clock_->now(),
+    gateway_->saveDailyNote(editingTaskId_, date(), reviewedText_, DailyNoteText::normalized(draft_), clock_->now(),
                             [self, generation](const BridgeReply &reply) {
         if (self) {
             self->finishSave(generation, reply);
