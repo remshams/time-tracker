@@ -324,6 +324,27 @@ final class QuickTrackNoteTests: XCTestCase {
     }
 
     @MainActor
+    func testTheCardStaysWhileItsNoteSavesAndWhenTheTextChangedDuringTheSave() async throws {
+        let fixture = try await opened()
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.highlight(.task(secondTask.id))
+        store.openNote()
+        store.setNoteText("First part")
+        store.saveNote()
+        let save = try await fixture.client.next()
+        store.closeNote()
+        store.reloadNote()
+        XCTAssertEqual(store.noteTaskID, secondTask.id, "Back and Reload wait for the save.")
+        store.setNoteText("First part and more")
+        save.savedNote(DailyNote(taskId: secondTask.id, date: "2025-01-01", text: "First part"))
+        try await fixture.waitUntil("the save's reply") { store.noteCard?.isSaving == false }
+        XCTAssertEqual(store.noteTaskID, secondTask.id, "The text typed during the save stays open.")
+        XCTAssertEqual(store.noteCard?.text, "First part and more")
+        XCTAssertNil(store.noteCard?.savesToDay)
+    }
+
+    @MainActor
     func testADisplayTickRefreshesTheRoundedDurations() async throws {
         let fixture = try await opened()
         defer { fixture.cleanup() }

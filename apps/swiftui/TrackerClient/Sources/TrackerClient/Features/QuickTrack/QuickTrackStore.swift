@@ -234,6 +234,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return QuickTrackNoteCard(
             taskID: taskID, name: row.name, durationText: row.durationText, text: text,
             copiesAs: preview.previewText, counterText: draft?.counterText,
+            savesToDay: draft.flatMap { dailyNotes.savesToAnotherDay($0) ? $0.day : nil },
             isSaving: draft?.isSaving ?? false, conflict: draft?.conflict ?? false, error: draft?.error)
     }
 
@@ -252,16 +253,17 @@ public final class QuickTrackStore: ChangeGuardedStore {
         dailyNotes.setDraftText(text, for: noteTaskID)
     }
 
-    /// Esc on the card: drops the draft and shows the list again.
+    /// Esc on the card: drops the draft and shows the list again. Does nothing while the note saves, so a failed save
+    /// keeps its card and text.
     public func closeNote() {
-        guard let noteTaskID else { return }
+        guard let noteTaskID, dailyNotes.drafts[noteTaskID]?.isSaving != true else { return }
         dailyNotes.discard(noteTaskID)
         set(\.cardTaskID, nil)
     }
 
     /// Reload on the card after a conflict: drops the draft, loads the stored notes and shows the list again.
     public func reloadNote() {
-        guard let noteTaskID else { return }
+        guard let noteTaskID, dailyNotes.drafts[noteTaskID]?.isSaving != true else { return }
         dailyNotes.reload(noteTaskID)
         set(\.cardTaskID, nil)
     }
@@ -280,7 +282,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
     private func saveNoteNow() async -> Bool {
         guard let taskID = noteTaskID else { return false }
         let saved = await dailyNotes.saveDraft(taskID)
-        if saved && cardTaskID == taskID { set(\.cardTaskID, nil) }
+        // A draft that changed during the save stays open, and so does its card.
+        if saved && cardTaskID == taskID && dailyNotes.drafts[taskID] == nil { set(\.cardTaskID, nil) }
         return saved
     }
 
@@ -360,6 +363,8 @@ public struct QuickTrackNoteCard: Equatable, Sendable {
     /// The row ⌘D copies, with arrows between the cells, such as "Code review ⇥ 1h 30m ⇥ Reviewed the PR".
     public let copiesAs: String
     public let counterText: String?
+    /// The day the note saves to when it was started before midnight, or `nil` for today.
+    public let savesToDay: Date?
     public let isSaving: Bool
     public let conflict: Bool
     public let error: String?
