@@ -26,6 +26,8 @@ enum CornerRadius {
 
 /// Square frame sizes for icons and the controls that hold one, in points.
 enum IconSize {
+    /// A small status dot next to text, such as a missing note's.
+    static let dot: CGFloat = 6
     /// The tracking pill's running dot and idle ring.
     static let marker: CGFloat = 10
     /// A task indicator, a small spinner, or the tracking pill's marker slot.
@@ -36,6 +38,10 @@ enum IconSize {
     static let largeButton: CGFloat = 28
     /// The round glyph badge in a dialog's header.
     static let dialogBadge: CGFloat = 44
+    /// The symbol of an empty state, such as a day without notes to write.
+    static let emptyState: CGFloat = 40
+    /// A small progress ring next to a count, such as the sidebar's notes progress.
+    static let progressRing: CGFloat = 14
 }
 
 enum BorderWidth {
@@ -49,6 +55,8 @@ enum BorderWidth {
     static let needle: CGFloat = 2
     /// The outline of a dialog group whose text field has focus.
     static let focus: CGFloat = 2
+    /// The track and the arc of a small progress ring, such as the sidebar's notes progress.
+    static let progress: CGFloat = 2
 }
 
 /// Animation timing for interaction feedback.
@@ -75,6 +83,10 @@ enum TextRole {
     static let sectionTitle = Font.title3.weight(.semibold)
     /// A short line that stands in for missing content, such as "Select a task".
     static let placeholder = Font.title3
+    /// A short text the user writes and reads in a list, such as a daily note.
+    static let note = Font.body
+    /// Text that shows exactly what a copy puts on the pasteboard, such as Quick Track's "Copies as" line.
+    static let copyPreview = Font.caption.monospaced()
     static let heading = Font.headline
     static let detail = Font.subheadline
     static let detailEmphasis = Font.subheadline.weight(.medium)
@@ -82,6 +94,8 @@ enum TextRole {
     static let captionEmphasis = Font.caption.weight(.medium)
     /// The tracking pill's task name.
     static let status = Font.body
+    /// A task's name where it leads a row, such as in "Today's notes".
+    static let rowTitle = Font.body.weight(.semibold)
     /// A day's total, or a dialog's worklog duration, where it is the main figure.
     static let dayTotal = Font.system(.title, design: .rounded, weight: .medium).monospacedDigit()
     /// A small symbol next to status text, such as the stale connection's `wifi.slash`.
@@ -116,6 +130,10 @@ enum ColorRole {
     static let error = Color.red
     static let connected = Color.green
     static let confirmation = Color.accentColor
+    /// Something still to do that isn't an error, such as a missing daily note or a note that changed elsewhere.
+    static let attention = Color.orange
+    /// Something finished, such as a day with every note written or a copy that went through.
+    static let complete = Color.green
 
     /// The disc behind a white action glyph in a task color. Dark mode darkens it so light task colors keep the
     /// contrast; light mode keeps the task color, because darkening turns orange brown.
