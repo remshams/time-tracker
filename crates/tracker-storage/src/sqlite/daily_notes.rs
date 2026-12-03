@@ -13,10 +13,53 @@ use crate::{StorageError, error};
 /// Rebuilds stored note text, rejecting text that the domain would store
 /// differently.
 fn note_text_from_stored(stored: String) -> Result<DailyNoteText, StorageError> {
-    match DailyNoteText::new(&stored) {
-        Ok(text) if text.as_str() == stored => Ok(text),
-        _ => Err(StorageError::CorruptData("daily note text")),
+    DailyNoteText::from_normalized(&stored)
+        .map_err(|_| StorageError::CorruptData("daily note text"))
+}
+
+/// Reads the stored text of one note, keyed by task ID and date text.
+fn stored_note_text(
+    transaction: &Transaction<'_>,
+    (task_id, date): &(String, String),
+) -> Result<Option<DailyNoteText>, StorageError> {
+    transaction
+        .query_row(
+            "SELECT text FROM daily_notes WHERE task_id = ?1 AND note_date = ?2",
+            rusqlite::params![task_id, date],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+        .map(note_text_from_stored)
+        .transpose()
+}
+
+/// Inserts or replaces the note, or deletes it when `text` is `None`.
+fn write_note_text(
+    transaction: &Transaction<'_>,
+    (task_id, date): &(String, String),
+    text: Option<&DailyNoteText>,
+    occurred_at: DateTime<Utc>,
+) -> Result<(), StorageError> {
+    match text {
+        Some(text) => transaction.execute(
+            "INSERT INTO daily_notes (task_id, note_date, text, updated_at_us)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (task_id, note_date)
+             DO UPDATE SET text = excluded.text, updated_at_us = excluded.updated_at_us",
+            rusqlite::params![
+                task_id,
+                date,
+                text.as_str(),
+                timestamp_to_us(canonical_timestamp(occurred_at)),
+            ],
+        ),
+        None => transaction.execute(
+            "DELETE FROM daily_notes WHERE task_id = ?1 AND note_date = ?2",
+            rusqlite::params![task_id, date],
+        ),
     }
+    .map(|_| ())
+    .map_err(error::classify_write_error)
 }
 
 impl SqliteRepository {
@@ -55,38 +98,12 @@ impl SqliteRepository {
             return Err(StorageError::TaskNotFound { id: task_id });
         }
         let key = (task_id.to_string(), date.to_string());
-        let stored = transaction
-            .query_row(
-                "SELECT text FROM daily_notes WHERE task_id = ?1 AND note_date = ?2",
-                rusqlite::params![key.0, key.1],
-                |row| row.get::<_, String>(0),
-            )
-            .optional()?
-            .map(note_text_from_stored)
-            .transpose()?;
+        let stored = stored_note_text(&transaction, &key)?;
         if stored.as_ref() != expected {
             return Err(StorageError::DailyNoteChanged { task_id, date });
         }
         if stored.as_ref() != text {
-            match text {
-                Some(text) => transaction.execute(
-                    "INSERT INTO daily_notes (task_id, note_date, text, updated_at_us)
-                     VALUES (?1, ?2, ?3, ?4)
-                     ON CONFLICT (task_id, note_date)
-                     DO UPDATE SET text = excluded.text, updated_at_us = excluded.updated_at_us",
-                    rusqlite::params![
-                        key.0,
-                        key.1,
-                        text.as_str(),
-                        timestamp_to_us(canonical_timestamp(occurred_at)),
-                    ],
-                ),
-                None => transaction.execute(
-                    "DELETE FROM daily_notes WHERE task_id = ?1 AND note_date = ?2",
-                    rusqlite::params![key.0, key.1],
-                ),
-            }
-            .map_err(error::classify_write_error)?;
+            write_note_text(&transaction, &key, text, occurred_at)?;
         }
         transaction.commit()?;
         Ok(text.map(|text| DailyNote::new(task_id, date, text.clone())))
