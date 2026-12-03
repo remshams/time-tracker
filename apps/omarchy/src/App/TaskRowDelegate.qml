@@ -42,7 +42,11 @@ Item {
         return text
     }
     Accessible.selected: selected
-    Accessible.onPressAction: catalog.select(taskId)
+    // Pressing the row works like clicking it.
+    Accessible.onPressAction: {
+        catalog.select(taskId)
+        row.activated(taskId)
+    }
 
     Rectangle {
         anchors.fill: parent
