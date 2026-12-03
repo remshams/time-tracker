@@ -110,9 +110,15 @@ private let scenarios: [Scenario] = [
             let text = String(String(repeating: sentence, count: 30).prefix(1_986))
             features.dailyNotes.setDraftText(text, for: "t2")
         }, defaultSizeOnly: true),
+    // Both window sizes, so a preview wider than the narrow detail column shows up.
     Scenario(
         name: "notes-copy-preview", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
-        setup: { $0.dailyNotes.openPage() }, showsCopyDayPreview: true, defaultSizeOnly: true),
+        setup: { $0.dailyNotes.openPage() }, showsCopyDayPreview: true),
+    // More rows than the preview shows, so it counts the rest.
+    Scenario(
+        name: "notes-copy-preview-long", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        totals: fixtureTasks.map { TaskReportTotal(taskId: $0.id, durationMicroseconds: Int64(0.5 * hour * 1_000_000)) },
+        setup: { $0.dailyNotes.openPage() }, showsCopyDayPreview: true),
     Scenario(
         name: "notes-copied-row", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
         setup: { features in
