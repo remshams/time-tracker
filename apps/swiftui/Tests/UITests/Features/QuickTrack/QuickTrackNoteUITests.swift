@@ -49,7 +49,7 @@ class QuickTrackNoteUITests: TrackerUITestCase {
         let task = try fixture.create("Sprint planning")
         try completedToday(task, duration: 2_700)
         try fixture.setNote(task, "Estimated\tthe epics")
-        try withRestoredClipboard {
+        withRestoredClipboard {
             launch()
             openQuickTrack()
             quickTrackSearch.typeText("Sprint")
@@ -72,7 +72,7 @@ class QuickTrackNoteUITests: TrackerUITestCase {
     func testCommandDOnTheCardSavesAndCopies() throws {
         let task = try fixture.create("Code review")
         try completedToday(task, duration: 5_400)
-        try withRestoredClipboard {
+        withRestoredClipboard {
             launch()
             openQuickTrack()
             quickTrackSearch.typeText("Code")
