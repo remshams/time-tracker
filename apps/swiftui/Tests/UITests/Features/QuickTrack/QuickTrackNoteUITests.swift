@@ -66,10 +66,10 @@ class QuickTrackNoteUITests: TrackerUITestCase {
             waitForPasteboard("Sprint planning")
             app.typeKey("s", modifierFlags: .command)
             waitForPasteboard("45m")
+            // A cleared pasteboard makes sure ⌘T wrote the text and ⌘S's copy didn't just stay.
+            NSPasteboard.general.clearContents()
             app.typeKey("t", modifierFlags: .command)
-            waitUntil("⌘T copies the exact duration") {
-                NSPasteboard.general.string(forType: .string)?.hasPrefix("45m") == true
-            }
+            waitForPasteboard("45m 0s")
         }
     }
 
