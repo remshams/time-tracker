@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use tracker_domain::{
-    ActiveWorklog, InactivityPeriod, Task, TaskId, TaskName, TrackingError, TrackingState, Worklog,
-    WorklogCorrectionError, WorklogId, WorklogTimes,
+    ActiveWorklog, DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Task, TaskId, TaskName,
+    TrackingError, TrackingState, Worklog, WorklogCorrectionError, WorklogId, WorklogTimes,
 };
 
 use super::*;
@@ -27,6 +27,7 @@ struct Data {
     inactive_preview_request: Option<(DateTime<Utc>, InactivityPeriod)>,
     inactive_archive_request: Option<(DateTime<Utc>, InactivityPeriod)>,
     history_revisions: Vec<(TaskId, i64)>,
+    daily_notes: Vec<(DailyNote, DateTime<Utc>)>,
 }
 
 #[derive(Clone, Default)]
@@ -982,6 +983,58 @@ impl TrackerRepository for MemoryRepository {
         data.worklogs = staged;
         Ok(())
     }
+
+    fn daily_notes(&self, date: NoteDate) -> Result<Vec<DailyNote>, RepositoryError> {
+        self.read_guard()?;
+        let mut notes: Vec<DailyNote> = self
+            .0
+            .borrow()
+            .daily_notes
+            .iter()
+            .map(|(note, _)| note)
+            .filter(|note| note.date() == date)
+            .cloned()
+            .collect();
+        notes.sort_by_key(DailyNote::task_id);
+        Ok(notes)
+    }
+
+    /// Models the reviewed-text check, the task check and write failure injection.
+    fn compare_and_set_daily_note(
+        &self,
+        task_id: TaskId,
+        date: NoteDate,
+        expected: Option<&DailyNoteText>,
+        text: Option<&DailyNoteText>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<Option<DailyNote>, RepositoryError> {
+        if let Some(error) = self.take_write_failure() {
+            return Err(error);
+        }
+        let mut data = self.0.borrow_mut();
+        if !data.tasks.iter().any(|item| item.task.id() == task_id) {
+            return Err(RepositoryError::TaskNotFound { id: task_id });
+        }
+        let position = data
+            .daily_notes
+            .iter()
+            .position(|(note, _)| note.task_id() == task_id && note.date() == date);
+        let stored = position.map(|index| data.daily_notes[index].0.text().clone());
+        if stored.as_ref() != expected {
+            return Err(RepositoryError::DailyNoteChanged { task_id, date });
+        }
+        if stored.as_ref() == text {
+            return Ok(position.map(|index| data.daily_notes[index].0.clone()));
+        }
+        if let Some(index) = position {
+            data.daily_notes.remove(index);
+        }
+        let note = text.map(|text| DailyNote::new(task_id, date, text.clone()));
+        if let Some(note) = &note {
+            data.daily_notes.push((note.clone(), occurred_at));
+        }
+        Ok(note)
+    }
 }
 
 fn has_same_task_overlap(
@@ -1050,6 +1103,7 @@ fn ordered_names(
         .collect()
 }
 
+mod daily_notes;
 mod error;
 mod model;
 mod reports;

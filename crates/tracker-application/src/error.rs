@@ -23,6 +23,7 @@ pub enum ApplicationFailureCategory {
     WorklogOverlap,
     ActiveTask,
     InactiveTaskCandidatesChanged,
+    DailyNoteChanged,
 }
 
 /// Where an operation or its state recovery failed.
@@ -455,6 +456,7 @@ fn repository_error_category(error: &RepositoryError) -> ApplicationFailureCateg
         RepositoryError::InactiveTaskCandidatesChanged => {
             ApplicationFailureCategory::InactiveTaskCandidatesChanged
         }
+        RepositoryError::DailyNoteChanged { .. } => ApplicationFailureCategory::DailyNoteChanged,
         _ => ApplicationFailureCategory::General,
     }
 }
@@ -477,6 +479,7 @@ fn repository_error_message(error: &RepositoryError) -> &'static str {
         | RepositoryError::TaskArchived { .. }
         | RepositoryError::TaskIsActive { .. }
         | RepositoryError::InactiveTaskCandidatesChanged
+        | RepositoryError::DailyNoteChanged { .. }
         | RepositoryError::Constraint { .. }
         | RepositoryError::CorruptData { .. }
         | RepositoryError::ReportDurationOverflow
@@ -511,6 +514,7 @@ fn task_or_storage_error_message(error: &RepositoryError) -> &'static str {
         RepositoryError::InactiveTaskCandidatesChanged => {
             "Inactive task list changed. Preview again"
         }
+        RepositoryError::DailyNoteChanged { .. } => "Daily note changed in another client",
         _ => storage_error_message(error),
     }
 }
