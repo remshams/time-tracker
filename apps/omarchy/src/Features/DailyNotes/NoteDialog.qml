@@ -1,0 +1,67 @@
+import QtQuick
+import QtQuick.Layouts
+import "../../Shared"
+
+// Writes the selected task's note from the sidebar (w). Shows how the row copies; ctrl+enter
+// saves and ctrl+d saves and copies the row.
+TrackerDialog {
+    id: root
+
+    readonly property var task: {
+        dailyNotes.revision
+        return dailyNotes.row(dailyNotes.editingTaskId)
+    }
+
+    // Opens the dialog for a task with time today, or shows why not.
+    function openFor(taskId) {
+        if (dailyNotes.edit(taskId))
+            root.open()
+        else
+            dailyNotes.hintNoTime()
+    }
+
+    title: root.task.name ?? ""
+    titleDotColor: theme.taskColor(root.task.colorName ?? "")
+    titleDetail: root.task.duration ? qsTr("today %1").arg(root.task.duration) : ""
+    hintKeys: "ctrl+d"
+    hintAction: qsTr("save and copy row")
+    dialogWidth: Tokens.size.wideDialogWidth
+    primaryText: qsTr("Save")
+    primaryEnabled: dailyNotes.canSave
+    busy: dailyNotes.saving
+
+    onOpened: editor.focusEditor()
+    onAccepted: dailyNotes.save()
+    // Closing without saving drops the draft.
+    onCancelled: dailyNotes.discard()
+
+    Connections {
+        target: dailyNotes
+        function onSaved() {
+            root.close()
+        }
+    }
+
+    NoteEditor {
+        id: editor
+        Layout.fillWidth: true
+        taskName: root.task.name ?? ""
+        onSaveRequested: root.accept()
+        onSaveAndCopyRequested: dailyNotes.saveAndCopy()
+        onDiscardRequested: root.close()
+        onCopyDayRequested: dailyNotes.copyDay()
+    }
+    Txt {
+        Layout.fillWidth: true
+        text: {
+            // Re-runs on every change of the draft or the rows.
+            dailyNotes.revision
+            dailyNotes.draft
+            return qsTr("Copies as: %1").arg(dailyNotes.draftPreview())
+        }
+        font.pixelSize: Tokens.text.caption
+        color: theme.accent
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+    }
+}

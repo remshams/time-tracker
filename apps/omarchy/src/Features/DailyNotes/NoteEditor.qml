@@ -1,0 +1,151 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import "../../Shared"
+
+// The editor of the store's draft, with the length counter, the conflict message and the save
+// error under it. The page and the note dialog both use it and decide what the keys do.
+ColumnLayout {
+    id: root
+
+    property string taskName
+    property int editorHeight: dailyNotes.counterVisible ? Tokens.notes.tallEditorHeight : Tokens.notes.editorHeight
+
+    signal saveRequested
+    signal saveAndCopyRequested
+    signal discardRequested
+    signal advanceRequested(int step)
+    signal copyDayRequested
+
+    function focusEditor() {
+        area.forceActiveFocus()
+        area.cursorPosition = area.length
+    }
+
+    spacing: Tokens.spacing.small
+
+    Rectangle {
+        Layout.fillWidth: true
+        Layout.preferredHeight: root.editorHeight
+        color: theme.background
+        border.color: area.activeFocus && !dailyNotes.conflict ? theme.accent : theme.line
+        border.width: area.activeFocus && !dailyNotes.conflict ? Tokens.border.focus : Tokens.border.hairline
+        radius: theme.radius
+
+        ScrollView {
+            id: scroll
+            anchors.fill: parent
+            anchors.margins: Tokens.border.focus
+            clip: true
+
+            TextArea {
+                id: area
+                text: dailyNotes.draft
+                placeholderText: qsTr("What did you work on?")
+                placeholderTextColor: theme.textFaint
+                wrapMode: TextEdit.Wrap
+                font.family: theme.fontFamily
+                font.pixelSize: Tokens.text.body
+                color: theme.text
+                selectByMouse: true
+                readOnly: dailyNotes.saving
+                leftPadding: Tokens.spacing.medium
+                rightPadding: Tokens.spacing.medium
+                topPadding: Tokens.spacing.medium
+                bottomPadding: Tokens.spacing.medium
+                background: null
+                Material.accent: theme.accent
+                Accessible.name: qsTr("Note for %1").arg(root.taskName)
+
+                onTextChanged: if (text !== dailyNotes.draft) dailyNotes.draft = text
+
+                Keys.onPressed: event => {
+                    const control = event.modifiers & Qt.ControlModifier
+                    const shift = event.modifiers & Qt.ShiftModifier
+                    if (control && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+                        root.saveRequested()
+                    } else if (control && shift && event.key === Qt.Key_C) {
+                        root.copyDayRequested()
+                    } else if (control && !shift && event.key === Qt.Key_D) {
+                        root.saveAndCopyRequested()
+                    } else if (event.key === Qt.Key_Escape) {
+                        root.discardRequested()
+                    } else if (event.key === Qt.Key_Tab) {
+                        root.advanceRequested(1)
+                    } else if (event.key === Qt.Key_Backtab) {
+                        root.advanceRequested(-1)
+                    } else {
+                        return
+                    }
+                    event.accepted = true
+                }
+            }
+        }
+    }
+
+    Txt {
+        visible: dailyNotes.counterVisible
+        Layout.fillWidth: true
+        horizontalAlignment: Text.AlignRight
+        text: dailyNotes.counterText
+        font.pixelSize: Tokens.text.caption
+        color: dailyNotes.canSave || dailyNotes.saving ? theme.noteMissing : theme.danger
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+    }
+
+    Rectangle {
+        visible: dailyNotes.conflict
+        Layout.fillWidth: true
+        implicitHeight: conflictRow.implicitHeight + 2 * Tokens.spacing.medium
+        color: Qt.alpha(theme.noteMissing, Tokens.emphasis.noteTint)
+        border.color: theme.noteMissing
+        border.width: Tokens.border.hairline
+        radius: theme.radius
+
+        RowLayout {
+            id: conflictRow
+            anchors.fill: parent
+            anchors.leftMargin: Tokens.spacing.medium
+            anchors.rightMargin: Tokens.spacing.small
+            spacing: Tokens.spacing.small
+
+            Txt {
+                // The Nerd Font warning sign.
+                text: ""
+                color: theme.noteMissing
+            }
+            Txt {
+                Layout.fillWidth: true
+                text: qsTr("This note changed in another window or on another computer. Your text wasn't saved.")
+                font.pixelSize: Tokens.text.caption
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
+            Button {
+                text: qsTr("Reload")
+                flat: true
+                font.family: theme.fontFamily
+                Material.foreground: theme.text
+                onClicked: {
+                    dailyNotes.reloadAfterConflict()
+                    root.focusEditor()
+                }
+            }
+        }
+    }
+
+    Txt {
+        visible: dailyNotes.saveError.length > 0
+        Layout.fillWidth: true
+        text: dailyNotes.saveError
+        color: theme.danger
+        wrapMode: Text.Wrap
+        elide: Text.ElideNone
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: text
+    }
+}
