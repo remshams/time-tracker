@@ -11,7 +11,7 @@ use crate::ids::TaskId;
 ///
 /// The client decides the day from its own clock and time zone; the core
 /// never derives it from timestamps. The text form is `YYYY-MM-DD`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NoteDate(NaiveDate);
 
 /// Why a note date was rejected.
@@ -23,11 +23,6 @@ impl NoteDate {
     /// Wraps a calendar date.
     pub fn new(date: NaiveDate) -> Self {
         Self(date)
-    }
-
-    /// Returns the calendar date.
-    pub fn date(self) -> NaiveDate {
-        self.0
     }
 }
 
@@ -59,7 +54,7 @@ impl fmt::Display for NoteDate {
 /// control characters other than line breaks and tabs, and is at most
 /// [`DailyNoteText::MAX_LEN`] Unicode scalar values long. Saving empty text
 /// deletes a note, so empty text has no value of this type.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DailyNoteText(String);
 
 /// Why daily note text was rejected.
@@ -131,12 +126,6 @@ impl DailyNoteText {
     }
 }
 
-impl fmt::Display for DailyNoteText {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
 /// What the user worked on for one task on one local calendar day.
 ///
 /// A note is separate from the task's worklogs. Each task has at most one
@@ -182,8 +171,10 @@ mod tests {
     fn note_dates_accept_only_the_padded_iso_form() {
         let date: NoteDate = "2026-12-02".parse().unwrap();
         assert_eq!(date.to_string(), "2026-12-02");
-        assert_eq!(date.date(), NaiveDate::from_ymd_opt(2026, 12, 2).unwrap());
-        assert_eq!(NoteDate::new(date.date()), date);
+        assert_eq!(
+            NoteDate::new(NaiveDate::from_ymd_opt(2026, 12, 2).unwrap()),
+            date
+        );
         for raw in [
             "2026-12-2",
             "2026-2-02",
@@ -208,7 +199,6 @@ mod tests {
     fn note_text_is_trimmed_and_uses_line_feeds() {
         let text = DailyNoteText::new("  Fixed tests\r\nWrote docs\rShipped\t \n").unwrap();
         assert_eq!(text.as_str(), "Fixed tests\nWrote docs\nShipped");
-        assert_eq!(text.to_string(), "Fixed tests\nWrote docs\nShipped");
     }
 
     #[test]
