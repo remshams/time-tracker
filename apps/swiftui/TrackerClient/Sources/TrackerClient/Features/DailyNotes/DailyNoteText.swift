@@ -27,6 +27,9 @@ public enum DailyNoteText {
         return "\(grouped(count)) / \(grouped(limit))"
     }
 
+    /// Why a save of a too long note is refused, such as "A note can have at most 2,000 characters.".
+    public static var limitMessage: String { "A note can have at most \(grouped(limit)) characters." }
+
     /// Whether the core would reject `text` as too long.
     public static func isTooLong(_ text: String) -> Bool {
         length(text) > limit

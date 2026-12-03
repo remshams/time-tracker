@@ -66,12 +66,6 @@ public struct DailyNotesSummary: Equatable, Sendable {
     static let empty = DailyNotesSummary(total: 0, written: 0, durationText: nil, notesLoaded: false)
 }
 
-/// A short confirmation after a copy. Each copy gets a new ID, so copying the same text again shows it again.
-public struct NoteToast: Equatable, Sendable {
-    public let id: Int
-    public let text: String
-}
-
 /// What the "Copy day" button would copy, for its preview.
 public struct DailyNotesCopyPreview: Equatable, Sendable {
     public let rows: [DayCopyRow]

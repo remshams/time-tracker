@@ -32,7 +32,8 @@ public final class DailyNotesStore: ChangeGuardedStore {
     public private(set) var drafts: [String: DailyNoteDraft] = [:]
     /// The row whose editor has keyboard focus.
     public private(set) var focusedTaskID: String?
-    public private(set) var toast: NoteToast?
+    /// The confirmation after a copy from the page.
+    public private(set) var toasts = Toasts()
     private let client: (any DailyNotesClient)?
     private let clock: any TrackerClock
     private let catalog: TaskCatalogStore
@@ -40,7 +41,6 @@ public final class DailyNotesStore: ChangeGuardedStore {
     private let dailyTotals: DailyTotalsStore
     private let taskCopying: TaskCopying
     @ObservationIgnored private var revision = 0
-    @ObservationIgnored private var toastCount = 0
 
     init(
         client: (any DailyNotesClient)?, clock: any TrackerClock, catalog: TaskCatalogStore, tracking: TrackingStore,
@@ -246,7 +246,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
             return true
         }
         if DailyNoteText.isTooLong(text) {
-            draft.error = "A note can have at most 2,000 characters."
+            draft.error = DailyNoteText.limitMessage
             drafts[taskID] = draft
             return false
         }
@@ -276,7 +276,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
         } catch {
             guard var current = drafts[taskID] else { return false }
             current.isSaving = false
-            if (error as? BridgeFailure)?.kind == "note_changed" {
+            if (error as? BridgeFailure)?.kind == BridgeFailure.noteChangedKind {
                 current.conflict = true
             } else {
                 current.error = error.localizedDescription
@@ -314,11 +314,12 @@ public final class DailyNotesStore: ChangeGuardedStore {
         guard !rows.isEmpty else { return nil }
         let missing = rows.count { $0.note == nil }
         let without = missing == 0 ? "" : ", \(missing) without a note"
-        showToast("Copied \(rowCount(rows.count))\(without). Paste into Numbers with a cell selected.")
+        toasts.show("Copied \(rowCount(rows.count))\(without). Paste into Numbers with a cell selected.")
         return DayCopyFormatter.day(rows)
     }
 
-    /// The row a task copies, or `nil` for a task without time today.
+    /// The row a task copies, or `nil` for a task without time today. Quick Track copies through this too and shows
+    /// its own toast.
     public func copyRow(taskID: String) -> DayCopyRow? {
         rows.first { $0.taskID == taskID }.map(copyRow)
     }
@@ -326,18 +327,13 @@ public final class DailyNotesStore: ChangeGuardedStore {
     /// The text a row's copy button puts on the pasteboard, or `nil` for a task without time today. Shows its toast.
     public func copyRowText(taskID: String) -> String? {
         guard let row = copyRow(taskID: taskID) else { return nil }
-        showToast("Copied \(row.name).")
-        return DayCopyFormatter.row(row)
-    }
-
-    private func showToast(_ text: String) {
-        toastCount += 1
-        set(\.toast, NoteToast(id: toastCount, text: text))
+        toasts.show("Copied \(row.name).")
+        return row.text
     }
 
     /// Hides the toast once it has shown, unless a newer one replaced it.
-    public func dismissToast(_ toast: NoteToast) {
-        if self.toast == toast { set(\.toast, nil) }
+    public func dismissToast(_ toast: Toast) {
+        toasts.dismiss(toast)
     }
 
     /// The local calendar date of `date` as `YYYY-MM-DD`.

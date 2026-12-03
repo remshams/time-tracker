@@ -99,7 +99,7 @@ final class DailyNotesStoreTests: XCTestCase {
         XCTAssertEqual(store.rows, [])
         XCTAssertFalse(store.summary.showsProgress)
         XCTAssertNil(store.copyDay())
-        XCTAssertNil(store.toast)
+        XCTAssertNil(store.toasts.current)
     }
 
     @MainActor
@@ -113,6 +113,48 @@ final class DailyNotesStoreTests: XCTestCase {
         XCTAssertEqual(store.rows.map(\.note), [nil, "From another computer"])
         store.closePage()
         XCTAssertFalse(store.isPageOpen)
+    }
+
+    @MainActor
+    func testShowingATaskClosesThePageAlsoWhenItIsSelectedAlready() async throws {
+        let fixture = try await started()
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        let catalog = fixture.features.taskCatalog
+        store.openPage()
+        try await answerLoad(fixture, with: [])
+        catalog.select(nil)
+        XCTAssertTrue(store.isPageOpen, "Selecting no task shows none.")
+        catalog.select(catalog.selectedTaskID)
+        XCTAssertFalse(store.isPageOpen, "Clicking the selected task shows it.")
+        store.openPage()
+        try await answerLoad(fixture, with: [])
+        catalog.showTask(id: "missing")
+        XCTAssertTrue(store.isPageOpen, "A task the catalog doesn't hold isn't shown.")
+        catalog.showTask(id: secondTask.id)
+        XCTAssertFalse(store.isPageOpen, "The tracking pill and the totals bar show a task this way.")
+    }
+
+    @MainActor
+    func testCreatingATaskClosesThePage() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start()
+        let store = fixture.features.dailyNotes
+        store.openPage()
+        fixture.taskCreation.open()
+        fixture.taskCreation.setName(secondTask.name)
+        fixture.taskCreation.submit()
+        let creation = try await fixture.client.next()
+        creation.created(task: secondTask)
+        let reload = try await fixture.client.next()
+        XCTAssertTrue(store.isPageOpen, "The page stays until the new task shows.")
+        reload.succeed(TaskListResources(tasks: [secondTask], active: nil))
+        let history = try await fixture.client.next()
+        history.succeed(emptyPage)
+        try await fixture.settled()
+        XCTAssertFalse(store.isPageOpen)
+        XCTAssertEqual(fixture.features.taskCatalog.selectedTaskID, secondTask.id)
     }
 
     @MainActor
@@ -377,7 +419,7 @@ final class DailyNotesStoreTests: XCTestCase {
             store.copyDay(),
             "First task\t1h 15m\t\nSecond task\t45m\tReviewed the PR; Left comments")
         XCTAssertEqual(
-            store.toast?.text, "Copied 2 rows, 1 without a note. Paste into Numbers with a cell selected.")
+            store.toasts.current?.text, "Copied 2 rows, 1 without a note. Paste into Numbers with a cell selected.")
         XCTAssertEqual(
             store.copyPreview().rows,
             [
@@ -393,7 +435,7 @@ final class DailyNotesStoreTests: XCTestCase {
         defer { fixture.cleanup() }
         let store = fixture.features.dailyNotes
         XCTAssertEqual(store.copyDay(), "First task\t15m\tAll done")
-        XCTAssertEqual(store.toast?.text, "Copied 1 row. Paste into Numbers with a cell selected.")
+        XCTAssertEqual(store.toasts.current?.text, "Copied 1 row. Paste into Numbers with a cell selected.")
     }
 
     @MainActor
@@ -402,17 +444,17 @@ final class DailyNotesStoreTests: XCTestCase {
         defer { fixture.cleanup() }
         let store = fixture.features.dailyNotes
         XCTAssertEqual(store.copyRowText(taskID: firstTask.id), "First task\t1h 0m\tParser")
-        let first = try XCTUnwrap(store.toast)
+        let first = try XCTUnwrap(store.toasts.current)
         XCTAssertEqual(first.text, "Copied First task.")
         XCTAssertNil(store.copyRowText(taskID: archivedTask.id))
-        XCTAssertEqual(store.toast, first)
+        XCTAssertEqual(store.toasts.current, first)
         _ = store.copyRowText(taskID: firstTask.id)
-        let second = try XCTUnwrap(store.toast)
+        let second = try XCTUnwrap(store.toasts.current)
         XCTAssertNotEqual(second.id, first.id, "The same copy shows its toast again.")
         store.dismissToast(first)
-        XCTAssertEqual(store.toast, second, "An older toast's timer leaves the newer one.")
+        XCTAssertEqual(store.toasts.current, second, "An older toast's timer leaves the newer one.")
         store.dismissToast(second)
-        XCTAssertNil(store.toast)
+        XCTAssertNil(store.toasts.current)
     }
 
     @MainActor
