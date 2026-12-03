@@ -408,9 +408,9 @@ class PreflightTests(unittest.TestCase):
 
     def test_describes_added_removed_and_changed_rows(self):
         before = {"schema": 7, "tasks": [["task-1", "Planning"], ["task-2", "Review"]],
-                  "worklogs": [["worklog-1", "task-1"]]}
+                  "worklogs": [["worklog-1", "task-1"]], "daily_notes": []}
         after = {"schema": 7, "tasks": [["task-1", "Renamed"], ["task-3", "Support"]],
-                 "worklogs": [["worklog-1", "task-1"]]}
+                 "worklogs": [["worklog-1", "task-1"]], "daily_notes": []}
         self.assertEqual(DEPLOY.describe_changes(before, after), "tasks: 1 removed, 1 added, 1 changed")
         self.assertEqual(DEPLOY.describe_changes(before, before), "")
         noted = {**after, "daily_notes": [["task-1/2026-10-16", "Reviewed"]]}
