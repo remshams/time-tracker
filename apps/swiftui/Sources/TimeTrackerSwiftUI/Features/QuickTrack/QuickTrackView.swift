@@ -12,18 +12,57 @@ enum QuickTrackLayout {
     static let topOffsetRatio: CGFloat = 0.22
     /// The scroll ID of the "Create and start" row.
     static let createRowID = "quick-track.create"
+    /// The note card's editor.
+    static let noteEditorHeight: CGFloat = 120
 }
 
-/// The Quick Track dialog: a search field, the running task with today's total, status lines and the task list.
+/// The Quick Track dialog: a search field, the running task with today's total, status lines and the task list. ⌘E
+/// swaps the list for the highlighted task's note card, and a copy shows its toast under the dialog.
 ///
-/// Keyboard focus stays in the search field. The arrow keys move the store's highlight and Return acts on it.
+/// Keyboard focus stays in the search field, or in the note card's editor while it shows. The arrow keys move the
+/// store's highlight and Return acts on it.
 struct QuickTrackView: View {
     let store: QuickTrackStore
     @FocusState private var searchFocused: Bool
 
     var body: some View {
+        VStack(spacing: Spacing.small) {
+            Group {
+                if let card = store.noteCard {
+                    QuickTrackNoteCardView(card: card, store: store)
+                } else {
+                    list
+                }
+            }
+            .frame(width: QuickTrackLayout.width)
+            .glassEffect(.regular, in: .rect(cornerRadius: CornerRadius.large))
+            if let toast = store.toast {
+                ToastView(text: toast.text)
+                    .frame(maxWidth: QuickTrackLayout.width)
+                    .task(id: toast.id) {
+                        try? await Task.sleep(for: ToastView.duration)
+                        store.dismissToast(toast)
+                    }
+            }
+        }
+        .onAppear { searchFocused = true }
+        .onChange(of: store.isPresented) { _, isPresented in
+            // The panel becomes key after the store opens, so the focus moves on the next turn of the run loop.
+            if isPresented {
+                DispatchQueue.main.async { searchFocused = true }
+            } else {
+                searchFocused = false
+            }
+        }
+        .onChange(of: store.noteTaskID) { _, taskID in
+            // The search field is back once the card closes.
+            if taskID == nil && store.isPresented { DispatchQueue.main.async { searchFocused = true } }
+        }
+    }
+
+    private var list: some View {
         let content = store.content
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             searchField
             Divider()
             QuickTrackHeaderRow(
@@ -36,17 +75,6 @@ struct QuickTrackView: View {
             taskList(content)
             Divider()
             QuickTrackKeyHints()
-        }
-        .frame(width: QuickTrackLayout.width)
-        .glassEffect(.regular, in: .rect(cornerRadius: CornerRadius.large))
-        .onAppear { searchFocused = true }
-        .onChange(of: store.isPresented) { _, isPresented in
-            // The panel becomes key after the store opens, so the focus moves on the next turn of the run loop.
-            if isPresented {
-                DispatchQueue.main.async { searchFocused = true }
-            } else {
-                searchFocused = false
-            }
         }
         .onChange(of: announcement(content)) { _, text in
             if let text { AccessibilityNotification.Announcement(text).post() }
@@ -238,6 +266,12 @@ private struct QuickTrackTaskRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: Spacing.medium)
+            if let note = task.note {
+                Image(systemName: note == .missing ? "note.text.badge.plus" : "note.text")
+                    .foregroundStyle(note == .missing ? AnyShapeStyle(ColorRole.attention) : AnyShapeStyle(.tertiary))
+                    .help(note == .missing ? "No note yet. Press ⌘E to write one." : "Has a note")
+                    .accessibilityIdentifier("quick-track.note.\(task.id).\(note == .missing ? "missing" : "written")")
+            }
             if let duration = task.durationText {
                 Text(duration.text)
                     .font(TextRole.duration())
@@ -270,7 +304,13 @@ private struct QuickTrackTaskRow: View {
 
     private var accessibilityLabel: String {
         let time = task.durationText.map { "\($0.spoken) today" } ?? "no time today"
-        return "\(task.task.name), \(time)\(task.canStart ? "" : ", unavailable")"
+        let note: String
+        switch task.note {
+        case .missing: note = ", no note yet"
+        case .written: note = ", has a note"
+        case nil: note = ""
+        }
+        return "\(task.task.name), \(time)\(note)\(task.canStart ? "" : ", unavailable")"
     }
 }
 
@@ -314,9 +354,11 @@ private struct QuickTrackCreateRow: View {
 private struct QuickTrackKeyHints: View {
     var body: some View {
         HStack(spacing: Spacing.large) {
-            hint("return", "Start or stop")
-            hint("↑ ↓", "Move")
-            hint("esc", "Clear or close")
+            QuickTrackKeyHint(key: "return", action: "Start or stop")
+            QuickTrackKeyHint(key: "↑ ↓", action: "Move")
+            QuickTrackKeyHint(key: "⌘E", action: "Note")
+            QuickTrackKeyHint(key: "⌘D", action: "Copy row")
+            QuickTrackKeyHint(key: "esc", action: "Clear or close")
             Spacer()
         }
         .font(TextRole.caption)
@@ -325,8 +367,14 @@ private struct QuickTrackKeyHints: View {
         .padding(.vertical, Spacing.small)
         .accessibilityHidden(true)
     }
+}
 
-    private func hint(_ key: String, _ action: String) -> some View {
+/// A key and what it does, in the dialog's footer.
+struct QuickTrackKeyHint: View {
+    let key: String
+    let action: String
+
+    var body: some View {
         HStack(spacing: Spacing.xSmall) {
             Text(key).font(TextRole.captionEmphasis)
             Text(action)
