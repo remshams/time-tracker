@@ -20,6 +20,10 @@ public final class DailyNotesStore: ChangeGuardedStore {
     /// The start of that day, for the page's subtitle.
     public private(set) var day: Date?
     public private(set) var rows: [DailyNoteRow] = []
+    /// The changed drafts from a day that has ended whose task has no time today, so it has no row in `rows`. The page
+    /// lists them above today's rows until they're saved to their day or discarded. They count neither in the summary
+    /// nor in the copies.
+    public private(set) var earlierRows: [DailyNoteRow] = []
     public private(set) var summary = DailyNotesSummary.empty
     /// The stored note of each task that has one on `date`.
     private(set) var notes: [String: String] = [:]
@@ -124,6 +128,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
                 isRunning: share.taskID == runningID, note: notes[share.taskID])
         }
         set(\.rows, rows)
+        updateEarlierRows()
         set(
             \.summary,
             DailyNotesSummary(
@@ -138,6 +143,21 @@ public final class DailyNotesStore: ChangeGuardedStore {
         let kept = drafts.filter { !$0.value.isUnchanged }
         set(\.drafts, kept)
         if let focusedTaskID, kept[focusedTaskID] == nil { set(\.focusedTaskID, nil) }
+    }
+
+    private func updateEarlierRows() {
+        let today = Set(rows.map(\.taskID))
+        let names = Dictionary(catalog.tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let earlier = drafts.values
+            .filter { $0.date != date && !today.contains($0.taskID) }
+            .sorted { ($0.date, $0.taskID) < ($1.date, $1.taskID) }
+            .map { draft in
+                let task = names[draft.taskID]
+                return DailyNoteRow(
+                    taskID: draft.taskID, name: task?.name ?? "Unknown task", archived: task?.archived ?? false,
+                    durationText: "", isRunning: false, note: nil)
+            }
+        set(\.earlierRows, earlier)
     }
 
     /// Whether a draft saves to a day that has ended, so the editor names that day.
@@ -243,9 +263,13 @@ public final class DailyNotesStore: ChangeGuardedStore {
         load()
     }
 
-    /// ⌘↩: saves the draft.
-    public func save(_ taskID: String) {
+    /// ⌘↩: saves the draft. Returns `false` when there's nothing to send right now, such as while the draft saves, so
+    /// the app can beep; text typed meanwhile stays in the draft.
+    @discardableResult
+    public func save(_ taskID: String) -> Bool {
+        guard let draft = drafts[taskID], !draft.isSaving else { return false }
         Task { [weak self] in await self?.saveDraft(taskID) }
+        return true
     }
 
     /// Saves a changed draft and saves nothing for an unchanged one.
@@ -324,6 +348,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
         drafts.removeValue(forKey: taskID)
         set(\.drafts, drafts)
         if focusedTaskID == taskID { set(\.focusedTaskID, nil) }
+        updateEarlierRows()
     }
 
     // MARK: Copying

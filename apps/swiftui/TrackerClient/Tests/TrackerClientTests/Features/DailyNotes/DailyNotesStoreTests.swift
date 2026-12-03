@@ -576,6 +576,61 @@ final class DailyNotesStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testAnEarlierDraftWithoutTimeTodayGetsItsOwnRowUntilItIsSaved() async throws {
+        let fixture = try await started()
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        store.edit(firstTask.id)
+        store.setDraftText("Late work", for: firstTask.id)
+        XCTAssertEqual(store.earlierRows, [])
+        fixture.advanceClock(by: 86_400)
+        fixture.sync.refresh()
+        let report = try await fixture.client.next()
+        try await fixture.update("the new day's report") {
+            report.succeed(
+                TaskListTotalsRefresh(
+                    taskList: TaskListResources(tasks: allTasks, active: nil), rows: [total(secondTask, 60)]))
+        }
+        try await answerLoad(fixture, date: tomorrow, with: [])
+        XCTAssertEqual(store.rows.map(\.taskID), [secondTask.id], "The first task has no time today.")
+        XCTAssertEqual(store.earlierRows.map(\.taskID), [firstTask.id], "Its draft still shows.")
+        XCTAssertEqual(store.earlierRows.first?.name, firstTask.name)
+        XCTAssertEqual(store.earlierRows.first?.durationText, "")
+        XCTAssertEqual(store.summary.total, 1, "The earlier draft doesn't count today.")
+        XCTAssertEqual(store.copyPreview().rows.map(\.name), [secondTask.name])
+        XCTAssertTrue(store.save(firstTask.id))
+        let save = try await fixture.client.next()
+        XCTAssertEqual(
+            save.operation,
+            .saveNote(task: firstTask.id, date: today, expected: nil, text: "Late work", at: "2025-01-02T00:00:00.000Z")
+        )
+        XCTAssertFalse(store.save(firstTask.id), "A second ⌘↩ during the save is refused.")
+        save.savedNote(note(firstTask, "Late work"))
+        try await answerLoad(fixture, date: tomorrow, with: [])
+        XCTAssertEqual(store.earlierRows, [], "The saved draft's row goes away.")
+    }
+
+    @MainActor
+    func testDiscardingAnEarlierDraftRemovesItsRow() async throws {
+        let fixture = try await started()
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        store.edit(firstTask.id)
+        store.setDraftText("Late work", for: firstTask.id)
+        fixture.advanceClock(by: 86_400)
+        fixture.sync.refresh()
+        let report = try await fixture.client.next()
+        try await fixture.update("the new day's report") {
+            report.succeed(
+                TaskListTotalsRefresh(taskList: TaskListResources(tasks: allTasks, active: nil), rows: []))
+        }
+        XCTAssertEqual(store.earlierRows.map(\.taskID), [firstTask.id])
+        store.discard(firstTask.id)
+        XCTAssertEqual(store.earlierRows, [])
+        XCTAssertFalse(store.save(firstTask.id), "Nothing is left to save.")
+    }
+
+    @MainActor
     func testClosingThePageKeepsAChangedDraft() async throws {
         let fixture = try await started()
         defer { fixture.cleanup() }
