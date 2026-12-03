@@ -16,14 +16,15 @@ public final class DailyNotesStore: ChangeGuardedStore {
     /// Whether the detail area shows "Today's notes" instead of the selected task.
     public private(set) var isPageOpen = false
     /// The local date of the rows and notes, `YYYY-MM-DD`.
-    public private(set) var date: String?
+    private(set) var date: String?
     /// The start of that day, for the page's subtitle.
     public private(set) var day: Date?
     public private(set) var rows: [DailyNoteRow] = []
     public private(set) var summary = DailyNotesSummary.empty
     /// The stored note of each task that has one on `date`.
-    public private(set) var notes: [String: String] = [:]
-    /// Whether `notes` holds the notes of `date`.
+    private(set) var notes: [String: String] = [:]
+    /// Whether `notes` holds the notes of `date`. Until then the rows show no note state, and nothing can be edited or
+    /// copied, because a missing note can't be told from one that hasn't loaded.
     public private(set) var notesLoaded = false
     /// Why the last read failed, as the tracker reported it.
     public private(set) var loadError: String?
@@ -40,6 +41,8 @@ public final class DailyNotesStore: ChangeGuardedStore {
     private let dailyTotals: DailyTotalsStore
     private let taskCopying: TaskCopying
     @ObservationIgnored private var revision = 0
+    /// Counts the connections, so a save that ends after a connection change doesn't touch the new connection's notes.
+    @ObservationIgnored private var connectionCount = 0
     /// Receives a failed read, so that `TrackerSync` can recover the connection. `TrackerFeatures` sets it. A failed
     /// save doesn't report: it needs no recovery read (ADR 0047), and the draft shows its message.
     @ObservationIgnored var recordReadFailure: @MainActor (Error) -> Void = { _ in }
@@ -81,26 +84,29 @@ public final class DailyNotesStore: ChangeGuardedStore {
         refresh()
     }
 
-    /// Forgets the previous connection's drafts and drops its pending read. Without a date, the task list that
-    /// `TrackerSync` hands in right after this drops the notes and loads the new connection's.
+    /// Forgets the previous connection's notes and drafts and drops its pending read and save. The task list that
+    /// `TrackerSync` hands in right after this loads the new connection's notes.
     func acceptConnection() {
         revision += 1
+        connectionCount += 1
         set(\.drafts, [:])
         set(\.focusedTaskID, nil)
         set(\.date, nil)
+        set(\.notes, [:])
+        set(\.notesLoaded, false)
+        set(\.loadError, nil)
     }
 
-    /// Updates the rows and, when a new day started, switches to it and loads its notes. While a draft is open the
-    /// page keeps its day, so the draft's row stays; the switch follows once the drafts are saved or discarded.
-    /// Returns whether it started a load.
+    /// Updates the rows and, when a new day started, switches to it and loads its notes. The rows, the summary, the
+    /// copies and Quick Track always show the current day. A draft keeps the date it was started on, so a draft from
+    /// before midnight still saves to that day. Returns whether it started a load.
     @discardableResult
     func refresh() -> Bool {
         var loads = false
         let currentDay = dailyTotals.day
-        let currentDate = currentDay.map { Self.dateText($0.start, calendar: dailyTotals.calendar) }
+        let currentDate = currentDay.map { localDateKey($0.start, calendar: dailyTotals.calendar) }
         // Before the connection sent a task list there's nothing to read the notes from.
         if currentDate != date && catalog.loaded {
-            guard drafts.isEmpty || date == nil else { return false }
             set(\.date, currentDate)
             set(\.day, currentDay?.start)
             set(\.notes, [:])
@@ -128,7 +134,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
     /// Loads the notes of the shown day. A result for an older request or another day is dropped. Returns whether it
     /// sent a request.
     @discardableResult
-    public func load() -> Bool {
+    func load() -> Bool {
         guard let client, let date else { return false }
         revision += 1
         Task { [weak self, revision] in
@@ -163,26 +169,30 @@ public final class DailyNotesStore: ChangeGuardedStore {
 
     // MARK: Editing
 
-    /// Opens the editor of a row. A draft for another row is saved when it changed and dropped when it didn't.
+    /// Opens the editor of a row. A draft for another row is saved when it changed and dropped when it didn't. Before
+    /// the notes have loaded nothing opens, because the draft wouldn't know the note it replaces.
     public func edit(_ taskID: String) {
-        guard focusedTaskID != taskID else { return }
+        guard focusedTaskID != taskID, notesLoaded || drafts[taskID] != nil else { return }
         if let previous = focusedTaskID { leave(previous) }
         startDraft(taskID)
         set(\.focusedTaskID, taskID)
     }
 
-    /// Starts a draft from the stored note, unless the task already has one, such as after a conflict.
-    func startDraft(_ taskID: String) {
-        guard drafts[taskID] == nil, let date else { return }
+    /// Starts a draft from the stored note, unless the task already has one, such as after a conflict. Returns whether
+    /// the task has a draft.
+    @discardableResult
+    func startDraft(_ taskID: String) -> Bool {
+        if drafts[taskID] != nil { return true }
+        guard notesLoaded, let date else { return false }
         let note = notes[taskID]
-        drafts[taskID] = DailyNoteDraft(taskID: taskID, date: date, expectedText: note, text: note ?? "")
+        updateDraft(DailyNoteDraft(taskID: taskID, date: date, expectedText: note, text: note ?? ""))
+        return true
     }
 
-    /// Saves the focused draft and opens the editor of the next row, or of the previous one with `backwards`. From the
-    /// last row it only saves.
-    public func editNext(after taskID: String, backwards: Bool = false) {
+    /// Saves the focused draft and opens the editor of the next row. From the last row it only saves.
+    public func editNext(after taskID: String) {
         let ids = rows.map(\.taskID)
-        let index = ids.firstIndex(of: taskID).map { $0 + (backwards ? -1 : 1) }
+        let index = ids.firstIndex(of: taskID).map { $0 + 1 }
         if let index, ids.indices.contains(index) {
             edit(ids[index])
         } else {
@@ -196,8 +206,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
     public func endEditing(_ taskID: String) {
         if focusedTaskID == taskID { set(\.focusedTaskID, nil) }
         if let draft = drafts[taskID], draft.isUnchanged, !draft.isSaving, !draft.conflict {
-            drafts.removeValue(forKey: taskID)
-            refresh()
+            removeDraft(taskID)
         }
     }
 
@@ -205,7 +214,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
         guard var draft = drafts[taskID], draft.text != text else { return }
         draft.text = text
         draft.error = nil
-        drafts[taskID] = draft
+        updateDraft(draft)
     }
 
     /// Esc: drops the draft and shows the stored note.
@@ -229,7 +238,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
     private func leave(_ taskID: String) {
         guard let draft = drafts[taskID], !draft.isSaving, !draft.conflict else { return }
         if draft.isUnchanged {
-            drafts.removeValue(forKey: taskID)
+            removeDraft(taskID)
         } else {
             save(taskID)
         }
@@ -238,67 +247,78 @@ public final class DailyNotesStore: ChangeGuardedStore {
     /// Saves the draft for the day it was started on. Text equal to the note the user started from sends nothing.
     /// On success the draft closes and the notes reload; when the user kept typing during the save, the draft stays
     /// open with the saved note as its new reviewed text. A changed note keeps the text and marks the conflict, and
-    /// another failure keeps the text and shows the tracker's message. Returns whether the note is stored.
+    /// another failure keeps the text and shows the tracker's message. A reply that arrives after a connection change
+    /// is dropped. Returns whether the note is stored.
     @discardableResult
     func saveDraft(_ taskID: String) async -> Bool {
-        guard var draft = drafts[taskID], !draft.isSaving, let client else { return false }
+        guard var draft = drafts[taskID], !draft.isSaving else { return false }
         let text = DailyNoteText.normalized(draft.text)
         if draft.isUnchanged {
-            removeDraft(taskID)
-            refresh()
+            discard(taskID)
             return true
         }
+        // A draft starts only from loaded notes, which only a notes client loads.
+        guard let client else { return false }
         if DailyNoteText.isTooLong(text) {
             draft.error = DailyNoteText.limitMessage
-            drafts[taskID] = draft
+            updateDraft(draft)
             return false
         }
         draft.isSaving = true
         draft.conflict = false
         draft.error = nil
-        drafts[taskID] = draft
+        updateDraft(draft)
+        let connection = connectionCount
         do {
             let saved = try await client.saveDailyNote(
                 taskID: taskID, date: draft.date, expectedText: draft.expectedText, text: text.isEmpty ? nil : text,
                 occurredAt: formatTimestamp(clock.now))
+            guard connection == connectionCount else { return false }
             if saved.date == date {
                 var notes = notes
                 notes[taskID] = saved.text
                 set(\.notes, notes)
             }
             if let current = drafts[taskID], DailyNoteText.normalized(current.text) != text {
-                drafts[taskID] = DailyNoteDraft(
-                    taskID: taskID, date: draft.date, expectedText: saved.text, text: current.text)
+                updateDraft(
+                    DailyNoteDraft(taskID: taskID, date: draft.date, expectedText: saved.text, text: current.text))
             } else {
                 removeDraft(taskID)
             }
-            // A save after midnight was the last thing that kept the previous day, so this may switch to the new one,
-            // which loads its notes.
             if !refresh() { load() }
             return true
         } catch {
-            guard var current = drafts[taskID] else { return false }
+            guard connection == connectionCount, var current = drafts[taskID] else { return false }
             current.isSaving = false
             if (error as? BridgeFailure)?.kind == BridgeFailure.noteChangedKind {
                 current.conflict = true
             } else {
                 current.error = error.localizedDescription
             }
-            drafts[taskID] = current
+            updateDraft(current)
             return false
         }
     }
 
+    private func updateDraft(_ draft: DailyNoteDraft) {
+        var drafts = drafts
+        drafts[draft.taskID] = draft
+        set(\.drafts, drafts)
+    }
+
     private func removeDraft(_ taskID: String) {
+        var drafts = drafts
         drafts.removeValue(forKey: taskID)
+        set(\.drafts, drafts)
         if focusedTaskID == taskID { set(\.focusedTaskID, nil) }
     }
 
     // MARK: Copying
 
-    /// The rows "Copy day" copies. A running task's time is measured now.
-    func copyRows() -> [DayCopyRow] {
-        rows.map(copyRow)
+    /// The rows "Copy day" copies: the stored notes, not the drafts. A running task's time is measured now. Empty
+    /// until the notes have loaded, so a copy never presents unknown notes as missing.
+    private func copyRows() -> [DayCopyRow] {
+        notesLoaded ? rows.map(copyRow) : []
     }
 
     private func copyRow(_ row: DailyNoteRow) -> DayCopyRow {
@@ -323,10 +343,11 @@ public final class DailyNotesStore: ChangeGuardedStore {
         return DayCopyFormatter.day(rows)
     }
 
-    /// The row a task copies, or `nil` for a task without time today. Quick Track copies through this too and shows
-    /// its own toast.
-    public func copyRow(taskID: String) -> DayCopyRow? {
-        rows.first { $0.taskID == taskID }.map(copyRow)
+    /// The row a task copies with its stored note, or `nil` for a task without time today or before the notes have
+    /// loaded. Quick Track copies through this too and shows its own toast.
+    func copyRow(taskID: String) -> DayCopyRow? {
+        guard notesLoaded else { return nil }
+        return rows.first { $0.taskID == taskID }.map(copyRow)
     }
 
     /// The text a row's copy button puts on the pasteboard, or `nil` for a task without time today. Shows its toast.
@@ -341,9 +362,4 @@ public final class DailyNotesStore: ChangeGuardedStore {
         set(\.toasts, toasts.dismissing(toast))
     }
 
-    /// The local calendar date of `date` as `YYYY-MM-DD`.
-    static func dateText(_ date: Date, calendar: Calendar) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-    }
 }

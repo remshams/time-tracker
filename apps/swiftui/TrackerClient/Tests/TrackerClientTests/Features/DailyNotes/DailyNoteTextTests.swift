@@ -80,13 +80,4 @@ final class DailyNoteTextTests: XCTestCase {
         let empty = DailyNoteDraft(taskID: "t", date: "2025-01-01", expectedText: nil, text: " ")
         XCTAssertTrue(empty.isUnchanged, "Blank text without a note saves nothing.")
     }
-
-    func testFormatsTheLocalDateWithZeroPadding() async {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "America/New_York")!
-        XCTAssertEqual(
-            DailyNotesStore.dateText(parseTimestamp("2025-03-05T04:59:00.000Z")!, calendar: calendar), "2025-03-04")
-        XCTAssertEqual(
-            DailyNotesStore.dateText(parseTimestamp("2025-03-05T05:00:00.000Z")!, calendar: calendar), "2025-03-05")
-    }
 }

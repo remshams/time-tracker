@@ -358,11 +358,9 @@ final class DailyNotesStoreTests: XCTestCase {
         XCTAssertEqual(
             request.operation,
             .saveNote(task: firstTask.id, date: today, expected: nil, text: "Done", at: "2025-01-01T00:00:00.000Z"))
-        store.editNext(after: secondTask.id, backwards: true)
-        XCTAssertEqual(store.focusedTaskID, firstTask.id)
+        store.editNext(after: secondTask.id)
+        XCTAssertNil(store.focusedTaskID, "The last row has no next one.")
         XCTAssertNil(store.drafts[secondTask.id], "An unchanged draft closes when the editor moves on.")
-        store.editNext(after: firstTask.id, backwards: true)
-        XCTAssertNil(store.focusedTaskID, "There's no row before the first.")
     }
 
     @MainActor
@@ -387,12 +385,12 @@ final class DailyNotesStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testADraftKeepsItsDayAcrossMidnightAndThePageMovesOnAfterTheSave() async throws {
-        let fixture = try await started()
+    func testADraftKeepsItsDayAcrossMidnightWhileThePageShowsTheNewDay() async throws {
+        let fixture = try await started(notes: [note(secondTask, "Yesterday's")])
         defer { fixture.cleanup() }
         let store = fixture.features.dailyNotes
-        store.edit(firstTask.id)
-        store.setDraftText("Late work", for: firstTask.id)
+        store.edit(secondTask.id)
+        store.setDraftText("Late work", for: secondTask.id)
         fixture.advanceClock(by: 86_400)
         fixture.sync.refresh()
         let report = try await fixture.client.next()
@@ -401,19 +399,106 @@ final class DailyNotesStoreTests: XCTestCase {
                 TaskListTotalsRefresh(
                     taskList: TaskListResources(tasks: allTasks, active: nil), rows: [total(secondTask, 60)]))
         }
-        XCTAssertEqual(store.date, today, "The page keeps the draft's day.")
-        XCTAssertEqual(store.rows.map(\.taskID), [firstTask.id, secondTask.id])
-        store.save(firstTask.id)
+        XCTAssertEqual(store.date, tomorrow, "The rows, the summary and Quick Track show the new day.")
+        XCTAssertEqual(store.rows.map(\.taskID), [secondTask.id])
+        XCTAssertEqual(store.rows.map(\.note), [nil], "Yesterday's note isn't shown against today's time.")
+        XCTAssertFalse(store.notesLoaded)
+        XCTAssertNil(store.copyDay(), "Nothing copies until the new day's notes load.")
+        try await answerLoad(fixture, date: tomorrow, with: [])
+        XCTAssertEqual(store.summary, DailyNotesSummary(total: 1, written: 0, durationText: "0m", notesLoaded: true))
+        XCTAssertEqual(store.drafts[secondTask.id]?.date, today, "The draft keeps the day it was started on.")
+        store.save(secondTask.id)
         let save = try await fixture.client.next()
         XCTAssertEqual(
             save.operation,
-            .saveNote(task: firstTask.id, date: today, expected: nil, text: "Late work", at: "2025-01-02T00:00:00.000Z")
-        )
-        save.savedNote(note(firstTask, "Late work"))
+            .saveNote(
+                task: secondTask.id, date: today, expected: "Yesterday's", text: "Late work",
+                at: "2025-01-02T00:00:00.000Z"))
+        save.savedNote(note(secondTask, "Late work"))
         try await answerLoad(fixture, date: tomorrow, with: [])
-        XCTAssertEqual(store.date, tomorrow)
-        XCTAssertEqual(store.rows.map(\.taskID), [secondTask.id])
+        XCTAssertNil(store.drafts[secondTask.id])
         XCTAssertEqual(store.notes, [:], "The saved note belongs to the previous day.")
+    }
+
+    @MainActor
+    func testBeforeTheNotesLoadNothingCanBeEditedOrCopied() async throws {
+        let fixture = Fixture(reports: true, notes: true, calendar: utcCalendar())
+        defer { fixture.cleanup() }
+        fixture.sync.start()
+        let open = try await fixture.client.next()
+        open.succeed(TaskListResources(tasks: allTasks, active: nil))
+        for _ in 0..<3 {
+            let request = try await fixture.client.next()
+            switch request.operation {
+            case .notes: request.fail(BridgeFailure(message: "The server needs an update for daily notes."))
+            case .report:
+                request.succeed(
+                    TaskListTotalsRefresh(
+                        taskList: TaskListResources(tasks: allTasks, active: nil), rows: [total(firstTask, 600)]))
+            default: request.succeed(emptyPage)
+            }
+        }
+        try await fixture.settled()
+        let store = fixture.features.dailyNotes
+        XCTAssertEqual(store.loadError, "The server needs an update for daily notes.")
+        XCTAssertFalse(store.notesLoaded)
+        XCTAssertEqual(store.rows.map(\.taskID), [firstTask.id])
+        XCTAssertFalse(store.summary.showsProgress, "Unknown notes don't count as missing.")
+        store.edit(firstTask.id)
+        XCTAssertNil(store.drafts[firstTask.id], "A draft would not know the note it replaces.")
+        XCTAssertNil(store.focusedTaskID)
+        XCTAssertNil(store.copyDay())
+        XCTAssertNil(store.copyRowText(taskID: firstTask.id))
+        XCTAssertNil(store.toasts.current)
+        XCTAssertEqual(store.copyPreview().rows, [])
+    }
+
+    @MainActor
+    func testASaveThatEndsAfterAConnectionChangeIsDropped() async throws {
+        let fixture = try await started()
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        let saving = try await save(fixture, firstTask, text: "Old connection")
+        store.acceptConnection()
+        XCTAssertEqual(store.notes, [:], "A new connection drops the old notes at once.")
+        XCTAssertFalse(store.notesLoaded)
+        // The new connection's task list loads its notes before the old save answers.
+        store.acceptTaskList()
+        try await answerLoad(fixture, with: [])
+        saving.savedNote(note(firstTask, "Old connection"))
+        try await fixture.waitUntil("the save's reply") { !fixture.client.hasPendingRequests }
+        XCTAssertEqual(store.notes, [:], "The old connection's note doesn't show in the new one.")
+        XCTAssertEqual(store.drafts, [:])
+    }
+
+    @MainActor
+    func testAFailedSaveAfterAConnectionChangeDoesntTouchTheNewDraft() async throws {
+        let fixture = try await started()
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        let saving = try await save(fixture, firstTask, text: "Old connection")
+        store.acceptConnection()
+        store.acceptTaskList()
+        try await answerLoad(fixture, with: [])
+        store.edit(firstTask.id)
+        store.setDraftText("New connection", for: firstTask.id)
+        saving.fail(BridgeFailure(message: "Daily note changed in another client", kind: "note_changed"))
+        try await fixture.waitUntil("the save's failure") { !fixture.client.hasPendingRequests }
+        XCTAssertEqual(store.drafts[firstTask.id]?.conflict, false, "The old save's failure isn't the new draft's.")
+        XCTAssertEqual(store.drafts[firstTask.id]?.text, "New connection")
+    }
+
+    @MainActor
+    func testClosingThePageKeepsAChangedDraft() async throws {
+        let fixture = try await started()
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        store.openPage()
+        try await answerLoad(fixture, with: [])
+        store.edit(firstTask.id)
+        store.setDraftText("Unsaved", for: firstTask.id)
+        store.closePage()
+        XCTAssertEqual(store.drafts[firstTask.id]?.text, "Unsaved")
     }
 
     @MainActor
@@ -530,7 +615,7 @@ final class DailyNotesStoreTests: XCTestCase {
         XCTAssertFalse(store.notesLoaded)
         XCTAssertFalse(store.summary.showsProgress)
         store.edit(firstTask.id)
-        store.setDraftText("x", for: firstTask.id)
+        XCTAssertNil(store.drafts[firstTask.id], "Without notes there's nothing to edit.")
         let saved = try await fixture.taskValue(Task { await store.saveDraft(firstTask.id) })
         XCTAssertFalse(saved)
     }
