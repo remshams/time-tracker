@@ -11,14 +11,14 @@ class DailyNotesUITests: TrackerUITestCase {
         try completedToday(missing)
         try fixture.setNote(written, "Shipped the parser")
         launch()
-        let count = element("daily-notes.line.count")
-        XCTAssertTrue(count.waitForExistence(timeout: timeout))
-        XCTAssertEqual(count.label, "1/2")
+        // The line is one button; its count is in its accessibility value.
+        XCTAssertTrue(notesLine.waitForExistence(timeout: timeout))
+        waitUntil("The Notes line counts one of two notes") { self.notesLine.value as? String == "1 of 2 written" }
         openNotesPage()
         XCTAssertTrue(noteRow(written).waitForExistence(timeout: timeout))
         XCTAssertTrue(noteRow(missing).exists)
         XCTAssertFalse(noteRow(idle).exists, "A task without time today has no row.")
-        XCTAssertTrue(element("daily-notes.subtitle").label.hasSuffix("1 note missing"))
+        XCTAssertTrue(noteSubtitle.hasSuffix("1 note missing"), noteSubtitle)
         XCTAssertEqual(noteText(written).label, "Shipped the parser")
 
         select(idle)
@@ -38,9 +38,7 @@ class DailyNotesUITests: TrackerUITestCase {
         editor.typeText("Reviewed the PDF export PR")
         app.typeKey(.return, modifierFlags: .command)
         waitForStoredNote(task, "Reviewed the PDF export PR")
-        waitUntil("The page shows every note written") {
-            self.element("daily-notes.subtitle").label.hasSuffix("All notes written")
-        }
+        waitUntil("The page shows every note written") { self.noteSubtitle.hasSuffix("All notes written") }
     }
 
     func testEscapeDiscardsAndTabMovesToTheNextTask() throws {
@@ -115,7 +113,7 @@ class DailyNotesUITests: TrackerUITestCase {
         openNotesPage()
         XCTAssertTrue(element("daily-notes.empty").waitForExistence(timeout: timeout))
         XCTAssertFalse(element("daily-notes.copy-day").exists)
-        XCTAssertFalse(element("daily-notes.line.count").exists, "The progress hides while nothing was tracked.")
+        XCTAssertEqual(notesLine.value as? String ?? "", "", "The progress hides while nothing was tracked.")
     }
 }
 

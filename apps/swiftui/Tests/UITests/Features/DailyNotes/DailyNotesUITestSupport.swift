@@ -33,6 +33,8 @@ extension TrackerFixture {
 @MainActor
 extension TrackerUITestCase {
     var notesLine: XCUIElement { element("daily-notes.line") }
+    /// The page subtitle. A static text exposes its text as its value on macOS, not as its label.
+    var noteSubtitle: String { element("daily-notes.subtitle").value as? String ?? "" }
 
     func noteRow(_ task: FixtureTask) -> XCUIElement { element("daily-notes.row.\(task.id)") }
     func noteText(_ task: FixtureTask) -> XCUIElement { element("daily-notes.note.\(task.id)") }
