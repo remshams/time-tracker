@@ -38,7 +38,7 @@ pub(crate) const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
 """
 
 
-def create_database(path, active=True, zero_duration=False):
+def create_database(path, active=True, zero_duration=False, notes=()):
     with contextlib.closing(sqlite3.connect(path)) as connection, connection:
         connection.execute("CREATE TABLE tasks (id TEXT, name TEXT, archived INTEGER, "
                            "created_at_us INTEGER, updated_at_us INTEGER)")
@@ -50,6 +50,10 @@ def create_database(path, active=True, zero_duration=False):
             connection.execute("INSERT INTO worklogs VALUES ('worklog-2', 'task-1', 5000000, NULL)")
         if zero_duration:
             connection.execute("INSERT INTO worklogs VALUES ('worklog-0', 'task-1', 4500000, 4500000)")
+        if notes:
+            connection.execute("CREATE TABLE daily_notes (task_id TEXT, note_date TEXT, text TEXT, "
+                               "updated_at_us INTEGER)")
+            connection.executemany("INSERT INTO daily_notes VALUES ('task-1', ?, ?, 6000000)", notes)
 
 
 def migrate_to_version_8(path):
@@ -77,7 +81,7 @@ class FakeCandidate:
         return 0
 
 
-def served_routes(task_name="Planning"):
+def served_routes(task_name="Planning", notes=()):
     tasks = [{"id": "task-1", "name": task_name, "archived": False,
               "created_at": "1970-01-01T00:00:01Z", "updated_at": "1970-01-01T00:00:02Z"}]
     active = {"id": "worklog-2", "task_id": "task-1", "start": "1970-01-01T00:00:05Z", "end": None}
@@ -90,6 +94,8 @@ def served_routes(task_name="Planning"):
         "/v1/tasks": {"tasks": tasks},
         "/v1/tracking": {"active_worklog": active},
         "/v1/worklogs": {"worklogs": [], "next_cursor": None},
+        "/v1/daily-notes/2026-10-16": {"date": "2026-10-16",
+                                       "notes": [{"task_id": "task-1", "text": text} for text in notes]},
     }
 
 
@@ -287,6 +293,26 @@ class VerifyTests(unittest.TestCase):
                 with self.assertRaisesRegex(DEPLOY.DeployError, "running worklog that the database lacks"):
                     DEPLOY.verify(base, DEPLOY.database_state(idle), now=NOW)
 
+    def test_daily_notes_of_the_day_must_match_the_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "tt.db"
+            create_database(database, notes=[("2026-10-16", "Reviewed"), ("2026-10-15", "Older")])
+            expected = DEPLOY.database_state(database)
+            self.assertEqual(expected["daily_notes"], [["task-1/2026-10-15", "Older", 6000000],
+                                                       ["task-1/2026-10-16", "Reviewed", 6000000]])
+            with fake_server(served_routes(notes=["Reviewed"])) as base:
+                DEPLOY.verify(base, expected, now=NOW)
+            for served in ([], ["Changed"], ["Reviewed", "Extra"]):
+                with fake_server(served_routes(notes=served)) as base:
+                    with self.assertRaisesRegex(DEPLOY.DeployError, "daily notes differ"):
+                        DEPLOY.verify(base, expected, now=NOW)
+
+    def test_databases_before_daily_notes_have_no_notes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "tt.db"
+            create_database(database)
+            self.assertEqual(DEPLOY.database_state(database)["daily_notes"], [])
+
     def test_task_list_with_a_server_revision_fails(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "tt.db"
@@ -387,6 +413,8 @@ class PreflightTests(unittest.TestCase):
                  "worklogs": [["worklog-1", "task-1"]]}
         self.assertEqual(DEPLOY.describe_changes(before, after), "tasks: 1 removed, 1 added, 1 changed")
         self.assertEqual(DEPLOY.describe_changes(before, before), "")
+        noted = {**after, "daily_notes": [["task-1/2026-10-16", "Reviewed"]]}
+        self.assertEqual(DEPLOY.describe_changes(after, noted), "daily_notes: 1 added")
 
 
 class DeployTests(unittest.TestCase):
