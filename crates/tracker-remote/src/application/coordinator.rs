@@ -1,4 +1,9 @@
 use tracker_application::timestamps::canonical_worklog;
+use tracker_domain::{DailyNote, DailyNoteText, NoteDate};
+use tracker_protocol::{DailyNotesDto, SaveDailyNoteRequest};
+
+use super::daily_notes::{daily_note_result, decode_daily_notes};
+use super::error::map_write_error;
 
 use super::{
     ApplicationError, ApplicationFailureCategory, ArchiveInactiveTasksRequest,
@@ -557,6 +562,61 @@ impl RemoteApplication {
             .split_worklog(&mut self.session, &expected, &body)
             .await;
         self.finish_mutation(result, Recovery::Tracking).await
+    }
+
+    /// Every note stored for the day, ordered by task ID.
+    ///
+    /// A server without daily notes answers with a bare 404, which is
+    /// reported as a server that needs an update.
+    pub async fn daily_notes(
+        &mut self,
+        date: NoteDate,
+    ) -> Result<Vec<DailyNote>, ApplicationError> {
+        self.session
+            .ensure_version()
+            .await
+            .map_err(|error| map_application_error(&error, None))?;
+        let dto: DailyNotesDto = self
+            .session
+            .read(&format!("v1/daily-notes/{date}"))
+            .await
+            .map_err(|error| map_write_error(&error, None))?;
+        let notes = decode_daily_notes(dto, date)?;
+        self.session.confirmed();
+        Ok(notes)
+    }
+
+    /// Stores, replaces or deletes the task's note for the day while the
+    /// stored text still equals `expected`. Notes have no cached state, so a
+    /// failed save needs no recovery read.
+    pub async fn save_daily_note(
+        &mut self,
+        task_id: TaskId,
+        date: NoteDate,
+        expected: Option<&DailyNoteText>,
+        text: Option<&DailyNoteText>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<Option<DailyNote>, ApplicationError> {
+        self.session.begin_command();
+        let body = SaveDailyNoteRequest {
+            expected_text: expected.map(|text| text.as_str().to_owned()),
+            text: text.map_or_else(String::new, |text| text.as_str().to_owned()),
+            occurred_at: canonical(occurred_at),
+            guard: Self::guard(),
+        };
+        let note = self
+            .session
+            .mutation(
+                reqwest::Method::PUT,
+                &format!("v1/daily-notes/{date}/{task_id}"),
+                &body,
+                &body.guard,
+                None,
+                |result| daily_note_result(result, task_id, date, text),
+            )
+            .await?;
+        self.session.confirmed();
+        Ok(note)
     }
 
     pub async fn correct_worklog(
