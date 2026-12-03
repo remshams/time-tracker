@@ -26,6 +26,9 @@ public final class TaskCatalogStore: ChangeGuardedStore {
     /// Loads the selected task's history after the user changed the tab or the selection. `TrackerFeatures` sets it
     /// once, after it creates the history store, which needs this store.
     @ObservationIgnored var reloadHistory: @MainActor () -> Void = {}
+    /// Runs each time the user or a follow-up asks to see a task, also the one already selected, so the detail area
+    /// can leave a page that covers the task, such as today's notes. `TrackerFeatures` sets it.
+    @ObservationIgnored var taskShown: @MainActor () -> Void = {}
     private let orderRepository: (any TaskOrderRepository)?
 
     /// Starts with the saved order, or the default order without a repository.
@@ -48,8 +51,10 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         if switchTab(to: newTab) { reloadHistory() }
     }
 
-    /// Selects `taskID`, or no task, and reloads the history when the selection changed.
+    /// Selects `taskID`, or no task, and reloads the history when the selection changed. Selecting a task shows it,
+    /// also when it was selected already.
     public func select(_ taskID: String?) {
+        if taskID != nil { taskShown() }
         if switchSelection(to: taskID) { reloadHistory() }
     }
 
@@ -64,6 +69,7 @@ public final class TaskCatalogStore: ChangeGuardedStore {
     /// changed. The reload before this call may have failed. The catalog then doesn't hold the task, so `created`
     /// decides the tab, and that tab restores its remembered selection or its first task.
     func showTask(_ created: TaskItem) {
+        taskShown()
         let confirmed = tasks.first { $0.id == created.id } ?? created
         let changedTab = switchTab(to: confirmed.archived ? .archived : .active)
         let changedSelection = switchSelection(to: created.id)
