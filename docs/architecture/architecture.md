@@ -281,6 +281,8 @@ such as `Features/WorklogCorrection` in both targets.
   day and row copies that `DayCopyFormatter` in `TaskCopying` writes. It loads
   the notes when the day changes, when the notes page or Quick Track opens, and
   after a save, and `TrackerSync` hands it each task list after the daily totals.
+  A failed read goes to `TrackerSync` through a closure, like the history's; a
+  failed save only shows on its draft.
   Quick Track reads the notes for its rows and saves and copies through the store
   from its note card
   ([ADR 0047](adr/0047-keep-a-daily-note-per-task-and-local-date.md)).
