@@ -21,7 +21,7 @@ public struct DayCopyRow: Equatable, Sendable {
     }
 
     /// The text a copy puts on the pasteboard: the cells separated by tabs.
-    public var text: String { DayCopyFormatter.row(self) }
+    public var text: String { cells.joined(separator: "\t") }
 
     /// The cells with arrows between them, for showing what a copy pastes, such as
     /// "Code review ⇥ 1h 30m ⇥ Reviewed the PR". A row without a note ends after its duration.
@@ -33,16 +33,12 @@ public struct DayCopyRow: Equatable, Sendable {
 /// Writes the rows a day copy puts on the pasteboard, in the format the desktop clients share (ADR 0047): one line
 /// per task with the cells `name ⇥ rounded duration ⇥ note`, and no line break after the last row.
 enum DayCopyFormatter {
-    static func row(_ row: DayCopyRow) -> String {
-        row.cells.joined(separator: "\t")
-    }
-
     static func day(_ rows: [DayCopyRow]) -> String {
-        rows.map(row).joined(separator: "\n")
+        rows.map(\.text).joined(separator: "\n")
     }
 
-    /// The rounded duration of a copied row: the nearest quarter hour, or "0m" while the time isn't known.
-    static func duration(_ duration: TimeInterval?) -> String {
+    /// The rounded duration of a copied row: the nearest quarter hour, or "0m" for a time it can't round.
+    static func duration(_ duration: TimeInterval) -> String {
         TaskCopyFormatter.rounded(duration) ?? "0m"
     }
 

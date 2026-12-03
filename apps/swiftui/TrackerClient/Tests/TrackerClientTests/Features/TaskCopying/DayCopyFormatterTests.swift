@@ -14,7 +14,7 @@ final class DayCopyFormatterTests: XCTestCase {
         for (seconds, text) in cases {
             XCTAssertEqual(DayCopyFormatter.duration(seconds), text, "\(seconds) seconds")
         }
-        XCTAssertEqual(DayCopyFormatter.duration(nil), "0m", "An unknown time copies as no time.")
+        XCTAssertEqual(DayCopyFormatter.duration(.infinity), "0m", "A time it can't round copies as no time.")
     }
 
     func testJoinsNoteLinesWithSemicolons() async {
