@@ -77,19 +77,13 @@ public final class DailyNotesStore: ChangeGuardedStore {
         refresh()
     }
 
-    /// Forgets the previous connection's notes and drafts. The next task list loads the new connection's notes.
+    /// Forgets the previous connection's drafts and drops its pending read. Without a date, the task list that
+    /// `TrackerSync` hands in right after this drops the notes and loads the new connection's.
     func acceptConnection() {
         revision += 1
         set(\.drafts, [:])
         set(\.focusedTaskID, nil)
         set(\.date, nil)
-        set(\.day, nil)
-        set(\.notes, [:])
-        set(\.notesLoaded, false)
-        set(\.isLoading, false)
-        set(\.loadError, nil)
-        set(\.rows, [])
-        set(\.summary, .empty)
     }
 
     /// Updates the rows and, when a new day started, switches to it and loads its notes. While a draft is open the
