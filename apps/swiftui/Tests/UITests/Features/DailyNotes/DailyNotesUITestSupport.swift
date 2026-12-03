@@ -3,7 +3,6 @@ import XCTest
 
 /// Today's notes as `tt-cli notes get` returns them.
 struct FixtureNotes: Decodable {
-    let date: String
     let notes: [Note]
 
     struct Note: Decodable {
