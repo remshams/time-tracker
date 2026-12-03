@@ -580,6 +580,8 @@ impl RemoteApplication {
             .session
             .read(&format!("v1/daily-notes/{date}"))
             .await
+            // The write mapping also turns a bare 404 into "update the server",
+            // which is what a server without daily notes answers.
             .map_err(|error| map_write_error(&error, None))?;
         let notes = decode_daily_notes(dto, date)?;
         self.session.confirmed();

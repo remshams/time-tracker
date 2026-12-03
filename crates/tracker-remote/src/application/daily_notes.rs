@@ -8,10 +8,7 @@ use super::{ApplicationError, protocol_failure};
 /// Rebuilds note text and rejects text that the server should have stored
 /// in normalized form.
 fn decode_text(raw: &str) -> Result<DailyNoteText, ApplicationError> {
-    match DailyNoteText::new(raw) {
-        Ok(text) if text.as_str() == raw => Ok(text),
-        _ => Err(protocol_failure("invalid daily note text")),
-    }
+    DailyNoteText::from_normalized(raw).map_err(|_| protocol_failure("invalid daily note text"))
 }
 
 fn decode_task_id(raw: &str) -> Result<TaskId, ApplicationError> {
