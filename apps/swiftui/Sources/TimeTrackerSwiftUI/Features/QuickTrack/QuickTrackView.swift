@@ -36,8 +36,11 @@ struct QuickTrackView: View {
             }
             .frame(width: QuickTrackLayout.width)
             .glassEffect(.regular, in: .rect(cornerRadius: CornerRadius.large))
-            ToastPresenter(toast: store.toasts.current, dismiss: store.dismissToast)
-                .frame(maxWidth: QuickTrackLayout.width)
+            // Only a shown toast takes room, so the panel keeps its size without one.
+            if store.toasts.current != nil {
+                ToastPresenter(toast: store.toasts.current, dismiss: store.dismissToast)
+                    .frame(maxWidth: QuickTrackLayout.width)
+            }
         }
         .onAppear { searchFocused = true }
         .onChange(of: store.isPresented) { _, isPresented in
