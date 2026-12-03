@@ -99,9 +99,12 @@ class DailyNotesUITests: TrackerUITestCase {
             app.typeKey("c", modifierFlags: [.command, .shift])
             waitForPasteboard("Written task\t30m\tLine one; Line two\nMissing task\t0m\t")
 
-            noteRow(missing).hover()
+            // A hidden row copy button is disabled, so keyboard focus skips it.
             let copyRow = element("daily-notes.copy-row.\(missing.id)")
             XCTAssertTrue(copyRow.waitForExistence(timeout: timeout))
+            XCTAssertFalse(copyRow.isEnabled)
+            noteRow(missing).hover()
+            waitUntil("The row copy button is enabled while the row is hovered") { copyRow.isEnabled }
             copyRow.click()
             waitForPasteboard("Missing task\t0m\t")
         }
