@@ -156,3 +156,12 @@ fn invalid_note_text_is_rejected_before_the_database_is_opened() {
     assert_eq!(missing.code, "operation_failed");
     assert_eq!(missing.message, "Task not found");
 }
+
+#[test]
+fn dates_outside_the_padded_form_are_rejected_by_the_parser() {
+    use clap::Parser;
+    for date in ["+10000-01-01", "-0001-06-01", "2026-1-02"] {
+        let parsed = crate::Cli::try_parse_from(["tt-cli", "notes", "get", "--date", date]);
+        assert!(parsed.is_err(), "{date}");
+    }
+}
