@@ -289,10 +289,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
 
     private func saveNoteNow() async -> Bool {
         guard let taskID = noteTaskID else { return false }
-        let saved = await dailyNotes.saveDraft(taskID)
-        // A draft that changed during the save stays open, and so does its card.
-        if saved && cardTaskID == taskID && dailyNotes.drafts[taskID] == nil { set(\.cardTaskID, nil) }
-        return saved
+        // A saved draft closes, and its card with it; one that changed during the save stays open with its card.
+        return await dailyNotes.saveDraft(taskID)
     }
 
     /// ⌘D in the list: the highlighted task's row in the day copy format, or `nil` for a task without time today.
