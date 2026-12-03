@@ -97,7 +97,7 @@ public:
     // Saves the draft, then edits `taskId`.
     Q_INVOKABLE void moveTo(const QString &taskId);
     // Sends the draft with the note the user saw as the expected one. The same text again
-    // only closes the draft.
+    // only closes the draft. A draft over the limit gets a save error instead.
     Q_INVOKABLE void save();
     // Saves, then copies the task's row.
     Q_INVOKABLE void saveAndCopy();
@@ -139,6 +139,8 @@ private:
     void beginDraft(const QString &taskId);
     void endDraft();
     void finishRead(int generation, const QDate &date, const BridgeReply &reply);
+    // Starts a save that edits `nextTaskId` or copies the row once it succeeds.
+    void saveThen(const QString &nextTaskId, bool copy);
     void finishSave(int generation, const BridgeReply &reply);
     // Closes the draft after it was stored or found unchanged, then runs what was waiting for
     // the save.

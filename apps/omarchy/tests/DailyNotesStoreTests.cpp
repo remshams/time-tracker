@@ -494,6 +494,22 @@ private slots:
         QVERIFY(f.notes.editingTaskId().isEmpty());
     }
 
+    void aMoveOverTheLimitSaysWhyAndForgetsTheRow() {
+        Fixture f;
+        f.load();
+        f.notes.edit("a");
+        f.notes.setDraft(repeated(2001));
+        f.notes.moveTo("c");
+        QCOMPARE(f.notes.editingTaskId(), QStringLiteral("a"));
+        QCOMPARE(f.notes.saveError(), QStringLiteral("A note can have at most 2,000 characters."));
+        QCOMPARE(f.gateway.count("saveDailyNote"), 0);
+        // The next save doesn't jump to the row asked for before.
+        f.notes.setDraft("Moved");
+        f.notes.save();
+        QVERIFY(f.gateway.respond("saveDailyNote", savedReply("a", "Moved")));
+        QVERIFY(f.notes.editingTaskId().isEmpty());
+    }
+
     void advanceWithoutRowsDoesNothing() {
         Fixture f;
         f.report({});
@@ -619,6 +635,32 @@ private slots:
         QVERIFY(f.copied.isEmpty());
         f.gateway.respond("saveDailyNote", savedReply("b", "Reviewed\nLeft comments"));
         QCOMPARE(f.copied, QStringList({"Code review\t1h 30m\tReviewed; Left comments"}));
+    }
+
+    void saveAndCopyOverTheLimitSaysWhyAndForgetsTheCopy() {
+        Fixture f;
+        f.load();
+        f.notes.edit("b");
+        f.notes.setDraft(repeated(2001));
+        f.notes.saveAndCopy();
+        QCOMPARE(f.notes.saveError(), QStringLiteral("A note can have at most 2,000 characters."));
+        QCOMPARE(f.gateway.count("saveDailyNote"), 0);
+        f.notes.setDraft("Reviewed");
+        f.notes.save();
+        QVERIFY(f.gateway.respond("saveDailyNote", savedReply("b", "Reviewed")));
+        QVERIFY(f.copied.isEmpty());
+    }
+
+    void saveAndCopyDuringASaveCopiesNothing() {
+        Fixture f;
+        f.load();
+        f.notes.edit("b");
+        f.notes.setDraft("Reviewed");
+        f.notes.save();
+        f.notes.saveAndCopy();
+        QCOMPARE(f.gateway.count("saveDailyNote"), 1);
+        QVERIFY(f.gateway.respond("saveDailyNote", savedReply("b", "Reviewed")));
+        QVERIFY(f.copied.isEmpty());
     }
 
     void saveAndCopyOfAnUnchangedNoteCopiesAtOnce() {

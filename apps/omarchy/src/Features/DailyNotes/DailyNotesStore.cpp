@@ -280,8 +280,6 @@ void DailyNotesStore::beginDraft(const QString &taskId) {
     draft_ = reviewedText_;
     conflict_ = false;
     saveError_.clear();
-    nextTaskId_.clear();
-    copyAfterSave_ = false;
     emit draftChanged();
 }
 
@@ -318,14 +316,28 @@ void DailyNotesStore::moveTo(const QString &taskId) {
         beginDraft(taskId);
         return;
     }
-    nextTaskId_ = taskId;
-    save();
+    saveThen(taskId, false);
 }
 
 void DailyNotesStore::save() {
-    if (!canSave()) {
+    saveThen({}, false);
+}
+
+void DailyNotesStore::saveAndCopy() {
+    saveThen({}, true);
+}
+
+void DailyNotesStore::saveThen(const QString &nextTaskId, bool copy) {
+    if (editingTaskId_.isEmpty() || saving_) {
         return;
     }
+    if (draftLength() > DailyNoteText::maximumLength) {
+        saveError_ = tr("A note can have at most %1 characters.").arg(grouped(DailyNoteText::maximumLength));
+        emit draftChanged();
+        return;
+    }
+    nextTaskId_ = nextTaskId;
+    copyAfterSave_ = copy;
     if (!edited()) {
         afterSave();
         return;
@@ -343,11 +355,6 @@ void DailyNotesStore::save() {
             self->finishSave(generation, reply);
         }
     });
-}
-
-void DailyNotesStore::saveAndCopy() {
-    copyAfterSave_ = !editingTaskId_.isEmpty();
-    save();
 }
 
 void DailyNotesStore::finishSave(int generation, const BridgeReply &reply) {
