@@ -361,6 +361,14 @@ final class DailyNotesStoreTests: XCTestCase {
         store.editNext(after: secondTask.id)
         XCTAssertNil(store.focusedTaskID, "The last row has no next one.")
         XCTAssertNil(store.drafts[secondTask.id], "An unchanged draft closes when the editor moves on.")
+        store.edit(secondTask.id)
+        store.setDraftText("Last", for: secondTask.id)
+        store.editNext(after: secondTask.id)
+        XCTAssertNil(store.focusedTaskID, "Tab from the last row leaves the editor while its save runs.")
+        let last = try await fixture.client.next()
+        XCTAssertEqual(
+            last.operation,
+            .saveNote(task: secondTask.id, date: today, expected: nil, text: "Last", at: "2025-01-01T00:00:00.000Z"))
     }
 
     @MainActor
@@ -486,6 +494,24 @@ final class DailyNotesStoreTests: XCTestCase {
         try await fixture.waitUntil("the save's failure") { !fixture.client.hasPendingRequests }
         XCTAssertEqual(store.drafts[firstTask.id]?.conflict, false, "The old save's failure isn't the new draft's.")
         XCTAssertEqual(store.drafts[firstTask.id]?.text, "New connection")
+    }
+
+    @MainActor
+    func testANewConnectionDropsTheOldNotesAndReadErrorAtOnce() async throws {
+        let fixture = try await started(notes: [note(firstTask, "Old connection")])
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        store.load()
+        let request = try await fixture.client.next()
+        try await fixture.update("the failure") {
+            request.fail(BridgeFailure(message: "The server needs an update for daily notes."))
+        } until: {
+            store.loadError != nil
+        }
+        store.acceptConnection()
+        XCTAssertEqual(store.notes, [:])
+        XCTAssertFalse(store.notesLoaded)
+        XCTAssertNil(store.loadError)
     }
 
     @MainActor
