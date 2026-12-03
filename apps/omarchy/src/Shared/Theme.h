@@ -21,6 +21,8 @@ class Theme : public QObject {
     Q_PROPERTY(QColor textFaint READ textFaint NOTIFY changed)
     Q_PROPERTY(QColor accent READ accent NOTIFY changed)
     Q_PROPERTY(QColor danger READ danger NOTIFY changed)
+    // Something close to a limit, such as a note near its maximum length.
+    Q_PROPERTY(QColor warning READ warning NOTIFY changed)
     // A task without a note today, and a day whose tasks all have one.
     Q_PROPERTY(QColor noteMissing READ noteMissing NOTIFY changed)
     Q_PROPERTY(QColor noteComplete READ noteComplete NOTIFY changed)
@@ -44,7 +46,9 @@ public:
     QColor textDim() const { return color("light_foreground"); }
     QColor textFaint() const { return color("dark_foreground"); }
     QColor accent() const { return color("accent"); }
+    // Errors and failed actions, such as a note that wasn't saved.
     QColor danger() const { return color("red"); }
+    QColor warning() const { return color("orange"); }
     // Roles of their own, so a view never asks for a task color to mark a note. They take the
     // theme's orange and green slots, like the approved designs.
     QColor noteMissing() const { return color("orange"); }

@@ -252,6 +252,13 @@ private slots:
         QCOMPARE(theme.noteComplete(), QColor("#000003"));
     }
 
+    void warningUsesTheOrangeSlot() {
+        QTemporaryDir dir;
+        writeFile(colorsPath(dir.path()), QStringLiteral("orange = \"#000004\"\n"));
+        Theme theme(dir.path(), 0);
+        QCOMPARE(theme.warning(), QColor("#000004"));
+    }
+
     void noteColorsFallBackWhenTheThemeLeavesThemOut() {
         QTemporaryDir dir;
         Theme theme(dir.path() + QStringLiteral("/missing"), 0);

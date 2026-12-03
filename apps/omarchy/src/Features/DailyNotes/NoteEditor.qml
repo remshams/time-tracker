@@ -90,7 +90,7 @@ ColumnLayout {
         horizontalAlignment: Text.AlignRight
         text: dailyNotes.counterText
         font.pixelSize: Tokens.text.caption
-        color: dailyNotes.canSave || dailyNotes.saving ? theme.noteMissing : theme.danger
+        color: dailyNotes.canSave || dailyNotes.saving ? theme.warning : theme.danger
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }
@@ -99,8 +99,8 @@ ColumnLayout {
         visible: dailyNotes.conflict
         Layout.fillWidth: true
         implicitHeight: conflictRow.implicitHeight + 2 * Tokens.spacing.medium
-        color: Qt.alpha(theme.noteMissing, Tokens.emphasis.noteTint)
-        border.color: theme.noteMissing
+        color: Qt.alpha(theme.danger, Tokens.emphasis.noteTint)
+        border.color: theme.danger
         border.width: Tokens.border.hairline
         radius: theme.radius
 
@@ -114,7 +114,7 @@ ColumnLayout {
             Txt {
                 // The Nerd Font warning sign.
                 text: ""
-                color: theme.noteMissing
+                color: theme.danger
             }
             Txt {
                 Layout.fillWidth: true
