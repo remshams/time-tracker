@@ -2,7 +2,8 @@ use chrono::{NaiveDate, TimeZone, Utc};
 use clap::Parser;
 
 use crate::args::{Cli, Command, Preset};
-use crate::reports::{preset_dates, range, select_timezone};
+use crate::reports::{preset_dates, range};
+use crate::timezone::select_timezone;
 
 fn date(value: &str) -> NaiveDate {
     value.parse().unwrap()
