@@ -31,6 +31,8 @@ ApplicationWindow {
             keys.forceActiveFocus()
     }
     function openNotes() {
+        // A `w` still waiting for a save would open its dialog over the page.
+        noteDialog.waitingForSave = false
         window.historyFocused = false
         window.notesOpen = true
         notesPage.open()
