@@ -21,6 +21,9 @@ class Theme : public QObject {
     Q_PROPERTY(QColor textFaint READ textFaint NOTIFY changed)
     Q_PROPERTY(QColor accent READ accent NOTIFY changed)
     Q_PROPERTY(QColor danger READ danger NOTIFY changed)
+    // A task without a note today, and a day whose tasks all have one.
+    Q_PROPERTY(QColor noteMissing READ noteMissing NOTIFY changed)
+    Q_PROPERTY(QColor noteComplete READ noteComplete NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
     Q_PROPERTY(QString fontFamily READ fontFamily CONSTANT)
 public:
@@ -42,6 +45,10 @@ public:
     QColor textFaint() const { return color("dark_foreground"); }
     QColor accent() const { return color("accent"); }
     QColor danger() const { return color("red"); }
+    // Roles of their own, so a view never asks for a task color to mark a note. They take the
+    // theme's orange and green slots, like the approved designs.
+    QColor noteMissing() const { return color("orange"); }
+    QColor noteComplete() const { return color("green"); }
     int radius() const { return radius_; }
     QString fontFamily() const;
 
