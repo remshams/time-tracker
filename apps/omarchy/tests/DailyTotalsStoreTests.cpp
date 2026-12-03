@@ -121,12 +121,31 @@ private slots:
         QCOMPARE(f.totals.totalSeconds(), 660);
     }
 
-    void equalTimesKeepTheCatalogOrder() {
+    void equalTimesFollowTheNameThenTheId() {
         Fixture f;
-        f.totals.accept(report("2026-11-10T12:00:00.000Z", {{"a", 60 * second}, {"b", 60 * second}}));
+        // The catalog lists the most recently started task first, the reverse of the expected order.
+        TaskItem alpha = item("a", "Alpha");
+        alpha.latestStart = utc("2026-11-10T08:00:00.000Z");
+        TaskItem beta = item("b", "Beta");
+        beta.latestStart = utc("2026-11-10T09:00:00.000Z");
+        TaskItem gamma = item("c", "Beta");
+        gamma.latestStart = utc("2026-11-10T10:00:00.000Z");
+        f.catalog.accept({alpha, beta, gamma});
+        f.totals.accept(
+            report("2026-11-10T12:00:00.000Z", {{"a", 60 * second}, {"b", 60 * second}, {"c", 60 * second}}));
         const QVariantList shares = f.totals.shares();
         QCOMPARE(shares.at(0).toMap().value("taskId").toString(), QStringLiteral("a"));
         QCOMPARE(shares.at(1).toMap().value("taskId").toString(), QStringLiteral("b"));
+        QCOMPARE(shares.at(2).toMap().value("taskId").toString(), QStringLiteral("c"));
+        QCOMPARE(f.totals.leaderTaskId(), QStringLiteral("a"));
+    }
+
+    void byTimeTodayPutsMoreTimeFirst() {
+        const QList<TaskItem> ordered = DailyTotalsStore::byTimeToday(
+            {item("a", "Alpha"), item("b", "Beta"), item("c", "Gamma")}, {{"a", 60}, {"b", 120}, {"c", 90}});
+        QCOMPARE(ordered.at(0).id, QStringLiteral("b"));
+        QCOMPARE(ordered.at(1).id, QStringLiteral("c"));
+        QCOMPARE(ordered.at(2).id, QStringLiteral("a"));
     }
 
     void leaderIsTheLargestShare() {
