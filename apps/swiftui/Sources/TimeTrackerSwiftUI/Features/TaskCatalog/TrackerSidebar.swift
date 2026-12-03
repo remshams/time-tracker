@@ -17,10 +17,7 @@ struct TrackerSidebar: View {
     private var selectionBinding: Binding<String?> {
         Binding(
             get: { notes.isPageOpen ? nil : catalog.selectedTaskID },
-            set: { taskID in
-                guard let taskID else { return }
-                catalog.select(taskID)
-            })
+            set: { catalog.select($0) })
     }
 
     var body: some View {
