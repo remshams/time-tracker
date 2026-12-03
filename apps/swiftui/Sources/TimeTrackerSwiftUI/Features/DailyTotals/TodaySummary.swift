@@ -1,8 +1,9 @@
 import SwiftUI
 import TrackerClient
 
-/// The top of the sidebar: today's total across all tasks, one bar that splits it by task, and a readout that names
-/// the hovered or selected task and its share. Clicking a segment shows its task, on the other tab if needed.
+/// The top of the sidebar: today's total across all tasks, one bar that splits it by task, a readout that names the
+/// hovered or selected task and its share, and the line that opens today's notes. Clicking a segment shows its task, on
+/// the other tab if needed.
 struct TodaySummary: View {
     @Environment(DailyTotalsStore.self) private var dailyTotals
     @Environment(TaskCatalogStore.self) private var catalog
@@ -17,6 +18,9 @@ struct TodaySummary: View {
             heading
             DailyTotalsBar(shares: shares, selected: selected, hovered: $hovered)
             readout(shares.first { $0.id == hovered } ?? shares.first { $0.id == selected })
+            DailyNotesLine()
+                // The line's highlight reaches past the text, like a sidebar row's.
+                .padding(.horizontal, -Spacing.small)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .help(dailyTotals.totalsExplanation)
@@ -81,6 +85,7 @@ private struct DailyTotalsBar: View {
     let selected: String?
     @Binding var hovered: String?
     @Environment(TaskCatalogStore.self) private var catalog
+    @Environment(DailyNotesStore.self) private var notes
 
     private static let height: CGFloat = 8
     /// The selected task's segment. The bar keeps this height, so selecting a task doesn't move the list.
@@ -113,6 +118,7 @@ private struct DailyTotalsBar: View {
         let color = ColorRole.task(TaskColor.forTaskID(share.taskID))
         let isSelected = share.id == selected
         return Button {
+            notes.closePage()
             catalog.showTask(id: share.taskID)
         } label: {
             RoundedRectangle(cornerRadius: CornerRadius.small, style: .continuous)
