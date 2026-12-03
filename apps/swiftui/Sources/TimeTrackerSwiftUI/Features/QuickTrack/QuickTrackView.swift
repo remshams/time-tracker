@@ -36,14 +36,8 @@ struct QuickTrackView: View {
             }
             .frame(width: QuickTrackLayout.width)
             .glassEffect(.regular, in: .rect(cornerRadius: CornerRadius.large))
-            if let toast = store.toast {
-                ToastView(text: toast.text)
-                    .frame(maxWidth: QuickTrackLayout.width)
-                    .task(id: toast.id) {
-                        try? await Task.sleep(for: ToastView.duration)
-                        store.dismissToast(toast)
-                    }
-            }
+            ToastPresenter(toast: store.toasts.current, dismiss: store.dismissToast)
+                .frame(maxWidth: QuickTrackLayout.width)
         }
         .onAppear { searchFocused = true }
         .onChange(of: store.isPresented) { _, isPresented in
