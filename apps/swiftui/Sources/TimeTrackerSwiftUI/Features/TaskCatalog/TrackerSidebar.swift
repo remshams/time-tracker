@@ -13,12 +13,12 @@ struct TrackerSidebar: View {
     }
 
     /// While today's notes show, no task row is selected, so clicking any task, also the selected one, shows it again.
+    /// Selecting closes the notes page through the catalog.
     private var selectionBinding: Binding<String?> {
         Binding(
             get: { notes.isPageOpen ? nil : catalog.selectedTaskID },
             set: { taskID in
                 guard let taskID else { return }
-                notes.closePage()
                 catalog.select(taskID)
             })
     }
