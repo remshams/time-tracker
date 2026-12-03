@@ -14,9 +14,10 @@ class TrackingStore;
 class WorklogHistoryStore;
 
 // Decides when the app reads: after connecting, after every write, at midnight and on a
-// 30-second poll so changes from other clients show up. Today's notes reload after every
-// successful read. One read runs at a time; a
-// request during a read runs once more when it ends.
+// 30-second poll so changes from other clients show up. One overview read runs at a time; a
+// request during a read runs once more when it ends. Every successful overview read also
+// starts a read of today's notes. That read runs on its own, so the next overview read can
+// start while it still runs; DailyNotesStore keeps its own reads to one at a time.
 class TrackerSync : public QObject {
     Q_OBJECT
 public:
