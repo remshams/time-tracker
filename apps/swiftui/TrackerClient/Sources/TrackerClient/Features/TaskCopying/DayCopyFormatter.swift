@@ -42,11 +42,11 @@ enum DayCopyFormatter {
         TaskCopyFormatter.rounded(duration) ?? "0m"
     }
 
-    static func cell(_ text: String) -> String {
+    fileprivate static func cell(_ text: String) -> String {
         text.replacingOccurrences(of: "\t", with: " ")
     }
 
-    static func noteCell(_ text: String) -> String {
+    fileprivate static func noteCell(_ text: String) -> String {
         cell(text).replacingOccurrences(of: "\n", with: "; ")
     }
 }
