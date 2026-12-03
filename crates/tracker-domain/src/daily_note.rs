@@ -29,12 +29,14 @@ impl NoteDate {
 impl FromStr for NoteDate {
     type Err = NoteDateError;
 
-    /// Accepts only the zero-padded `YYYY-MM-DD` form, so each day has
-    /// exactly one text form and one storage key.
+    /// Accepts only the zero-padded `YYYY-MM-DD` form with a four-digit
+    /// year, so each day has exactly one text form and one storage key.
     fn from_str(raw: &str) -> Result<Self, Self::Err> {
         let date = NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| NoteDateError)?;
         let date = Self(date);
-        if date.to_string() == raw {
+        // Four-digit years only, so the key always has the ten-character form
+        // that storage checks.
+        if raw.len() == 10 && date.to_string() == raw {
             Ok(date)
         } else {
             Err(NoteDateError)
@@ -185,6 +187,8 @@ mod tests {
             "2026-12-02T00:00:00",
             " 2026-12-02",
             "",
+            "+10000-01-01",
+            "-0001-06-01",
         ] {
             assert_eq!(raw.parse::<NoteDate>(), Err(NoteDateError), "{raw:?}");
         }
