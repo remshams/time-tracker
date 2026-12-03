@@ -4,8 +4,8 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "../../Shared"
 
-// The editor of the store's draft, with the length counter, the conflict message and the save
-// error under it. The page and the note dialog both use it and decide what the keys do.
+// The editor of the store's draft, with the length counter, the conflict message, a failed
+// read after a conflict and the save error under it. The page and the note dialog both use it and decide what the keys do.
 ColumnLayout {
     id: root
 
@@ -135,6 +135,18 @@ ColumnLayout {
                 }
             }
         }
+    }
+
+    // The page shows a failed read in its header; the note dialog has only this line.
+    Txt {
+        visible: dailyNotes.conflict && dailyNotes.loadError.length > 0
+        Layout.fillWidth: true
+        text: qsTr("Notes could not be read: %1").arg(dailyNotes.loadError)
+        color: theme.danger
+        wrapMode: Text.Wrap
+        elide: Text.ElideNone
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: text
     }
 
     Txt {

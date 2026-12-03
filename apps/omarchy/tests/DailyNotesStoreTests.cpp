@@ -386,6 +386,27 @@ private slots:
         QCOMPARE(f.gateway.lastArgs("saveDailyNote").at(2), QStringLiteral("Written elsewhere"));
     }
 
+    void aFailedReloadAfterAConflictKeepsTheConflictAndReportsTheReadError() {
+        Fixture f;
+        f.load();
+        f.notes.edit("b");
+        f.notes.setDraft("Mine");
+        f.notes.save();
+        f.gateway.respond("saveDailyNote", BridgeReply::failure("The note changed", "note_changed"));
+        f.gateway.respond("dailyNotes", notesReply({}));
+        f.notes.reloadAfterConflict();
+        QVERIFY(f.gateway.respond("dailyNotes", BridgeReply::failure("Server unreachable")));
+        // The editor shows both, and Reload can be pressed again.
+        QVERIFY(f.notes.conflict());
+        QCOMPARE(f.notes.loadError(), QStringLiteral("Server unreachable"));
+        QCOMPARE(f.notes.draft(), QStringLiteral("Mine"));
+        f.notes.reloadAfterConflict();
+        QVERIFY(f.gateway.respond("dailyNotes", notesReply({note("b", "Written elsewhere")})));
+        QVERIFY(!f.notes.conflict());
+        QVERIFY(f.notes.loadError().isEmpty());
+        QCOMPARE(f.notes.draft(), QStringLiteral("Written elsewhere"));
+    }
+
     void aPlainReloadKeepsTheDraft() {
         Fixture f;
         f.load();
