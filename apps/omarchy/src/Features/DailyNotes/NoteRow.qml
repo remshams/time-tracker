@@ -18,8 +18,6 @@ Item {
     readonly property string note: task.note ?? ""
 
     signal editRequested(string taskId)
-    signal discarded
-    signal copyDayRequested
     // The editor appeared; the page scrolls it into view.
     signal editorShown
 
@@ -157,12 +155,9 @@ Item {
                     taskName: row.task.name ?? ""
                     onSaveRequested: dailyNotes.save()
                     onSaveAndCopyRequested: dailyNotes.saveAndCopy()
-                    onDiscardRequested: {
-                        dailyNotes.discard()
-                        row.discarded()
-                    }
+                    onDiscardRequested: dailyNotes.discard()
                     onAdvanceRequested: step => dailyNotes.advance(step)
-                    onCopyDayRequested: row.copyDayRequested()
+                    onCopyDayRequested: dailyNotes.copyDay()
                 }
                 onLoaded: {
                     item.focusEditor()

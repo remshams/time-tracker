@@ -34,7 +34,6 @@ ColumnLayout {
         radius: theme.radius
 
         ScrollView {
-            id: scroll
             anchors.fill: parent
             anchors.margins: Tokens.border.focus
             clip: true

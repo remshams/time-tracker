@@ -94,7 +94,6 @@ FocusScope {
 
             // The primary action, filled with the accent like a dialog's primary button.
             Rectangle {
-                id: copyDay
                 visible: dailyNotes.totalCount > 0
                 Layout.alignment: Qt.AlignTop
                 implicitWidth: copyLabel.implicitWidth + 2 * Tokens.spacing.large
@@ -169,8 +168,6 @@ FocusScope {
                         id: noteRow
                         width: column.width
                         onEditRequested: taskId => dailyNotes.moveTo(taskId)
-                        onDiscarded: root.forceActiveFocus()
-                        onCopyDayRequested: dailyNotes.copyDay()
                         onEditorShown: root.ensureVisible(noteRow)
                     }
                 }
