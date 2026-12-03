@@ -103,6 +103,9 @@ public:
     // Saves, then copies the task's row.
     Q_INVOKABLE void saveAndCopy();
     Q_INVOKABLE void discard();
+    // The notes page closes: an unchanged draft ends and a changed one is saved. A draft that
+    // fails to save stays open, and the page shows it when it opens again.
+    Q_INVOKABLE void leave();
     // After a conflict: reads the notes and puts the stored note into the draft.
     Q_INVOKABLE void reloadAfterConflict();
 

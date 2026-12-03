@@ -39,6 +39,8 @@ ApplicationWindow {
         if (!window.notesOpen)
             return
         window.notesOpen = false
+        // The hidden draft would keep the page on its date and `w` on its task.
+        dailyNotes.leave()
         keys.forceActiveFocus()
     }
     function rename(taskId) {

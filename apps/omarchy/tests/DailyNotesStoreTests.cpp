@@ -289,6 +289,58 @@ private slots:
         QCOMPARE(saved.count(), 1);
     }
 
+    void leavingEndsAnUnchangedDraft() {
+        Fixture f;
+        f.load({note("a", "Moved")});
+        f.notes.edit("a");
+        f.notes.leave();
+        QVERIFY(f.notes.editingTaskId().isEmpty());
+        QCOMPARE(f.gateway.count("saveDailyNote"), 0);
+    }
+
+    void leavingSavesAChangedDraft() {
+        Fixture f;
+        f.load();
+        f.notes.edit("a");
+        f.notes.setDraft("Moved");
+        f.notes.leave();
+        QVERIFY(f.notes.saving());
+        QVERIFY(f.gateway.respond("saveDailyNote", savedReply("a", "Moved")));
+        QVERIFY(f.notes.editingTaskId().isEmpty());
+        QCOMPARE(f.notes.row("a").value("note").toString(), QStringLiteral("Moved"));
+    }
+
+    void leavingKeepsADraftThatFailedToSave() {
+        Fixture f;
+        f.load();
+        f.notes.edit("a");
+        f.notes.setDraft("Moved");
+        f.notes.leave();
+        QVERIFY(f.gateway.respond("saveDailyNote", BridgeReply::failure("The note changed", "note_changed")));
+        QCOMPARE(f.notes.editingTaskId(), QStringLiteral("a"));
+        QCOMPARE(f.notes.draft(), QStringLiteral("Moved"));
+        QVERIFY(f.notes.conflict());
+    }
+
+    void leavingWithoutADraftDoesNothing() {
+        Fixture f;
+        f.load();
+        QSignalSpy saved(&f.notes, &DailyNotesStore::saved);
+        f.notes.leave();
+        QCOMPARE(saved.count(), 0);
+        QCOMPARE(f.gateway.count("saveDailyNote"), 0);
+    }
+
+    void leavingAfterMidnightMovesToTheNewDay() {
+        Fixture f;
+        f.test.advanceTo("2026-11-10T22:50:00.000Z");
+        f.load();
+        f.notes.edit("b");
+        f.test.advanceTo("2026-11-10T23:05:00.000Z");
+        f.notes.leave();
+        QCOMPARE(f.notes.date(), QStringLiteral("2026-11-11"));
+    }
+
     void aDraftStartedBeforeTheFirstReadTakesTheStoredNote() {
         Fixture f;
         f.notes.reload();

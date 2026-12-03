@@ -417,6 +417,17 @@ void DailyNotesStore::discard() {
     }
 }
 
+void DailyNotesStore::leave() {
+    if (editingTaskId_.isEmpty() || saving_) {
+        return;
+    }
+    if (edited()) {
+        save();
+        return;
+    }
+    discard();
+}
+
 void DailyNotesStore::reloadAfterConflict() {
     resetDraftOnRead_ = true;
     reload();
