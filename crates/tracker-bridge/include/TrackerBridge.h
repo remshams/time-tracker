@@ -32,6 +32,8 @@ char *tt_bridge_search_tasks(Bridge *bridge, const char *query);
 char *tt_bridge_move_worklog(Bridge *bridge, const char *worklog_id, const char *expected_task_id, const char *expected_start, const char *expected_end, const char *destination_task_id);
 char *tt_bridge_split_worklog_at(Bridge *bridge, const char *worklog_id, const char *expected_task_id, const char *expected_start, const char *expected_end, const char *split_at, const char *moved_half, const char *destination_task_id, const char *occurred_at);
 char *tt_bridge_delete_worklog(Bridge *bridge, const char *worklog_id, const char *expected_task_id, const char *expected_start, const char *expected_end);
+char *tt_bridge_daily_notes(Bridge *bridge, const char *date);
+char *tt_bridge_save_daily_note_at(Bridge *bridge, const char *task_id, const char *date, const char *expected_text, const char *text, const char *occurred_at);
 char *tt_bridge_history(Bridge *bridge, const char *task_id, const char *cursor);
 
 #endif

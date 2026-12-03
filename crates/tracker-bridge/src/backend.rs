@@ -9,8 +9,8 @@ use tracker_application::{
 };
 use tracker_client::{ClientReport, RefreshError, TrackerBackend};
 use tracker_domain::{
-    InactivityPeriod, Task, TaskId, TaskName, TrackingState, Worklog, WorklogId, WorklogSplitMove,
-    WorklogTimes,
+    DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Task, TaskId, TaskName, TrackingState,
+    Worklog, WorklogId, WorklogSplitMove, WorklogTimes,
 };
 use tracker_remote::{RemoteApplication, RemoteError};
 use tracker_storage::SqliteRepository;
@@ -461,6 +461,58 @@ impl Backend {
                 self.operation_error(error, true)
             }
         })
+    }
+
+    /// Every note stored for the day. Notes have no cached state, so a
+    /// failed read leaves the other resources as they are.
+    pub fn daily_notes(&mut self, date: NoteDate) -> Result<Vec<DailyNote>, BridgeError> {
+        let result = self.runtime.block_on(self.application.daily_notes(date));
+        result.map_err(|error| self.daily_note_error(error, false))
+    }
+
+    /// Stores, replaces or deletes the task's note for the day while the
+    /// stored text still equals `expected`.
+    pub fn save_daily_note(
+        &mut self,
+        task_id: TaskId,
+        date: NoteDate,
+        expected: Option<&DailyNoteText>,
+        text: Option<&DailyNoteText>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<Option<DailyNote>, BridgeError> {
+        let result = self.runtime.block_on(self.application.save_daily_note(
+            task_id,
+            date,
+            expected,
+            text,
+            occurred_at,
+        ));
+        result.map_err(|error| self.daily_note_error(error, true))
+    }
+
+    /// Maps a daily note failure. A changed note asks the client to reload
+    /// the notes, and a remote write that may have reached the server is
+    /// uncertain. Other resources need no refresh.
+    fn daily_note_error(&self, error: ApplicationError, write: bool) -> BridgeError {
+        let failure = error.failure();
+        let kind = match (failure.source(), failure.category()) {
+            (_, ApplicationFailureCategory::DailyNoteChanged) => "note_changed",
+            (ApplicationFailureSource::RemoteUnavailable, _) => "unavailable",
+            (ApplicationFailureSource::RemoteProtocol, _) => "protocol",
+            _ => "general",
+        };
+        let uncertain = write
+            && matches!(kind, "unavailable" | "protocol")
+            && self
+                .application
+                .remote_application()
+                .is_some_and(|application| application.last_write_attempted());
+        BridgeError {
+            message: failure.message().to_owned(),
+            kind,
+            uncertain,
+            requires_refresh: false,
+        }
     }
 
     pub fn worklogs_for_task(
