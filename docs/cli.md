@@ -108,7 +108,7 @@ tt-cli notes get [--date YYYY-MM-DD] [--timezone IANA_NAME]
 tt-cli notes set TASK_ID TEXT [--date YYYY-MM-DD] [--timezone IANA_NAME] [--expected TEXT]
 ```
 
-A daily note says what was worked on for one task on one local calendar day. Each task has at most one note per day, separate from its worklogs. `--date` defaults to today in the selected timezone, chosen the same way as for reports. Future days are rejected with `invalid_input` before the CLI opens the database or contacts the server.
+A daily note says what was worked on for one task on one local calendar day. Each task has at most one note per day, separate from its worklogs. `--date` defaults to today in the selected timezone, chosen the same way as for reports. `set` rejects future days with `invalid_input` before the CLI opens the database or contacts the server; `get` returns them without notes.
 
 `get` returns the day and its notes, ordered by task ID and including notes of archived tasks. `set` trims the text, turns Windows and old Mac line breaks into `\n`, and stores at most 2,000 Unicode characters. Tabs and line breaks are allowed; other control characters are rejected. Empty text deletes the note. Pass the note text you read as `--expected` so another client's change in between fails with `daily_note_changed`. Without `--expected`, `set` reads the current note and uses it, like `tracking start` does with the timer.
 
