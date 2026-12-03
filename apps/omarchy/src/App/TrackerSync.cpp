@@ -5,6 +5,7 @@
 #include "Contracts/Models.h"
 #include "Contracts/TrackerGateway.h"
 #include "Features/Connection/ConnectionStore.h"
+#include "Features/DailyNotes/DailyNotesStore.h"
 #include "Features/DailyTotals/DailyTotalsStore.h"
 #include "Features/TaskCatalog/TaskCatalogStore.h"
 #include "Features/Tracking/TrackingStore.h"
@@ -24,6 +25,7 @@ TrackerSync::TrackerSync(TrackerGateway *gateway, DisplayClock *clock, Stores st
         stores_.tracking->reset();
         stores_.totals->reset();
         stores_.history->clear();
+        stores_.notes->reset();
         refresh(true);
     });
 }
@@ -98,6 +100,8 @@ void TrackerSync::apply(const BridgeReply &reply, bool reloadHistory) {
         if ((reloadHistory || historyChanged) && stores_.catalog->selectedTaskId() == selectedBefore) {
             stores_.history->reload();
         }
+        // Notes have their own read, so a failed one never holds up the rest of the window.
+        stores_.notes->reload();
     } else {
         stores_.tracking->setStale(true);
         // The shown totals are now the last confirmed ones.

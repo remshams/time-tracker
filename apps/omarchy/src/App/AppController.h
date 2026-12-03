@@ -5,6 +5,7 @@
 
 class BulkTaskArchivingStore;
 class ConnectionStore;
+class DailyNotesStore;
 class DailyTotalsStore;
 class DisplayClock;
 class Format;
@@ -44,6 +45,7 @@ private:
     TrackingStore *tracking_;
     DailyTotalsStore *totals_;
     WorklogHistoryStore *history_;
+    DailyNotesStore *notes_;
     TrackerSync *sync_;
     TaskCreationStore *taskCreation_;
     TaskRenameStore *taskRename_;

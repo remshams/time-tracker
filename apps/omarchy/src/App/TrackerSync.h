@@ -5,6 +5,7 @@
 
 struct BridgeReply;
 class ConnectionStore;
+class DailyNotesStore;
 class DailyTotalsStore;
 class DisplayClock;
 class TaskCatalogStore;
@@ -13,7 +14,8 @@ class TrackingStore;
 class WorklogHistoryStore;
 
 // Decides when the app reads: after connecting, after every write, at midnight and on a
-// 30-second poll so changes from other clients show up. One read runs at a time; a
+// 30-second poll so changes from other clients show up. Today's notes reload after every
+// successful read. One read runs at a time; a
 // request during a read runs once more when it ends.
 class TrackerSync : public QObject {
     Q_OBJECT
@@ -24,6 +26,7 @@ public:
         TrackingStore *tracking;
         DailyTotalsStore *totals;
         WorklogHistoryStore *history;
+        DailyNotesStore *notes;
     };
 
     TrackerSync(TrackerGateway *gateway, DisplayClock *clock, Stores stores, int pollMilliseconds = 30000,

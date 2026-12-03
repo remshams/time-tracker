@@ -1,10 +1,13 @@
 #include "App/AppController.h"
 
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QQmlContext>
 
 #include "App/TrackerSync.h"
 #include "Features/BulkTaskArchiving/BulkTaskArchivingStore.h"
 #include "Features/Connection/ConnectionStore.h"
+#include "Features/DailyNotes/DailyNotesStore.h"
 #include "Features/DailyTotals/DailyTotalsStore.h"
 #include "Features/TaskCatalog/TaskCatalogStore.h"
 #include "Features/TaskArchiving/TaskArchivingStore.h"
@@ -28,7 +31,10 @@ AppController::AppController(TrackerGateway *gateway, Theme *theme, QObject *par
       tracking_(new TrackingStore(gateway_, clock_, this)),
       totals_(new DailyTotalsStore(catalog_, tracking_, clock_, this)),
       history_(new WorklogHistoryStore(gateway_, catalog_, clock_, this)),
-      sync_(new TrackerSync(gateway_, clock_, {connection_, catalog_, tracking_, totals_, history_}, 30000, this)),
+      notes_(new DailyNotesStore(gateway_, catalog_, tracking_, totals_, clock_,
+                                 [](const QString &text) { QGuiApplication::clipboard()->setText(text); }, this)),
+      sync_(new TrackerSync(gateway_, clock_, {connection_, catalog_, tracking_, totals_, history_, notes_}, 30000,
+                            this)),
       taskCreation_(new TaskCreationStore(gateway_, catalog_, clock_, this)),
       taskRename_(new TaskRenameStore(gateway_, catalog_, clock_, this)),
       taskArchiving_(new TaskArchivingStore(gateway_, catalog_, clock_, this)),
@@ -60,6 +66,7 @@ void AppController::expose(QQmlContext *context) {
     context->setContextProperty(QStringLiteral("tracking"), tracking_);
     context->setContextProperty(QStringLiteral("totals"), totals_);
     context->setContextProperty(QStringLiteral("history"), history_);
+    context->setContextProperty(QStringLiteral("dailyNotes"), notes_);
     context->setContextProperty(QStringLiteral("sync"), sync_);
     context->setContextProperty(QStringLiteral("taskCreation"), taskCreation_);
     context->setContextProperty(QStringLiteral("taskRename"), taskRename_);
