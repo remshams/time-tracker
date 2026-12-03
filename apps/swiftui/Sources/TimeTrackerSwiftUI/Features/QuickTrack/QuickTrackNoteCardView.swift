@@ -14,6 +14,11 @@ struct QuickTrackNoteCardView: View {
             header
             Divider()
             VStack(alignment: .leading, spacing: Spacing.small) {
+                if let day = card.savesToDay {
+                    Text("Note for \(day.formatted(.dateTime.weekday(.wide).day().month(.wide)))")
+                        .font(TextRole.caption)
+                        .foregroundStyle(ColorRole.attention)
+                }
                 TextEditor(text: Binding(get: { card.text }, set: { store.setNoteText($0) }))
                     .font(TextRole.note)
                     .scrollContentBackground(.hidden)
@@ -25,7 +30,6 @@ struct QuickTrackNoteCardView: View {
                             .strokeBorder(Color.accentColor, lineWidth: BorderWidth.focus)
                     }
                     .focused($editorFocused)
-                    .disabled(card.isSaving)
                     .onKeyPress(.escape) {
                         store.closeNote()
                         return .handled
@@ -81,6 +85,7 @@ struct QuickTrackNoteCardView: View {
                 Image(systemName: "chevron.left")
             }
             .buttonStyle(.icon(.compact))
+            .disabled(card.isSaving)
             .help("Back to the list")
             .accessibilityLabel("Back")
             TaskIndicatorView(taskID: card.taskID, isRunning: false, hasTimeToday: true)

@@ -103,7 +103,8 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
             store.saveNote()
         case "d":
             Task { [store] in
-                if let row = await store.saveNoteAndCopy() { TaskPasteboard.copy(row) }
+                // A failed save keeps the card with its message and beeps like the other rejected keys.
+                if let row = await store.saveNoteAndCopy() { TaskPasteboard.copy(row) } else { NSSound.beep() }
             }
         default: return false
         }
