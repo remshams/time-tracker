@@ -228,6 +228,31 @@ class DailyNoteTests(DesktopTestCase):
         app.wait_for("label", contains="Copied 1 row. Paste into a spreadsheet")
         self.assertEqual(app.clipboard(), f"Write release notes\t{rounded(minutes)}\tDrafted the summary")
 
+    def test_a_note_with_a_line_break_or_quote_is_copied_as_one_quoted_cell(self) -> None:
+        task, minutes = self.worked_today("Write release notes")
+        app = self.launch()
+        app.wait_for("button", name="Notes, 0 of 1 written")
+
+        app.shifted("n")
+        app.wait_for("heading", name="Today's notes")
+        app.key("Tab")
+        app.wait_for("text", name="Note for Write release notes")
+        app.type("Drafted the summary")
+        app.key("Return")
+        app.type('Said "hi"')
+        # The text field reports its line break as a paragraph separator.
+        app.wait_text("Note for Write release notes", 'Drafted the summary\u2029Said "hi"')
+        app.chord(["ctrl"], "Return")
+
+        app.wait_for("label", contains="all notes written")
+        self.assertEqual(self.data.notes(self.now.date()), {task: 'Drafted the summary\nSaid "hi"'})
+
+        app.chord(["ctrl", "shift"], "c")
+        app.wait_for("label", contains="Copied 1 row. Paste into a spreadsheet")
+        self.assertEqual(
+            app.clipboard(), f'Write release notes\t{rounded(minutes)}\t"Drafted the summary\nSaid ""hi"""'
+        )
+
     def test_task_keys_do_nothing_on_the_notes_page(self) -> None:
         self.worked_today("Write release notes")
         app = self.launch()
