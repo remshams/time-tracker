@@ -518,6 +518,13 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
                     + "pagination of long tables\n- Approved the fix")
         }),
     QuickTrackScenario(
+        name: "quick-track-note-card-long", active: fixtureActive, moves: [true],
+        setup: { store in
+            store.openNote()
+            store.setNoteText(
+                (1...12).map { "- Reviewed part \($0) of the PDF export PR" }.joined(separator: "\n"))
+        }),
+    QuickTrackScenario(
         name: "quick-track-note-copied", active: fixtureActive, moves: [true, true],
         setup: { _ = $0.copyNoteRow() }),
 ]
