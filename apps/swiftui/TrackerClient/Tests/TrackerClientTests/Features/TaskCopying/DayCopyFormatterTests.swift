@@ -17,24 +17,34 @@ final class DayCopyFormatterTests: XCTestCase {
         XCTAssertEqual(DayCopyFormatter.duration(.infinity), "0m", "A time it can't round copies as no time.")
     }
 
-    func testJoinsNoteLinesWithSemicolons() async {
+    func testQuotesANoteWithALineBreakAndKeepsTheBreak() async {
         let row = DayCopyRow(name: "Review", duration: "1h 30m", note: "Fixed tests\nWrote docs")
-        XCTAssertEqual(row.text, "Review\t1h 30m\tFixed tests; Wrote docs")
+        XCTAssertEqual(row.text(.row), "Review\t1h 30m\t\"Fixed tests\nWrote docs\"")
     }
 
     func testTurnsTabsInNamesAndNotesIntoSpaces() async {
         let row = DayCopyRow(name: "A\tB", duration: "1h 30m", note: "x\ty")
-        XCTAssertEqual(row.text, "A B\t1h 30m\tx y")
+        XCTAssertEqual(row.text(.row), "A B\t1h 30m\tx y")
     }
 
     func testLeavesTheNoteCellOfATaskWithoutANoteEmpty() async {
         let row = DayCopyRow(name: "Review", duration: "1h 30m", note: nil)
-        XCTAssertEqual(row.text, "Review\t1h 30m\t")
+        XCTAssertEqual(row.text(.row), "Review\t1h 30m\t")
     }
 
-    func testTurnsAnEmptyNoteLineIntoTwoSeparators() async {
+    func testQuotesANoteWithADoubleQuoteAndDoublesTheQuote() async {
+        let row = DayCopyRow(name: "Review", duration: "1h 30m", note: "Said \"hi\"")
+        XCTAssertEqual(row.text(.row), "Review\t1h 30m\t\"Said \"\"hi\"\"\"")
+    }
+
+    func testKeepsAnEmptyNoteLineInsideTheQuotes() async {
         let row = DayCopyRow(name: "Review", duration: "1h 30m", note: "Fixed tests\n\nWrote docs")
-        XCTAssertEqual(row.text, "Review\t1h 30m\tFixed tests; ; Wrote docs")
+        XCTAssertEqual(row.text(.row), "Review\t1h 30m\t\"Fixed tests\n\nWrote docs\"")
+    }
+
+    func testTurnsTabsIntoSpacesInsideAQuotedNote() async {
+        let row = DayCopyRow(name: "Review", duration: "1h 30m", note: "- a\tb\n- c")
+        XCTAssertEqual(row.text(.note), "\"- a b\n- c\"")
     }
 
     func testJoinsRowsWithLineBreaksAndNoTrailingOne() async {
@@ -42,15 +52,38 @@ final class DayCopyFormatterTests: XCTestCase {
             DayCopyRow(name: "Review", duration: "1h 30m", note: "Fixed tests\nWrote docs"),
             DayCopyRow(name: "Review", duration: "1h 30m", note: nil),
         ]
-        XCTAssertEqual(DayCopyFormatter.day(rows), "Review\t1h 30m\tFixed tests; Wrote docs\nReview\t1h 30m\t")
+        XCTAssertEqual(DayCopyFormatter.day(rows), "Review\t1h 30m\t\"Fixed tests\nWrote docs\"\nReview\t1h 30m\t")
         XCTAssertEqual(DayCopyFormatter.day([]), "")
     }
 
-    func testPreviewTextPutsArrowsBetweenTheCells() async {
+    func testCopiesTheTimeAndNoteTheRowOrTheNoteAlone() async {
+        let row = DayCopyRow(name: "A\tB", duration: "45m", note: "x\ny")
+        XCTAssertEqual(row.text(.timeAndNote), "45m\t\"x\ny\"")
+        XCTAssertEqual(row.text(.row), "A B\t45m\t\"x\ny\"")
+        XCTAssertEqual(row.text(.note), "\"x\ny\"")
+        let without = DayCopyRow(name: "Review", duration: "45m", note: nil)
+        XCTAssertEqual(without.text(.timeAndNote), "45m\t", "A missing note copies as an empty cell.")
+        XCTAssertEqual(without.text(.note), "")
+    }
+
+    func testNamesEachFormatInItsMenuItemAndToast() async {
+        XCTAssertEqual(RowCopyFormat.allCases, [.timeAndNote, .row, .note], "The default comes first in the menu.")
+        XCTAssertEqual(RowCopyFormat.allCases.map(\.title), ["Copy Time and Note", "Copy Row", "Copy Note"])
         XCTAssertEqual(
-            DayCopyRow(name: "A\tB", duration: "45m", note: "x\ny").previewText, "A B \u{21E5} 45m \u{21E5} x; y")
+            RowCopyFormat.allCases.map { $0.toast(taskName: "Review") },
+            ["Copied the time and note of Review.", "Copied the row of Review.", "Copied the note of Review."])
+    }
+
+    func testPreviewsTheCellsWithArrowsAndTheNoteWithItsLineBreaks() async {
+        let row = DayCopyRow(name: "A\tB", duration: "45m", note: "Said \"x\"\ny")
+        XCTAssertEqual(row.previewCells, ["A B", "45m", "Said \"x\"\ny"], "The preview shows the note without quotes.")
+        XCTAssertEqual(row.previewText(.row), "A B \u{21E5} 45m \u{21E5} Said \"x\"\ny")
+        XCTAssertEqual(row.previewText(.timeAndNote), "45m \u{21E5} Said \"x\"\ny")
+        XCTAssertEqual(row.previewText(.note), "Said \"x\"\ny")
+        let without = DayCopyRow(name: "Review", duration: "45m", note: nil)
+        XCTAssertEqual(without.previewCells, ["Review", "45m", ""])
         XCTAssertEqual(
-            DayCopyRow(name: "Review", duration: "45m", note: nil).previewText, "Review \u{21E5} 45m",
-            "Without a note the preview ends after the duration.")
+            without.previewText(.row), "Review \u{21E5} 45m", "Without a note the preview ends after the time.")
+        XCTAssertEqual(without.previewText(.timeAndNote), "45m")
     }
 }
