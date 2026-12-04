@@ -18,8 +18,9 @@ struct Row {
 QString roundedDuration(qint64 seconds);
 // The seconds roundedDuration() shows.
 qint64 roundedSeconds(qint64 seconds);
-// "name \t rounded duration \t note". Tabs become spaces and the note's line breaks become "; ",
-// so each task stays one spreadsheet row with three cells.
+// "name \t rounded duration \t note". Tabs become spaces. A note with a line break or a double
+// quote is wrapped in double quotes, with each quote inside doubled, so each task stays one
+// spreadsheet row with three cells and the note keeps its line breaks.
 QString row(const Row &row);
 // The rows joined with line breaks, without a trailing one.
 QString rows(const QList<Row> &rows);

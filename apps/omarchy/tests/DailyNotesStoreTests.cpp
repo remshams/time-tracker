@@ -1029,7 +1029,7 @@ private slots:
         Fixture f;
         f.load({note("a", "Moved endpoints\nFixed rounding"), note("c", "Planned")});
         f.notes.copyDay();
-        QCOMPARE(f.copied, QStringList({"Billing\t3h 15m\tMoved endpoints; Fixed rounding\n"
+        QCOMPARE(f.copied, QStringList({"Billing\t3h 15m\t\"Moved endpoints\nFixed rounding\"\n"
                                         "Code review\t1h 30m\t\n"
                                         "Sprint planning\t45m\tPlanned\n"
                                         "Legacy cleanup\t30m\t"}));
@@ -1124,7 +1124,7 @@ private slots:
         f.notes.saveAndCopy();
         QVERIFY(f.copied.isEmpty());
         f.gateway.respond("saveDailyNote", savedReply("b", "Reviewed\nLeft comments"));
-        QCOMPARE(f.copied, QStringList({"Code review\t1h 30m\tReviewed; Left comments"}));
+        QCOMPARE(f.copied, QStringList({"Code review\t1h 30m\t\"Reviewed\nLeft comments\""}));
     }
 
     void saveAndCopyOverTheLimitSaysWhyAndForgetsTheCopy() {
@@ -1166,7 +1166,7 @@ private slots:
         QVERIFY(f.notes.draftPreview().isEmpty());
         f.notes.edit("b");
         f.notes.setDraft("Reviewed\nLeft comments");
-        QCOMPARE(f.notes.draftPreview(), QStringLiteral("Code review ⇥ 1h 30m ⇥ Reviewed; Left comments"));
+        QCOMPARE(f.notes.draftPreview(), QStringLiteral("Code review ⇥ 1h 30m ⇥ \"Reviewed\nLeft comments\""));
     }
 
     void theMessageClearsItself() {

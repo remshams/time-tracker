@@ -43,11 +43,13 @@ private slots:
         QTest::addColumn<QString>("taskName");
         QTest::addColumn<QString>("note");
         QTest::addColumn<QString>("expected");
-        QTest::newRow("line breaks become semicolons") << review << QStringLiteral("Fixed tests\nWrote docs")
-                                                       << QStringLiteral("Review\t1h 30m\tFixed tests; Wrote docs");
+        QTest::newRow("a line break quotes the note") << review << QStringLiteral("Fixed tests\nWrote docs")
+                                                      << QStringLiteral("Review\t1h 30m\t\"Fixed tests\nWrote docs\"");
         QTest::newRow("tabs become spaces")
             << QStringLiteral("A\tB") << QStringLiteral("x\ty") << QStringLiteral("A B\t1h 30m\tx y");
         QTest::newRow("no note") << review << QString() << QStringLiteral("Review\t1h 30m\t");
+        QTest::newRow("a double quote is doubled")
+            << review << QStringLiteral("Said \"hi\"") << QStringLiteral("Review\t1h 30m\t\"Said \"\"hi\"\"\"");
     }
     void row() {
         QFETCH(QString, taskName);
@@ -56,10 +58,10 @@ private slots:
         QCOMPARE(DailyNoteCopy::row({taskName, duration(1, 22, 30), note}), expected);
     }
 
-    // Shared cases: an empty line becomes "; ; ".
-    void anEmptyLineBecomesTwoSemicolons() {
+    // Shared cases: an empty line stays an empty line inside the quotes.
+    void anEmptyLineStaysInsideTheQuotes() {
         QCOMPARE(DailyNoteCopy::row({review, duration(1, 22, 30), QStringLiteral("Fixed tests\n\nWrote docs")}),
-                 QStringLiteral("Review\t1h 30m\tFixed tests; ; Wrote docs"));
+                 QStringLiteral("Review\t1h 30m\t\"Fixed tests\n\nWrote docs\""));
     }
 
     // Shared cases: rows are joined with a line break, without a trailing one.
@@ -85,9 +87,14 @@ private slots:
         QCOMPARE(DailyNoteCopy::roundedSeconds(duration(0, 7, 29)), qint64{0});
     }
 
-    void windowsLineEndingsBecomeOneSemicolon() {
+    void windowsLineEndingsBecomeOneLineBreak() {
         QCOMPARE(DailyNoteCopy::row({review, duration(0, 45), QStringLiteral("Moved\r\nFixed")}),
-                 QStringLiteral("Review\t45m\tMoved; Fixed"));
+                 QStringLiteral("Review\t45m\t\"Moved\nFixed\""));
+    }
+
+    void quotesInTheTaskNameStayAsTheyAre() {
+        QCOMPARE(DailyNoteCopy::row({QStringLiteral("Fix \"login\""), duration(0, 45), QStringLiteral("Done")}),
+                 QStringLiteral("Fix \"login\"\t45m\tDone"));
     }
 };
 

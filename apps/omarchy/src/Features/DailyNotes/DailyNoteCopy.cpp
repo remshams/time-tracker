@@ -14,6 +14,17 @@ QString cell(QString text) {
     return text.replace(QLatin1Char('\t'), QLatin1Char(' '));
 }
 
+// A spreadsheet reads a quoted cell as one cell, line breaks included, and a doubled quote inside
+// it as one quote.
+QString noteCell(const QString &note) {
+    QString text = cell(note);
+    if (!text.contains(QLatin1Char('\n')) && !text.contains(QLatin1Char('"'))) {
+        return text;
+    }
+    text.replace(QLatin1Char('"'), QStringLiteral("\"\""));
+    return QLatin1Char('"') + text + QLatin1Char('"');
+}
+
 } // namespace
 
 qint64 roundedSeconds(qint64 seconds) {
@@ -30,9 +41,8 @@ QString roundedDuration(qint64 seconds) {
 }
 
 QString row(const Row &row) {
-    QString note = DailyNoteText::normalized(row.note);
-    note.replace(QLatin1Char('\n'), QStringLiteral("; "));
-    return cell(row.taskName) + QLatin1Char('\t') + roundedDuration(row.seconds) + QLatin1Char('\t') + cell(note);
+    return cell(row.taskName) + QLatin1Char('\t') + roundedDuration(row.seconds) + QLatin1Char('\t') +
+           noteCell(DailyNoteText::normalized(row.note));
 }
 
 QString rows(const QList<Row> &rows) {
