@@ -37,16 +37,19 @@ public enum DailyNoteList {
         let string = text as NSString
         var ranges: [NSRange] = []
         var start = 0
-        while true {
+        // A text has at most one line more than it has characters. The bound keeps the loop finite even if the
+        // end check is wrong, which a mutation test relies on.
+        for _ in 0...string.length {
             var lineStart = 0
             var lineEnd = 0
             var contentsEnd = 0
             string.getLineStart(
                 &lineStart, end: &lineEnd, contentsEnd: &contentsEnd, for: NSRange(location: start, length: 0))
             ranges.append(NSRange(location: lineStart, length: contentsEnd - lineStart))
-            if lineEnd == contentsEnd { return ranges }
+            if lineEnd == contentsEnd { break }
             start = lineEnd
         }
+        return ranges
     }
 
     /// A change Return makes to the text: `replacement` takes the place of `range`, in UTF-16 offsets. The cursor
