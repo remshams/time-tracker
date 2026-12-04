@@ -28,7 +28,7 @@ struct NoteEditor: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeNSView(context: Context) -> NSScrollView {
+    func makeNSView(context: Context) -> NoteEditorBox {
         let textView = NoteTextView(usingTextLayoutManager: false)
         let coordinator = context.coordinator
         textView.delegate = coordinator
@@ -47,28 +47,28 @@ struct NoteEditor: NSViewRepresentable {
         textView.importsGraphics = false
         textView.allowsUndo = true
         textView.drawsBackground = false
-        // The inset is part of the text view, so a click in it places the cursor too.
-        textView.textContainerInset = NSSize(width: Spacing.small, height: Spacing.small)
+        textView.textContainerInset = .zero
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
         textView.textContainer?.widthTracksTextView = true
         textView.setAccessibilityIdentifier(accessibilityIdentifier)
-        let scrollView = NSScrollView()
+        let box = NoteEditorBox()
+        let scrollView = box.scrollView
         scrollView.drawsBackground = false
         scrollView.borderType = .noBorder
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.documentView = textView
-        return scrollView
+        return box
     }
 
-    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+    func updateNSView(_ box: NoteEditorBox, context: Context) {
         context.coordinator.parent = self
-        guard let textView = scrollView.documentView as? NoteTextView else { return }
+        guard let textView = box.scrollView.documentView as? NoteTextView else { return }
         textView.setAccessibilityLabel(accessibilityLabel)
-        textView.minSize = NSSize(width: 0, height: minHeight)
+        textView.minSize = NSSize(width: 0, height: max(0, minHeight - 2 * NoteEditorBox.inset))
         if textView.string != text {
             let selection = textView.selectedRange()
             textView.string = text
@@ -79,16 +79,15 @@ struct NoteEditor: NSViewRepresentable {
         context.coordinator.follow(isFocused: isFocused, textView: textView)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NoteEditorBox, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite,
-            let textView = nsView.documentView as? NSTextView, let storage = textView.textStorage
+            let textView = nsView.scrollView.documentView as? NSTextView, let storage = textView.textStorage
         else { return nil }
-        let inset = textView.textContainerInset
-        let padding = 2 * ((textView.textContainer?.lineFragmentPadding ?? 0) + inset.width)
+        let padding = 2 * ((textView.textContainer?.lineFragmentPadding ?? 0) + NoteEditorBox.inset)
         let bounds = storage.boundingRect(
             with: NSSize(width: max(0, width - padding), height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading])
-        var height = bounds.height + 2 * inset.height
+        var height = bounds.height + 2 * NoteEditorBox.inset
         // The bounds leave out the empty line after a final line break, where the cursor sits.
         if storage.length == 0 || storage.string.last?.isNewline == true {
             height += NSLayoutManager().defaultLineHeight(for: TextRole.noteEditor)
@@ -134,7 +133,8 @@ struct NoteEditor: NSViewRepresentable {
             guard let textView = notification.object as? NSTextView else { return }
             NoteEditor.applyListIndent(textView)
             parent.setText(textView.string)
-            textView.enclosingScrollView?.invalidateIntrinsicContentSize()
+            // SwiftUI asks `sizeThatFits` again when the editor's view says its size changed.
+            textView.enclosingScrollView?.superview?.invalidateIntrinsicContentSize()
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -182,6 +182,33 @@ struct NoteEditor: NSViewRepresentable {
                 }
             }
         }
+    }
+}
+
+/// The view of `NoteEditor`: the scroll view with a margin around it, so scrolled text keeps its distance to the box's
+/// border. A click in the margin goes to the text view, so a click anywhere in the box places the cursor.
+final class NoteEditorBox: NSView {
+    static let inset = Spacing.small
+    let scrollView = NSScrollView()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        addSubview(scrollView)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        scrollView.frame = bounds.insetBy(dx: Self.inset, dy: Self.inset)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? scrollView.documentView ?? hit : hit
     }
 }
 
