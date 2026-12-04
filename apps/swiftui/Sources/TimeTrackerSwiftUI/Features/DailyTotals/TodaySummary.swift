@@ -1,22 +1,28 @@
 import SwiftUI
 import TrackerClient
 
-/// The top of the sidebar: today's total across all tasks, one bar that splits it by task, and a readout that names
-/// the hovered or selected task and its share. Clicking a segment shows its task, on the other tab if needed.
+/// The top of the sidebar: today's total across all tasks, one bar that splits it by task, a readout that names the
+/// hovered or selected task and its share, and the line that opens today's notes. Clicking a segment shows its task, on
+/// the other tab if needed.
 struct TodaySummary: View {
     @Environment(DailyTotalsStore.self) private var dailyTotals
     @Environment(TaskCatalogStore.self) private var catalog
+    @Environment(DailyNotesStore.self) private var notes
     @State private var hovered: String?
 
     var body: some View {
         let shares = dailyTotals.shares
-        let selected = catalog.selectedTaskID
+        // While today's notes show, no task is selected, as in the task list.
+        let selected = notes.isPageOpen ? nil : catalog.selectedTaskID
         // The bar and the readout keep their place without shares, so the list doesn't move when the first time
         // arrives.
         VStack(alignment: .leading, spacing: Spacing.small) {
             heading
             DailyTotalsBar(shares: shares, selected: selected, hovered: $hovered)
             readout(shares.first { $0.id == hovered } ?? shares.first { $0.id == selected })
+            DailyNotesLine()
+                // The line's highlight reaches past the text, like a sidebar row's.
+                .padding(.horizontal, -Spacing.small)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .help(dailyTotals.totalsExplanation)

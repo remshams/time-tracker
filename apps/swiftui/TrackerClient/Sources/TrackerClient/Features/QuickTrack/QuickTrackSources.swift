@@ -18,6 +18,10 @@ nonisolated struct QuickTrackInputs: Equatable, Sendable {
     var dailyTotalsStatus: DailyTotalsStatus
     var totalsExplanation: String
     var taskDurations: [String: TimeInterval]
+    /// Today's stored notes by task.
+    var notes: [String: String] = [:]
+    /// Whether today's notes have loaded. Until then no row shows a note state.
+    var notesLoaded = false
 
     // The text helpers are main-actor isolated because `DurationText` is.
     /// The running worklog's time, or "Unavailable" before the tracker state is confirmed.
@@ -47,6 +51,7 @@ struct QuickTrackSources: Sendable {
     let dailyTotals: DailyTotalsStore
     let automation: TrackingAutomationStore
     let availability: TrackingAvailability
+    let dailyNotes: DailyNotesStore
 
     /// Reads every value the dialog shows, so an `Observations` closure that calls this tracks all of them.
     func read() -> QuickTrackInputs {
@@ -64,7 +69,9 @@ struct QuickTrackSources: Sendable {
             dayTotal: dailyTotals.dayTotal,
             dailyTotalsStatus: dailyTotals.status,
             totalsExplanation: dailyTotals.totalsExplanation,
-            taskDurations: dailyTotals.taskDurations)
+            taskDurations: dailyTotals.taskDurations,
+            notes: dailyNotes.notes,
+            notesLoaded: dailyNotes.notesLoaded)
     }
 
     private var runningTaskName: String {

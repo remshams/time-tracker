@@ -36,6 +36,18 @@ public protocol TrackerClient: Sendable {
     func history(taskID: String, cursor: String?) async throws -> HistoryPage
 }
 
+/// Reads and saves daily notes: what was worked on for one task on one local date (ADR 0047). Dates are local
+/// calendar dates as `YYYY-MM-DD`.
+public protocol DailyNotesClient: Sendable {
+    /// The notes stored for `date`.
+    func dailyNotes(date: String) async throws -> [DailyNote]
+    /// Stores `text` as the task's note for `date` while the stored note still equals `expectedText`, the note the
+    /// user saw. `nil` expects no note, and `nil` text deletes the note. A changed note fails with the kind
+    /// `note_changed`.
+    func saveDailyNote(taskID: String, date: String, expectedText: String?, text: String?, occurredAt: String)
+        async throws -> DailyNote
+}
+
 public protocol TrackerClock {
     var now: Date { get }
     var uptime: TimeInterval { get }

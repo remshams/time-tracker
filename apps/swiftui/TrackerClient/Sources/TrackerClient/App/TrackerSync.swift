@@ -18,6 +18,7 @@ public final class TrackerSync {
     private let connection: ConnectionStore
     private let tracking: TrackingStore
     private let dailyTotals: DailyTotalsStore
+    private let dailyNotes: DailyNotesStore
     private let menuBar: MenuBarStore
     private let automation: TrackingAutomationStore
     private let settingsRepository: any ConnectionSettingsRepository
@@ -36,7 +37,8 @@ public final class TrackerSync {
     init(
         client: any TrackerClient, scheduler: any TrackerScheduler, catalog: TaskCatalogStore,
         history: WorklogHistoryStore, connection: ConnectionStore, tracking: TrackingStore,
-        dailyTotals: DailyTotalsStore, menuBar: MenuBarStore, automation: TrackingAutomationStore,
+        dailyTotals: DailyTotalsStore, dailyNotes: DailyNotesStore, menuBar: MenuBarStore,
+        automation: TrackingAutomationStore,
         settings: any ConnectionSettingsRepository, displayClock: DisplayClock
     ) {
         self.client = client
@@ -46,6 +48,7 @@ public final class TrackerSync {
         self.connection = connection
         self.tracking = tracking
         self.dailyTotals = dailyTotals
+        self.dailyNotes = dailyNotes
         self.menuBar = menuBar
         self.automation = automation
         settingsRepository = settings
@@ -107,6 +110,8 @@ public final class TrackerSync {
         sleeping = false
         tracking.resetElapsedAnchor()
         dailyTotals.wake()
+        // The notes follow a day that changed during sleep before the task list reloads.
+        dailyNotes.refresh()
         displayClock.setAwake(true)
         refresh()
     }
@@ -173,6 +178,8 @@ public final class TrackerSync {
         let historyMayHaveChanged = catalog.acceptTaskList(
             resources.catalog.value, previousActive: previousActive, active: tracking.active)
         dailyTotals.acceptTaskList(reportRequested: requestReport)
+        // The notes read the shares, so they follow the daily totals.
+        dailyNotes.acceptTaskList()
         history.acceptTaskList(historyMayHaveChanged: historyMayHaveChanged, connectionWasStale: connectionWasStale)
     }
 
@@ -201,6 +208,7 @@ public final class TrackerSync {
         automation.acceptConnection()
         connection.acceptConnection(settings)
         dailyTotals.acceptConnection()
+        dailyNotes.acceptConnection()
         settingsRepository.save(settings)
         catalog.acceptConnection()
         history.acceptConnection()

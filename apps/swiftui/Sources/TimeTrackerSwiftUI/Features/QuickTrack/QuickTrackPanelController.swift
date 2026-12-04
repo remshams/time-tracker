@@ -24,7 +24,7 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
         hostingView.onSizeChange = { [weak self] in self?.fitToContent() }
         panel.contentView = hostingView
         panel.delegate = self
-        panel.commandKeyHandler = { [weak self] event in self?.copy(for: event) ?? false }
+        panel.commandKeyHandler = { [weak self] event in self?.handleKeyEquivalent(event) ?? false }
         store.onReject = { NSSound.beep() }
         Task { [weak self, store] in
             for await isPresented in Observations({ store.isPresented }) {
@@ -68,14 +68,16 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
             ?? NSScreen.screens[0]
     }
 
-    /// Runs a copy action when `event` is ⌘C (task name), ⌘T (exact duration) or ⌘S (rounded duration), and reports
-    /// whether it handled the event. ⌘C with text selected in the search field is left to the field, which copies the
-    /// text.
-    private func copy(for event: NSEvent) -> Bool {
+    /// Runs a key equivalent and reports whether it handled it. In the list, ⌘C copies the task name, ⌘T the exact
+    /// duration, ⌘S the rounded duration, ⌘D the time and note, and ⌘E opens the note card. ⌘C with text
+    /// selected in the search field is left to the field, which copies the text. On the note card, ⌘↩ saves and ⌘D
+    /// saves and copies the time and note; the other keys go to the editor.
+    private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         // Caps Lock and the function-key flag don't count, so only ⌘ with no other modifier matches.
         guard event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
             let key = event.charactersIgnoringModifiers?.lowercased()
         else { return false }
+        if store.noteTaskID != nil { return handleNoteCardKey(key) }
         let action: TaskCopyAction
         switch key {
         case "c":
@@ -83,10 +85,34 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
             action = .copyName
         case "t": action = .copyExact
         case "s": action = .copyRounded
+        case "d":
+            copy(store.copyNoteRow())
+            return true
+        case "e":
+            store.openNote()
+            return true
         default: return false
         }
-        if let value = store.copyValue(action) { TaskPasteboard.copy(value) } else { NSSound.beep() }
+        copy(store.copyValue(action))
         return true
+    }
+
+    private func handleNoteCardKey(_ key: String) -> Bool {
+        switch key {
+        case "\r":
+            if !store.saveNote() { NSSound.beep() }
+        case "d":
+            Task { [store] in
+                // A failed save keeps the card with its message and beeps like the other rejected keys.
+                if let row = await store.saveNoteAndCopy() { TaskPasteboard.copy(row) } else { NSSound.beep() }
+            }
+        default: return false
+        }
+        return true
+    }
+
+    private func copy(_ value: String?) {
+        if let value { TaskPasteboard.copy(value) } else { NSSound.beep() }
     }
 
     private var hasSelectedSearchText: Bool {

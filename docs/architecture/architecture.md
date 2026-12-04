@@ -275,6 +275,30 @@ such as `Features/WorklogCorrection` in both targets.
   whether the dialog shows to `TrackerSync` through a closure that
   `TrackerFeatures` sets
   ([ADR 0044](adr/0044-show-quick-track-in-a-non-activating-panel.md)).
+  `DailyNotesStore` holds today's notes through the optional `DailyNotesClient`:
+  one row per task with time today in the order of `DailyTotalsStore`'s shares,
+  the drafts with the note each started from and the day it started on, and the
+  day copy and the three row copies that `DayCopyFormatter` in `TaskCopying`
+  writes: the time and note (the default), the whole row and the note alone. A
+  note cell with a line break or a quote is quoted, so a spreadsheet keeps it in
+  one cell. `DailyNoteList` holds the portable list rules (the `- ` marker, line
+  ranges, what Return does in a list). It loads
+  the notes when the day changes, when the notes page or Quick Track opens, and
+  after a save, and `TrackerSync` hands it each task list after the daily totals.
+  A failed read goes to `TrackerSync` through a closure, like the history's; a
+  failed save only shows on its draft.
+  Quick Track reads the notes for its rows and saves and copies through the store
+  from its note card. In the app target, `NoteEditor` (an `NSTextView` wrapper)
+  and `NoteText` in `Features/DailyNotes` edit and show a note with indented list
+  items, and Quick Track reuses `NoteEditor`
+  ([ADR 0047](adr/0047-keep-a-daily-note-per-task-and-local-date.md)).
+  `TaskCatalogStore` reports each shown task through a closure that
+  `TrackerFeatures` points at `DailyNotesStore.closePage()`, because the notes
+  store reads the catalog. Both stores keep their copy confirmations in the
+  shared `Toasts` value from `Shared/`. In the app target, `Features/DailyNotes`
+  holds the Notes line and the notes page, `Features/DailyTotals` shows the
+  Notes line under today's summary and so uses `Features/DailyNotes`, and
+  `Shared/Toasts` holds the toast view and the presenter that hides it.
   `TrackerSync` loads,
   refreshes and polls the stores, handles visibility, sleep
   and wake, switches the connection, and reloads after dialog writes ([ADR 0032](adr/0032-move-the-dialogs-into-feature-stores.md)).
@@ -345,7 +369,8 @@ such as `Features/WorklogCorrection` in both targets.
   ([ADR 0035](adr/0035-put-user-actions-on-feature-stores.md)).
 - [TimeTrackerSwiftUI](../../apps/swiftui/Sources/TimeTrackerSwiftUI/App/TimeTrackerApp.swift):
   one tracker window, Settings, the menu bar item, the Quick Track panel, the
-  two global shortcuts and lifecycle handling. The `GlobalShortcuts` folder
+  two global shortcuts and lifecycle handling. The sidebar's Notes line opens
+  "Today's notes" in the window's detail area. The `GlobalShortcuts` folder
   registers Open menu and Open Quick Track with macOS and saves them. The
   application runtime connects them: Open menu toggles the status item's menu,
   Open Quick Track toggles the panel, and the status item tells the shortcuts

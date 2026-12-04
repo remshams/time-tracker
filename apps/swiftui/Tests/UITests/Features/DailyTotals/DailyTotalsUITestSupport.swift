@@ -3,13 +3,18 @@ import XCTest
 
 @MainActor
 extension TrackerUITestCase {
+    /// Adds a worklog of `duration` that ended shortly before now. Skips the test when today is too young to hold it,
+    /// because a shorter worklog would break the durations and copied rows the test expects.
     @discardableResult
     func completedToday(_ task: FixtureTask, duration: TimeInterval = 61) throws -> FixtureWorklog {
         let now = Date()
         let startOfDay = Calendar.current.startOfDay(for: now)
         let available = now.timeIntervalSince(startOfDay)
+        guard duration <= available / 2 else {
+            throw XCTSkip("Today is too young for a \(Int(duration)) s worklog; run the test later in the day.")
+        }
         let end = now.addingTimeInterval(-min(60, available / 4))
-        return try fixture.completed(task, start: end.addingTimeInterval(-min(duration, available / 2)), end: end)
+        return try fixture.completed(task, start: end.addingTimeInterval(-duration), end: end)
     }
 
     /// A duration as the main window shows it, `H:MM:SS` without a leading zero.

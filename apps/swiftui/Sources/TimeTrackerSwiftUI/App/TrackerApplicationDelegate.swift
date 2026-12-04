@@ -67,7 +67,7 @@ final class TrackerAppRuntime {
             trackingPreferences: UserDefaultsTrackingPreferences(defaults: launch.defaults),
             lastTrackedTasks: UserDefaultsLastTrackedTasks(defaults: launch.defaults),
             taskOrder: UserDefaultsTaskOrder(defaults: launch.defaults),
-            reports: worker)
+            reports: worker, dailyNotes: worker)
         features.trackingPill.announce = { AccessibilityNotification.Announcement($0).post() }
         let savedPreferences = UserDefaultsMenuBarPreferences(defaults: launch.defaults)
         menu = TrackerMenuPresentationObserver(sources: features.menuSources, showDailyTotal: savedPreferences.load())
