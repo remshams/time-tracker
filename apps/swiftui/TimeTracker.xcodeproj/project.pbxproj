@@ -113,6 +113,7 @@
 		B1C0DE0000000000000000A3 /* GlobalShortcutsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE0000000000000000B3 /* GlobalShortcutsStore.swift */; };
 		B1C0DE0000000000000000A4 /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE0000000000000000B4 /* ShortcutRecorder.swift */; };
 		182CF8588BAC74A778CF3844 /* DailyNotesLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29CBC11255730C45CFDE331E /* DailyNotesLine.swift */; };
+		0193117F77A240E164B17232 /* NoteEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25ED5A11EC2BF51FB1CE0B0 /* NoteEditor.swift */; };
 		22D80E05CB887B1A1D29B4B2 /* DailyNotesPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10B2C0D2F6C978EE8BA29584 /* DailyNotesPage.swift */; };
 		A1E7890D2D904C99D6DDBAC0 /* QuickTrackNoteCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FEB4F0981D13BB569109C4E /* QuickTrackNoteCardView.swift */; };
 		614599BC500EAF6307638689 /* ToastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C0B3740E05E68454285F8A8 /* ToastView.swift */; };
@@ -244,6 +245,7 @@
 		B1C0DE0000000000000000B3 /* GlobalShortcutsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcutsStore.swift; sourceTree = "<group>"; };
 		B1C0DE0000000000000000B4 /* ShortcutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorder.swift; sourceTree = "<group>"; };
 		29CBC11255730C45CFDE331E /* DailyNotesLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyNotesLine.swift; sourceTree = "<group>"; };
+		C25ED5A11EC2BF51FB1CE0B0 /* NoteEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteEditor.swift; sourceTree = "<group>"; };
 		10B2C0D2F6C978EE8BA29584 /* DailyNotesPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyNotesPage.swift; sourceTree = "<group>"; };
 		2FEB4F0981D13BB569109C4E /* QuickTrackNoteCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTrackNoteCardView.swift; sourceTree = "<group>"; };
 		2C0B3740E05E68454285F8A8 /* ToastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToastView.swift; sourceTree = "<group>"; };
@@ -860,6 +862,7 @@
 			children = (
 				10B2C0D2F6C978EE8BA29584 /* DailyNotesPage.swift */,
 				29CBC11255730C45CFDE331E /* DailyNotesLine.swift */,
+				C25ED5A11EC2BF51FB1CE0B0 /* NoteEditor.swift */,
 			);
 			path = DailyNotes;
 			sourceTree = "<group>";
@@ -1009,6 +1012,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				182CF8588BAC74A778CF3844 /* DailyNotesLine.swift in Sources */,
+				0193117F77A240E164B17232 /* NoteEditor.swift in Sources */,
 				22D80E05CB887B1A1D29B4B2 /* DailyNotesPage.swift in Sources */,
 				A1E7890D2D904C99D6DDBAC0 /* QuickTrackNoteCardView.swift in Sources */,
 				614599BC500EAF6307638689 /* ToastView.swift in Sources */,
