@@ -16,14 +16,14 @@ public struct DayCopyRow: Equatable, Sendable {
 
     /// The three cells as they're pasted. Tabs become spaces, so they can't start a new cell. A note with a line break
     /// or a double quote is quoted, so it stays in one cell.
-    var cells: [String] {
-        [DayCopyFormatter.cell(name), duration, note.map(DayCopyFormatter.noteCell) ?? ""]
-    }
+    var cells: [String] { cells(note: DayCopyFormatter.noteCell) }
 
     /// The three cells as a preview shows them: like the pasted cells, but the note keeps its line breaks and has no
     /// quotes around it.
-    public var previewCells: [String] {
-        [DayCopyFormatter.cell(name), duration, note.map(DayCopyFormatter.cell) ?? ""]
+    public var previewCells: [String] { cells(note: DayCopyFormatter.cell) }
+
+    private func cells(note format: (String) -> String) -> [String] {
+        [DayCopyFormatter.cell(name), duration, note.map(format) ?? ""]
     }
 
     /// The text a copy in `format` puts on the pasteboard: its cells separated by tabs.
@@ -31,10 +31,10 @@ public struct DayCopyRow: Equatable, Sendable {
         format.cells(of: cells).joined(separator: "\t")
     }
 
-    /// The preview cells of `format` with arrows between them, for showing what a copy pastes, such as
+    /// The preview cells of the default copy with an arrow between them, for showing what a copy pastes, such as
     /// "1h 30m ⇥ Reviewed the PR". A row without a note ends after its duration.
-    func previewText(_ format: RowCopyFormat) -> String {
-        let cells = format.cells(of: previewCells)
+    var previewText: String {
+        let cells = RowCopyFormat.timeAndNote.cells(of: previewCells)
         return (note == nil ? cells.dropLast() : cells).joined(separator: " \u{21E5} ")
     }
 }
@@ -45,14 +45,19 @@ public enum RowCopyFormat: CaseIterable, Sendable {
     /// `rounded duration ⇥ note`, for a spreadsheet row whose task cell is already filled.
     case timeAndNote
     /// `task ⇥ rounded duration ⇥ note`, one row as "Copy day" writes it.
-    case row
+    case taskTimeAndNote
     /// The note cell alone.
     case note
+
+    /// Whether a copy in this format has something to copy for a row with `note`: the note alone needs a note.
+    public func canCopy(note: String?) -> Bool {
+        self != .note || note != nil
+    }
 
     public var title: String {
         switch self {
         case .timeAndNote: return "Copy Time and Note"
-        case .row: return "Copy Row"
+        case .taskTimeAndNote: return "Copy Row"
         case .note: return "Copy Note"
         }
     }
@@ -61,7 +66,7 @@ public enum RowCopyFormat: CaseIterable, Sendable {
     func toast(taskName: String) -> String {
         switch self {
         case .timeAndNote: return "Copied the time and note of \(taskName)."
-        case .row: return "Copied the row of \(taskName)."
+        case .taskTimeAndNote: return "Copied the row of \(taskName)."
         case .note: return "Copied the note of \(taskName)."
         }
     }
@@ -69,7 +74,7 @@ public enum RowCopyFormat: CaseIterable, Sendable {
     fileprivate func cells(of cells: [String]) -> ArraySlice<String> {
         switch self {
         case .timeAndNote: return cells.dropFirst()
-        case .row: return cells[...]
+        case .taskTimeAndNote: return cells[...]
         case .note: return cells.suffix(1)
         }
     }
@@ -79,7 +84,7 @@ public enum RowCopyFormat: CaseIterable, Sendable {
 /// per task with the cells `name ⇥ rounded duration ⇥ note`, and no line break after the last row.
 enum DayCopyFormatter {
     static func day(_ rows: [DayCopyRow]) -> String {
-        rows.map { $0.text(.row) }.joined(separator: "\n")
+        rows.map { $0.text(.taskTimeAndNote) }.joined(separator: "\n")
     }
 
     /// The rounded duration of a copied row: the nearest quarter hour, or "0m" for a time it can't round.
@@ -95,7 +100,13 @@ enum DayCopyFormatter {
     /// doubled quote inside it as one quote.
     fileprivate static func noteCell(_ text: String) -> String {
         let cell = cell(text)
-        guard cell.contains(where: { $0 == "\n" || $0 == "\"" }) else { return cell }
-        return "\"" + cell.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        // A CRLF is one Character, and so is a quote with a combining mark, so the scalars decide.
+        guard cell.unicodeScalars.contains(where: { $0 == "\n" || $0 == "\r" || $0 == "\"" }) else { return cell }
+        var quoted = String.UnicodeScalarView()
+        for scalar in cell.unicodeScalars {
+            if scalar == "\"" { quoted.append("\"") }
+            quoted.append(scalar)
+        }
+        return "\"" + String(quoted) + "\""
     }
 }
