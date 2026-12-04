@@ -278,13 +278,15 @@ such as `Features/WorklogCorrection` in both targets.
   `DailyNotesStore` holds today's notes through the optional `DailyNotesClient`:
   one row per task with time today in the order of `DailyTotalsStore`'s shares,
   the drafts with the note each started from and the day it started on, and the
-  day and row copies that `DayCopyFormatter` in `TaskCopying` writes. It loads
+  day copy and the three row copies that `DayCopyFormatter` in `TaskCopying` writes: the time and note (the default), the whole row and the note alone. A note cell with a line break or a quote is quoted, so a spreadsheet keeps it in one cell. `DailyNoteList` holds the portable list rules (the `- ` marker, line ranges, what Return does in a list). It loads
   the notes when the day changes, when the notes page or Quick Track opens, and
   after a save, and `TrackerSync` hands it each task list after the daily totals.
   A failed read goes to `TrackerSync` through a closure, like the history's; a
   failed save only shows on its draft.
   Quick Track reads the notes for its rows and saves and copies through the store
-  from its note card
+  from its note card. In the app target, `NoteEditor` (an `NSTextView` wrapper) and `NoteText`
+  in `Features/DailyNotes` show and edit a note with indented list items, and
+  Quick Track reuses them
   ([ADR 0047](adr/0047-keep-a-daily-note-per-task-and-local-date.md)).
   `TaskCatalogStore` reports each shown task through a closure that
   `TrackerFeatures` points at `DailyNotesStore.closePage()`, because the notes
