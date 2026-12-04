@@ -18,6 +18,8 @@ struct NoteEditor: NSViewRepresentable {
     let accessibilityIdentifier: String
     /// The text view is at least this tall, so a click anywhere in the editor's box places the cursor.
     var minHeight: CGFloat = 0
+    /// The editor grows with its text up to this height, then scrolls.
+    var maxHeight: CGFloat = .infinity
     /// Reports when the user moves the keyboard focus into or out of the editor.
     var onFocusChange: (Bool) -> Void = { _ in }
     var onTab: (() -> Void)?
@@ -45,7 +47,8 @@ struct NoteEditor: NSViewRepresentable {
         textView.importsGraphics = false
         textView.allowsUndo = true
         textView.drawsBackground = false
-        textView.textContainerInset = .zero
+        // The inset is part of the text view, so a click in it places the cursor too.
+        textView.textContainerInset = NSSize(width: Spacing.small, height: Spacing.small)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
@@ -80,16 +83,17 @@ struct NoteEditor: NSViewRepresentable {
         guard let width = proposal.width, width.isFinite,
             let textView = nsView.documentView as? NSTextView, let storage = textView.textStorage
         else { return nil }
-        let padding = 2 * (textView.textContainer?.lineFragmentPadding ?? 0)
+        let inset = textView.textContainerInset
+        let padding = 2 * ((textView.textContainer?.lineFragmentPadding ?? 0) + inset.width)
         let bounds = storage.boundingRect(
             with: NSSize(width: max(0, width - padding), height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading])
-        var height = bounds.height
+        var height = bounds.height + 2 * inset.height
         // The bounds leave out the empty line after a final line break, where the cursor sits.
         if storage.length == 0 || storage.string.last?.isNewline == true {
             height += NSLayoutManager().defaultLineHeight(for: TextRole.noteEditor)
         }
-        return CGSize(width: width, height: max(ceil(height), minHeight))
+        return CGSize(width: width, height: min(max(ceil(height), minHeight), maxHeight))
     }
 
     /// The paragraph style of a list item: its wrapped lines start under the text after the marker.
@@ -128,22 +132,9 @@ struct NoteEditor: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
-            normalizeLineBreaks(textView)
             NoteEditor.applyListIndent(textView)
             parent.setText(textView.string)
             textView.enclosingScrollView?.invalidateIntrinsicContentSize()
-        }
-
-        /// Pasted or typed CR and CRLF line breaks become LF, so a note holds one kind of line break. The cursor keeps
-        /// its place in the text.
-        private func normalizeLineBreaks(_ textView: NSTextView) {
-            let text = textView.string
-            guard !textView.hasMarkedText(), text.unicodeScalars.contains("\r") else { return }
-            let selection = textView.selectedRange()
-            let location = min(selection.location, (text as NSString).length)
-            let before = DailyNoteList.normalizingLineBreaks((text as NSString).substring(to: location))
-            textView.string = DailyNoteList.normalizingLineBreaks(text)
-            textView.setSelectedRange(NSRange(location: (before as NSString).length, length: 0))
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
