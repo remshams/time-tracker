@@ -14,16 +14,6 @@ public enum DailyNoteList {
         public let text: String
     }
 
-    /// `text` with every CRLF and CR line break as LF, the break a note holds.
-    public static func normalizingLineBreaks(_ text: String) -> String {
-        (text as NSString)
-            .replacingOccurrences(
-                of: "\r\n", with: "\n", options: .literal,
-                range: NSRange(location: 0, length: (text as NSString).length)
-            )
-            .replacingOccurrences(of: "\r", with: "\n", options: .literal)
-    }
-
     /// The lines of `note`, each list item without its marker. Every line break `NSString` knows ends a line.
     public static func lines(_ note: String) -> [Line] {
         let string = note as NSString
