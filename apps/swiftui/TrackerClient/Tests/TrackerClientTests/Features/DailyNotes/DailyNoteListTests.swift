@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor
 final class DailyNoteListTests: XCTestCase {
-    func testSplitsANoteIntoLinesAndItems() {
+    func testSplitsANoteIntoLinesAndItems() async {
         XCTAssertEqual(
             DailyNoteList.lines("Review\n- Fixed tests\n\n-no space\n- "),
             [
@@ -14,7 +14,7 @@ final class DailyNoteListTests: XCTestCase {
         XCTAssertEqual(DailyNoteList.lines(""), [.init(isItem: false, text: "")])
     }
 
-    func testCarriageReturnsBreakLinesLikeNewlines() {
+    func testCarriageReturnsBreakLinesLikeNewlines() async {
         XCTAssertEqual(
             DailyNoteList.lines("- a\r\n- b\rc"),
             [.init(isItem: true, text: "a"), .init(isItem: true, text: "b"), .init(isItem: false, text: "c")])
@@ -23,12 +23,12 @@ final class DailyNoteListTests: XCTestCase {
             [NSRange(location: 0, length: 3), NSRange(location: 5, length: 3)])
     }
 
-    func testNormalizesLineBreaksToNewlines() {
+    func testNormalizesLineBreaksToNewlines() async {
         XCTAssertEqual(DailyNoteList.normalizingLineBreaks("a\r\nb\rc\n\r\nd"), "a\nb\nc\n\nd")
         XCTAssertEqual(DailyNoteList.normalizingLineBreaks("a\nb"), "a\nb")
     }
 
-    func testFindsTheRangesOfListItemsInUTF16() {
+    func testFindsTheRangesOfListItemsInUTF16() async {
         XCTAssertEqual(
             DailyNoteList.itemRanges("- 🚀 a\nText\n- b\n"),
             [NSRange(location: 0, length: 6), NSRange(location: 12, length: 3)])
@@ -37,7 +37,7 @@ final class DailyNoteListTests: XCTestCase {
         XCTAssertEqual(DailyNoteList.itemRanges(""), [])
     }
 
-    func testReturnAtTheEndOfAnItemStartsTheNextItem() {
+    func testReturnAtTheEndOfAnItemStartsTheNextItem() async {
         XCTAssertEqual(
             DailyNoteList.returnEdit("- Fixed tests", selection: NSRange(location: 13, length: 0)),
             .init(range: NSRange(location: 13, length: 0), replacement: "\n- "))
@@ -46,7 +46,7 @@ final class DailyNoteListTests: XCTestCase {
             .init(range: NSRange(location: 9, length: 0), replacement: "\n- "))
     }
 
-    func testReturnOnAnItemWithOnlyTheMarkerEndsTheList() {
+    func testReturnOnAnItemWithOnlyTheMarkerEndsTheList() async {
         XCTAssertEqual(
             DailyNoteList.returnEdit("- a\n- ", selection: NSRange(location: 6, length: 0)),
             .init(range: NSRange(location: 4, length: 2), replacement: ""))
@@ -55,7 +55,7 @@ final class DailyNoteListTests: XCTestCase {
             .init(range: NSRange(location: 0, length: 2), replacement: ""))
     }
 
-    func testReturnElsewhereOnlyBreaksTheLine() {
+    func testReturnElsewhereOnlyBreaksTheLine() async {
         let cases: [(String, NSRange)] = [
             ("Plain text", NSRange(location: 10, length: 0)),
             ("- Fixed tests", NSRange(location: 5, length: 0)),
