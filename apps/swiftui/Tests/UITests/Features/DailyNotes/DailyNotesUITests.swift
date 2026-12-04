@@ -154,12 +154,12 @@ class DailyNotesUITests: TrackerUITestCase {
         app.typeKey(.return, modifierFlags: [])
         editor.typeText("Wrote docs")
         app.typeKey(.return, modifierFlags: [])
-        // Return on an item with only the marker ends the list and leaves an empty line.
+        // Return on an item with only the marker ends the list and leaves the cursor on that empty line.
         app.typeKey(.return, modifierFlags: [])
         editor.typeText("Done")
-        XCTAssertEqual(editor.value as? String, "- Fixed tests\n- Wrote docs\n\nDone")
+        XCTAssertEqual(editor.value as? String, "- Fixed tests\n- Wrote docs\nDone")
         app.typeKey(.return, modifierFlags: .command)
-        waitForStoredNote(task, "- Fixed tests\n- Wrote docs\n\nDone")
+        waitForStoredNote(task, "- Fixed tests\n- Wrote docs\nDone")
     }
 
     func testHoveringCopyDayPreviewsTheRowsAndTheClickStillCopies() throws {
