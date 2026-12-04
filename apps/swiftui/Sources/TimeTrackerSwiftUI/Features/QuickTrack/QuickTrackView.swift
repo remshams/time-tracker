@@ -12,8 +12,8 @@ enum QuickTrackLayout {
     static let topOffsetRatio: CGFloat = 0.22
     /// The scroll ID of the "Create and start" row.
     static let createRowID = "quick-track.create"
-    /// The note card's editor.
-    static let noteEditorHeight: CGFloat = 120
+    /// The note card's editor, its inset included.
+    static let noteEditorHeight: CGFloat = 120 + 2 * Spacing.small
     /// The lines of the note card's "Copies as" preview before it ends in an ellipsis.
     static let copiesAsMaxLines = 3
 }

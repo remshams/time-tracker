@@ -18,15 +18,14 @@ struct QuickTrackNoteCardView: View {
                         .font(TextRole.caption)
                         .foregroundStyle(ColorRole.attention)
                 }
-                // `minHeight` makes the text view fill the box, so a click anywhere in it places the cursor. The frame
-                // below fixes the box's height.
+                // The editor has a fixed height: the text view fills the box, so a click anywhere in it places the
+                // cursor, and a longer note scrolls.
                 NoteEditor(
                     text: card.text, setText: { store.setNoteText($0) }, isFocused: true,
                     accessibilityLabel: "Note for \(card.name)", accessibilityIdentifier: "quick-track.note-editor",
-                    minHeight: QuickTrackLayout.noteEditorHeight, onEscape: { store.closeNote() }
+                    minHeight: QuickTrackLayout.noteEditorHeight, maxHeight: QuickTrackLayout.noteEditorHeight,
+                    onEscape: { store.closeNote() }
                 )
-                .frame(height: QuickTrackLayout.noteEditorHeight, alignment: .topLeading)
-                .padding(Spacing.small)
                 .background(.background.opacity(Emphasis.restingBar), in: .rect(cornerRadius: CornerRadius.medium))
                 .overlay {
                     RoundedRectangle(cornerRadius: CornerRadius.medium)
