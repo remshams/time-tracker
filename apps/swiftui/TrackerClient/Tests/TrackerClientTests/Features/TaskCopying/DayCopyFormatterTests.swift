@@ -65,6 +65,11 @@ final class DayCopyFormatterTests: XCTestCase {
         XCTAssertEqual(combined.text(.note), "\"a\"\"\u{301}b\"", "A quote with a combining mark is still a quote.")
     }
 
+    func testCopiesALineOrParagraphSeparatorAsALineBreak() async {
+        let row = DayCopyRow(name: "Review", duration: "1h 30m", note: "a\u{2028}b\u{2029}c")
+        XCTAssertEqual(row.text(.taskTimeAndNote), "Review\t1h 30m\t\"a\nb\nc\"")
+    }
+
     func testChecksWhichFormatsNeedANote() async {
         XCTAssertEqual(RowCopyFormat.allCases.map { $0.canCopy(note: nil) }, [true, true, false])
         XCTAssertEqual(RowCopyFormat.allCases.map { $0.canCopy(note: "x") }, [true, true, true])

@@ -99,11 +99,13 @@ enum DayCopyFormatter {
     /// A note's cell. Spreadsheets such as Numbers read text in double quotes as one cell, line breaks included, and a
     /// doubled quote inside it as one quote.
     fileprivate static func noteCell(_ text: String) -> String {
-        let cell = cell(text)
-        // A CRLF is one Character, and so is a quote with a combining mark, so the scalars decide.
-        guard cell.unicodeScalars.contains(where: { $0 == "\n" || $0 == "\r" || $0 == "\"" }) else { return cell }
+        // A CRLF is one Character, and so is a quote with a combining mark, so the scalars decide. A line or paragraph
+        // separator is a line break, copied as `\n` like the Omarchy app does (ADR 0047).
+        let scalars = cell(text).unicodeScalars.map { $0 == "\u{2028}" || $0 == "\u{2029}" ? "\n" : $0 }
+        let cell = String(String.UnicodeScalarView(scalars))
+        guard scalars.contains(where: { $0 == "\n" || $0 == "\r" || $0 == "\"" }) else { return cell }
         var quoted = String.UnicodeScalarView()
-        for scalar in cell.unicodeScalars {
+        for scalar in scalars {
             if scalar == "\"" { quoted.append("\"") }
             quoted.append(scalar)
         }
