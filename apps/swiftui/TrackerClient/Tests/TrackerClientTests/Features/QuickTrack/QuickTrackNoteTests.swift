@@ -82,10 +82,10 @@ final class QuickTrackNoteTests: XCTestCase {
         XCTAssertEqual(card.name, secondTask.name)
         XCTAssertEqual(card.durationText, "45m")
         XCTAssertEqual(card.text, "Reviewed\nthe PR")
-        XCTAssertEqual(card.copiesAs, "Second task \u{21E5} 45m \u{21E5} Reviewed; the PR")
+        XCTAssertEqual(card.copiesAs, "45m \u{21E5} Reviewed\nthe PR")
         store.setNoteText("Reviewed the PR\nLeft comments")
         card = try XCTUnwrap(store.noteCard)
-        XCTAssertEqual(card.copiesAs, "Second task \u{21E5} 45m \u{21E5} Reviewed the PR; Left comments")
+        XCTAssertEqual(card.copiesAs, "45m \u{21E5} Reviewed the PR\nLeft comments")
         XCTAssertNil(card.counterText)
         store.saveNote()
         let save = try await fixture.client.next()
@@ -119,7 +119,7 @@ final class QuickTrackNoteTests: XCTestCase {
         store.openNote()
         XCTAssertEqual(store.noteTaskID, firstTask.id)
         XCTAssertEqual(store.noteCard?.text, "")
-        XCTAssertEqual(store.noteCard?.copiesAs, "First task \u{21E5} 1h 0m")
+        XCTAssertEqual(store.noteCard?.copiesAs, "1h 0m")
     }
 
     @MainActor
@@ -162,8 +162,8 @@ final class QuickTrackNoteTests: XCTestCase {
         let save = try await fixture.client.next()
         save.savedNote(DailyNote(taskId: secondTask.id, date: "2025-01-01", text: "Estimated\tepics"))
         let copied = try await fixture.taskValue(copying)
-        XCTAssertEqual(copied, "Second task\t45m\tEstimated epics")
-        XCTAssertEqual(store.toasts.current?.text, "Copied Second task \u{21E5} 45m \u{21E5} Estimated epics")
+        XCTAssertEqual(copied, "45m\tEstimated epics")
+        XCTAssertEqual(store.toasts.current?.text, "Copied the time and note of Second task.")
         XCTAssertNil(store.noteTaskID)
     }
 
@@ -221,12 +221,12 @@ final class QuickTrackNoteTests: XCTestCase {
         let store = fixture.features.quickTrack
         XCTAssertNil(store.copyNoteRow(), "Nothing is highlighted.")
         store.highlight(.task(secondTask.id))
-        XCTAssertEqual(store.copyNoteRow(), "Second task\t45m\tReviewed; the PR")
+        XCTAssertEqual(store.copyNoteRow(), "45m\t\"Reviewed\nthe PR\"")
         let toast = try XCTUnwrap(store.toasts.current)
-        XCTAssertEqual(toast.text, "Copied Second task \u{21E5} 45m \u{21E5} Reviewed; the PR")
+        XCTAssertEqual(toast.text, "Copied the time and note of Second task.")
         store.highlight(.header)
-        XCTAssertEqual(store.copyNoteRow(), "First task\t1h 0m\t")
-        XCTAssertEqual(store.toasts.current?.text, "Copied First task \u{21E5} 1h 0m")
+        XCTAssertEqual(store.copyNoteRow(), "1h 0m\t")
+        XCTAssertEqual(store.toasts.current?.text, "Copied the time and note of First task.")
         store.dismissToast(toast)
         XCTAssertNotNil(store.toasts.current, "An older toast's timer leaves the newer one.")
         store.dismissToast(try XCTUnwrap(store.toasts.current))

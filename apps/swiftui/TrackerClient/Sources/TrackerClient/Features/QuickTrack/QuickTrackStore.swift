@@ -236,7 +236,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
             name: row.name, duration: row.durationText, note: normalized.isEmpty ? nil : normalized)
         return QuickTrackNoteCard(
             taskID: taskID, name: row.name, durationText: row.durationText, text: text,
-            copiesAs: savesToDay == nil ? preview.previewText : nil, counterText: draft?.counterText,
+            copiesAs: savesToDay == nil ? preview.previewText(.timeAndNote) : nil, counterText: draft?.counterText,
             savesToDay: savesToDay,
             isSaving: draft?.isSaving ?? false, conflict: draft?.conflict ?? false, error: draft?.error)
     }
@@ -280,8 +280,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return true
     }
 
-    /// ⌘D on the card: saves the note, then returns the row to copy. Returns `nil` when the save failed, and for a note
-    /// that saves to an earlier day, whose row today's copy doesn't hold.
+    /// ⌘D on the card: saves the note, then returns its time and note to copy. Returns `nil` when the save failed, and
+    /// for a note that saves to an earlier day, whose row today's copy doesn't hold.
     public func saveNoteAndCopy() async -> String? {
         guard let taskID = noteTaskID, noteCard?.savesToDay == nil, await saveNoteNow() else { return nil }
         return copyRow(taskID: taskID)
@@ -293,17 +293,18 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return await dailyNotes.saveDraft(taskID)
     }
 
-    /// ⌘D in the list: the highlighted task's row in the day copy format, or `nil` for a task without time today.
+    /// ⌘D in the list: the highlighted task's time and note, as a row's copy button copies them, or `nil` for a task
+    /// without time today.
     public func copyNoteRow() -> String? {
         guard isPresented, noteTaskID == nil, let taskID = highlightedTaskID else { return nil }
         return copyRow(taskID: taskID)
     }
 
-    /// Copies the task's row through the notes store and shows it in the dialog's toast.
+    /// Copies the task's time and note through the notes store and confirms it in the dialog's toast.
     private func copyRow(taskID: String) -> String? {
         guard let row = dailyNotes.copyRow(taskID: taskID) else { return nil }
-        set(\.toasts, toasts.showing("Copied \(row.previewText)"))
-        return row.text
+        set(\.toasts, toasts.showing(RowCopyFormat.timeAndNote.toast(taskName: row.name)))
+        return row.text(.timeAndNote)
     }
 
     /// Hides the toast once it has shown, unless a newer one replaced it.
@@ -366,8 +367,8 @@ public struct QuickTrackNoteCard: Equatable, Sendable {
     public let name: String
     public let durationText: String
     public let text: String
-    /// The row ⌘D copies, with arrows between the cells, such as "Code review ⇥ 1h 30m ⇥ Reviewed the PR", or `nil`
-    /// for a note that saves to an earlier day, which ⌘D doesn't copy.
+    /// The time and note ⌘D copies, with an arrow between the cells, such as "1h 30m ⇥ Reviewed the PR", or `nil` for
+    /// a note that saves to an earlier day, which ⌘D doesn't copy. The note keeps its line breaks.
     public let copiesAs: String?
     public let counterText: String?
     /// The day the note saves to when it was started before midnight, or `nil` for today.
