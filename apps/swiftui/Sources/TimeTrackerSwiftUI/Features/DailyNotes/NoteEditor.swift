@@ -1,0 +1,231 @@
+import AppKit
+import SwiftUI
+import TrackerClient
+
+/// The plain-text editor of a daily note, used on "Today's notes" and on the Quick Track note card.
+///
+/// It wraps an `NSTextView`, because SwiftUI's `TextEditor` can't indent the wrapped lines of a list item. A line that
+/// starts with "- " is a list item (`DailyNoteList`): its wrapped lines start under the text after the marker, and
+/// Return continues or ends the list. The text stays plain; the indent is a paragraph style the view applies after each
+/// edit. Tab, Esc and ⌘↩ call the closures when they're set; without one, the key does what it does in a text view.
+struct NoteEditor: NSViewRepresentable {
+    let text: String
+    let setText: (String) -> Void
+    /// Whether the editor should have keyboard focus. The editor takes or gives up the focus when this changes.
+    let isFocused: Bool
+    let accessibilityLabel: String
+    /// Set on the text view itself, so UI tests can type into it.
+    let accessibilityIdentifier: String
+    /// Reports when the user moves the keyboard focus into or out of the editor.
+    var onFocusChange: (Bool) -> Void = { _ in }
+    var onTab: (() -> Void)?
+    var onEscape: (() -> Void)?
+    var onCommandReturn: (() -> Void)?
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let textView = NoteTextView(usingTextLayoutManager: false)
+        textView.delegate = context.coordinator
+        textView.font = TextRole.noteEditor
+        textView.isRichText = false
+        textView.importsGraphics = false
+        textView.allowsUndo = true
+        textView.drawsBackground = false
+        textView.textContainerInset = .zero
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        textView.textContainer?.widthTracksTextView = true
+        textView.setAccessibilityIdentifier(accessibilityIdentifier)
+        let scrollView = NSScrollView()
+        scrollView.drawsBackground = false
+        scrollView.borderType = .noBorder
+        scrollView.hasVerticalScroller = true
+        scrollView.autohidesScrollers = true
+        scrollView.documentView = textView
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        context.coordinator.parent = self
+        guard let textView = scrollView.documentView as? NoteTextView else { return }
+        textView.setAccessibilityLabel(accessibilityLabel)
+        textView.onCommandReturn = onCommandReturn
+        textView.onFocusChange = { [coordinator = context.coordinator] focused in
+            // The focus can change while SwiftUI updates the views, such as when an editor goes away.
+            DispatchQueue.main.async { coordinator.parent.onFocusChange(focused) }
+        }
+        if textView.string != text {
+            let selection = textView.selectedRange()
+            textView.string = text
+            let length = (text as NSString).length
+            textView.setSelectedRange(NSRange(location: min(selection.location, length), length: 0))
+            NoteEditor.applyListIndent(textView)
+        }
+        context.coordinator.follow(isFocused: isFocused, textView: textView)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite,
+            let textView = nsView.documentView as? NSTextView, let storage = textView.textStorage
+        else { return nil }
+        let padding = 2 * (textView.textContainer?.lineFragmentPadding ?? 0)
+        let bounds = storage.boundingRect(
+            with: NSSize(width: max(0, width - padding), height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin, .usesFontLeading])
+        var height = bounds.height
+        // The bounds leave out the empty line after a final line break, where the cursor sits.
+        if storage.length == 0 || storage.string.hasSuffix("\n") {
+            height += NSLayoutManager().defaultLineHeight(for: TextRole.noteEditor)
+        }
+        return CGSize(width: width, height: ceil(height))
+    }
+
+    /// Indents the wrapped lines of each list item by the width of the marker, so they start under the item's text.
+    static func applyListIndent(_ textView: NSTextView) {
+        guard let storage = textView.textStorage else { return }
+        let font = TextRole.noteEditor
+        let item = NSMutableParagraphStyle()
+        item.headIndent = (DailyNoteList.marker as NSString).size(withAttributes: [.font: font]).width
+        storage.beginEditing()
+        storage.setAttributes(
+            [.font: font, .paragraphStyle: NSParagraphStyle.default, .foregroundColor: NSColor.textColor],
+            range: NSRange(location: 0, length: storage.length))
+        for range in DailyNoteList.itemRanges(storage.string) {
+            // The paragraph style covers the line break too, so the whole paragraph has one style.
+            let length = min(range.length + 1, storage.length - range.location)
+            storage.addAttribute(.paragraphStyle, value: item, range: NSRange(location: range.location, length: length))
+        }
+        storage.endEditing()
+        textView.typingAttributes = [.font: font, .foregroundColor: NSColor.textColor]
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        var parent: NoteEditor
+        /// The focus the editor last asked for, so the editor acts only when it changes, like an `onChange`.
+        private var requestedFocus: Bool?
+
+        init(_ parent: NoteEditor) {
+            self.parent = parent
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView else { return }
+            NoteEditor.applyListIndent(textView)
+            parent.setText(textView.string)
+            textView.enclosingScrollView?.invalidateIntrinsicContentSize()
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
+                return continueList(textView)
+            case #selector(NSResponder.insertTab(_:)):
+                guard let onTab = parent.onTab else { return false }
+                onTab()
+                return true
+            case #selector(NSResponder.cancelOperation(_:)), #selector(NSTextView.complete(_:)):
+                guard let onEscape = parent.onEscape else { return false }
+                onEscape()
+                return true
+            default:
+                return false
+            }
+        }
+
+        /// Return in a list: starts the next item, or ends the list on an empty item. Elsewhere the text view inserts
+        /// the line break.
+        private func continueList(_ textView: NSTextView) -> Bool {
+            guard let edit = DailyNoteList.returnEdit(textView.string, selection: textView.selectedRange()),
+                textView.shouldChangeText(in: edit.range, replacementString: edit.replacement)
+            else { return false }
+            textView.replaceCharacters(in: edit.range, with: edit.replacement)
+            textView.didChangeText()
+            let end = edit.range.location + (edit.replacement as NSString).length
+            textView.setSelectedRange(NSRange(location: end, length: 0))
+            return true
+        }
+
+        func follow(isFocused: Bool, textView: NoteTextView) {
+            textView.wantsFocus = isFocused
+            guard isFocused != requestedFocus else { return }
+            requestedFocus = isFocused
+            // A new editor joins the window in this update, so the focus moves on the next turn of the run loop.
+            DispatchQueue.main.async { [weak textView] in
+                guard let textView, let window = textView.window else { return }
+                if isFocused, window.firstResponder !== textView {
+                    window.makeFirstResponder(textView)
+                } else if !isFocused, window.firstResponder === textView {
+                    window.makeFirstResponder(nil)
+                }
+            }
+        }
+    }
+}
+
+/// The text view inside `NoteEditor`. It reports focus changes and takes ⌘↩ before the menus do.
+final class NoteTextView: NSTextView {
+    var onFocusChange: ((Bool) -> Void)?
+    var onCommandReturn: (() -> Void)?
+    /// Whether the editor asked for the focus. A view that joins a window takes it then.
+    var wantsFocus = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if wantsFocus, let window, window.firstResponder !== self {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.wantsFocus, let window = self.window else { return }
+                window.makeFirstResponder(self)
+            }
+        }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { onFocusChange?(true) }
+        return became
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned { onFocusChange?(false) }
+        return resigned
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if let onCommandReturn, modifiers == .command, window?.firstResponder === self,
+            ["\r", "\u{3}"].contains(event.charactersIgnoringModifiers)
+        {
+            onCommandReturn()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+/// A saved note as a row shows it. A list item's wrapped lines start under the text after its marker, as in the editor.
+struct NoteText: View {
+    let note: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(DailyNoteList.lines(note).enumerated()), id: \.offset) { _, line in
+                if line.isItem {
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        // A no-break space keeps its width at the end of the marker's text.
+                        Text("-\u{00A0}")
+                        Text(line.text)
+                    }
+                } else {
+                    // An empty line keeps its height.
+                    Text(line.text.isEmpty ? " " : line.text)
+                }
+            }
+        }
+        .font(TextRole.note)
+        .multilineTextAlignment(.leading)
+    }
+}
