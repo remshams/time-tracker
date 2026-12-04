@@ -204,12 +204,22 @@ final class NoteEditorBox: NSView {
     override func layout() {
         super.layout()
         scrollView.frame = bounds.insetBy(dx: Self.inset, dy: Self.inset)
+        window?.invalidateCursorRects(for: self)
     }
 
     private var textView: NSTextView? { scrollView.documentView as? NSTextView }
 
+    /// The margin shows the I-beam, like the text. The scroll view sets its own cursors.
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .iBeam)
+        let text = scrollView.frame
+        for strip in [
+            NSRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: text.minY - bounds.minY),
+            NSRect(x: bounds.minX, y: text.maxY, width: bounds.width, height: bounds.maxY - text.maxY),
+            NSRect(x: bounds.minX, y: text.minY, width: text.minX - bounds.minX, height: text.height),
+            NSRect(x: text.maxX, y: text.minY, width: bounds.maxX - text.maxX, height: text.height),
+        ] where !strip.isEmpty {
+            addCursorRect(strip, cursor: .iBeam)
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -219,7 +229,7 @@ final class NoteEditorBox: NSView {
         let visible = textView.visibleRect
         let clamped = NSPoint(
             x: min(max(point.x, visible.minX), visible.maxX), y: min(max(point.y, visible.minY), visible.maxY - 1))
-        window.makeFirstResponder(textView)
+        guard window.makeFirstResponder(textView) else { return }
         textView.setSelectedRange(NSRange(location: textView.characterIndexForInsertion(at: clamped), length: 0))
     }
 }
