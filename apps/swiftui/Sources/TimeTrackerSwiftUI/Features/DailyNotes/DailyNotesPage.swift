@@ -440,7 +440,6 @@ private struct DailyNoteEditor: View {
                     if !notes.save(draft.taskID) { NSSound.beep() }
                 }
             )
-            .padding(Spacing.small)
             .background(.background, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
             .overlay {
                 RoundedRectangle(cornerRadius: CornerRadius.medium)
@@ -538,7 +537,8 @@ enum DailyNotesLayout {
     static let taskColumnWidth: CGFloat = 300
     /// The task column's share of a narrow page.
     static let taskColumnShare: CGFloat = 0.4
-    static let editorMinHeight: CGFloat = 72
+    /// The editor's smallest height, its inset included.
+    static let editorMinHeight: CGFloat = 72 + 2 * Spacing.small
     /// The empty state sits in this much room, so it doesn't hug the divider.
     static let emptyStateHeight: CGFloat = 320
 }
