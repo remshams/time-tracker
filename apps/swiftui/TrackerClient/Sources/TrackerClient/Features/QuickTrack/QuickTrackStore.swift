@@ -236,7 +236,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
             name: row.name, duration: row.durationText, note: normalized.isEmpty ? nil : normalized)
         return QuickTrackNoteCard(
             taskID: taskID, name: row.name, durationText: row.durationText, text: text,
-            copiesAs: savesToDay == nil ? preview.previewText(.timeAndNote) : nil, counterText: draft?.counterText,
+            copiesAs: savesToDay == nil ? preview.previewText : nil, counterText: draft?.counterText,
             savesToDay: savesToDay,
             isSaving: draft?.isSaving ?? false, conflict: draft?.conflict ?? false, error: draft?.error)
     }
