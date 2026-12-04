@@ -14,28 +14,39 @@ public enum DailyNoteList {
         public let text: String
     }
 
-    /// The lines of `note`, each list item without its marker.
+    /// The lines of `note`, each list item without its marker. Every line break `NSString` knows ends a line.
     public static func lines(_ note: String) -> [Line] {
-        note.split(separator: "\n", omittingEmptySubsequences: false).map { line in
-            line.hasPrefix(marker)
+        let string = note as NSString
+        return lineRanges(note).map { range in
+            let line = string.substring(with: range)
+            return line.hasPrefix(marker)
                 ? Line(isItem: true, text: String(line.dropFirst(marker.count)))
-                : Line(isItem: false, text: String(line))
+                : Line(isItem: false, text: line)
         }
     }
 
     /// The ranges of the list items in `text`, in UTF-16 offsets as `NSString` counts them, without their line breaks.
     public static func itemRanges(_ text: String) -> [NSRange] {
         let string = text as NSString
+        return lineRanges(text).filter { string.substring(with: $0).hasPrefix(marker) }
+    }
+
+    /// The ranges of all lines of `text` without their line breaks. A text that ends in a line break ends in an empty
+    /// line, and an empty text is one empty line.
+    private static func lineRanges(_ text: String) -> [NSRange] {
+        let string = text as NSString
         var ranges: [NSRange] = []
         var start = 0
-        while start <= string.length {
-            let lineBreak = string.range(of: "\n", range: NSRange(location: start, length: string.length - start))
-            let end = lineBreak.location == NSNotFound ? string.length : lineBreak.location
-            let line = NSRange(location: start, length: end - start)
-            if string.substring(with: line).hasPrefix(marker) { ranges.append(line) }
-            start = end + 1
+        while true {
+            var lineStart = 0
+            var lineEnd = 0
+            var contentsEnd = 0
+            string.getLineStart(
+                &lineStart, end: &lineEnd, contentsEnd: &contentsEnd, for: NSRange(location: start, length: 0))
+            ranges.append(NSRange(location: lineStart, length: contentsEnd - lineStart))
+            if lineEnd == contentsEnd { return ranges }
+            start = lineEnd
         }
-        return ranges
     }
 
     /// A change Return makes to the text: `replacement` takes the place of `range`, in UTF-16 offsets. The cursor
@@ -52,11 +63,11 @@ public enum DailyNoteList {
         let string = text as NSString
         guard selection.length == 0, selection.location <= string.length else { return nil }
         let cursor = selection.location
-        let lineStart = string.range(of: "\n", options: .backwards, range: NSRange(location: 0, length: cursor))
-        let start = lineStart.location == NSNotFound ? 0 : lineStart.location + 1
-        let lineBreak = string.range(of: "\n", range: NSRange(location: cursor, length: string.length - cursor))
-        let end = lineBreak.location == NSNotFound ? string.length : lineBreak.location
-        guard end == cursor else { return nil }
+        var start = 0
+        var lineEnd = 0
+        var contentsEnd = 0
+        string.getLineStart(&start, end: &lineEnd, contentsEnd: &contentsEnd, for: selection)
+        guard contentsEnd == cursor else { return nil }
         let line = string.substring(with: NSRange(location: start, length: cursor - start))
         guard line.hasPrefix(marker) else { return nil }
         if line == marker { return Edit(range: NSRange(location: start, length: cursor - start), replacement: "") }

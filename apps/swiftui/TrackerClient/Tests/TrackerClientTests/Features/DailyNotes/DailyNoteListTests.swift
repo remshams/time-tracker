@@ -14,6 +14,15 @@ final class DailyNoteListTests: XCTestCase {
         XCTAssertEqual(DailyNoteList.lines(""), [.init(isItem: false, text: "")])
     }
 
+    func testCarriageReturnsBreakLinesLikeNewlines() {
+        XCTAssertEqual(
+            DailyNoteList.lines("- a\r\n- b\rc"),
+            [.init(isItem: true, text: "a"), .init(isItem: true, text: "b"), .init(isItem: false, text: "c")])
+        XCTAssertEqual(
+            DailyNoteList.itemRanges("- a\r\n- b\rc"),
+            [NSRange(location: 0, length: 3), NSRange(location: 5, length: 3)])
+    }
+
     func testFindsTheRangesOfListItemsInUTF16() {
         XCTAssertEqual(
             DailyNoteList.itemRanges("- 🚀 a\nText\n- b\n"),
