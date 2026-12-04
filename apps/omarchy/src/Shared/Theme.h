@@ -21,6 +21,13 @@ class Theme : public QObject {
     Q_PROPERTY(QColor textFaint READ textFaint NOTIFY changed)
     Q_PROPERTY(QColor accent READ accent NOTIFY changed)
     Q_PROPERTY(QColor danger READ danger NOTIFY changed)
+    // Something close to a limit, such as a note near its maximum length.
+    Q_PROPERTY(QColor warning READ warning NOTIFY changed)
+    // An action that worked, such as a copy.
+    Q_PROPERTY(QColor success READ success NOTIFY changed)
+    // A task without a note today, and a day whose tasks all have one.
+    Q_PROPERTY(QColor noteMissing READ noteMissing NOTIFY changed)
+    Q_PROPERTY(QColor noteComplete READ noteComplete NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
     Q_PROPERTY(QString fontFamily READ fontFamily CONSTANT)
 public:
@@ -41,7 +48,15 @@ public:
     QColor textDim() const { return color("light_foreground"); }
     QColor textFaint() const { return color("dark_foreground"); }
     QColor accent() const { return color("accent"); }
+    // Errors and failed actions, such as a note that wasn't saved.
     QColor danger() const { return color("red"); }
+    QColor warning() const { return color("orange"); }
+    QColor success() const { return color("green"); }
+    // Roles of their own, so a view never asks for a task color to mark a note. They share the
+    // orange and green slots with warning() and success() on purpose, like the approved designs,
+    // so each view names its purpose.
+    QColor noteMissing() const { return color("orange"); }
+    QColor noteComplete() const { return color("green"); }
     int radius() const { return radius_; }
     QString fontFamily() const;
 

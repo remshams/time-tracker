@@ -4,6 +4,7 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import "../Shared"
 import "../Features/Connection"
+import "../Features/DailyNotes"
 import "../Features/DailyTotals"
 import "../Features/WorklogHistory"
 import "../Features/TaskCreation"
@@ -19,9 +20,29 @@ ApplicationWindow {
     id: window
 
     property bool historyFocused: false
+    // Today's notes fills the main area instead of the selected task.
+    property bool notesOpen: false
 
     // Gives the keyboard back to the window after a dialog or the filter closes.
     function refocus() {
+        if (window.notesOpen)
+            notesPage.forceActiveFocus()
+        else
+            keys.forceActiveFocus()
+    }
+    function openNotes() {
+        // A `w` still waiting for a save would open its dialog over the page.
+        noteDialog.waitingForSave = false
+        window.historyFocused = false
+        window.notesOpen = true
+        notesPage.open()
+    }
+    function closeNotes() {
+        if (!window.notesOpen)
+            return
+        window.notesOpen = false
+        // The hidden draft would keep the page on its date and `w` on its task.
+        dailyNotes.leave()
         keys.forceActiveFocus()
     }
     function rename(taskId) {
@@ -70,6 +91,14 @@ ApplicationWindow {
             if (!plain)
                 return
             event.accepted = true
+            // These keys act on the selected task or worklog, which the page hides.
+            if (window.notesOpen && [Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Slash, Qt.Key_H, Qt.Key_Left].includes(event.key))
+                return
+            if (window.notesOpen && ["e", "a", "A", "t", "m", "x", "d"].includes(event.text))
+                return
+            // Moving through the tasks leaves Today's notes for the selected task.
+            if ([Qt.Key_J, Qt.Key_K, Qt.Key_L, Qt.Key_H, Qt.Key_Up, Qt.Key_Down, Qt.Key_Left, Qt.Key_Right].includes(event.key))
+                window.closeNotes()
             switch (event.key) {
             case Qt.Key_J:
             case Qt.Key_Down:
@@ -129,7 +158,20 @@ ApplicationWindow {
                 tracking.stop()
                 return
             case "n":
-                createDialog.openNew()
+            case "N":
+                // Like "A" below, the modifier decides.
+                if (event.modifiers & Qt.ShiftModifier)
+                    window.openNotes()
+                else
+                    createDialog.openNew()
+                return
+            case "w":
+                if (!window.notesOpen && catalog.selectedTaskId.length > 0)
+                    noteDialog.openFor(catalog.selectedTaskId)
+                return
+            case "y":
+                if (!window.notesOpen && catalog.selectedTaskId.length > 0)
+                    dailyNotes.copyRow(catalog.selectedTaskId)
                 return
             case "e":
                 window.rename(catalog.selectedTaskId)
@@ -173,7 +215,10 @@ ApplicationWindow {
 
             TrackingStrip {
                 Layout.fillWidth: true
-                onShowTask: taskId => catalog.select(taskId)
+                onShowTask: taskId => {
+                    window.closeNotes()
+                    catalog.select(taskId)
+                }
             }
             DayShareBar {
                 Layout.fillWidth: true
@@ -188,7 +233,10 @@ ApplicationWindow {
                     id: sidebar
                     Layout.preferredWidth: Math.max(Tokens.size.sidebarMinimumWidth, Math.min(Tokens.size.sidebarMaximumWidth, window.width * 0.3))
                     Layout.fillHeight: true
-                    focused: !window.historyFocused
+                    focused: !window.historyFocused && !window.notesOpen
+                    notesSelected: window.notesOpen
+                    onNotesRequested: window.openNotes()
+                    onTaskActivated: window.closeNotes()
                     onRenameRequested: taskId => window.rename(taskId)
                     onArchiveRequested: taskId => window.archive(taskId)
                     onCreateRequested: createDialog.openNew()
@@ -204,24 +252,42 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     color: theme.line
                 }
-                TaskDetail {
-                    id: detail
+                Item {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    focused: window.historyFocused
-                    onRenameRequested: taskId => window.rename(taskId)
-                    onArchiveRequested: taskId => window.archive(taskId)
-                    onCreateRequested: createDialog.openNew()
-                    onEditTimesRequested: id => correctionDialog.openFor(id)
-                    onMoveRequested: id => moveDialog.openFor(id)
-                    onSplitRequested: id => splitDialog.openFor(id)
-                    onDeleteRequested: id => deletionDialog.openFor(id)
+
+                    TaskDetail {
+                        id: detail
+                        anchors.fill: parent
+                        visible: !window.notesOpen
+                        focused: window.historyFocused
+                        onRenameRequested: taskId => window.rename(taskId)
+                        onArchiveRequested: taskId => window.archive(taskId)
+                        onCreateRequested: createDialog.openNew()
+                        onEditTimesRequested: id => correctionDialog.openFor(id)
+                        onMoveRequested: id => moveDialog.openFor(id)
+                        onSplitRequested: id => splitDialog.openFor(id)
+                        onDeleteRequested: id => deletionDialog.openFor(id)
+                    }
+                    TodayNotesPage {
+                        id: notesPage
+                        anchors.fill: parent
+                        visible: window.notesOpen
+                        onCloseRequested: window.closeNotes()
+                    }
+                    CopyConfirmation {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: Tokens.spacing.xLarge
+                        width: Math.min(implicitWidth, parent.width - 2 * Tokens.spacing.xLarge)
+                    }
                 }
             }
 
             StatusLine {
                 Layout.fillWidth: true
                 historyFocused: window.historyFocused
+                notesOpen: window.notesOpen
             }
         }
     }
@@ -264,6 +330,10 @@ ApplicationWindow {
     }
     WorklogDeletionDialog {
         id: deletionDialog
+        onClosed: window.refocus()
+    }
+    NoteDialog {
+        id: noteDialog
         onClosed: window.refocus()
     }
 }

@@ -11,6 +11,9 @@ Popup {
             "title": qsTr("Tasks"),
             "keys": [["j  k  ↓  ↑", qsTr("Select the next or previous task")], ["Tab", qsTr("Switch between Active and Archived")], ["/", qsTr("Filter tasks")], ["n", qsTr("New task")], ["e", qsTr("Rename the selected task")], ["a", qsTr("Archive or unarchive the selected task")], ["A", qsTr("Archive inactive tasks")]]
         }, {
+            "title": qsTr("Today's notes"),
+            "keys": [["N", qsTr("Open today's notes")], ["w", qsTr("Write the selected task's note")], ["y", qsTr("Copy the selected task's row")], ["Tab", qsTr("Edit the next task's note")], ["ctrl+enter", qsTr("Save the note")], ["ctrl+d", qsTr("Save the note and copy its row")], ["esc", qsTr("Discard the note, or go back to the tasks")], ["ctrl+shift+c", qsTr("Copy the day for a spreadsheet")]]
+        }, {
             "title": qsTr("Tracking"),
             "keys": [["space", qsTr("Start the selected task, or stop it while it runs")], ["s", qsTr("Stop tracking")]]
         }, {

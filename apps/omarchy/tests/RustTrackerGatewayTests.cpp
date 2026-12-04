@@ -320,6 +320,45 @@ private slots:
 
     // Worklog changes
 
+    void dailyNotesAreSavedReadAndGuardedByTheReviewedText() {
+        RustTrackerGateway gateway;
+        QVERIFY(await([&](const Done &done) { gateway.connectTo({false, QString()}, done); }).ok);
+        const QString task = createTask(gateway, QStringLiteral("Note taking"));
+        const QString date = QStringLiteral("2026-12-02");
+
+        const BridgeReply saved = await([&](const Done &done) {
+            gateway.saveDailyNote(task, date, QString(), QStringLiteral("Wrote the summary"), ago(0), done);
+        });
+        QVERIFY2(saved.ok, qPrintable(saved.error));
+        QCOMPARE(saved.data.toObject().value("text").toString(), QStringLiteral("Wrote the summary"));
+
+        const BridgeReply read = await([&](const Done &done) { gateway.dailyNotes(date, done); });
+        QVERIFY2(read.ok, qPrintable(read.error));
+        const QJsonArray notes = read.data.toArray();
+        QCOMPARE(notes.size(), 1);
+        QCOMPARE(notes.at(0).toObject().value("taskId").toString(), task);
+        QCOMPARE(notes.at(0).toObject().value("date").toString(), date);
+        QCOMPARE(notes.at(0).toObject().value("text").toString(), QStringLiteral("Wrote the summary"));
+
+        // The empty reviewed text claims there was no note, which is no longer true.
+        const BridgeReply stale = await([&](const Done &done) {
+            gateway.saveDailyNote(task, date, QString(), QStringLiteral("Other text"), ago(0), done);
+        });
+        QVERIFY(!stale.ok);
+        QCOMPARE(stale.kind, QStringLiteral("note_changed"));
+
+        // Empty text deletes the note.
+        const BridgeReply deleted = await([&](const Done &done) {
+            gateway.saveDailyNote(task, date, QStringLiteral("Wrote the summary"), QString(), ago(0), done);
+        });
+        QVERIFY2(deleted.ok, qPrintable(deleted.error));
+        QVERIFY(deleted.data.toObject().value("text").isNull());
+        const BridgeReply afterDelete = await([&](const Done &done) { gateway.dailyNotes(date, done); });
+        QVERIFY2(afterDelete.ok, qPrintable(afterDelete.error));
+        QVERIFY(afterDelete.data.isArray());
+        QVERIFY(afterDelete.data.toArray().isEmpty());
+    }
+
     void aWorklogCanBeCorrectedMovedAndDeleted() {
         RustTrackerGateway gateway;
         QVERIFY(await([&](const Done &done) { gateway.connectTo({false, QString()}, done); }).ok);

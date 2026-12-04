@@ -249,3 +249,19 @@ void RustTrackerGateway::deleteWorklog(const QString &worklogId, const QString &
     },
         std::move(done));
 }
+
+void RustTrackerGateway::dailyNotes(const QString &date, Callback done) {
+    run([day = utf8(date)](Bridge *&bridge) { return take(tt_bridge_daily_notes(bridge, day.constData())); },
+        std::move(done), Call::Read);
+}
+
+void RustTrackerGateway::saveDailyNote(const QString &taskId, const QString &date, const QString &expectedText,
+                                       const QString &text, const QDateTime &at, Callback done) {
+    run(
+        [task = utf8(taskId), day = utf8(date), expected = utf8(expectedText), note = utf8(text),
+         when = stamp(at)](Bridge *&bridge) {
+        return take(tt_bridge_save_daily_note_at(bridge, task.constData(), day.constData(), optional(expected),
+                                                 optional(note), when.constData()));
+    },
+        std::move(done));
+}

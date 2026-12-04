@@ -7,6 +7,7 @@
 #include "App/TrackerSync.h"
 #include "FakeTrackerGateway.h"
 #include "Features/Connection/ConnectionStore.h"
+#include "Features/DailyNotes/DailyNotesStore.h"
 #include "Features/DailyTotals/DailyTotalsStore.h"
 #include "Features/TaskCatalog/TaskCatalogStore.h"
 #include "Features/Tracking/TrackingStore.h"
@@ -35,10 +36,12 @@ struct Fixture {
     TrackingStore tracking{&gateway, test.clock()};
     DailyTotalsStore totals{&catalog, &tracking, test.clock()};
     WorklogHistoryStore history{&gateway, &catalog, test.clock()};
+    DailyNotesStore notes{&gateway, &catalog, &tracking, &totals, test.clock(), [](const QString &) {}};
     TrackerSync sync;
 
     explicit Fixture(int pollMilliseconds = 3600000)
-        : sync(&gateway, test.clock(), {&connection, &catalog, &tracking, &totals, &history}, pollMilliseconds) {}
+        : sync(&gateway, test.clock(), {&connection, &catalog, &tracking, &totals, &history, &notes},
+               pollMilliseconds) {}
 
     // Answers the open refresh with `reply`.
     void answer(const BridgeReply &reply) { QVERIFY(gateway.respond("refreshOverview", reply)); }
@@ -207,7 +210,47 @@ private slots:
         QCOMPARE(f.gateway.count("history"), 2);
     }
 
+    void aRefreshReloadsTodaysNotes() {
+        Fixture f;
+        f.sync.refresh();
+        f.answer(overview());
+        QCOMPARE(f.gateway.count("dailyNotes"), 1);
+        // The test zone is UTC+1, so 12:00 UTC is still 10 November there.
+        QCOMPARE(f.gateway.lastArgs("dailyNotes"), QStringList({"2026-11-10"}));
+    }
+
     // Failure
+
+    void aFailedRefreshLeavesTheNotesAlone() {
+        Fixture f;
+        f.sync.refresh();
+        f.answer(overview());
+        QVERIFY(f.gateway.respond(
+            "dailyNotes", BridgeReply::success(QJsonArray{
+                              QJsonObject{{"taskId", "a"}, {"date", "2026-11-10"}, {"text", "Wrote the summary"}}})));
+        QCOMPARE(f.notes.doneCount(), 1);
+        f.sync.refresh();
+        f.answer(BridgeReply::failure("Server unreachable"));
+        QCOMPARE(f.gateway.count("dailyNotes"), 1);
+        QVERIFY(f.notes.known());
+        QCOMPARE(f.notes.doneCount(), 1);
+    }
+
+    void aNewConnectionForgetsTheNotesOfTheOldSource() {
+        Fixture f;
+        f.sync.refresh();
+        f.answer(overview());
+        QVERIFY(f.gateway.respond(
+            "dailyNotes", BridgeReply::success(QJsonArray{
+                              QJsonObject{{"taskId", "a"}, {"date", "2026-11-10"}, {"text", "Wrote the summary"}}})));
+        QVERIFY(f.notes.known());
+        f.connection.setDraftRemote(true);
+        f.connection.setDraftServerUrl("http://a:1");
+        f.connection.applyDraft();
+        f.gateway.respond("connectTo", BridgeReply::success());
+        QVERIFY(!f.notes.known());
+        QCOMPARE(f.notes.doneCount(), 0);
+    }
 
     void aFailedRefreshMarksTheStateStaleAndTheSourceUnavailable() {
         Fixture f;
@@ -253,7 +296,9 @@ private slots:
         TrackingStore tracking(&gateway, test.clock());
         DailyTotalsStore totals(&catalog, &tracking, test.clock());
         WorklogHistoryStore history(&gateway, &catalog, test.clock());
-        auto *sync = new TrackerSync(&gateway, test.clock(), {&connection, &catalog, &tracking, &totals, &history});
+        DailyNotesStore notes(&gateway, &catalog, &tracking, &totals, test.clock(), [](const QString &) {});
+        auto *sync =
+            new TrackerSync(&gateway, test.clock(), {&connection, &catalog, &tracking, &totals, &history, &notes});
         sync->refresh();
         delete sync;
         QVERIFY(gateway.respond("refreshOverview", overview()));

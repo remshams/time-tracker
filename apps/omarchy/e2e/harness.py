@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import gi
@@ -122,6 +122,10 @@ class TrackerData:
     def worklogs(self, task_id: str) -> list[dict]:
         return self.run("worklogs", "list", "--task", task_id)["worklogs"]
 
+    def notes(self, day: date) -> dict[str, str]:
+        """The notes of `day` by task ID."""
+        return {row["task_id"]: row["text"] for row in self.run("notes", "get", "--date", day.isoformat())["notes"]}
+
 
 class TrackerApp:
     """One running tt-desktop with its own data and settings directories."""
@@ -203,6 +207,17 @@ class TrackerApp:
 
         return wait_for(focused, f"{name!r} to have the keyboard")
 
+    def wait_text(self, name: str, text: str) -> Node:
+        """Waits until the named text field holds `text`."""
+
+        def holds():
+            node = self.find("text", name=name)
+            if node is not None and Atspi.Text.get_text(node.accessible, 0, -1) == text:
+                return node
+            return None
+
+        return wait_for(holds, f"{name!r} to hold {text!r}")
+
     def wait_enabled(self, button: str) -> Node:
         """Waits until the named button can be pressed, as a person would before pressing Return."""
 
@@ -215,6 +230,23 @@ class TrackerApp:
 
         return wait_for(enabled, f"{button!r} to be enabled")
 
+    def wait_shown(self, name: str, shown: bool = True) -> None:
+        """Waits until a node with the name is on screen, or with `shown` false, until none is. Hidden items stay in
+        the accessibility tree, so `find` still sees them."""
+
+        def matches():
+            showing = any(
+                node.name == name and node.accessible.get_state_set().contains(Atspi.StateType.SHOWING)
+                for node in self.nodes()
+            )
+            return showing == shown
+
+        wait_for(matches, f"{name!r} to be {'shown' if shown else 'hidden'}")
+
+    def press(self, node: Node) -> None:
+        """Runs the node's press action, the way a screen reader activates it. Qt lists Press first."""
+        node.accessible.do_action(0)
+
     def wait_gone(self, role: str | None = None, name: str | None = None, contains: str | None = None) -> None:
         wait_for(lambda: self.find(role, name, contains) is None, f"{role} {name or contains!r} to go away")
 
@@ -224,6 +256,21 @@ class TrackerApp:
     def key(self, *keys: str) -> None:
         for key in keys:
             subprocess.run(["wtype", "-s", KEY_DELAY_MS, "-k", key], check=True)
+
+    def chord(self, modifiers: list[str], key: str) -> None:
+        """Presses `key` while holding the modifiers, for example ctrl+Return."""
+        command = ["wtype", "-s", KEY_DELAY_MS]
+        for modifier in modifiers:
+            command += ["-M", modifier]
+        command += ["-k", key]
+        for modifier in reversed(modifiers):
+            command += ["-m", modifier]
+        subprocess.run(command, check=True)
+
+    def clipboard(self) -> str:
+        """The text the app put on the clipboard, read the way another app would paste it."""
+        result = subprocess.run(["wl-paste", "--no-newline"], capture_output=True, text=True, check=False, timeout=5)
+        return result.stdout
 
     def shifted(self, letter: str) -> None:
         # wtype's own keymap sends "A" as a plain key, so Shift goes along explicitly.

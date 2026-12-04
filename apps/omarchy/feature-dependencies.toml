@@ -11,6 +11,7 @@ uses = [
     "Bridge",
     "Features/BulkTaskArchiving",
     "Features/Connection",
+    "Features/DailyNotes",
     "Features/DailyTotals",
     "Features/TaskArchiving",
     "Features/TaskCatalog",
@@ -38,6 +39,10 @@ uses = []
 
 [nodes."Features/Connection"]
 uses = []
+
+# Lists today's tasks with their time and keeps one note per task for the day.
+[nodes."Features/DailyNotes"]
+uses = ["Features/DailyTotals", "Features/TaskCatalog", "Features/Tracking"]
 
 [nodes."Features/DailyTotals"]
 uses = ["Features/TaskCatalog", "Features/Tracking"]

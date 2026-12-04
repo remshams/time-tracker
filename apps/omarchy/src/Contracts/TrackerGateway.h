@@ -61,4 +61,12 @@ public:
                               const QString &destinationTaskId, const QDateTime &at, Callback done) = 0;
     virtual void deleteWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,
                                const QString &expectedEnd, Callback done) = 0;
+
+    // Every note of a local date ("2026-12-03"), as [{taskId, date, text}].
+    virtual void dailyNotes(const QString &date, Callback done) = 0;
+    // Stores `text` as the task's note for `date` while the stored note still equals
+    // `expectedText`. An empty `expectedText` expects no note; an empty `text` deletes the note.
+    // The answer is {taskId, date, text}, with a null text after a delete.
+    virtual void saveDailyNote(const QString &taskId, const QString &date, const QString &expectedText,
+                               const QString &text, const QDateTime &at, Callback done) = 0;
 };

@@ -84,17 +84,33 @@ qint64 DailyTotalsStore::totalSeconds() const {
 }
 
 QList<QPair<QString, qint64>> DailyTotalsStore::ranked() const {
-    QList<QPair<QString, qint64>> rows;
+    QList<TaskItem> tasks;
     const QHash<QString, qint64> values = seconds();
     for (const TaskItem &task : catalog_->tasks()) {
-        const qint64 value = values.value(task.id);
-        if (value > 0) {
-            rows.append({task.id, value});
+        if (values.value(task.id) > 0) {
+            tasks.append(task);
         }
     }
-    std::stable_sort(rows.begin(), rows.end(),
-                     [](const auto &left, const auto &right) { return left.second > right.second; });
+    QList<QPair<QString, qint64>> rows;
+    for (const TaskItem &task : byTimeToday(tasks, values)) {
+        rows.append({task.id, values.value(task.id)});
+    }
     return rows;
+}
+
+QList<TaskItem> DailyTotalsStore::byTimeToday(QList<TaskItem> tasks, const QHash<QString, qint64> &seconds) {
+    std::sort(tasks.begin(), tasks.end(), [&seconds](const TaskItem &left, const TaskItem &right) {
+        const qint64 leftSeconds = seconds.value(left.id);
+        const qint64 rightSeconds = seconds.value(right.id);
+        if (leftSeconds != rightSeconds) {
+            return leftSeconds > rightSeconds;
+        }
+        if (left.name != right.name) {
+            return left.name < right.name;
+        }
+        return left.id < right.id;
+    });
+    return tasks;
 }
 
 QVariantList DailyTotalsStore::shares() const {

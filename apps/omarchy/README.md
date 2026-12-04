@@ -42,12 +42,23 @@ The settings live in `~/.config/tt-desktop/tt-desktop.conf`.
 | `m` | Move the selected worklog to another task |
 | `x` | Split the selected worklog at a time, and optionally move one half to another task |
 | `d` | Delete the selected worklog |
+| `N` | Open today's notes |
+| `w` | Write the selected task's note for today |
+| `y` | Copy the selected task's row for a spreadsheet |
 | `r` | Reload |
 | `,` | Settings |
 | `?` | Show every key |
 | `q` or `Ctrl+Q` | Quit. Tracking keeps running. |
 
 The Split dialog cuts one worklog in two at a time you choose. The split time starts in the middle of a completed worklog, or at the last full minute of a running one. The date field appears only when the worklog spans more than one day. The earlier half keeps the worklog, and the later half of a running worklog keeps running. You can also move one half to another task, using the same search as Move.
+
+## Today's notes
+
+The Notes line at the top of the sidebar counts how many of today's tasks have a note. Click it or press `N` to open Today's notes: every task with time today, archived ones included, ordered by time today. Each row shows the time rounded to 15 minutes and the note.
+
+On that page, `Tab` edits the next task's note and saves the one you leave, `Ctrl+Enter` saves, `Ctrl+D` saves and copies the row, `Escape` discards the draft or goes back to the tasks, and `Ctrl+Shift+C` copies the day. In the task list, `w` writes the selected task's note in a dialog with the same keys, and `y` copies the row. Both work only for tasks with time today. Leaving the page saves its draft. A draft that fails to save stays open: the page shows it when you come back, and `w` shows it with its error instead of opening another task's note.
+
+A copy puts one line per task on the clipboard: name, rounded time and note, separated by tabs. A note with a line break or a double quote is put in double quotes, with each quote inside doubled, so it pastes as one cell that keeps its line breaks. Paste it into a spreadsheet with a cell selected. Copy day takes the stored notes, so an unsaved draft isn't in it. A save sends the note you saw along, so a note changed in another window or on another computer isn't overwritten; Reload shows the stored note. Until you press Reload or Escape, `Tab` tries the same save again and reports the conflict again. A draft started before midnight still saves to the day it began on.
 
 Right-click a task, a worklog or the tracking strip for the same actions. Double-click a task to start it, or a worklog to edit its times.
 

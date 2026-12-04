@@ -34,7 +34,7 @@ public:
     bool known() const { return report_.has_value(); }
     bool cached() const { return cached_; }
     qint64 totalSeconds() const;
-    // [{taskId, colorName, seconds, fraction}] for tasks with time today, largest first.
+    // [{taskId, colorName, seconds, fraction}] for tasks with time today, in byTimeToday() order.
     QVariantList shares() const;
     QString leaderTaskId() const;
     int leaderPercent() const;
@@ -42,6 +42,10 @@ public:
     // The task's seconds today, or -1 while no report covers today.
     Q_INVOKABLE qint64 secondsFor(const QString &taskId) const;
     QHash<QString, qint64> seconds() const;
+
+    // Orders tasks by their seconds today, largest first. Equal times fall back to name, then ID,
+    // so the day-share bar and Today's notes list tasks the same way.
+    static QList<TaskItem> byTimeToday(QList<TaskItem> tasks, const QHash<QString, qint64> &seconds);
 
 signals:
     void totalsChanged();

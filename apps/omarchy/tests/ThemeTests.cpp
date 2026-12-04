@@ -244,6 +244,35 @@ private slots:
         QCOMPARE(theme.taskColor("pink"), QColor("#000007"));
     }
 
+    void noteColorsUseTheOrangeAndGreenSlots() {
+        QTemporaryDir dir;
+        writeFile(colorsPath(dir.path()), QStringLiteral("orange = \"#000004\"\ngreen = \"#000003\"\n"));
+        Theme theme(dir.path(), 0);
+        QCOMPARE(theme.noteMissing(), QColor("#000004"));
+        QCOMPARE(theme.noteComplete(), QColor("#000003"));
+    }
+
+    void warningUsesTheOrangeSlot() {
+        QTemporaryDir dir;
+        writeFile(colorsPath(dir.path()), QStringLiteral("orange = \"#000004\"\n"));
+        Theme theme(dir.path(), 0);
+        QCOMPARE(theme.warning(), QColor("#000004"));
+    }
+
+    void successUsesTheGreenSlot() {
+        QTemporaryDir dir;
+        writeFile(colorsPath(dir.path()), QStringLiteral("green = \"#000003\"\n"));
+        Theme theme(dir.path(), 0);
+        QCOMPARE(theme.success(), QColor("#000003"));
+    }
+
+    void noteColorsFallBackWhenTheThemeLeavesThemOut() {
+        QTemporaryDir dir;
+        Theme theme(dir.path() + QStringLiteral("/missing"), 0);
+        QCOMPARE(theme.noteMissing(), QColor("#ff9e64"));
+        QCOMPARE(theme.noteComplete(), QColor("#9ece6a"));
+    }
+
     void anUnknownTaskColorNameUsesBlue() {
         QTemporaryDir dir;
         writeFile(colorsPath(dir.path()), QStringLiteral("blue = \"#000001\"\n"));

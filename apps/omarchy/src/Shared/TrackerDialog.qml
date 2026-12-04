@@ -10,6 +10,13 @@ Popup {
     id: root
 
     property string title
+    // A task's color dot before the title, shown when set.
+    property color titleDotColor: "transparent"
+    // Dim text at the right end of the title line.
+    property string titleDetail
+    // One key hint at the left of the actions, for a second way to finish.
+    property string hintKeys
+    property string hintAction
     property string primaryText: qsTr("Save")
     property bool primaryEnabled: true
     property bool destructive: false
@@ -58,15 +65,28 @@ Popup {
         Keys.onReturnPressed: root.accept()
         Keys.onEnterPressed: root.accept()
 
-        Txt {
+        RowLayout {
             Layout.fillWidth: true
             Layout.margins: Tokens.spacing.xLarge
             Layout.bottomMargin: Tokens.spacing.medium
-            text: root.title
-            font.pixelSize: Tokens.text.title
-            font.bold: true
-            Accessible.role: Accessible.Heading
-            Accessible.name: root.title
+            spacing: Tokens.spacing.medium
+
+            TaskDot {
+                visible: root.titleDotColor.a > 0
+                dotColor: root.titleDotColor
+            }
+            Txt {
+                Layout.fillWidth: true
+                text: root.title
+                font.pixelSize: Tokens.text.title
+                font.bold: true
+                Accessible.role: Accessible.Heading
+                Accessible.name: root.title
+            }
+            Txt {
+                visible: root.titleDetail.length > 0
+                text: root.titleDetail
+            }
         }
 
         ColumnLayout {
@@ -97,6 +117,11 @@ Popup {
             Layout.topMargin: Tokens.spacing.large
             spacing: Tokens.spacing.small
 
+            KeyHint {
+                visible: root.hintKeys.length > 0
+                keys: root.hintKeys
+                action: root.hintAction
+            }
             BusyIndicator {
                 Layout.preferredWidth: Tokens.size.glyphSlot
                 Layout.preferredHeight: Tokens.size.glyphSlot
