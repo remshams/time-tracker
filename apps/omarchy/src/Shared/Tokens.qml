@@ -131,6 +131,8 @@ QtObject {
         readonly property int editorHeight: 92
         // The editor of a long note, so more of it shows.
         readonly property int tallEditorHeight: 168
+        // The lines of the note dialog's "Copies as" preview before it ends in an ellipsis.
+        readonly property int copyPreviewLines: 3
     }
 
     readonly property QtObject motion: QtObject {

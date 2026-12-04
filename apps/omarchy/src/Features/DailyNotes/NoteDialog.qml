@@ -82,6 +82,9 @@ TrackerDialog {
         }
         // The note shows its characters as typed, markup included.
         textFormat: Text.PlainText
+        // A multi-line note would stretch the dialog, so the preview stops after a few lines.
+        wrapMode: Text.Wrap
+        maximumLineCount: Tokens.notes.copyPreviewLines
         font.pixelSize: Tokens.text.caption
         color: theme.accent
         Accessible.role: Accessible.StaticText
