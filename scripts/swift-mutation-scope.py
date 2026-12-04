@@ -69,6 +69,7 @@ QUICK_TRACK_SOURCES = "Features/QuickTrack/QuickTrackSources.swift"
 DAILY_NOTES_STORE = "Features/DailyNotes/DailyNotesStore.swift"
 DAILY_NOTES_CONTENT = "Features/DailyNotes/DailyNotesContent.swift"
 DAILY_NOTE_TEXT = "Features/DailyNotes/DailyNoteText.swift"
+DAILY_NOTE_LIST = "Features/DailyNotes/DailyNoteList.swift"
 DAY_COPY_FORMATTER = "Features/TaskCopying/DayCopyFormatter.swift"
 TOASTS = "Shared/Toasts.swift"
 
@@ -143,6 +144,7 @@ TEST_PRODUCTION = {
     ],
     "Features/TaskCopying/TaskCopyFormatterTests.swift": [TASK_COPY_FORMATTER],
     "Features/TaskCopying/DayCopyFormatterTests.swift": [DAY_COPY_FORMATTER, TASK_COPY_FORMATTER],
+    "Features/DailyNotes/DailyNoteListTests.swift": [DAILY_NOTE_LIST],
     "Features/DailyNotes/DailyNoteTextTests.swift": [
         DAILY_NOTE_TEXT, DAILY_NOTES_CONTENT, DAILY_NOTES_STORE, DAY_COPY_FORMATTER,
     ],
