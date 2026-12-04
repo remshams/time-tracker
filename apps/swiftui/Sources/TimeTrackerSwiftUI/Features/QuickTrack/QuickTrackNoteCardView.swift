@@ -21,7 +21,7 @@ struct QuickTrackNoteCardView: View {
                 NoteEditor(
                     text: card.text, setText: { store.setNoteText($0) }, isFocused: true,
                     accessibilityLabel: "Note for \(card.name)", accessibilityIdentifier: "quick-track.note-editor",
-                    onEscape: { store.closeNote() }
+                    minHeight: QuickTrackLayout.noteEditorHeight, onEscape: { store.closeNote() }
                 )
                 .frame(height: QuickTrackLayout.noteEditorHeight, alignment: .topLeading)
                 .padding(Spacing.small)

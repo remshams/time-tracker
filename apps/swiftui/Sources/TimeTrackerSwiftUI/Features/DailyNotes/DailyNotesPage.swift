@@ -426,6 +426,7 @@ private struct DailyNoteEditor: View {
             NoteEditor(
                 text: draft.text, setText: { notes.setDraftText($0, for: draft.taskID) }, isFocused: isFocused,
                 accessibilityLabel: "Note", accessibilityIdentifier: "daily-notes.editor.\(draft.taskID)",
+                minHeight: DailyNotesLayout.editorMinHeight,
                 onFocusChange: { focused in
                     if focused {
                         notes.edit(draft.taskID)
@@ -440,7 +441,6 @@ private struct DailyNoteEditor: View {
                     if !notes.save(draft.taskID) { NSSound.beep() }
                 }
             )
-            .frame(minHeight: DailyNotesLayout.editorMinHeight, alignment: .topLeading)
             .padding(Spacing.small)
             .background(.background, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
             .overlay {

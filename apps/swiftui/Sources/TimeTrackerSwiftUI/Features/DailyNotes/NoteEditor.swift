@@ -16,6 +16,8 @@ struct NoteEditor: NSViewRepresentable {
     let accessibilityLabel: String
     /// Set on the text view itself, so UI tests can type into it.
     let accessibilityIdentifier: String
+    /// The text view is at least this tall, so a click anywhere in the editor's box places the cursor.
+    var minHeight: CGFloat = 0
     /// Reports when the user moves the keyboard focus into or out of the editor.
     var onFocusChange: (Bool) -> Void = { _ in }
     var onTab: (() -> Void)?
@@ -52,6 +54,7 @@ struct NoteEditor: NSViewRepresentable {
         context.coordinator.parent = self
         guard let textView = scrollView.documentView as? NoteTextView else { return }
         textView.setAccessibilityLabel(accessibilityLabel)
+        textView.minSize = NSSize(width: 0, height: minHeight)
         textView.onCommandReturn = onCommandReturn
         textView.onFocusChange = { [coordinator = context.coordinator] focused in
             // The focus can change while SwiftUI updates the views, such as when an editor goes away.
@@ -80,7 +83,7 @@ struct NoteEditor: NSViewRepresentable {
         if storage.length == 0 || storage.string.hasSuffix("\n") {
             height += NSLayoutManager().defaultLineHeight(for: TextRole.noteEditor)
         }
-        return CGSize(width: width, height: ceil(height))
+        return CGSize(width: width, height: max(ceil(height), minHeight))
     }
 
     /// Indents the wrapped lines of each list item by the width of the marker, so they start under the item's text.
