@@ -54,7 +54,11 @@ private let fixtureTotals: [TaskReportTotal] = [
 /// Today's notes: the first and third tasks have one, the second and the archived task don't.
 private let fixtureNotes: [String: String] = [
     "t1": "Moved invoice endpoints to the v2 schema\nFixed rounding bug in the tax calculation",
-    "t3": "Estimated the Q1 reporting epics with the team",
+    "t3": """
+        Estimated the Q1 reporting epics with the team
+        - Split the export epic into the CSV, PDF and scheduled delivery stories, each with its own acceptance criteria
+        - Agreed on "done" for the dashboards
+        """,
 ]
 
 /// The fixture totals plus half an hour on an archived task, for the notes page's "Archived" tag.
@@ -109,6 +113,20 @@ private let scenarios: [Scenario] = [
             let sentence = "Walked through the pagination fix, the font embedding change and the retry backoff. "
             let text = String(String(repeating: sentence, count: 30).prefix(1_986))
             features.dailyNotes.setDraftText(text, for: "t2")
+        }, defaultSizeOnly: true),
+    // A list in the editor: its wrapped lines start under the text after the marker.
+    Scenario(
+        name: "notes-editing-list", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
+        setup: { features in
+            features.dailyNotes.openPage()
+            features.dailyNotes.edit("t2")
+            features.dailyNotes.setDraftText(
+                """
+                Reviewed the PDF export PR
+                - Left comments on the retry backoff, the font embedding change and the pagination of long tables
+                - Approved the fix
+                -\u{20}
+                """, for: "t2")
         }, defaultSizeOnly: true),
     // Both window sizes, so a preview wider than the narrow detail column shows up.
     Scenario(
@@ -495,7 +513,9 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
         name: "quick-track-note-card", active: fixtureActive, moves: [true],
         setup: { store in
             store.openNote()
-            store.setNoteText("Reviewed the PDF export PR\nLeft comments on the retry backoff")
+            store.setNoteText(
+                "Reviewed the PDF export PR\n- Left comments on the retry backoff, the font embedding change and the "
+                    + "pagination of long tables\n- Approved the fix")
         }),
     QuickTrackScenario(
         name: "quick-track-note-copied", active: fixtureActive, moves: [true, true],
