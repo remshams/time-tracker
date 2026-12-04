@@ -2,12 +2,11 @@ import SwiftUI
 import TrackerClient
 
 /// The note card that ⌘E shows in place of the Quick Track list: the task with its rounded time, the editor, and the
-/// row ⌘D copies. ⌘↩ saves and returns to the list, ⌘D also copies the row, and Esc drops the draft and goes back.
-/// The panel handles ⌘↩ and ⌘D, because they're key equivalents.
+/// time and note ⌘D copies. ⌘↩ saves and returns to the list, ⌘D also copies the time and note, and Esc drops the
+/// draft and goes back. The panel handles ⌘↩ and ⌘D, because they're key equivalents.
 struct QuickTrackNoteCardView: View {
     let card: QuickTrackNoteCard
     let store: QuickTrackStore
-    @FocusState private var editorFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,23 +18,18 @@ struct QuickTrackNoteCardView: View {
                         .font(TextRole.caption)
                         .foregroundStyle(ColorRole.attention)
                 }
-                TextEditor(text: Binding(get: { card.text }, set: { store.setNoteText($0) }))
-                    .font(TextRole.note)
-                    .scrollContentBackground(.hidden)
-                    .frame(height: QuickTrackLayout.noteEditorHeight)
-                    .padding(Spacing.small)
-                    .background(.background.opacity(Emphasis.restingBar), in: .rect(cornerRadius: CornerRadius.medium))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: CornerRadius.medium)
-                            .strokeBorder(Color.accentColor, lineWidth: BorderWidth.focus)
-                    }
-                    .focused($editorFocused)
-                    .onKeyPress(.escape) {
-                        store.closeNote()
-                        return .handled
-                    }
-                    .accessibilityLabel("Note for \(card.name)")
-                    .accessibilityIdentifier("quick-track.note-editor")
+                NoteEditor(
+                    text: card.text, setText: { store.setNoteText($0) }, isFocused: true,
+                    accessibilityLabel: "Note for \(card.name)", accessibilityIdentifier: "quick-track.note-editor",
+                    onEscape: { store.closeNote() }
+                )
+                .frame(height: QuickTrackLayout.noteEditorHeight, alignment: .topLeading)
+                .padding(Spacing.small)
+                .background(.background.opacity(Emphasis.restingBar), in: .rect(cornerRadius: CornerRadius.medium))
+                .overlay {
+                    RoundedRectangle(cornerRadius: CornerRadius.medium)
+                        .strokeBorder(Color.accentColor, lineWidth: BorderWidth.focus)
+                }
                 if let counter = card.counterText {
                     Text(counter)
                         .font(TextRole.caption)
@@ -56,7 +50,8 @@ struct QuickTrackNoteCardView: View {
                     Text("Copies as \(copiesAs)")
                         .font(TextRole.copyPreview)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        // The note shows its line breaks; the copy quotes it, so it stays in one cell.
+                        .lineLimit(QuickTrackLayout.copiesAsMaxLines)
                         .truncationMode(.tail)
                         .accessibilityIdentifier("quick-track.note-copies-as")
                 }
@@ -65,7 +60,7 @@ struct QuickTrackNoteCardView: View {
             Divider()
             HStack(spacing: Spacing.large) {
                 KeyHint(key: "⌘↩", action: "Save")
-                KeyHint(key: "⌘D", action: "Save and copy row")
+                KeyHint(key: "⌘D", action: "Save and copy time and note")
                 KeyHint(key: "esc", action: "Back")
                 Spacer()
             }
@@ -75,7 +70,6 @@ struct QuickTrackNoteCardView: View {
             .padding(.vertical, Spacing.small)
             .accessibilityHidden(true)
         }
-        .onAppear { DispatchQueue.main.async { editorFocused = true } }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("quick-track.note-card")
     }

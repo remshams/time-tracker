@@ -69,9 +69,9 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
     }
 
     /// Runs a key equivalent and reports whether it handled it. In the list, ⌘C copies the task name, ⌘T the exact
-    /// duration, ⌘S the rounded duration, ⌘D the row in the day copy format, and ⌘E opens the note card. ⌘C with text
+    /// duration, ⌘S the rounded duration, ⌘D the time and note, and ⌘E opens the note card. ⌘C with text
     /// selected in the search field is left to the field, which copies the text. On the note card, ⌘↩ saves and ⌘D
-    /// saves and copies the row; the other keys go to the editor.
+    /// saves and copies the time and note; the other keys go to the editor.
     private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         // Caps Lock and the function-key flag don't count, so only ⌘ with no other modifier matches.
         guard event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,

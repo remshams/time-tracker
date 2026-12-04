@@ -14,6 +14,8 @@ enum QuickTrackLayout {
     static let createRowID = "quick-track.create"
     /// The note card's editor.
     static let noteEditorHeight: CGFloat = 120
+    /// The lines of the note card's "Copies as" preview before it ends in an ellipsis.
+    static let copiesAsMaxLines = 3
 }
 
 /// The Quick Track dialog: a search field, the running task with today's total, status lines and the task list. ⌘E
@@ -354,7 +356,7 @@ private struct QuickTrackKeyHints: View {
             KeyHint(key: "return", action: "Start or stop")
             KeyHint(key: "↑ ↓", action: "Move")
             KeyHint(key: "⌘E", action: "Note")
-            KeyHint(key: "⌘D", action: "Copy row")
+            KeyHint(key: "⌘D", action: "Copy time and note")
             KeyHint(key: "esc", action: "Clear or close")
             Spacer()
         }
