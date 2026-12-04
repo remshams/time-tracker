@@ -18,6 +18,8 @@ struct QuickTrackNoteCardView: View {
                         .font(TextRole.caption)
                         .foregroundStyle(ColorRole.attention)
                 }
+                // `minHeight` makes the text view fill the box, so a click anywhere in it places the cursor. The frame
+                // below fixes the box's height.
                 NoteEditor(
                     text: card.text, setText: { store.setNoteText($0) }, isFocused: true,
                     accessibilityLabel: "Note for \(card.name)", accessibilityIdentifier: "quick-track.note-editor",
