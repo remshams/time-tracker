@@ -28,7 +28,18 @@ struct NoteEditor: NSViewRepresentable {
 
     func makeNSView(context: Context) -> NSScrollView {
         let textView = NoteTextView(usingTextLayoutManager: false)
-        textView.delegate = context.coordinator
+        let coordinator = context.coordinator
+        textView.delegate = coordinator
+        // The closures read the current `parent`, so updates don't need to set them again.
+        textView.onCommandReturn = {
+            guard let action = coordinator.parent.onCommandReturn else { return false }
+            action()
+            return true
+        }
+        textView.onFocusChange = { focused in
+            // The focus can change while SwiftUI updates the views, such as when an editor goes away.
+            DispatchQueue.main.async { coordinator.parent.onFocusChange(focused) }
+        }
         textView.font = TextRole.noteEditor
         textView.isRichText = false
         textView.importsGraphics = false
@@ -55,11 +66,6 @@ struct NoteEditor: NSViewRepresentable {
         guard let textView = scrollView.documentView as? NoteTextView else { return }
         textView.setAccessibilityLabel(accessibilityLabel)
         textView.minSize = NSSize(width: 0, height: minHeight)
-        textView.onCommandReturn = onCommandReturn
-        textView.onFocusChange = { [coordinator = context.coordinator] focused in
-            // The focus can change while SwiftUI updates the views, such as when an editor goes away.
-            DispatchQueue.main.async { coordinator.parent.onFocusChange(focused) }
-        }
         if textView.string != text {
             let selection = textView.selectedRange()
             textView.string = text
@@ -80,26 +86,32 @@ struct NoteEditor: NSViewRepresentable {
             options: [.usesLineFragmentOrigin, .usesFontLeading])
         var height = bounds.height
         // The bounds leave out the empty line after a final line break, where the cursor sits.
-        if storage.length == 0 || storage.string.hasSuffix("\n") {
+        if storage.length == 0 || storage.string.last?.isNewline == true {
             height += NSLayoutManager().defaultLineHeight(for: TextRole.noteEditor)
         }
         return CGSize(width: width, height: max(ceil(height), minHeight))
     }
 
+    /// The paragraph style of a list item: its wrapped lines start under the text after the marker.
+    private static let listParagraphStyle: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.headIndent = (DailyNoteList.marker as NSString).size(withAttributes: [.font: TextRole.noteEditor]).width
+        return style
+    }()
+
     /// Indents the wrapped lines of each list item by the width of the marker, so they start under the item's text.
+    /// While an input method composes text, the text stays as it is: styling it would end the composition.
     static func applyListIndent(_ textView: NSTextView) {
-        guard let storage = textView.textStorage else { return }
+        guard let storage = textView.textStorage, !textView.hasMarkedText() else { return }
         let font = TextRole.noteEditor
-        let item = NSMutableParagraphStyle()
-        item.headIndent = (DailyNoteList.marker as NSString).size(withAttributes: [.font: font]).width
+        let string = storage.string as NSString
         storage.beginEditing()
         storage.setAttributes(
             [.font: font, .paragraphStyle: NSParagraphStyle.default, .foregroundColor: NSColor.textColor],
             range: NSRange(location: 0, length: storage.length))
         for range in DailyNoteList.itemRanges(storage.string) {
             // The paragraph style covers the line break too, so the whole paragraph has one style.
-            let length = min(range.length + 1, storage.length - range.location)
-            storage.addAttribute(.paragraphStyle, value: item, range: NSRange(location: range.location, length: length))
+            storage.addAttribute(.paragraphStyle, value: listParagraphStyle, range: string.paragraphRange(for: range))
         }
         storage.endEditing()
         textView.typingAttributes = [.font: font, .foregroundColor: NSColor.textColor]
@@ -116,9 +128,22 @@ struct NoteEditor: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
+            normalizeLineBreaks(textView)
             NoteEditor.applyListIndent(textView)
             parent.setText(textView.string)
             textView.enclosingScrollView?.invalidateIntrinsicContentSize()
+        }
+
+        /// Pasted or typed CR and CRLF line breaks become LF, so a note holds one kind of line break. The cursor keeps
+        /// its place in the text.
+        private func normalizeLineBreaks(_ textView: NSTextView) {
+            let text = textView.string
+            guard !textView.hasMarkedText(), text.unicodeScalars.contains("\r") else { return }
+            let selection = textView.selectedRange()
+            let location = min(selection.location, (text as NSString).length)
+            let before = DailyNoteList.normalizingLineBreaks((text as NSString).substring(to: location))
+            textView.string = DailyNoteList.normalizingLineBreaks(text)
+            textView.setSelectedRange(NSRange(location: (before as NSString).length, length: 0))
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -141,7 +166,8 @@ struct NoteEditor: NSViewRepresentable {
         /// Return in a list: starts the next item, or ends the list on an empty item. Elsewhere the text view inserts
         /// the line break.
         private func continueList(_ textView: NSTextView) -> Bool {
-            guard let edit = DailyNoteList.returnEdit(textView.string, selection: textView.selectedRange()),
+            guard !textView.hasMarkedText(),
+                let edit = DailyNoteList.returnEdit(textView.string, selection: textView.selectedRange()),
                 textView.shouldChangeText(in: edit.range, replacementString: edit.replacement)
             else { return false }
             textView.replaceCharacters(in: edit.range, with: edit.replacement)
@@ -171,7 +197,8 @@ struct NoteEditor: NSViewRepresentable {
 /// The text view inside `NoteEditor`. It reports focus changes and takes ⌘↩ before the menus do.
 final class NoteTextView: NSTextView {
     var onFocusChange: ((Bool) -> Void)?
-    var onCommandReturn: (() -> Void)?
+    /// Handles ⌘↩ and returns whether it did.
+    var onCommandReturn: (() -> Bool)?
     /// Whether the editor asked for the focus. A view that joins a window takes it then.
     var wantsFocus = false
 
@@ -199,36 +226,11 @@ final class NoteTextView: NSTextView {
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
-        if let onCommandReturn, modifiers == .command, window?.firstResponder === self,
-            ["\r", "\u{3}"].contains(event.charactersIgnoringModifiers)
+        if modifiers == .command, window?.firstResponder === self,
+            ["\r", "\u{3}"].contains(event.charactersIgnoringModifiers), onCommandReturn?() == true
         {
-            onCommandReturn()
             return true
         }
         return super.performKeyEquivalent(with: event)
-    }
-}
-
-/// A saved note as a row shows it. A list item's wrapped lines start under the text after its marker, as in the editor.
-struct NoteText: View {
-    let note: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(DailyNoteList.lines(note).enumerated()), id: \.offset) { _, line in
-                if line.isItem {
-                    HStack(alignment: .firstTextBaseline, spacing: 0) {
-                        // A no-break space keeps its width at the end of the marker's text.
-                        Text("-\u{00A0}")
-                        Text(line.text)
-                    }
-                } else {
-                    // An empty line keeps its height.
-                    Text(line.text.isEmpty ? " " : line.text)
-                }
-            }
-        }
-        .font(TextRole.note)
-        .multilineTextAlignment(.leading)
     }
 }
