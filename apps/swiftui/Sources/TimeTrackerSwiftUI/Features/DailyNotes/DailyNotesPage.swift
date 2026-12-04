@@ -279,7 +279,7 @@ private struct DailyNoteRowView: View {
             .buttonStyle(.icon(.compact))
             // Hidden, the button must not take keyboard focus and copy a row nobody sees. The row's accessibility
             // actions copy without hovering.
-            .disabled(!isHovered || !canCopy)
+            .disabled(!isHovered || !hasCopyableTime)
             .opacity(isHovered ? 1 : 0)
             // Only the button has the menu: the note's editor has its own.
             .contextMenu {
@@ -312,11 +312,10 @@ private struct DailyNoteRowView: View {
     }
 
     /// A row from before midnight isn't part of today's copy.
-    private var canCopy: Bool { notes.notesLoaded && !row.durationText.isEmpty }
+    private var hasCopyableTime: Bool { notes.notesLoaded && !row.durationText.isEmpty }
 
-    /// Copying the note alone needs a note.
     private func canCopy(_ format: RowCopyFormat) -> Bool {
-        canCopy && (format != .note || row.note != nil)
+        hasCopyableTime && format.canCopy(note: row.note)
     }
 
     private func copy(_ format: RowCopyFormat) {
