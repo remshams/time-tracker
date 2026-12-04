@@ -93,7 +93,7 @@ enum TextRole {
     static let placeholder = Font.title3
     /// A short text the user writes and reads in a list, such as a daily note.
     static let note = Font.body
-    /// `note` for the AppKit text view of the note editors.
+    /// `note` for the AppKit text view of the note editors. It must change together with `note`.
     static let noteEditor = NSFont.preferredFont(forTextStyle: .body)
     /// Text that shows exactly what a copy puts on the pasteboard, such as Quick Track's "Copies as" line.
     static let copyPreview = Font.caption.monospaced()
