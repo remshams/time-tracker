@@ -7,10 +7,9 @@ import TrackerClient
 ///
 /// A note shows as plain text until the user clicks it; then an editor takes its place. Tab saves the note and moves to
 /// the next task, ⌘↩ saves, and Esc discards the draft. The editor with keyboard focus follows the store's
-/// `focusedTaskID`.
+/// `focusedTaskID`. The rows have no lines between them; their spacing and the hover background tell them apart.
 struct DailyNotesPage: View {
     @Environment(DailyNotesStore.self) private var notes
-    @FocusState private var focusedTaskID: String?
     @State private var width: CGFloat = 0
 
     var body: some View {
@@ -27,21 +26,16 @@ struct DailyNotesPage: View {
                         .accessibilityIdentifier("daily-notes.error")
                 }
                 Divider()
+                    .padding(.bottom, Spacing.small)
                 // Notes from before midnight whose task has no time today stay until they're saved or discarded.
                 ForEach(notes.earlierRows) { row in
-                    DailyNoteRowView(
-                        row: row, draft: notes.drafts[row.taskID], taskColumnWidth: taskColumnWidth,
-                        focusedTaskID: $focusedTaskID)
-                    Divider()
+                    DailyNoteRowView(row: row, draft: notes.drafts[row.taskID], taskColumnWidth: taskColumnWidth)
                 }
                 if notes.rows.isEmpty {
                     DailyNotesEmptyState()
                 } else {
                     ForEach(notes.rows) { row in
-                        DailyNoteRowView(
-                            row: row, draft: notes.drafts[row.taskID], taskColumnWidth: taskColumnWidth,
-                            focusedTaskID: $focusedTaskID)
-                        Divider()
+                        DailyNoteRowView(row: row, draft: notes.drafts[row.taskID], taskColumnWidth: taskColumnWidth)
                     }
                 }
                 if !notes.rows.isEmpty || !notes.earlierRows.isEmpty {
@@ -61,18 +55,6 @@ struct DailyNotesPage: View {
         .overlay(alignment: .bottom) {
             ToastPresenter(toast: notes.toasts.current, dismiss: notes.dismissToast)
                 .padding(.bottom, Spacing.xLarge)
-        }
-        .onChange(of: notes.focusedTaskID) { _, taskID in
-            // A new editor appears in this update, so focus moves to it on the next turn of the run loop.
-            DispatchQueue.main.async { focusedTaskID = taskID }
-        }
-        .onChange(of: focusedTaskID) { previous, taskID in
-            guard taskID != notes.focusedTaskID else { return }
-            if let taskID {
-                notes.edit(taskID)
-            } else if let previous {
-                notes.endEditing(previous)
-            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("daily-notes.page")
@@ -189,13 +171,18 @@ struct DayCopyPreviewView: View {
             Text(preview.heading)
                 .font(TextRole.captionEmphasis)
                 .foregroundStyle(.secondary)
-            Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+            Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
                 ForEach(Array(shown.enumerated()), id: \.offset) { _, row in
+                    let cells = row.previewCells
                     GridRow {
-                        cell(row.cells[0]).frame(width: widths.name, alignment: .leading)
-                        cell(row.cells[1]).frame(width: widths.duration, alignment: .leading)
-                        cell(row.cells[2], tint: row.note == nil ? ColorRole.attention : nil)
-                            .frame(width: widths.note, alignment: .leading)
+                        cell(cells[0]).frame(width: widths.name)
+                        cell(cells[1]).frame(width: widths.duration)
+                        // The note shows its line breaks; the copy quotes it, so it stays in one cell.
+                        cell(
+                            cells[2], lines: DayCopyPreviewLayout.maxNoteLines,
+                            tint: row.note == nil ? ColorRole.attention : nil
+                        )
+                        .frame(width: widths.note)
                     }
                 }
             }
@@ -230,14 +217,15 @@ struct DayCopyPreviewView: View {
         .foregroundStyle(.secondary)
     }
 
-    private func cell(_ text: String, tint: Color? = nil) -> some View {
+    private func cell(_ text: String, lines: Int = 1, tint: Color? = nil) -> some View {
         Text(text)
             .font(TextRole.caption)
-            .lineLimit(1)
+            .lineLimit(lines)
             .truncationMode(.tail)
             .padding(.horizontal, Spacing.small)
             .padding(.vertical, Spacing.xSmall)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Each cell fills its row, so the borders line up when a note takes several lines.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(tint.map { $0.opacity(Emphasis.restingTint) } ?? Color.clear)
             .border(.separator, width: BorderWidth.hairline)
     }
@@ -253,6 +241,8 @@ enum DayCopyPreviewLayout {
     static let minimumColumnWidth: CGFloat = 64
     /// The rows the preview shows before it counts the rest, so it fits the smallest window.
     static let maxRows = 5
+    /// The lines of a note the preview shows before it ends in an ellipsis.
+    static let maxNoteLines = 3
     /// The lines about missing notes the preview shows at most.
     static let maxMissingLines = 3
 
@@ -266,12 +256,12 @@ enum DayCopyPreviewLayout {
     }
 }
 
-/// One task: its color, name and rounded time on the left, its note on the right. Hovering shows the copy-row button.
+/// One task: its color, name and rounded time on the left, its note on the right. Hovering shows the copy button, which
+/// copies the time and note; right-clicking it offers the other copies.
 private struct DailyNoteRowView: View {
     let row: DailyNoteRow
     let draft: DailyNoteDraft?
     let taskColumnWidth: CGFloat
-    var focusedTaskID: FocusState<String?>.Binding
     @Environment(DailyNotesStore.self) private var notes
     @State private var isHovered = false
 
@@ -281,16 +271,26 @@ private struct DailyNoteRowView: View {
                 .frame(width: taskColumnWidth, alignment: .leading)
             noteColumn
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: copy) {
+            Button {
+                copy(.timeAndNote)
+            } label: {
                 Image(systemName: "doc.on.doc")
             }
             .buttonStyle(.icon(.compact))
             // Hidden, the button must not take keyboard focus and copy a row nobody sees. The row's accessibility
-            // action copies without hovering.
+            // actions copy without hovering.
             .disabled(!isHovered || !canCopy)
             .opacity(isHovered ? 1 : 0)
-            .help("Copy this row")
-            .accessibilityLabel("Copy \(row.name)")
+            // Only the button has the menu: the note's editor has its own.
+            .contextMenu {
+                ForEach(RowCopyFormat.allCases, id: \.self) { format in
+                    Button(format.title) { copy(format) }
+                        .disabled(!canCopy(format))
+                        .accessibilityIdentifier("daily-notes.copy-row.\(row.taskID).\(format)")
+                }
+            }
+            .help("Copy the time and note. Right-click for more.")
+            .accessibilityLabel("Copy the time and note of \(row.name)")
             .accessibilityIdentifier("daily-notes.copy-row.\(row.taskID)")
         }
         .padding(.vertical, Spacing.medium)
@@ -305,15 +305,22 @@ private struct DailyNoteRowView: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("daily-notes.row.\(row.taskID)")
         .accessibilityActions {
-            if canCopy { Button("Copy \(row.name)", action: copy) }
+            ForEach(RowCopyFormat.allCases.filter(canCopy), id: \.self) { format in
+                Button(format.title) { copy(format) }
+            }
         }
     }
 
     /// A row from before midnight isn't part of today's copy.
     private var canCopy: Bool { notes.notesLoaded && !row.durationText.isEmpty }
 
-    private func copy() {
-        if let text = notes.copyRowText(taskID: row.taskID) { TaskPasteboard.copy(text) }
+    /// Copying the note alone needs a note.
+    private func canCopy(_ format: RowCopyFormat) -> Bool {
+        canCopy && (format != .note || row.note != nil)
+    }
+
+    private func copy(_ format: RowCopyFormat) {
+        if let text = notes.copyRowText(taskID: row.taskID, as: format) { TaskPasteboard.copy(text) }
     }
 
     private var taskColumn: some View {
@@ -354,7 +361,7 @@ private struct DailyNoteRowView: View {
 
     @ViewBuilder private var noteColumn: some View {
         if let draft {
-            DailyNoteEditor(draft: draft, focusedTaskID: focusedTaskID)
+            DailyNoteEditor(draft: draft)
         } else {
             Button {
                 notes.edit(row.taskID)
@@ -366,6 +373,7 @@ private struct DailyNoteRowView: View {
             .buttonStyle(.plain)
             .disabled(!notes.notesLoaded)
             .help("Edit the note")
+            .accessibilityLabel(noteAccessibilityLabel)
             .accessibilityIdentifier("daily-notes.note.\(row.taskID)")
         }
     }
@@ -377,10 +385,7 @@ private struct DailyNoteRowView: View {
                 .font(TextRole.note)
                 .foregroundStyle(.tertiary)
         } else if let note = row.note {
-            Text(note)
-                .font(TextRole.note)
-                .multilineTextAlignment(.leading)
-                .accessibilityLabel(note)
+            NoteText(note: note)
         } else {
             HStack(spacing: Spacing.small) {
                 Circle()
@@ -391,20 +396,22 @@ private struct DailyNoteRowView: View {
                     .font(TextRole.note)
                     .foregroundStyle(.secondary)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel("No note yet. What did you work on?")
         }
+    }
+
+    private var noteAccessibilityLabel: String {
+        guard notes.notesLoaded else { return "Notes aren't loaded" }
+        return row.note ?? "No note yet. What did you work on?"
     }
 }
 
 /// The editor of a row's note, with the counter near the limit and the save failure under it.
 private struct DailyNoteEditor: View {
     let draft: DailyNoteDraft
-    var focusedTaskID: FocusState<String?>.Binding
     @Environment(DailyNotesStore.self) private var notes
 
     var body: some View {
-        let isFocused = focusedTaskID.wrappedValue == draft.taskID
+        let isFocused = notes.focusedTaskID == draft.taskID
         VStack(alignment: .trailing, spacing: Spacing.small) {
             if notes.savesToAnotherDay(draft), let day = draft.day {
                 // A draft from before midnight still saves to its day.
@@ -414,37 +421,34 @@ private struct DailyNoteEditor: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("daily-notes.draft-day")
             }
-            TextEditor(text: Binding(get: { draft.text }, set: { notes.setDraftText($0, for: draft.taskID) }))
-                .font(TextRole.note)
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: DailyNotesLayout.editorMinHeight)
-                .padding(Spacing.small)
-                .background(.background, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
-                .overlay {
-                    RoundedRectangle(cornerRadius: CornerRadius.medium)
-                        .strokeBorder(
-                            isFocused ? Color.accentColor : Color.secondary.opacity(Emphasis.halo),
-                            lineWidth: isFocused ? BorderWidth.focus : BorderWidth.hairline)
-                }
-                .focused(focusedTaskID, equals: draft.taskID)
-                // The editor stays enabled while the note saves, so it keeps the focus; the store keeps text typed
-                // during the save as a new draft.
-                .onKeyPress(.tab) {
-                    notes.editNext(after: draft.taskID)
-                    return .handled
-                }
-                .onKeyPress(.escape) {
-                    notes.discard(draft.taskID)
-                    return .handled
-                }
-                .onKeyPress(.return, phases: .down) { press in
-                    guard press.modifiers.contains(.command) else { return .ignored }
+            // The editor stays enabled while the note saves, so it keeps the focus; the store keeps text typed during the
+            // save as a new draft.
+            NoteEditor(
+                text: draft.text, setText: { notes.setDraftText($0, for: draft.taskID) }, isFocused: isFocused,
+                accessibilityLabel: "Note", accessibilityIdentifier: "daily-notes.editor.\(draft.taskID)",
+                onFocusChange: { focused in
+                    if focused {
+                        notes.edit(draft.taskID)
+                    } else {
+                        notes.endEditing(draft.taskID)
+                    }
+                },
+                onTab: { notes.editNext(after: draft.taskID) },
+                onEscape: { notes.discard(draft.taskID) },
+                onCommandReturn: {
                     // A save that runs already keeps it; the beep says this ⌘↩ did nothing.
                     if !notes.save(draft.taskID) { NSSound.beep() }
-                    return .handled
                 }
-                .accessibilityLabel("Note")
-                .accessibilityIdentifier("daily-notes.editor.\(draft.taskID)")
+            )
+            .frame(minHeight: DailyNotesLayout.editorMinHeight, alignment: .topLeading)
+            .padding(Spacing.small)
+            .background(.background, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
+            .overlay {
+                RoundedRectangle(cornerRadius: CornerRadius.medium)
+                    .strokeBorder(
+                        isFocused ? Color.accentColor : Color.secondary.opacity(Emphasis.halo),
+                        lineWidth: isFocused ? BorderWidth.focus : BorderWidth.hairline)
+            }
             if let counter = draft.counterText {
                 Text(counter)
                     .font(TextRole.caption)
