@@ -23,6 +23,11 @@ final class DailyNoteListTests: XCTestCase {
             [NSRange(location: 0, length: 3), NSRange(location: 5, length: 3)])
     }
 
+    func testNormalizesLineBreaksToNewlines() {
+        XCTAssertEqual(DailyNoteList.normalizingLineBreaks("a\r\nb\rc\n\r\nd"), "a\nb\nc\n\nd")
+        XCTAssertEqual(DailyNoteList.normalizingLineBreaks("a\nb"), "a\nb")
+    }
+
     func testFindsTheRangesOfListItemsInUTF16() {
         XCTAssertEqual(
             DailyNoteList.itemRanges("- 🚀 a\nText\n- b\n"),
