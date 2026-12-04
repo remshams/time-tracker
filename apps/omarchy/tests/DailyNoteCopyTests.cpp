@@ -96,6 +96,24 @@ private slots:
         QCOMPARE(DailyNoteCopy::row({QStringLiteral("Fix \"login\""), duration(0, 45), QStringLiteral("Done")}),
                  QStringLiteral("Fix \"login\"\t45m\tDone"));
     }
+
+    void lineAndParagraphSeparatorsAreLineBreaks() {
+        const QString note = QStringLiteral("a") + QChar(QChar::LineSeparator) + QStringLiteral("b") +
+                             QChar(QChar::ParagraphSeparator) + QStringLiteral("c");
+        QCOMPARE(DailyNoteCopy::row({review, duration(0, 45), note}), QStringLiteral("Review\t45m\t\"a\nb\nc\""));
+    }
+
+    void tabsBecomeSpacesBeforeTheNoteIsQuoted() {
+        QCOMPARE(DailyNoteCopy::row({review, duration(0, 45), QStringLiteral("x\ty\nz")}),
+                 QStringLiteral("Review\t45m\t\"x y\nz\""));
+        QCOMPARE(DailyNoteCopy::row({review, duration(0, 45), QStringLiteral("x\ty")}),
+                 QStringLiteral("Review\t45m\tx y"));
+    }
+
+    void aNoteOfOnlyAQuoteIsQuoted() {
+        QCOMPARE(DailyNoteCopy::row({review, duration(0, 45), QStringLiteral("\"")}),
+                 QStringLiteral("Review\t45m\t\"\"\"\""));
+    }
 };
 
 REGISTER_TEST(DailyNoteCopyTests)
