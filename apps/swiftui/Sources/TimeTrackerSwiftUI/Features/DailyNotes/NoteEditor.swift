@@ -134,7 +134,7 @@ struct NoteEditor: NSViewRepresentable {
             NoteEditor.applyListIndent(textView)
             parent.setText(textView.string)
             // SwiftUI asks `sizeThatFits` again when the editor's view says its size changed.
-            textView.enclosingScrollView?.superview?.invalidateIntrinsicContentSize()
+            (textView.enclosingScrollView?.superview as? NoteEditorBox)?.invalidateIntrinsicContentSize()
         }
 
         func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
@@ -186,7 +186,7 @@ struct NoteEditor: NSViewRepresentable {
 }
 
 /// The view of `NoteEditor`: the scroll view with a margin around it, so scrolled text keeps its distance to the box's
-/// border. A click in the margin goes to the text view, so a click anywhere in the box places the cursor.
+/// border. A click in the margin places the cursor at the nearest visible text, so a click anywhere in the box does.
 final class NoteEditorBox: NSView {
     static let inset = Spacing.small
     let scrollView = NSScrollView()
@@ -206,9 +206,21 @@ final class NoteEditorBox: NSView {
         scrollView.frame = bounds.insetBy(dx: Self.inset, dy: Self.inset)
     }
 
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        return hit === self ? scrollView.documentView ?? hit : hit
+    private var textView: NSTextView? { scrollView.documentView as? NSTextView }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .iBeam)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard let textView, let window else { return super.mouseDown(with: event) }
+        // The click is in the margin. Moving it into the visible text keeps a scrolled note where it is.
+        let point = textView.convert(event.locationInWindow, from: nil)
+        let visible = textView.visibleRect
+        let clamped = NSPoint(
+            x: min(max(point.x, visible.minX), visible.maxX), y: min(max(point.y, visible.minY), visible.maxY - 1))
+        window.makeFirstResponder(textView)
+        textView.setSelectedRange(NSRange(location: textView.characterIndexForInsertion(at: clamped), length: 0))
     }
 }
 
