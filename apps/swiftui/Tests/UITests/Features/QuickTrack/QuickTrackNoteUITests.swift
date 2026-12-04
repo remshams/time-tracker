@@ -49,7 +49,7 @@ class QuickTrackNoteUITests: TrackerUITestCase {
         XCTAssertNil(try fixture.notes().text(task))
     }
 
-    func testCommandDCopiesTheRowAndTheOtherCopyKeysStillWork() throws {
+    func testCommandDCopiesTheTimeAndNoteAndTheOtherCopyKeysStillWork() throws {
         let task = try fixture.create("Sprint planning")
         try completedToday(task, duration: 2_700)
         try fixture.setNote(task, "Estimated\tthe epics")
@@ -60,7 +60,7 @@ class QuickTrackNoteUITests: TrackerUITestCase {
             let row = quickTrackRow(task)
             waitUntil("The match is highlighted") { row.exists && (row.value as? String) == "Highlighted" }
             app.typeKey("d", modifierFlags: .command)
-            waitForPasteboard("Sprint planning\t45m\tEstimated the epics")
+            waitForPasteboard("45m\tEstimated the epics")
             XCTAssertTrue(element("toast").waitForExistence(timeout: timeout))
             app.typeKey("c", modifierFlags: .command)
             waitForPasteboard("Sprint planning")
@@ -71,6 +71,25 @@ class QuickTrackNoteUITests: TrackerUITestCase {
             app.typeKey("t", modifierFlags: .command)
             waitForPasteboard("45m 0s")
         }
+    }
+
+    func testReturnOnTheCardContinuesAList() throws {
+        let task = try fixture.create("Planning")
+        try completedToday(task)
+        launch()
+        openQuickTrack()
+        quickTrackSearch.typeText("Plan")
+        let row = quickTrackRow(task)
+        waitUntil("The match is highlighted") { row.exists && (row.value as? String) == "Highlighted" }
+        app.typeKey("e", modifierFlags: .command)
+        let editor = element("quick-track.note-editor")
+        XCTAssertTrue(editor.waitForExistence(timeout: timeout))
+        editor.typeText("- Estimated the epics")
+        app.typeKey(.return, modifierFlags: [])
+        editor.typeText("Split the stories")
+        XCTAssertEqual(editor.value as? String, "- Estimated the epics\n- Split the stories")
+        app.typeKey(.return, modifierFlags: .command)
+        waitForStoredNote(task, "- Estimated the epics\n- Split the stories")
     }
 
     func testCommandDOnTheCardSavesAndCopies() throws {
@@ -87,7 +106,7 @@ class QuickTrackNoteUITests: TrackerUITestCase {
             XCTAssertTrue(editor.waitForExistence(timeout: timeout))
             editor.typeText("Reviewed the PR")
             app.typeKey("d", modifierFlags: .command)
-            waitForPasteboard("Code review\t1h 30m\tReviewed the PR")
+            waitForPasteboard("1h 30m\tReviewed the PR")
             waitForStoredNote(task, "Reviewed the PR")
         }
     }
