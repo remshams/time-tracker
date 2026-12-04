@@ -81,7 +81,8 @@ final class DayCopyFormatterTests: XCTestCase {
     }
 
     func testNamesEachFormatInItsMenuItemAndToast() async {
-        XCTAssertEqual(RowCopyFormat.allCases, [.timeAndNote, .taskTimeAndNote, .note], "The default comes first in the menu.")
+        XCTAssertEqual(
+            RowCopyFormat.allCases, [.timeAndNote, .taskTimeAndNote, .note], "The default comes first in the menu.")
         XCTAssertEqual(RowCopyFormat.allCases.map(\.title), ["Copy Time and Note", "Copy Row", "Copy Note"])
         XCTAssertEqual(
             RowCopyFormat.allCases.map { $0.toast(taskName: "Review") },
