@@ -393,7 +393,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
     /// The text a row's copy button puts on the pasteboard in `format`, or `nil` when there's nothing to copy: for a
     /// task without time today, and for the note alone of a task without a note. Shows its toast.
     public func copyRowText(taskID: String, as format: RowCopyFormat = .timeAndNote) -> String? {
-        guard let row = copyRow(taskID: taskID), format != .note || row.note != nil else { return nil }
+        guard let row = copyRow(taskID: taskID), format.canCopy(note: row.note) else { return nil }
         set(\.toasts, toasts.showing(format.toast(taskName: row.name)))
         return row.text(format)
     }

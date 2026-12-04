@@ -806,7 +806,7 @@ final class DailyNotesStoreTests: XCTestCase {
             rows: [total(firstTask, 3_600), total(secondTask, 2_700)], notes: [note(firstTask, "Parser\nLexer")])
         defer { fixture.cleanup() }
         let store = fixture.features.dailyNotes
-        XCTAssertEqual(store.copyRowText(taskID: firstTask.id, as: .row), "First task\t1h 0m\t\"Parser\nLexer\"")
+        XCTAssertEqual(store.copyRowText(taskID: firstTask.id, as: .taskTimeAndNote), "First task\t1h 0m\t\"Parser\nLexer\"")
         XCTAssertEqual(store.toasts.current?.text, "Copied the row of First task.")
         XCTAssertEqual(store.copyRowText(taskID: firstTask.id, as: .note), "\"Parser\nLexer\"")
         XCTAssertEqual(store.toasts.current?.text, "Copied the note of First task.")
