@@ -779,7 +779,7 @@ final class DailyNotesStoreTests: XCTestCase {
         XCTAssertEqual(store.rows.first?.durationText, "1h 0m", "Without a tick the row keeps its time.")
         XCTAssertEqual(
             store.copyDay(),
-            "First task\t1h 15m\t\nSecond task\t45m\tReviewed the PR; Left comments")
+            "First task\t1h 15m\t\nSecond task\t45m\t\"Reviewed the PR\nLeft comments\"")
         XCTAssertEqual(
             store.toasts.current?.text, "Copied 2 rows, 1 without a note. Paste into Numbers with a cell selected.")
         XCTAssertEqual(
@@ -801,13 +801,31 @@ final class DailyNotesStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testCopiesARowInEachFormatAndNoNoteForATaskWithout() async throws {
+        let fixture = try await started(
+            rows: [total(firstTask, 3_600), total(secondTask, 2_700)], notes: [note(firstTask, "Parser\nLexer")])
+        defer { fixture.cleanup() }
+        let store = fixture.features.dailyNotes
+        XCTAssertEqual(store.copyRowText(taskID: firstTask.id, as: .row), "First task\t1h 0m\t\"Parser\nLexer\"")
+        XCTAssertEqual(store.toasts.current?.text, "Copied the row of First task.")
+        XCTAssertEqual(store.copyRowText(taskID: firstTask.id, as: .note), "\"Parser\nLexer\"")
+        XCTAssertEqual(store.toasts.current?.text, "Copied the note of First task.")
+        XCTAssertEqual(store.copyRowText(taskID: secondTask.id, as: .timeAndNote), "45m\t")
+        XCTAssertEqual(store.toasts.current?.text, "Copied the time and note of Second task.")
+        let shown = store.toasts.current
+        XCTAssertNil(store.copyRowText(taskID: secondTask.id, as: .note), "A task without a note has no note to copy.")
+        XCTAssertEqual(store.toasts.current, shown, "Nothing copied, so no toast.")
+    }
+
+    @MainActor
     func testCopiesOneRowAndOnlyForATaskWithTimeToday() async throws {
         let fixture = try await started(notes: [note(firstTask, "Parser")])
         defer { fixture.cleanup() }
         let store = fixture.features.dailyNotes
-        XCTAssertEqual(store.copyRowText(taskID: firstTask.id), "First task\t1h 0m\tParser")
+        XCTAssertEqual(
+            store.copyRowText(taskID: firstTask.id), "1h 0m\tParser", "The default copies the time and note.")
         let first = try XCTUnwrap(store.toasts.current)
-        XCTAssertEqual(first.text, "Copied First task.")
+        XCTAssertEqual(first.text, "Copied the time and note of First task.")
         XCTAssertNil(store.copyRowText(taskID: archivedTask.id))
         XCTAssertEqual(store.toasts.current, first)
         _ = store.copyRowText(taskID: firstTask.id)
