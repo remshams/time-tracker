@@ -130,7 +130,9 @@ fn problem_text(problem: CorrectionProblem) -> (&'static str, &'static str) {
 /// value, `{"date": "YYYY-MM-DD", "time": "HH:MM"}` in the IANA time zone, or
 /// `{"at": timestamp}`. The answer holds the canonical `start` and `end` to
 /// send to `tt_bridge_correct_worklog_at`, `durationSeconds`, and `problem`
-/// and `message`, which are null when the write would accept the times.
+/// and `message`, which are null when the times pass the write's time rules
+/// at `now`. The write can still reject a worklog that changed meanwhile or an
+/// overlap.
 ///
 /// # Safety
 /// `request` must be null or a valid C string. Free the result with
