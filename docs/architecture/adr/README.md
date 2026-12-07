@@ -31,7 +31,7 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0015](0015-use-github-hosted-runners-for-ci.md) | Use GitHub-hosted runners for CI | Partially superseded by ADR 0025; all other decisions remain accepted. |
 | [0016](0016-configurable-inactive-task-archiving.md) | Configurable inactive task archiving | Partially superseded by ADR 0017, ADR 0029 and ADR 0031; all other decisions remain accepted. |
 | [0017](0017-separate-http-resources-from-client-refreshes.md) | Separate HTTP resources from client refreshes | Partially superseded by ADR 0019, ADR 0024 and ADR 0031; independent resources and guarded writes remain accepted. |
-| [0018](0018-compose-resource-state-in-client-workflows.md) | Compose resource state in client workflows | Partially superseded by ADR 0019, ADR 0029 and ADR 0031; observations, command recovery and lifecycle remain accepted. |
+| [0018](0018-compose-resource-state-in-client-workflows.md) | Compose resource state in client workflows | Partially superseded by ADR 0019, ADR 0029, ADR 0031 and ADR 0048; observations, command recovery and lifecycle remain accepted. |
 | [0019](0019-read-coherent-workflow-state.md) | Read coherent workflow state | Partially superseded by ADR 0031; all other decisions remain accepted. |
 | [0021](0021-share-concrete-client-backend.md) | Share the concrete client backend | Accepted |
 | [0022](0022-consolidate-application-and-repository-contracts.md) | Consolidate application and repository contracts | Accepted |
@@ -43,7 +43,7 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0028](0028-ship-a-standalone-server-binary.md) | Ship a standalone server binary | Accepted |
 | [0029](0029-send-native-requests-directly.md) | Send native requests directly | Accepted; partially superseded by ADR 0031, ADR 0036 and ADR 0048. |
 | [0030](0030-replace-the-session-with-feature-stores.md) | Replace the session with feature stores | Partially superseded by ADR 0032, ADR 0034, ADR 0035, ADR 0037 and ADR 0039; all other decisions remain accepted. |
-| [0031](0031-remove-server-revisions-from-writes-and-reads.md) | Remove server revisions from writes and reads | Accepted |
+| [0031](0031-remove-server-revisions-from-writes-and-reads.md) | Remove server revisions from writes and reads | Accepted; partially superseded by ADR 0048. |
 | [0032](0032-move-the-dialogs-into-feature-stores.md) | Move the dialogs into feature stores | Partially superseded by ADR 0033, ADR 0034, ADR 0035, ADR 0038 and ADR 0039; all other decisions remain accepted. |
 | [0033](0033-report-bulk-archive-preview-failures-through-a-closure.md) | Report bulk archive preview failures through a closure | Partially superseded by ADR 0034; all other decisions remain accepted. |
 | [0034](0034-allow-no-cycles-between-folders-in-a-target.md) | Allow no cycles between folders in a target | Partially superseded by ADR 0035 and ADR 0045; all other decisions remain accepted. |
