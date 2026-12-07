@@ -6,8 +6,7 @@ nonisolated private struct BridgeEnvelope<Value: Decodable>: Decodable {
     let error: String?
     let kind: String?
     let uncertain: Bool?
-    let requiresRefresh: Bool?
-    private enum CodingKeys: String, CodingKey { case data, error, kind, uncertain, requiresRefresh }
+    private enum CodingKeys: String, CodingKey { case data, error, kind, uncertain }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -15,7 +14,6 @@ nonisolated private struct BridgeEnvelope<Value: Decodable>: Decodable {
         error = try values.decodeIfPresent(String.self, forKey: .error)
         kind = try values.decodeIfPresent(String.self, forKey: .kind)
         uncertain = try values.decodeIfPresent(Bool.self, forKey: .uncertain)
-        requiresRefresh = try values.decodeIfPresent(Bool.self, forKey: .requiresRefresh)
     }
 
 }
@@ -50,12 +48,10 @@ nonisolated private final class RustBridge {
 
     private func decode<Value: Decodable>(
         _ pointer: UnsafeMutablePointer<CChar>?,
-        requiresRefreshOnMalformed: Bool = false
+        protocolOnMalformed: Bool = false
     ) throws -> Value {
         func malformed(_ message: String) -> BridgeFailure {
-            BridgeFailure(
-                message: message, kind: requiresRefreshOnMalformed ? "protocol" : "general",
-                requiresRefresh: requiresRefreshOnMalformed)
+            BridgeFailure(message: message, kind: protocolOnMalformed ? "protocol" : "general")
         }
         guard let pointer else { throw malformed("The tracker bridge returned no data.") }
         defer { tt_bridge_string_free(pointer) }
@@ -63,14 +59,13 @@ nonisolated private final class RustBridge {
         do {
             envelope = try JSONDecoder().decode(BridgeEnvelope<Value>.self, from: Data(String(cString: pointer).utf8))
         } catch {
-            guard requiresRefreshOnMalformed else { throw error }
+            guard protocolOnMalformed else { throw error }
             throw malformed("The tracker bridge returned an invalid result: \(error.localizedDescription)")
         }
         if let error = envelope.error {
             throw BridgeFailure(
                 message: error, kind: envelope.kind ?? "general",
-                uncertain: envelope.uncertain ?? false,
-                requiresRefresh: envelope.requiresRefresh ?? false)
+                uncertain: envelope.uncertain ?? false)
         }
         guard let data = envelope.data else { throw malformed("The tracker bridge returned an empty result.") }
         return data
@@ -116,7 +111,7 @@ nonisolated private final class RustBridge {
         }
         return try name.withCString { name in
             try occurredAt.withCString { instant in
-                try decode(tt_bridge_create_task_at(handle, name, instant), requiresRefreshOnMalformed: true)
+                try decode(tt_bridge_create_task_at(handle, name, instant), protocolOnMalformed: true)
             }
         }
     }
@@ -132,7 +127,7 @@ nonisolated private final class RustBridge {
                     try occurredAt.withCString { instant in
                         try decode(
                             tt_bridge_rename_task_with_expected_name_at(handle, task, expected, name, instant),
-                            requiresRefreshOnMalformed: true)
+                            protocolOnMalformed: true)
                     }
                 }
             }
@@ -144,7 +139,7 @@ nonisolated private final class RustBridge {
             throw BridgeFailure(message: "The archive period or date is invalid.")
         }
         return try asOf.withCString {
-            try decode(tt_bridge_preview_inactive_tasks_at(handle, days, $0), requiresRefreshOnMalformed: true)
+            try decode(tt_bridge_preview_inactive_tasks_at(handle, days, $0), protocolOnMalformed: true)
         }
     }
 
@@ -153,7 +148,7 @@ nonisolated private final class RustBridge {
             throw BridgeFailure(message: "The archive period or date is invalid.")
         }
         return try preview.asOf.withCString {
-            try decode(tt_bridge_archive_inactive_tasks_at(handle, days, $0), requiresRefreshOnMalformed: true)
+            try decode(tt_bridge_archive_inactive_tasks_at(handle, days, $0), protocolOnMalformed: true)
         }
     }
 
@@ -166,7 +161,7 @@ nonisolated private final class RustBridge {
                 try occurredAt.withCString { instant in
                     try decode(
                         tt_bridge_archive_task_with_expected_name_at(handle, task, expected, instant),
-                        requiresRefreshOnMalformed: true)
+                        protocolOnMalformed: true)
                 }
             }
         }
@@ -175,7 +170,7 @@ nonisolated private final class RustBridge {
     func unarchiveTask(taskID: String, occurredAt: String) throws -> TaskCommandResult {
         try taskID.withCString { task in
             try occurredAt.withCString { instant in
-                try decode(tt_bridge_unarchive_task_at(handle, task, instant), requiresRefreshOnMalformed: true)
+                try decode(tt_bridge_unarchive_task_at(handle, task, instant), protocolOnMalformed: true)
             }
         }
     }
@@ -234,7 +229,7 @@ nonisolated private final class RustBridge {
                                 try decode(
                                     tt_bridge_correct_worklog_at(
                                         handle, worklog, originalStart, originalEnd,
-                                        start, end, instant), requiresRefreshOnMalformed: true)
+                                        start, end, instant), protocolOnMalformed: true)
                             }
                         }
                     }
@@ -275,7 +270,7 @@ nonisolated private final class RustBridge {
                         try destinationTaskID.withCString { destination in
                             try decode(
                                 tt_bridge_move_worklog(handle, worklog, source, start, end, destination),
-                                requiresRefreshOnMalformed: true)
+                                protocolOnMalformed: true)
                         }
                     }
                 }
@@ -297,7 +292,7 @@ nonisolated private final class RustBridge {
                                         try decode(
                                             tt_bridge_split_worklog_at(
                                                 handle, worklog, task, start, end, split, half, destination,
-                                                instant), requiresRefreshOnMalformed: true)
+                                                instant), protocolOnMalformed: true)
                                     }
                                 }
                             }
@@ -318,7 +313,7 @@ nonisolated private final class RustBridge {
                     try expectedEnd.withCString { end in
                         try decode(
                             tt_bridge_delete_worklog(handle, worklog, task, start, end),
-                            requiresRefreshOnMalformed: true)
+                            protocolOnMalformed: true)
                     }
                 }
             }
