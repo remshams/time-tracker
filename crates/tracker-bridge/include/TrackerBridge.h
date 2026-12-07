@@ -36,4 +36,8 @@ char *tt_bridge_daily_notes(Bridge *bridge, const char *date);
 char *tt_bridge_save_daily_note_at(Bridge *bridge, const char *task_id, const char *date, const char *expected_text, const char *text, const char *occurred_at);
 char *tt_bridge_history(Bridge *bridge, const char *task_id, const char *cursor);
 
+/* Pure functions: they take a JSON request and need no open bridge. */
+char *tt_bridge_worklog_days(const char *request);
+char *tt_bridge_preview_worklog_correction(const char *request);
+
 #endif

@@ -3,6 +3,7 @@ use std::str::FromStr;
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::Bridge;
@@ -61,6 +62,31 @@ pub(super) unsafe fn with_bridge<T: Serialize>(
             serde_json::to_value(value).map_err(|error| error.to_string().into())
         }),
     )
+}
+
+/// Reads a JSON request, runs `body` without a bridge and encodes its result
+/// as a JSON envelope. A null or malformed request fails with "Invalid request".
+///
+/// # Safety
+/// A non-null `request` must point to a live, NUL-terminated C string.
+pub(super) unsafe fn with_request<R: DeserializeOwned, T: Serialize>(
+    request: *const c_char,
+    body: impl FnOnce(R) -> Result<T, BridgeError>,
+) -> *mut c_char {
+    // SAFETY: The caller supplies a valid C string or null.
+    let text = unsafe { read_text::<String>(request, "Invalid request") };
+    encode(
+        text.and_then(|text| {
+            serde_json::from_str(&text).map_err(|error| format!("Invalid request: {error}").into())
+        })
+        .and_then(body)
+        .and_then(|value| serde_json::to_value(value).map_err(|error| error.to_string().into())),
+    )
+}
+
+/// Parses one value of a JSON request, failing with `message`.
+pub(super) fn parse<T: FromStr>(text: &str, message: &str) -> Result<T, BridgeError> {
+    text.parse().map_err(|_| message.to_owned().into())
 }
 
 /// Parses a required C string argument. Null, non-UTF-8 and unparsable input
