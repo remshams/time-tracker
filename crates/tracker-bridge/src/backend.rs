@@ -722,6 +722,37 @@ mod tests {
 }
 
 #[cfg(test)]
+mod move_mapping_tests {
+    use super::*;
+
+    #[test]
+    fn move_error_kinds_name_the_failed_part_of_the_move() {
+        for (category, expected) in [
+            (
+                ApplicationFailureCategory::WorklogNotFound,
+                Some("worklog_not_found"),
+            ),
+            (
+                ApplicationFailureCategory::WorklogChanged,
+                Some("worklog_changed"),
+            ),
+            (
+                ApplicationFailureCategory::WorklogOverlap,
+                Some("worklog_overlap"),
+            ),
+            (
+                ApplicationFailureCategory::TaskNotFound,
+                Some("destination_unavailable"),
+            ),
+            (ApplicationFailureCategory::General, None),
+        ] {
+            let error = ApplicationError::semantic_failure(category, "Move failed");
+            assert_eq!(move_error_kind(&error), expected, "{category:?}");
+        }
+    }
+}
+
+#[cfg(test)]
 mod archive_mapping_tests {
     use super::*;
     use tracker_application::RepositoryError;

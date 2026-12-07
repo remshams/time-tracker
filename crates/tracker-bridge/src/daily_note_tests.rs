@@ -245,3 +245,32 @@ fn an_old_server_reports_daily_notes_as_unsupported() {
     );
     assert_eq!(result["kind"], "general");
 }
+
+#[test]
+fn an_invalid_note_response_is_a_protocol_failure() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("server.db");
+    drop(open_fixture(&path).unwrap());
+    // The real server, except that daily notes come back for the wrong date.
+    let router =
+        tracker_server::router_for_database(&path)
+            .unwrap()
+            .layer(axum::middleware::from_fn(
+                |request: axum::extract::Request, next: axum::middleware::Next| async move {
+                    if request.uri().path().starts_with("/v1/daily-notes/") {
+                        use axum::response::IntoResponse;
+                        return axum::Json(json!({"date": "1999-01-01", "notes": []}))
+                            .into_response();
+                    }
+                    next.run(request).await
+                },
+            ));
+    let server = Server::start(router);
+    let mut bridge = server.client();
+    // SAFETY: The bridge is live and uniquely accessed.
+    let loaded = response(unsafe { tt_bridge_refresh_resources(&mut bridge) });
+    assert!(loaded.get("error").is_none(), "{loaded}");
+
+    let read = notes(&mut bridge, "2026-12-02");
+    assert_eq!(read["kind"], "protocol", "{read}");
+}
