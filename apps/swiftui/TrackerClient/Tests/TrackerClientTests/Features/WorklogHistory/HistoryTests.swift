@@ -272,7 +272,7 @@ final class HistoryTests: XCTestCase {
     }
 
     @MainActor
-    func testReturningToTaskAcceptsItsEarlierHistoryRequest() async throws {
+    func testReturningToTaskDropsItsEarlierHistoryRequest() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
@@ -282,12 +282,14 @@ final class HistoryTests: XCTestCase {
         let other = try await fixture.client.next()
         fixture.features.taskCatalog.select(firstTask.id)
         let current = try await fixture.client.next()
-        try await fixture.update("the current page") { current.succeed(emptyPage) }
+        try await fixture.update("the current page") {
+            current.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: "current", reset: false))
+        }
         try await fixture.update("the earlier page for the selected task") {
-            earlier.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: "older", reset: false))
+            earlier.succeed(HistoryPage(worklogs: [], nextCursor: "older", reset: false))
         }
         XCTAssertEqual(fixture.features.worklogHistory.worklogs, [oldWorklog])
-        XCTAssertEqual(fixture.features.worklogHistory.nextCursor, "older")
+        XCTAssertEqual(fixture.features.worklogHistory.nextCursor, "current")
         other.succeed(emptyPage)
         try await fixture.settled()
         XCTAssertEqual(fixture.features.worklogHistory.worklogs, [oldWorklog])
@@ -321,6 +323,31 @@ final class HistoryTests: XCTestCase {
         try await fixture.settled()
         XCTAssertEqual(fixture.features.worklogHistory.worklogs, [oldWorklog])
         XCTAssertFalse(fixture.features.worklogHistory.hasMore)
+    }
+
+    @MainActor
+    func testReloadDropsTheOlderPageThatWasStillLoading() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
+        fixture.features.worklogHistory.reload()
+        let first = try await fixture.client.next()
+        first.succeed(HistoryPage(worklogs: [activeWorklog], nextCursor: "page-two", reset: false))
+        try await fixture.settled()
+        fixture.features.worklogHistory.loadOlder()
+        let older = try await fixture.client.next()
+        fixture.features.worklogHistory.reload()
+        let reload = try await fixture.client.next()
+        XCTAssertEqual(reload.operation, .history(task: firstTask.id, cursor: nil))
+        try await fixture.update("the reloaded first page") {
+            reload.succeed(HistoryPage(worklogs: [activeWorklog], nextCursor: "page-two", reset: false))
+        }
+        try await fixture.update("the superseded older page") {
+            older.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: nil, reset: false))
+        }
+        XCTAssertEqual(fixture.features.worklogHistory.worklogs, [activeWorklog])
+        XCTAssertEqual(fixture.features.worklogHistory.nextCursor, "page-two")
+        XCTAssertFalse(fixture.features.worklogHistory.isLoading)
     }
 
     @MainActor
