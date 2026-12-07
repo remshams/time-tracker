@@ -17,7 +17,7 @@ private slots:
         int answer = 0;
         const Slot::Ticket ticket = slot.start([&](int reply) { answer = reply; });
         QVERIFY(slot.pending());
-        ticket(7);
+        ticket.answer(7);
         QCOMPARE(answer, 7);
         QVERIFY(!slot.pending());
     }
@@ -27,11 +27,11 @@ private slots:
         QList<int> answers;
         const Slot::Ticket older = slot.start([&](int reply) { answers.append(reply); });
         const Slot::Ticket newer = slot.start([&](int reply) { answers.append(reply); });
-        older(1);
+        older.answer(1);
         // The newer request is still on its way.
         QVERIFY(slot.pending());
-        newer(2);
-        older(3);
+        newer.answer(2);
+        older.answer(3);
         QCOMPARE(answers, QList<int>({2}));
         QVERIFY(!slot.pending());
     }
@@ -42,7 +42,7 @@ private slots:
         const Slot::Ticket ticket = slot.start([&](int) { answered = true; });
         slot.reset();
         QVERIFY(!slot.pending());
-        ticket(1);
+        ticket.answer(1);
         QVERIFY(!answered);
     }
 
@@ -51,7 +51,7 @@ private slots:
         bool answered = false;
         const Slot::Ticket ticket = slot->start([&](int) { answered = true; });
         slot.reset();
-        ticket(1);
+        ticket.answer(1);
         QVERIFY(!answered);
     }
 
@@ -59,8 +59,8 @@ private slots:
         Slot slot;
         int answers = 0;
         const Slot::Ticket ticket = slot.start([&](int) { ++answers; });
-        ticket(1);
-        ticket(2);
+        ticket.answer(1);
+        ticket.answer(2);
         QCOMPARE(answers, 1);
     }
 
@@ -72,9 +72,9 @@ private slots:
             answers.append(reply);
             next = slot.start([&](int again) { answers.append(again); });
         });
-        first(1);
+        first.answer(1);
         QVERIFY(slot.pending());
-        (*next)(2);
+        next->answer(2);
         QCOMPARE(answers, QList<int>({1, 2}));
         QVERIFY(!slot.pending());
     }
@@ -85,8 +85,8 @@ private slots:
         QList<int> answers;
         const Slot::Ticket one = first.start([&](int reply) { answers.append(reply); });
         const Slot::Ticket two = second.start([&](int reply) { answers.append(reply); });
-        one(1);
-        two(2);
+        one.answer(1);
+        two.answer(2);
         QCOMPARE(answers, QList<int>({1, 2}));
     }
 };
