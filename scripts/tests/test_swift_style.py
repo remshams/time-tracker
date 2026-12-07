@@ -110,6 +110,51 @@ class SwiftStyleTests(unittest.TestCase):
                 STYLE.check(format_files=False, format_only=False)
             STYLE.check(format_files=False, format_only=True)
 
+    def test_request_counter_check_rejects_generation_and_revision_counters(self):
+        for line in ("private var generation = 0", "@ObservationIgnored private var revision = 0",
+                     "var generation: Int = 0", "    private var revision = 0 // Drops older searches"):
+            with self.subTest(line=line):
+                self.assertEqual(self.counter_violations({"Features/Search/SearchStore.swift": line}),
+                                 [f"Features/Search/SearchStore.swift:1: {line.strip()}"])
+
+    def test_request_counter_check_allows_other_names_comments_and_strings(self):
+        for line in ("private let searches = LatestRequest()", "@ObservationIgnored private var anchorGeneration = 0",
+                     "let revision = request.revision", "// private var generation = 0",
+                     'Text("var revision = 0")', "private var revisions: [Int] = []"):
+            with self.subTest(line=line):
+                self.assertEqual(self.counter_violations({"Features/Search/SearchStore.swift": line}), [])
+
+    def test_request_counter_check_covers_the_whole_package_but_not_the_app(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path in (f"{STYLE.REQUEST_COUNTER_SCOPE}/App/Sync.swift", f"{STYLE.TOKEN_SCOPE}/Features/View.swift"):
+                file = root / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text("private var generation = 0", encoding="utf-8")
+            self.assertEqual(STYLE.request_counter_violations(root),
+                             [f"{STYLE.REQUEST_COUNTER_SCOPE}/App/Sync.swift:1: private var generation = 0"])
+
+    def test_check_fails_with_a_request_counter_and_names_latest_request(self):
+        with patch.object(STYLE, "tool", return_value="tool"), patch.object(STYLE.subprocess, "run"), \
+                patch.object(STYLE, "token_literal_violations", return_value=[]), \
+                patch.object(STYLE, "request_counter_violations", return_value=["Store.swift:1: var generation = 0"]):
+            with self.assertRaisesRegex(ValueError, r"LatestRequest(.|\n)*Store\.swift:1: var generation = 0"):
+                STYLE.check(format_files=False, format_only=False)
+            STYLE.check(format_files=False, format_only=True)
+
+    def test_request_counter_check_passes_on_the_package(self):
+        self.assertEqual(STYLE.request_counter_violations(STYLE.ROOT), [])
+
+    def counter_violations(self, files):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, content in files.items():
+                file = root / STYLE.REQUEST_COUNTER_SCOPE / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(content, encoding="utf-8")
+            prefix = STYLE.REQUEST_COUNTER_SCOPE + "/"
+            return [violation.removeprefix(prefix) for violation in STYLE.request_counter_violations(root)]
+
     def token_violations(self, files):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
