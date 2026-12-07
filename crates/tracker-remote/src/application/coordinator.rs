@@ -598,8 +598,8 @@ impl RemoteApplication {
 
     /// Notes have no cached state, so a note request that the server
     /// answered, with notes or a refusal, neither sets nor clears the
-    /// failure that gates task and tracking writes. Unreachable servers and
-    /// invalid responses stay recorded.
+    /// connection failure left by earlier task and tracking requests.
+    /// Unreachable servers and invalid responses stay recorded.
     fn keep_failure_state<T>(
         &mut self,
         previous: Option<RemoteFailureKind>,
