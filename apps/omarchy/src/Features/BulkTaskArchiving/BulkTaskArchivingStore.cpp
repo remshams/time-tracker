@@ -3,7 +3,6 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QPointer>
-#include <QVariantMap>
 #include <algorithm>
 
 #include "Contracts/Models.h"
@@ -39,6 +38,8 @@ void BulkTaskArchivingStore::setDaysText(const QString &text) {
         return;
     }
     error_.clear();
+    // Another period is another question, so the old tasks leave the list right away.
+    clearPreview();
     loadPreview(days);
 }
 
@@ -50,6 +51,7 @@ void BulkTaskArchivingStore::begin() {
     error_.clear();
     daysText_ = QString::number(kDefaultDays);
     emit daysTextChanged();
+    clearPreview();
     loadPreview(kDefaultDays);
 }
 
@@ -70,11 +72,11 @@ void BulkTaskArchivingStore::cancel() {
 void BulkTaskArchivingStore::clearPreview() {
     preview_.reset();
     previewLoaded_ = false;
-    tasks_.clear();
+    tasks_.setRows({});
 }
 
 void BulkTaskArchivingStore::loadPreview(int days) {
-    clearPreview();
+    previewLoaded_ = false;
     const QDateTime asOf = clock_->now();
     gateway_->previewInactiveTasks(
         days, asOf, preview_.start([this, days, asOf](const BridgeReply &reply) { acceptPreview(days, asOf, reply); }));
@@ -82,12 +84,11 @@ void BulkTaskArchivingStore::loadPreview(int days) {
 }
 
 void BulkTaskArchivingStore::acceptPreview(int days, const QDateTime &asOf, const BridgeReply &reply) {
+    QList<InactiveTask> tasks;
     if (reply.ok) {
         for (const auto &value : reply.data.toObject().value(QStringLiteral("tasks")).toArray()) {
             if (const std::optional<TaskItem> item = TaskItem::fromJson(value)) {
-                tasks_.append(QVariantMap{{QStringLiteral("id"), item->id},
-                                          {QStringLiteral("name"), item->name},
-                                          {QStringLiteral("colorName"), TaskColor::nameFor(item->id)}});
+                tasks.append({item->id, item->name, TaskColor::nameFor(item->id)});
             }
         }
         previewDays_ = days;
@@ -97,6 +98,7 @@ void BulkTaskArchivingStore::acceptPreview(int days, const QDateTime &asOf, cons
         // Loading a preview changes nothing, so its error needs no "could not be confirmed" wording.
         error_ = reply.error;
     }
+    tasks_.setRows(tasks);
     emit stateChanged();
 }
 
@@ -119,7 +121,7 @@ void BulkTaskArchivingStore::finish(const BridgeReply &reply) {
     pending_ = false;
     // The bridge consumed the preview, whether the archive worked or not.
     previewLoaded_ = false;
-    tasks_.clear();
+    tasks_.setRows({});
     if (reply.ok) {
         archivedCount_ = reply.data.toObject().value(QStringLiteral("archivedCount")).toInt();
     } else {

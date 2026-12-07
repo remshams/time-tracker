@@ -87,7 +87,7 @@ TrackerDialog {
                 return qsTr("Loading the preview")
             if (!bulkArchiving.previewLoaded)
                 return qsTr("No preview")
-            const count = bulkArchiving.tasks.length
+            const count = list.count
             return count === 1 ? qsTr("1 task to archive") : qsTr("%1 tasks to archive").arg(count)
         }
         Accessible.role: Accessible.StaticText
@@ -107,6 +107,8 @@ TrackerDialog {
             anchors.margins: Tokens.spacing.small
             clip: true
             model: bulkArchiving.tasks
+            // A refresh keeps the old tasks up, dimmed, until the new preview arrives.
+            opacity: bulkArchiving.loading ? Tokens.emphasis.staleResults : 1
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
 
@@ -114,22 +116,23 @@ TrackerDialog {
             Accessible.name: qsTr("Tasks to archive")
 
             delegate: Row {
-                required property var modelData
+                required property string name
+                required property string colorName
                 width: ListView.view.width
                 height: Tokens.size.previewRowHeight
                 spacing: Tokens.spacing.medium
 
                 Accessible.role: Accessible.ListItem
-                Accessible.name: modelData.name
+                Accessible.name: name
 
                 TaskDot {
                     anchors.verticalCenter: parent.verticalCenter
-                    dotColor: theme.taskColor(parent.modelData.colorName)
+                    dotColor: theme.taskColor(parent.colorName)
                 }
                 Txt {
                     width: parent.width - Tokens.size.dot - Tokens.spacing.medium
                     height: parent.height
-                    text: parent.modelData.name
+                    text: parent.name
                 }
             }
         }

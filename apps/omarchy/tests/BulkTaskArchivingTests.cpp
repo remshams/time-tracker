@@ -4,6 +4,7 @@
 #include <QTest>
 
 #include "FakeTrackerGateway.h"
+#include "ModelSpy.h"
 #include "Features/BulkTaskArchiving/BulkTaskArchivingStore.h"
 #include "Shared/DisplayClock.h"
 #include "Shared/TaskColor.h"
@@ -31,10 +32,10 @@ BridgeReply archived(int count) {
     return BridgeReply::success(QJsonObject{{QStringLiteral("archivedCount"), count}});
 }
 
-QStringList taskIds(const QVariantList &tasks) {
+QStringList taskIds(const QList<InactiveTask> &tasks) {
     QStringList ids;
-    for (const QVariant &task : tasks) {
-        ids.append(task.toMap().value(QStringLiteral("id")).toString());
+    for (const InactiveTask &task : tasks) {
+        ids.append(task.id);
     }
     return ids;
 }
@@ -94,11 +95,11 @@ private slots:
         QVERIFY(!store->loading());
         QVERIFY(store->previewLoaded());
         QVERIFY(store->canSubmit());
-        QCOMPARE(store->tasks().size(), 2);
-        const QVariantMap first = store->tasks().at(0).toMap();
-        QCOMPARE(first.value(QStringLiteral("id")).toString(), QStringLiteral("a"));
-        QCOMPARE(first.value(QStringLiteral("name")).toString(), QStringLiteral("Alpha"));
-        QCOMPARE(first.value(QStringLiteral("colorName")).toString(), TaskColor::nameFor(QStringLiteral("a")));
+        QCOMPARE(store->taskRows().size(), 2);
+        const InactiveTask &first = store->taskRows().at(0);
+        QCOMPARE(first.id, QStringLiteral("a"));
+        QCOMPARE(first.name, QStringLiteral("Alpha"));
+        QCOMPARE(first.colorName, TaskColor::nameFor(QStringLiteral("a")));
         QVERIFY(store->error().isEmpty());
     }
 
@@ -107,14 +108,14 @@ private slots:
         gateway->respond("previewInactiveTasks",
                          preview({QJsonObject{{QStringLiteral("name"), QStringLiteral("Nameless")}},
                                   candidate(QStringLiteral("b"), QStringLiteral("Beta"))}));
-        QCOMPARE(taskIds(store->tasks()), (QStringList{QStringLiteral("b")}));
+        QCOMPARE(taskIds(store->taskRows()), (QStringList{QStringLiteral("b")}));
     }
 
     void anEmptyPreviewCannotBeConfirmed() {
         store->begin();
         gateway->respond("previewInactiveTasks", preview({}));
         QVERIFY(store->previewLoaded());
-        QVERIFY(store->tasks().isEmpty());
+        QVERIFY(store->taskRows().isEmpty());
         QVERIFY(!store->canSubmit());
         store->submit();
         QCOMPARE(gateway->count("archiveInactiveTasks"), 0);
@@ -136,7 +137,7 @@ private slots:
         QCOMPARE(gateway->count("previewInactiveTasks"), 2);
         QCOMPARE(gateway->lastArgs("previewInactiveTasks").first(), QStringLiteral("30"));
         QVERIFY(store->loading());
-        QVERIFY(store->tasks().isEmpty());
+        QVERIFY(store->taskRows().isEmpty());
         QVERIFY(!store->canSubmit());
     }
 
@@ -153,9 +154,9 @@ private slots:
         // The reply to the 14-day request must not satisfy the 30-day one.
         QVERIFY(store->loading());
         QVERIFY(!store->previewLoaded());
-        QVERIFY(store->tasks().isEmpty());
+        QVERIFY(store->taskRows().isEmpty());
         gateway->respond("previewInactiveTasks", preview({candidate(QStringLiteral("new"), QStringLiteral("New"))}));
-        QCOMPARE(taskIds(store->tasks()), (QStringList{QStringLiteral("new")}));
+        QCOMPARE(taskIds(store->taskRows()), (QStringList{QStringLiteral("new")}));
     }
 
     void aStaleReplyIsDroppedWhenTheNewerOneArrivedFirst() {
@@ -166,7 +167,7 @@ private slots:
         gateway->calls[0].done = nullptr;
         gateway->respond("previewInactiveTasks", preview({candidate(QStringLiteral("new"), QStringLiteral("New"))}));
         stale(preview({candidate(QStringLiteral("old"), QStringLiteral("Old"))}));
-        QCOMPARE(taskIds(store->tasks()), (QStringList{QStringLiteral("new")}));
+        QCOMPARE(taskIds(store->taskRows()), (QStringList{QStringLiteral("new")}));
         QVERIFY(store->previewLoaded());
     }
 
@@ -193,7 +194,7 @@ private slots:
         gateway->respond("previewInactiveTasks", twoCandidates());
         store->setDaysText(QStringLiteral("abc"));
         QCOMPARE(gateway->count("previewInactiveTasks"), 1);
-        QVERIFY(store->tasks().isEmpty());
+        QVERIFY(store->taskRows().isEmpty());
         QVERIFY(!store->previewLoaded());
         QVERIFY(!store->loading());
         QVERIFY(!store->canSubmit());
@@ -226,6 +227,55 @@ private slots:
         QVERIFY(store->loading());
     }
 
+    void aRefreshWithTheSameTasksLeavesTheRowsAlone() {
+        store->begin();
+        gateway->respond("previewInactiveTasks", twoCandidates());
+        ModelSpy spy(store->tasks());
+        store->refresh();
+        // The rows stay while the new preview loads, but they can't be confirmed.
+        QCOMPARE(taskIds(store->taskRows()), (QStringList{QStringLiteral("a"), QStringLiteral("b")}));
+        QVERIFY(!store->canSubmit());
+        gateway->respond("previewInactiveTasks", twoCandidates());
+        QVERIFY(spy.rowsKept());
+        QVERIFY(spy.changed.isEmpty());
+        QVERIFY(store->canSubmit());
+    }
+
+    void aRefreshChangesOnlyTheRowsThatChanged() {
+        store->begin();
+        gateway->respond("previewInactiveTasks", twoCandidates());
+        ModelSpy spy(store->tasks());
+        store->refresh();
+        gateway->respond("previewInactiveTasks", preview({candidate(QStringLiteral("a"), QStringLiteral("Alpha")),
+                                                          candidate(QStringLiteral("b"), QStringLiteral("Beta 2"))}));
+        QVERIFY(spy.rowsKept());
+        QCOMPARE(spy.changedRows(), (QList<int>{1}));
+        QCOMPARE(spy.changedRoles(0), (QList<int>{InactiveTaskModel::NameRole}));
+    }
+
+    void aFailedRefreshEmptiesTheList() {
+        store->begin();
+        gateway->respond("previewInactiveTasks", twoCandidates());
+        store->refresh();
+        gateway->respond("previewInactiveTasks", BridgeReply::failure(QStringLiteral("Server unavailable")));
+        QVERIFY(store->taskRows().isEmpty());
+        QCOMPARE(store->error(), QStringLiteral("Server unavailable"));
+    }
+
+    void theTaskModelExposesItsRoles() {
+        store->begin();
+        gateway->respond("previewInactiveTasks", twoCandidates());
+        InactiveTaskModel *model = store->tasks();
+        const QModelIndex index = model->index(1);
+        QCOMPARE(model->data(index, InactiveTaskModel::IdRole).toString(), QStringLiteral("b"));
+        QCOMPARE(model->data(index, InactiveTaskModel::NameRole).toString(), QStringLiteral("Beta"));
+        QCOMPARE(model->data(index, InactiveTaskModel::ColorNameRole).toString(), TaskColor::nameFor("b"));
+        QVERIFY(!model->data(index, Qt::UserRole + 99).isValid());
+        QCOMPARE(model->roleNames(), (QHash<int, QByteArray>{{InactiveTaskModel::IdRole, "taskId"},
+                                                             {InactiveTaskModel::NameRole, "name"},
+                                                             {InactiveTaskModel::ColorNameRole, "colorName"}}));
+    }
+
     void refreshNeedsAValidPeriod() {
         store->begin();
         store->setDaysText(QStringLiteral("x"));
@@ -242,7 +292,7 @@ private slots:
         QVERIFY(!store->loading());
         gateway->respond("previewInactiveTasks", twoCandidates());
         QVERIFY(!store->previewLoaded());
-        QVERIFY(store->tasks().isEmpty());
+        QVERIFY(store->taskRows().isEmpty());
     }
 
     void confirmingNeedsALoadedPreview() {
@@ -283,7 +333,7 @@ private slots:
         QVERIFY(!store->pending());
         QVERIFY(store->error().isEmpty());
         QVERIFY(!store->previewLoaded());
-        QVERIFY(store->tasks().isEmpty());
+        QVERIFY(store->taskRows().isEmpty());
         QVERIFY(!store->canSubmit());
         QCOMPARE(refresh.count(), 1);
     }
@@ -319,7 +369,7 @@ private slots:
         QCOMPARE(store->error(), QStringLiteral("Archive preview changed"));
         QCOMPARE(store->archivedCount(), -1);
         QVERIFY(!store->previewLoaded());
-        QVERIFY(store->tasks().isEmpty());
+        QVERIFY(store->taskRows().isEmpty());
         QVERIFY(!store->canSubmit());
         store->submit();
         QCOMPARE(gateway->count("archiveInactiveTasks"), 1);
