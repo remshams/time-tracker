@@ -55,10 +55,12 @@ pub struct WorklogSegment {
     /// follow the clock, and `end_hour` never falls below `start_hour`.
     pub start_hour: f64,
     pub end_hour: f64,
-    /// Whole seconds from `start` to `end`.
+    /// The worklog's whole seconds at `end` minus `offset_seconds`, so a
+    /// worklog's segments add up to its whole seconds. This can differ by one
+    /// from the whole seconds between `start` and `end`.
     pub seconds: i64,
     /// Whole seconds from the worklog's start to this segment's start. A
-    /// running segment's length is the worklog's elapsed time minus this.
+    /// running segment's length is the worklog's whole elapsed seconds minus this.
     pub offset_seconds: i64,
     /// Whether the worklog started on an earlier day.
     pub continues_before: bool,
@@ -151,6 +153,7 @@ fn worklog_segments(
             // still shows on its own day.
             (from < to || start == end).then(|| {
                 let start_hour = wall_clock_hours(from, date, timezone);
+                let offset_seconds = (from - start).num_seconds();
                 WorklogSegment {
                     worklog_id: id,
                     date,
@@ -158,8 +161,8 @@ fn worklog_segments(
                     end: to,
                     start_hour,
                     end_hour: start_hour.max(wall_clock_hours(to, date, timezone)),
-                    seconds: (to - from).num_seconds(),
-                    offset_seconds: (from - start).num_seconds(),
+                    seconds: (to - start).num_seconds() - offset_seconds,
+                    offset_seconds,
                     continues_before: false,
                     continues_after: false,
                     running: false,
@@ -652,6 +655,27 @@ mod tests {
         let yesterday = &result.days[1].segments[0];
         assert!(!yesterday.running);
         assert!(yesterday.continues_after);
+    }
+
+    #[test]
+    fn the_live_timer_agrees_with_the_running_segment_when_the_start_has_a_fraction() {
+        // Half a second before midnight, so yesterday's part is shorter than a second.
+        let start = at("2026-11-17T23:59:59.500Z");
+        let now = at("2026-11-18T00:00:00.600Z");
+        let result = group_worklog_days(
+            &[(id(1), WorklogTimes::new(start, None))],
+            chrono_tz::UTC,
+            now,
+            false,
+        );
+        let today = &result.days[0].segments[0];
+        let elapsed = (now - start).num_seconds();
+        assert_eq!(today.seconds, elapsed - today.offset_seconds);
+        let total: i64 = totals(&result).into_iter().flatten().sum();
+        assert_eq!(
+            total, elapsed,
+            "the segments add up to the worklog's whole seconds"
+        );
     }
 
     #[test]
