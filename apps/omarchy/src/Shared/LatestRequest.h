@@ -26,8 +26,9 @@ public:
     // The right to answer one request. Only LatestRequest::start() creates one.
     class Ticket {
     public:
-        // Runs the callback if the request is still the latest one and unanswered.
-        void operator()(const Reply &reply) const {
+        // Runs the callback if the request is still the latest one and unanswered. A named
+        // method instead of operator() keeps a ticket from passing for a write's callback.
+        void answer(const Reply &reply) const {
             const std::shared_ptr<State> state = state_.lock();
             if (!state || !state->pending) {
                 return;

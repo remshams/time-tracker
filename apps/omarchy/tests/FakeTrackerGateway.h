@@ -54,14 +54,14 @@ public:
         record("connectTo", {target.remote ? "remote" : "local", target.serverUrl}, std::move(done));
     }
     void testConnection(const ConnectionTarget &target, Ticket done) override {
-        record("testConnection", {target.remote ? "remote" : "local", target.serverUrl}, std::move(done));
+        record("testConnection", {target.remote ? "remote" : "local", target.serverUrl}, answering(std::move(done)));
     }
     void refreshOverview(const QDateTime &dayStart, const QDateTime &dayEnd, const QDateTime &now,
                          Ticket done) override {
-        record("refreshOverview", {stamp(dayStart), stamp(dayEnd), stamp(now)}, std::move(done));
+        record("refreshOverview", {stamp(dayStart), stamp(dayEnd), stamp(now)}, answering(std::move(done)));
     }
     void history(const QString &taskId, const QString &cursor, Ticket done) override {
-        record("history", {taskId, cursor}, std::move(done));
+        record("history", {taskId, cursor}, answering(std::move(done)));
     }
     void createTask(const QString &name, const QDateTime &at, Callback done) override {
         record("createTask", {name, stamp(at)}, std::move(done));
@@ -77,7 +77,7 @@ public:
         record("unarchiveTask", {taskId, stamp(at)}, std::move(done));
     }
     void previewInactiveTasks(int inactiveDays, const QDateTime &asOf, Ticket done) override {
-        record("previewInactiveTasks", {QString::number(inactiveDays), stamp(asOf)}, std::move(done));
+        record("previewInactiveTasks", {QString::number(inactiveDays), stamp(asOf)}, answering(std::move(done)));
     }
     void archiveInactiveTasks(int inactiveDays, const QDateTime &asOf, Callback done) override {
         record("archiveInactiveTasks", {QString::number(inactiveDays), stamp(asOf)}, std::move(done));
@@ -96,7 +96,7 @@ public:
                std::move(done));
     }
     void moveCandidates(const QString &sourceTaskId, const QString &query, Ticket done) override {
-        record("moveCandidates", {sourceTaskId, query}, std::move(done));
+        record("moveCandidates", {sourceTaskId, query}, answering(std::move(done)));
     }
     void moveWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,
                      const QString &expectedEnd, const QString &destinationTaskId, Callback done) override {
@@ -117,6 +117,9 @@ public:
     }
 
 private:
+    static Callback answering(Ticket ticket) {
+        return [ticket = std::move(ticket)](const BridgeReply &reply) { ticket.answer(reply); };
+    }
     static QString stamp(const QDateTime &value) { return value.toUTC().toString(Qt::ISODateWithMs); }
 
     void record(const QString &method, const QStringList &args, Callback done) {
