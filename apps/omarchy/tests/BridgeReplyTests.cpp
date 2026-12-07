@@ -13,7 +13,6 @@ private slots:
         QVERIFY(reply.ok);
         QCOMPARE(reply.data.toObject().value("a").toInt(), 1);
         QVERIFY(!reply.uncertain);
-        QVERIFY(!reply.requiresRefresh);
     }
 
     void successWithoutDataIsNull() {
@@ -49,22 +48,12 @@ private slots:
     void dataWinsOverAnErrorField() { QVERIFY(BridgeReply::fromEnvelope(R"({"data":1,"error":"x"})").ok); }
 
     void envelopeWithAnErrorReadsEveryField() {
-        const BridgeReply reply = BridgeReply::fromEnvelope(
-            R"({"error":"Server said no","kind":"conflict","uncertain":true,"requiresRefresh":true})");
+        const BridgeReply reply =
+            BridgeReply::fromEnvelope(R"({"error":"Server said no","kind":"conflict","uncertain":true})");
         QVERIFY(!reply.ok);
         QCOMPARE(reply.error, QStringLiteral("Server said no"));
         QCOMPARE(reply.kind, QStringLiteral("conflict"));
         QVERIFY(reply.uncertain);
-        QVERIFY(reply.requiresRefresh);
-    }
-
-    void errorFlagsCanBeSetSeparately() {
-        const BridgeReply uncertain = BridgeReply::fromEnvelope(R"({"error":"x","uncertain":true})");
-        QVERIFY(uncertain.uncertain);
-        QVERIFY(!uncertain.requiresRefresh);
-        const BridgeReply refresh = BridgeReply::fromEnvelope(R"({"error":"x","requiresRefresh":true})");
-        QVERIFY(!refresh.uncertain);
-        QVERIFY(refresh.requiresRefresh);
     }
 
     void envelopeWithoutDetailsGetsDefaults() {
@@ -73,7 +62,6 @@ private slots:
         QCOMPARE(reply.error, QStringLiteral("Unknown error"));
         QCOMPARE(reply.kind, QStringLiteral("general"));
         QVERIFY(!reply.uncertain);
-        QVERIFY(!reply.requiresRefresh);
     }
 
     void unreadableJsonFails() {

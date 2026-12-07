@@ -30,7 +30,6 @@ BridgeReply BridgeReply::fromEnvelope(const QByteArray &json) {
     BridgeReply reply = failure(envelope.value(QStringLiteral("error")).toString(QStringLiteral("Unknown error")),
                                 envelope.value(QStringLiteral("kind")).toString(QStringLiteral("general")));
     reply.uncertain = envelope.value(QStringLiteral("uncertain")).toBool();
-    reply.requiresRefresh = envelope.value(QStringLiteral("requiresRefresh")).toBool();
     return reply;
 }
 

@@ -207,7 +207,7 @@ private slots:
         QVERIFY(!findTask(gateway, id)->archived);
     }
 
-    void aRenameWithAStaleNameIsAConflictThatNeedsARefresh() {
+    void aRenameWithAStaleNameIsAConflict() {
         RustTrackerGateway gateway;
         QVERIFY(await([&](const Done &done) { gateway.connectTo({false, QString()}, done); }).ok);
         const QString id = createTask(gateway, "Original name");
@@ -215,7 +215,6 @@ private slots:
             await([&](const Done &done) { gateway.renameTask(id, "Not the current name", "New name", ago(60), done); });
         QVERIFY(!reply.ok);
         QCOMPARE(reply.kind, QStringLiteral("conflict"));
-        QVERIFY(reply.requiresRefresh);
         QVERIFY(!reply.uncertain);
         QCOMPARE(findTask(gateway, id)->name, QStringLiteral("Original name"));
     }
@@ -437,7 +436,6 @@ private slots:
         });
         QVERIFY(!refused.ok);
         QCOMPARE(refused.kind, QStringLiteral("worklog_changed"));
-        QVERIFY(refused.requiresRefresh);
         QVERIFY(!refused.uncertain);
         QVERIFY(!refused.error.isEmpty());
 
