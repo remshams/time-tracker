@@ -4,8 +4,8 @@ import Observation
 /// The destination search of a dialog that moves worklog time: the query, the matching tasks and the selection.
 ///
 /// The dialog's store owns one instance and decides when the dialog accepts edits. Every call that starts a search
-/// passes `sourceTaskID`, the task the worklog leaves, which never appears among its own destinations. A newer search,
-/// `reset` and `dropReplies`, which the store calls when the dialog closes, drop the reply of a running search.
+/// passes `sourceTaskID`, the task the worklog leaves, which never appears among its own destinations. A newer search
+/// and `dropReplies`, which the store calls when the dialog closes, drop the reply of a running search.
 @Observable
 final class WorklogDestinationSearch {
     private(set) var query = ""
@@ -22,9 +22,8 @@ final class WorklogDestinationSearch {
         self.client = client
     }
 
-    /// Clears the search and drops the reply of a running search.
+    /// Clears the search. A dialog opens only while closed, and closing already dropped the running search's reply.
     func reset() {
-        searches.reset()
         query = ""
         candidates = []
         selectedTaskID = nil

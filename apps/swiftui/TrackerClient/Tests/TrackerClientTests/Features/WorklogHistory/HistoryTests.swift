@@ -351,6 +351,25 @@ final class HistoryTests: XCTestCase {
     }
 
     @MainActor
+    func testPageOfThePreviousConnectionIsDroppedWhenTheNewOneHasNoTasks() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
+        fixture.features.worklogHistory.reload()
+        let previous = try await fixture.client.next()
+        let connected = Task { await fixture.features.connection.connect(serverSettings) }
+        try await fixture.client.next().succeed(emptyTaskListResources)
+        let connectedResult = try await fixture.taskValue(connected)
+        XCTAssertTrue(connectedResult)
+        try await fixture.update("the previous connection's page") {
+            previous.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: "older", reset: false))
+        }
+        XCTAssertTrue(fixture.features.worklogHistory.worklogs.isEmpty)
+        XCTAssertFalse(fixture.features.worklogHistory.hasMore)
+        XCTAssertFalse(fixture.features.worklogHistory.isLoading)
+    }
+
+    @MainActor
     func testHistoryFailureRetriesCurrentSelectionAndClearsError() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
