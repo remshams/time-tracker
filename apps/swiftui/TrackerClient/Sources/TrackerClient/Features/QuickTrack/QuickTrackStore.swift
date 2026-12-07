@@ -19,7 +19,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     public private(set) var isCreating = false
     /// Whether a search for the current query is still running.
     public private(set) var isSearching = false
-    @ObservationIgnored private var revision = 0
+    private let searches = LatestRequest()
     /// Counts the openings, so a create request that ends after the dialog closed doesn't touch a later opening.
     @ObservationIgnored private var session = 0
     /// Return pressed while a search ran. It runs once the result arrives, so it acts on the current query's match.
@@ -72,8 +72,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         guard isPresented else { return }
         isPresented = false
         activatesAfterSearch = false
-        // A late result is dropped.
-        revision += 1
+        searches.reset()
         set(\.isSearching, false)
         setVisible(false)
     }
@@ -222,24 +221,25 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return true
     }
 
+    /// Searches for the current query. `close` and the next search drop the reply.
     private func search() {
-        revision += 1
         set(\.isSearching, true)
         let query = TaskNameEditingPolicy.normalized(query)
-        Task { [weak self, revision] in
-            guard let self else { return }
-            do {
-                let found = try await client.searchTasks(query: query)
-                finishSearch(revision: revision, results: found, error: nil)
-            } catch {
-                finishSearch(revision: revision, results: [], error: "Search failed: \(error.localizedDescription)")
-            }
+        searches.start({ [client] in try await client.searchTasks(query: query) }) { [weak self] outcome in
+            self?.finishSearch(outcome)
         }
     }
 
-    private func finishSearch(revision: Int, results: [String], error: String?) {
-        guard isPresented, revision == self.revision else { return }
-        set(\.results, results)
+    private func finishSearch(_ outcome: Result<[String], any Error>) {
+        let error: String?
+        switch outcome {
+        case .success(let found):
+            set(\.results, found)
+            error = nil
+        case .failure(let failure):
+            set(\.results, [])
+            error = "Search failed: \(failure.localizedDescription)"
+        }
         set(\.searchError, error)
         set(\.isSearching, false)
         let runsPendingReturn = activatesAfterSearch
