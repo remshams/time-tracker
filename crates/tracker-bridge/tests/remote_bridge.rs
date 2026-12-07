@@ -419,6 +419,19 @@ fn uncertain_creation_recovers_the_same_id_after_polling_or_retries_the_original
             let failed = client.create("Recovery project", at());
             assert_eq!(failed["uncertain"], true, "{failure}: {failed}");
             let first = requests.lock().unwrap()[0].clone();
+            // Without a write gate, a retry before any reload reaches the server.
+            // It finds the committed task or resends the original intent, so it
+            // never creates a second task.
+            let retried = client.create("Recovery project", at() + Duration::seconds(30));
+            if committed {
+                assert_eq!(
+                    retried["data"]["task"]["id"], first["task_id"],
+                    "{failure}: {retried}"
+                );
+                assert_eq!(requests.lock().unwrap().len(), 1, "{failure}");
+                continue;
+            }
+            assert_eq!(retried["uncertain"], true, "{failure}: {retried}");
             client.task_list(true);
             *recovered.lock().unwrap() = true;
             let count = requests.lock().unwrap().len();
@@ -426,7 +439,7 @@ fn uncertain_creation_recovers_the_same_id_after_polling_or_retries_the_original
             assert!(confirmed.get("error").is_none(), "{failure}: {confirmed}");
             assert_eq!(confirmed["data"]["task"]["id"], first["task_id"]);
             let sent = requests.lock().unwrap();
-            assert_eq!(sent.len(), count + usize::from(!committed));
+            assert_eq!(sent.len(), count + 1);
             // Every attempt, including the retry after recovery, resends the
             // original intent with the same request ID.
             for request in sent.iter() {
