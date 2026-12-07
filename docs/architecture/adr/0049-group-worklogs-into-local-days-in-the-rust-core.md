@@ -16,14 +16,14 @@ The correction dialogs repeated the correction rules for their previews. Swift r
 
 ## Decision
 
-- `tracker-application` owns the day grouping in `worklog_days`. `group_worklog_days` takes the worklogs, an IANA time zone, the current instant and whether older worklogs are unloaded, and returns the days and the axis. It is a calendar policy and needs time zone rules, so it lives next to `calendar_reports` rather than in `tracker-domain`.
+- `tracker-application` owns the day grouping in `worklog_days`. `group_worklog_days` takes the worklogs, an IANA time zone, the current instant and whether older worklogs are unloaded, and returns the days and the axis, or an error when an instant has no local date in chrono's range. It is a calendar policy and needs time zone rules, so it lives next to `calendar_reports` rather than in `tracker-domain`.
 - One rule set replaces the two client copies:
   - A worklog has one segment on each local date it touches. Each segment is clamped to its day; a date that the time zone skipped has no segment.
   - A running worklog ends at the current instant. An end before the start is invalid data and shows as a moment at the start, on the start day.
   - A worklog that ends exactly at midnight belongs to the day before only. A moment at midnight stays on its own day.
   - Days are newest first. Within a day, segments are sorted by their start, newest first; segments that start together keep the input order, which is the history order.
   - A segment's key is `<worklog id>@<local date>`, for every segment, so each one is unique within the history.
-  - Only the last segment of a running worklog runs. Each segment carries its offset from the worklog's start, so a client can tick the running segment between rebuilds.
+  - Only the last segment of a running worklog runs. Each segment carries its whole-second offset from the worklog's start, so a client can tick the running segment between rebuilds as the worklog's whole elapsed seconds minus the offset. A segment's seconds use the same arithmetic, so the live value matches the grouped one and a worklog's segments add up to its whole seconds.
   - A day's total is the sum of its segments' whole seconds. The oldest day's total is hidden while older worklogs are unloaded, because it would be partial. A client that knows a better total, such as the daily report for today, can replace it.
   - Segment hours are wall-clock hours from 0 to 24, so on a daylight saving day a segment sits at its clock times. An end at the next midnight is 24, and the end never falls below the start.
   - The axis fits all segments rounded out to whole hours and spans at least 8 hours. A short span widens the start by the larger half and the end by the rest; whatever midnight blocks on one side goes to the other. Without segments it shows 9 to 17. This is the Swift rule; the Qt rule changes when `tt-desktop` adopts the export.
