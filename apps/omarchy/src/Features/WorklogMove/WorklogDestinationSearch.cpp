@@ -2,7 +2,6 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QVariantMap>
 
 #include "Contracts/BridgeReply.h"
 #include "Contracts/TrackerGateway.h"
@@ -20,8 +19,9 @@ void WorklogDestinationSearch::setQuery(const QString &text) {
 }
 
 int WorklogDestinationSearch::currentIndex() const {
-    for (int index = 0; index < candidates_.size(); ++index) {
-        if (candidates_.at(index).toMap().value(QStringLiteral("id")).toString() == selectedId_) {
+    const QList<DestinationCandidate> &rows = candidates_.rows();
+    for (int index = 0; index < rows.size(); ++index) {
+        if (rows.at(index).id == selectedId_) {
             return index;
         }
     }
@@ -40,15 +40,11 @@ void WorklogDestinationSearch::reset() {
     active_ = false;
     setSearchState(false, false);
     const bool hadQuery = !query_.isEmpty();
-    const bool hadCandidates = !candidates_.isEmpty();
     query_.clear();
-    candidates_.clear();
+    candidates_.setRows({});
     setError(QString());
     if (hadQuery) {
         emit queryChanged();
-    }
-    if (hadCandidates) {
-        emit candidatesChanged();
     }
     setSelectedTaskId(QString());
 }
@@ -58,11 +54,12 @@ void WorklogDestinationSearch::moveSelection(int step) {
 }
 
 void WorklogDestinationSearch::select(int index) {
-    if (candidates_.isEmpty()) {
+    const QList<DestinationCandidate> &rows = candidates_.rows();
+    if (rows.isEmpty()) {
         return;
     }
-    const int bounded = qBound(0, index, static_cast<int>(candidates_.size()) - 1);
-    setSelectedTaskId(candidates_.at(bounded).toMap().value(QStringLiteral("id")).toString());
+    const int bounded = qBound(0, index, static_cast<int>(rows.size()) - 1);
+    setSelectedTaskId(rows.at(bounded).id);
 }
 
 void WorklogDestinationSearch::search() {
@@ -80,20 +77,22 @@ void WorklogDestinationSearch::acceptCandidates(const BridgeReply &reply) {
         setSearchState(false, false);
         return;
     }
-    QVariantList next;
+    QList<DestinationCandidate> next;
     for (const auto &entry : reply.data.toArray()) {
         const QJsonObject object = entry.toObject();
         const QString id = object.value(QStringLiteral("id")).toString();
         if (!id.isEmpty()) {
-            next.append(QVariantMap{{QStringLiteral("id"), id},
-                                    {QStringLiteral("name"), object.value(QStringLiteral("name")).toString()}});
+            next.append({id, object.value(QStringLiteral("name")).toString()});
         }
     }
-    candidates_ = next;
-    emit candidatesChanged();
+    const int shownIndex = currentIndex();
+    candidates_.setRows(next);
     // Keep the chosen task while it is still listed; otherwise the best match is chosen.
     if (currentIndex() < 0) {
-        setSelectedTaskId(next.isEmpty() ? QString() : next.first().toMap().value(QStringLiteral("id")).toString());
+        setSelectedTaskId(next.isEmpty() ? QString() : next.first().id);
+    } else if (currentIndex() != shownIndex) {
+        // The chosen task kept its row but moved in the ranking.
+        emit selectionChanged();
     }
     setSearchState(false, true);
 }
