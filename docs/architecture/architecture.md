@@ -374,10 +374,12 @@ such as `Features/WorklogCorrection` in both targets.
   reads tasks, tracking and today's report in one worker job after connecting,
   after every write, at midnight and on a 30-second poll. Every read on
   `TrackerGateway` takes a ticket from a `Shared/LatestRequest` slot that the
-  reading store owns, and the ticket drops the answer once a newer read or a
-  reset replaced it or the store is gone. `TrackerSync` resets its slot on a
-  new connection or a new day, so a read for the old source or day never
-  reaches the stores. Writes and `connectTo` answer through plain callbacks.
+  reader, a feature store or `TrackerSync`, owns. The ticket drops the answer
+  once a newer read or a reset replaced it or the reader is gone. `TrackerSync`
+  resets its slot on a new connection or a new day, so a read for the old
+  source or day never reaches the stores. Writes and `connectTo` answer through
+  plain callbacks. On quit, `RustTrackerGateway` still runs queued writes but
+  skips queued reads and reconnects.
   `Shared/Theme`
   follows the Omarchy theme's `colors.toml` and Hyprland's rounding, and the
   views take font sizes, spacing, opacities and fixed sizes from the
