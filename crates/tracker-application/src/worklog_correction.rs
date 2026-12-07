@@ -2,7 +2,9 @@
 //!
 //! [`check_worklog_correction`] is the one check: the correction write runs it
 //! before storing, and [`preview_worklog_correction`] runs it on every edit, so
-//! a preview can't accept what the write rejects (ADR 0049).
+//! the preview and the write apply the same time rules to the same values
+//! (ADR 0049). The write can still fail for reasons the preview doesn't see,
+//! such as a worklog that changed or an overlap with another worklog.
 
 use chrono::{DateTime, LocalResult, NaiveDate, NaiveTime, Offset, TimeZone, Utc};
 use chrono_tz::Tz;
@@ -65,7 +67,9 @@ pub struct CorrectionPreview {
     /// Whole seconds from start to end, or to `now` for a running worklog.
     /// Negative when the end comes first; `None` while either is unreadable.
     pub duration_seconds: Option<i64>,
-    /// The first problem, or `None` when the write would accept these times.
+    /// The first problem, or `None` when these times pass the time rules the
+    /// write checks at `now`. The write can still reject a worklog that
+    /// changed meanwhile or an overlap.
     pub problem: Option<CorrectionProblem>,
 }
 
