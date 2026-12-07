@@ -15,7 +15,8 @@ struct ConnectionTarget {
     bool operator==(const ConnectionTarget &other) const = default;
 };
 
-// The app's only way to the Rust core. Every call answers once, on the GUI thread.
+// The app's only way to the Rust core. Every call answers at most once, on the GUI thread;
+// reads and reconnects still queued when the app quits never answer.
 // Feature stores depend on this interface so that tests can script the replies.
 // Reads take a ticket from a store's LatestRequest, so an answer that a newer read or a
 // reset replaced never reaches the store. Writes and connecting answer every call.
