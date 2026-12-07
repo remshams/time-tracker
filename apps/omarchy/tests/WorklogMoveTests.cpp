@@ -2,6 +2,7 @@
 #include <QTest>
 
 #include "Features/WorklogMove/WorklogMoveStore.h"
+#include "ModelSpy.h"
 #include "TestRegistry.h"
 #include "WorklogFixture.h"
 
@@ -20,7 +21,7 @@ BridgeReply candidates(const QList<QPair<QString, QString>> &tasks) {
 }
 
 QString idAt(const WorklogMoveStore &store, int index) {
-    return store.destination()->candidates().at(index).toMap().value(QStringLiteral("id")).toString();
+    return store.destination()->candidateRows().at(index).id;
 }
 
 // A fixture with the two worklogs the tests move: `w1` completed and `w2` running.
@@ -74,9 +75,9 @@ private slots:
 
         f.gateway.respond("moveCandidates", betaAndGamma());
 
-        QCOMPARE(f.store.destination()->candidates().size(), 2);
+        QCOMPARE(f.store.destination()->candidateRows().size(), 2);
         QCOMPARE(idAt(f.store, 0), QStringLiteral("task-b"));
-        QCOMPARE(f.store.destination()->candidates().at(0).toMap().value("name").toString(), QStringLiteral("Beta"));
+        QCOMPARE(f.store.destination()->candidateRows().at(0).name, QStringLiteral("Beta"));
         QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-b"));
         QCOMPARE(f.store.destination()->currentIndex(), 0);
         QVERIFY(!f.store.destination()->searching());
@@ -131,11 +132,11 @@ private slots:
 
         // The newest answer arrives first, then the two older ones.
         f.search(2).done(candidates({{"task-b", "Beta"}}));
-        QCOMPARE(f.store.destination()->candidates().size(), 1);
+        QCOMPARE(f.store.destination()->candidateRows().size(), 1);
         f.search(1).done(betaAndGamma());
         f.search(0).done(candidates({}));
 
-        QCOMPARE(f.store.destination()->candidates().size(), 1);
+        QCOMPARE(f.store.destination()->candidateRows().size(), 1);
         QCOMPARE(idAt(f.store, 0), QStringLiteral("task-b"));
         QVERIFY(f.store.destination()->fresh());
         QVERIFY(!f.store.destination()->searching());
@@ -159,7 +160,7 @@ private slots:
 
         f.store.destination()->setQuery("g");
 
-        QCOMPARE(f.store.destination()->candidates().size(), 2);
+        QCOMPARE(f.store.destination()->candidateRows().size(), 2);
         QVERIFY(f.store.destination()->searching());
         QVERIFY(!f.store.destination()->fresh());
         QVERIFY(!f.store.canMove());
@@ -195,7 +196,7 @@ private slots:
 
         f.store.destination()->setQuery("zzz");
         f.gateway.respond("moveCandidates", candidates({}));
-        QVERIFY(f.store.destination()->candidates().isEmpty());
+        QVERIFY(f.store.destination()->candidateRows().isEmpty());
         QVERIFY(f.store.destination()->selectedTaskId().isEmpty());
         QCOMPARE(f.store.destination()->currentIndex(), -1);
         QVERIFY(f.store.destination()->fresh());
@@ -341,7 +342,7 @@ private slots:
         f.gateway.respond("moveCandidates", BridgeReply::failure("The tracker is unavailable"));
 
         QCOMPARE(f.store.error(), QStringLiteral("The tracker is unavailable"));
-        QCOMPARE(f.store.destination()->candidates().size(), 2);
+        QCOMPARE(f.store.destination()->candidateRows().size(), 2);
         QVERIFY(!f.store.destination()->searching());
         QVERIFY(!f.store.destination()->fresh());
         QVERIFY(!f.store.canMove());
@@ -385,7 +386,7 @@ private slots:
 
         f.gateway.respond("moveCandidates", candidates({{"", "Nameless"}, {"task-b", "Beta"}}));
 
-        QCOMPARE(f.store.destination()->candidates().size(), 1);
+        QCOMPARE(f.store.destination()->candidateRows().size(), 1);
         QCOMPARE(idAt(f.store, 0), QStringLiteral("task-b"));
     }
 
@@ -397,7 +398,7 @@ private slots:
         f.gateway.respond("moveCandidates", betaAndGamma());
         f.store.destination()->setQuery("b");
 
-        QVERIFY(f.store.destination()->candidates().isEmpty());
+        QVERIFY(f.store.destination()->candidateRows().isEmpty());
         QVERIFY(!f.store.destination()->searching());
         QVERIFY(!f.store.canMove());
         QCOMPARE(f.gateway.count("moveCandidates"), 1);
@@ -449,7 +450,7 @@ private slots:
 
         QVERIFY(f.store.error().isEmpty());
         QVERIFY(f.store.destination()->query().isEmpty());
-        QVERIFY(f.store.destination()->candidates().isEmpty());
+        QVERIFY(f.store.destination()->candidateRows().isEmpty());
         QVERIFY(f.store.destination()->selectedTaskId().isEmpty());
         QVERIFY(!f.store.canMove());
         QCOMPARE(f.gateway.lastArgs("moveCandidates"), (QStringList{"task-a", QString()}));
@@ -467,6 +468,57 @@ private slots:
 
         QVERIFY(f.gateway.respond("moveWorklog", writeSucceeded()));
         QVERIFY(f.gateway.respond("moveCandidates", betaAndGamma()));
+    }
+
+    // The candidates model
+
+    void theSameAnswerLeavesTheCandidateRowsAlone() {
+        MoveFixture f;
+        f.openWithResults();
+        ModelSpy spy(f.store.destination()->candidates());
+        f.store.destination()->setQuery("a");
+        QVERIFY(f.gateway.respond("moveCandidates", betaAndGamma()));
+        QVERIFY(spy.rowsKept());
+        QVERIFY(spy.changed.isEmpty());
+    }
+
+    void aRenamedCandidateChangesOnlyItsName() {
+        MoveFixture f;
+        f.openWithResults();
+        ModelSpy spy(f.store.destination()->candidates());
+        f.store.destination()->setQuery("a");
+        QVERIFY(f.gateway.respond("moveCandidates", candidates({{"task-b", "Beta"}, {"task-c", "Gamma renamed"}})));
+        QVERIFY(spy.rowsKept());
+        QCOMPARE(spy.changedRows(), (QList<int>{1}));
+        QCOMPARE(spy.changedRoles(0), (QList<int>{DestinationCandidateModel::NameRole}));
+    }
+
+    void theChosenTaskFollowsItsRowWhenTheRankingChanges() {
+        MoveFixture f;
+        f.openWithResults();
+        WorklogDestinationSearch *destination = f.store.destination();
+        QCOMPARE(destination->currentIndex(), 0);
+        ModelSpy spy(destination->candidates());
+        QSignalSpy selection(destination, &WorklogDestinationSearch::selectionChanged);
+        destination->setQuery("g");
+        QVERIFY(f.gateway.respond("moveCandidates", candidates({{"task-c", "Gamma"}, {"task-b", "Beta"}})));
+        QCOMPARE(spy.moved.count(), 1);
+        QVERIFY(spy.inserted.isEmpty());
+        QCOMPARE(destination->selectedTaskId(), QStringLiteral("task-b"));
+        QCOMPARE(destination->currentIndex(), 1);
+        QCOMPARE(selection.count(), 1);
+    }
+
+    void theCandidatesModelExposesItsRoles() {
+        MoveFixture f;
+        f.openWithResults();
+        DestinationCandidateModel *model = f.store.destination()->candidates();
+        QCOMPARE(model->rowCount(), 2);
+        QCOMPARE(model->data(model->index(1), DestinationCandidateModel::IdRole).toString(), QStringLiteral("task-c"));
+        QCOMPARE(model->data(model->index(1), DestinationCandidateModel::NameRole).toString(), QStringLiteral("Gamma"));
+        QVERIFY(!model->data(model->index(1), Qt::UserRole + 99).isValid());
+        QCOMPARE(model->roleNames(), (QHash<int, QByteArray>{{DestinationCandidateModel::IdRole, "taskId"},
+                                                             {DestinationCandidateModel::NameRole, "name"}}));
     }
 };
 

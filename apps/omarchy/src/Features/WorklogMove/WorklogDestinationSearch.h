@@ -2,9 +2,9 @@
 
 #include <QObject>
 #include <QString>
-#include <QVariantList>
 
 #include "Contracts/BridgeReply.h"
+#include "Features/WorklogMove/DestinationCandidateModel.h"
 #include "Shared/LatestRequest.h"
 
 class TrackerGateway;
@@ -17,8 +17,7 @@ class TrackerGateway;
 class WorklogDestinationSearch : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
-    // [{id, name}] in the order the core ranks them.
-    Q_PROPERTY(QVariantList candidates READ candidates NOTIFY candidatesChanged)
+    Q_PROPERTY(DestinationCandidateModel *candidates READ candidates CONSTANT)
     Q_PROPERTY(int currentIndex READ currentIndex NOTIFY selectionChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchStateChanged)
     // Whether the shown candidates answer the current query.
@@ -31,7 +30,8 @@ public:
     QString query() const { return query_; }
     // Searches for the new text. Ignored while no search is active.
     void setQuery(const QString &text);
-    QVariantList candidates() const { return candidates_; }
+    DestinationCandidateModel *candidates() { return &candidates_; }
+    const QList<DestinationCandidate> &candidateRows() const { return candidates_.rows(); }
     int currentIndex() const;
     QString selectedTaskId() const { return selectedId_; }
     bool searching() const { return searching_; }
@@ -50,7 +50,6 @@ public:
 
 signals:
     void queryChanged();
-    void candidatesChanged();
     void selectionChanged();
     void searchStateChanged();
     void errorChanged();
@@ -66,7 +65,7 @@ private:
     QString sourceTaskId_;
     bool active_ = false;
     QString query_;
-    QVariantList candidates_;
+    DestinationCandidateModel candidates_;
     QString selectedId_;
     bool searching_ = false;
     bool fresh_ = false;

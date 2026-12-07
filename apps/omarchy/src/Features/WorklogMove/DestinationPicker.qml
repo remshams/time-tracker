@@ -49,6 +49,7 @@ ColumnLayout {
         radius: theme.radius
 
         ListView {
+            id: candidateList
             anchors.fill: parent
             anchors.margins: Tokens.border.hairline
             clip: true
@@ -67,7 +68,8 @@ ColumnLayout {
 
             delegate: Rectangle {
                 id: row
-                required property var modelData
+                required property string taskId
+                required property string name
                 required property int index
                 readonly property bool selected: index === root.destination.currentIndex
 
@@ -76,7 +78,7 @@ ColumnLayout {
                 color: selected ? theme.selection : "transparent"
 
                 Accessible.role: Accessible.ListItem
-                Accessible.name: modelData.name
+                Accessible.name: name
                 Accessible.selected: selected
 
                 RowLayout {
@@ -85,11 +87,11 @@ ColumnLayout {
                     anchors.rightMargin: Tokens.spacing.medium
                     spacing: Tokens.spacing.small
                     TaskDot {
-                        dotColor: theme.taskColor(catalog.colorNameOf(row.modelData.id))
+                        dotColor: theme.taskColor(catalog.colorNameOf(row.taskId))
                     }
                     Txt {
                         Layout.fillWidth: true
-                        text: row.modelData.name
+                        text: row.name
                     }
                 }
                 MouseArea {
@@ -105,7 +107,7 @@ ColumnLayout {
 
         Txt {
             anchors.centerIn: parent
-            visible: root.destination.candidates.length === 0
+            visible: candidateList.count === 0
             text: root.destination.searching ? qsTr("Searching tasks") : qsTr("No matching tasks")
             level: 1
         }

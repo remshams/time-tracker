@@ -105,7 +105,7 @@ private slots:
         f.gateway.respond("moveCandidates", betaAndGamma());
 
         QVERIFY(!f.store.destination()->searching());
-        QVERIFY(f.store.destination()->candidates().isEmpty());
+        QVERIFY(f.store.destination()->candidateRows().isEmpty());
 
         f.store.setMoving(true);
         QCOMPARE(f.gateway.count("moveCandidates"), 2);
@@ -737,7 +737,7 @@ private slots:
         f.gateway.respond("moveCandidates", betaAndGamma());
         f.store.split();
 
-        QVERIFY(f.store.destination()->candidates().isEmpty());
+        QVERIFY(f.store.destination()->candidateRows().isEmpty());
         QVERIFY(!f.store.canSplit());
         QCOMPARE(f.gateway.count("splitWorklog"), 0);
     }
@@ -793,7 +793,7 @@ private slots:
         QVERIFY(!f.store.moving());
         QCOMPARE(f.store.movedHalf(), QStringLiteral("later"));
         QVERIFY(f.store.destination()->query().isEmpty());
-        QVERIFY(f.store.destination()->candidates().isEmpty());
+        QVERIFY(f.store.destination()->candidateRows().isEmpty());
         QVERIFY(f.store.canSplit());
     }
 
