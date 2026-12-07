@@ -16,7 +16,7 @@ public final class BulkTaskArchivingStore {
     public private(set) var error: String?
     public private(set) var archivedCount: Int?
     private var preview: InactiveTaskPreview?
-    private var generation = 0
+    private let previews = LatestRequest()
 
     private let client: any TrackerClient
     private let clock: any TrackerClock
@@ -66,21 +66,20 @@ public final class BulkTaskArchivingStore {
         refresh()
     }
 
-    /// Starts a new preview generation. Responses for older generations are ignored.
+    /// Loads the preview for the entered days. The reply of an earlier preview is dropped.
     public func refresh() {
         guard isPresented, !isSubmitting else { return }
-        generation += 1
         if preview?.inactiveDays != days { preview = nil }
         archivedCount = nil
         error = days == nil ? "Enter a positive whole number of days." : nil
         isLoading = days != nil
-        guard let days else { return }
+        guard let days else { return previews.reset() }
         load(days: days)
     }
 
     public func cancel() {
         guard !isSubmitting else { return }
-        generation += 1
+        previews.reset()
         isLoading = false
         isPresented = false
     }
@@ -102,30 +101,29 @@ public final class BulkTaskArchivingStore {
     }
 
     private func load(days: Int) {
-        let requested = generation
         let asOf = formatTimestamp(clock.now)
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                let value = try await client.previewInactiveTasks(inactiveDays: days, asOf: asOf)
-                guard generation == requested else { return }
-                guard value.inactiveDays == days, parseTimestamp(value.asOf) == parseTimestamp(asOf),
-                    Set(value.tasks.map(\.id)).count == value.tasks.count,
-                    value.tasks.allSatisfy({ !$0.archived })
-                else {
-                    throw BridgeFailure(
-                        message: "The tracker returned an invalid archive preview.", kind: "protocol",
-                        requiresRefresh: true)
-                }
-                preview = value
-                isLoading = false
-            } catch {
-                guard generation == requested else { return }
-                isLoading = false
-                preview = nil
-                self.error = error.localizedDescription
-                recordPreviewFailure(error)
+        previews.start({ [client] in try await client.previewInactiveTasks(inactiveDays: days, asOf: asOf) }) {
+            [weak self] outcome in self?.finishPreview(outcome, days: days, asOf: asOf)
+        }
+    }
+
+    private func finishPreview(_ outcome: Result<InactiveTaskPreview, any Error>, days: Int, asOf: String) {
+        isLoading = false
+        do {
+            let value = try outcome.get()
+            guard value.inactiveDays == days, parseTimestamp(value.asOf) == parseTimestamp(asOf),
+                Set(value.tasks.map(\.id)).count == value.tasks.count,
+                value.tasks.allSatisfy({ !$0.archived })
+            else {
+                throw BridgeFailure(
+                    message: "The tracker returned an invalid archive preview.", kind: "protocol",
+                    requiresRefresh: true)
             }
+            preview = value
+        } catch {
+            preview = nil
+            self.error = error.localizedDescription
+            recordPreviewFailure(error)
         }
     }
 }
