@@ -1,5 +1,6 @@
 #include <QTest>
 #include <memory>
+#include <optional>
 
 #include "Shared/LatestRequest.h"
 #include "TestRegistry.h"
@@ -52,6 +53,30 @@ private slots:
         slot.reset();
         ticket(1);
         QVERIFY(!answered);
+    }
+
+    void aTicketAnswersOnce() {
+        Slot slot;
+        int answers = 0;
+        const Slot::Ticket ticket = slot.start([&](int) { ++answers; });
+        ticket(1);
+        ticket(2);
+        QCOMPARE(answers, 1);
+    }
+
+    void aCallbackCanStartTheNextRequest() {
+        Slot slot;
+        QList<int> answers;
+        std::optional<Slot::Ticket> next;
+        const Slot::Ticket first = slot.start([&](int reply) {
+            answers.append(reply);
+            next = slot.start([&](int again) { answers.append(again); });
+        });
+        first(1);
+        QVERIFY(slot.pending());
+        (*next)(2);
+        QCOMPARE(answers, QList<int>({1, 2}));
+        QVERIFY(!slot.pending());
     }
 
     void slotsDontReplaceEachOther() {
