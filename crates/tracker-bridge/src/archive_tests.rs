@@ -325,7 +325,8 @@ fn remote_archive_payload_reuses_public_commands_and_rejects_contradictory_succe
                 assert_eq!(response["uncertain"], true);
                 assert!(response.get("data").is_none());
                 // The bridge sends the next write without asking for a refresh first.
-                change(&mut bridge, target, archived);
+                let retried = change(&mut bridge, target, archived);
+                assert_eq!(retried["kind"], "protocol", "{index}: {retried}");
                 assert_eq!(requests.lock().unwrap().len(), 2);
             }
         }

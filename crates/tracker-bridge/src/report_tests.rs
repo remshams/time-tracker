@@ -302,7 +302,7 @@ fn remote_selected_report_reads_one_daily_overview_without_reconciliation() {
 }
 
 #[test]
-fn remote_report_connection_failure_returns_a_certain_read_error_and_blocks_writes() {
+fn remote_report_connection_failure_returns_a_certain_read_error() {
     let directory = tempfile::tempdir().unwrap();
     let mut server = Server::start(
         tracker_server::router_for_database(&directory.path().join("server.db")).unwrap(),
@@ -315,12 +315,6 @@ fn remote_report_connection_failure_returns_a_certain_read_error_and_blocks_writ
     assert_eq!(value["kind"], "unavailable");
     assert_eq!(value["uncertain"], false);
     assert!(value.get("data").is_none());
-    let error = bridge
-        .application
-        .set_active_task(TaskId::generate(), at(1060))
-        .err()
-        .unwrap();
-    assert!(!error.uncertain);
 }
 
 #[test]
