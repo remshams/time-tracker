@@ -20,7 +20,6 @@ fn local_guarded_tracking_rejects_a_timer_started_by_another_bridge() {
         .unwrap_err();
     assert_eq!(error.message, "Tracking state changed. Refresh and retry.");
     assert_eq!(error.kind, "conflict");
-    assert!(error.requires_refresh);
     assert!(!error.uncertain);
     assert_eq!(
         first.application.current_tracking(),
@@ -51,7 +50,6 @@ fn local_guarded_switch_keeps_invalid_timestamps_distinct_from_stale_intent() {
         )
         .unwrap_err();
     assert_eq!(error.kind, "general");
-    assert!(!error.requires_refresh);
     assert!(!error.uncertain);
     assert_eq!(bridge.application.current_tracking(), &confirmed);
 }
@@ -261,7 +259,6 @@ fn remote_resume_requires_authoritative_resources_before_writing() {
     let rejected = resume(&mut bridge, TaskId::generate(), "2026-10-04T10:00:00Z");
     assert_eq!(rejected["kind"], "unavailable");
     assert_eq!(rejected["uncertain"], false);
-    assert_eq!(rejected["requiresRefresh"], true);
 }
 
 #[test]
@@ -311,14 +308,12 @@ fn remote_resume_from_a_stale_idle_cache_preserves_a_competing_clients_timer() {
     let rejected = resume(&mut first, tasks[0].task.id(), "2026-10-04T10:10:00Z");
     assert_eq!(rejected["kind"], "conflict");
     assert_eq!(rejected["uncertain"], false);
-    assert_eq!(rejected["requiresRefresh"], true);
     assert_eq!(
         refresh(&mut first)["data"]["value"],
         foreign["data"]["active"]
     );
     let cached_rejection = resume(&mut first, tasks[0].task.id(), "2026-10-04T10:20:00Z");
     assert_eq!(cached_rejection["kind"], "conflict");
-    assert_eq!(cached_rejection["requiresRefresh"], true);
     assert_eq!(
         refresh(&mut second)["data"]["value"],
         foreign["data"]["active"]
@@ -357,7 +352,6 @@ fn remote_pause_after_another_clients_stop_reports_idle_without_claiming_the_sto
     let rejected = pause(&mut first, worklog_id, "2026-10-04T10:40:00Z");
     assert_eq!(rejected["kind"], "conflict", "{rejected}");
     assert_eq!(rejected["uncertain"], false);
-    assert_eq!(rejected["requiresRefresh"], true);
     assert!(rejected.get("data").is_none());
     assert_eq!(
         refresh(&mut second)["data"]["value"],
@@ -366,7 +360,7 @@ fn remote_pause_after_another_clients_stop_reports_idle_without_claiming_the_sto
 }
 
 #[test]
-fn remote_pause_connection_failure_is_certain_and_requires_refresh() {
+fn remote_pause_connection_failure_is_certain() {
     let mut server = FixtureServer::start();
     let mut bridge = server.client();
     let task_id = bridge.application.tasks(TaskOrdering::default())[0]
@@ -378,9 +372,5 @@ fn remote_pause_connection_failure_is_certain_and_requires_refresh() {
     let rejected = pause(&mut bridge, worklog_id, "2026-10-04T10:10:00Z");
     assert_eq!(rejected["kind"], "unavailable");
     assert_eq!(rejected["uncertain"], false);
-    assert_eq!(rejected["requiresRefresh"], true);
     assert!(rejected.get("data").is_none());
-    let refused = resume(&mut bridge, task_id, "2026-10-04T10:20:00Z");
-    assert_eq!(refused["uncertain"], false);
-    assert_eq!(refused["requiresRefresh"], true);
 }

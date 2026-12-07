@@ -313,7 +313,6 @@ fn remote_report_connection_failure_returns_a_certain_read_error_and_blocks_writ
 
     let value = report(&mut bridge, 1000, 1100, 1050);
     assert_eq!(value["kind"], "unavailable");
-    assert_eq!(value["requiresRefresh"], true);
     assert_eq!(value["uncertain"], false);
     assert!(value.get("data").is_none());
     let error = bridge
@@ -322,7 +321,6 @@ fn remote_report_connection_failure_returns_a_certain_read_error_and_blocks_writ
         .err()
         .unwrap();
     assert!(!error.uncertain);
-    assert!(error.requires_refresh);
 }
 
 #[test]
@@ -447,7 +445,6 @@ fn failed_aggregate_refresh_retains_each_confirmed_resource_observation() {
         let failure = response(tt_bridge_refresh_resources(&mut bridge));
 
         assert_eq!(failure["kind"], "conflict");
-        assert_eq!(failure["requiresRefresh"], true);
         assert_eq!(response(tt_bridge_tasks(&mut bridge)), tasks);
         assert_eq!(response(tt_bridge_tracking(&mut bridge)), tracking);
     }
@@ -541,7 +538,6 @@ fn remote_totals_refresh_loads_the_task_list_and_retains_it_after_failure() {
     let failure = report(&mut bridge, 1000, 1100, 1050);
     assert_eq!(failure["kind"], "unavailable");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
     assert_eq!(
         serde_json::to_value(tasks_json(&bridge.application)).unwrap(),
         confirmed_tasks

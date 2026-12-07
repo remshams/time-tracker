@@ -101,7 +101,6 @@ fn a_stale_local_save_reports_a_changed_note() {
             "error": "Daily note changed in another client",
             "kind": "note_changed",
             "uncertain": false,
-            "requiresRefresh": false,
         })
     );
 }
@@ -196,7 +195,6 @@ fn remote_notes_round_trip_and_report_conflicts_without_blocking_other_writes() 
     let conflict = save(&mut bridge, &task, "2026-12-02", Some("Reviewed"), None);
     assert_eq!(conflict["kind"], "note_changed", "{conflict}");
     assert_eq!(conflict["uncertain"], false);
-    assert_eq!(conflict["requiresRefresh"], false);
     let id = c(&task);
     let name = c(&cached_task_name(&bridge.application, task.parse().unwrap()).to_string());
     let renamed_to = c("Renamed after a note conflict");
@@ -232,7 +230,6 @@ fn an_unreachable_server_makes_a_note_save_uncertain() {
     let read = notes(&mut bridge, "2026-12-02");
     assert_eq!(read["kind"], "unavailable", "{read}");
     assert_eq!(read["uncertain"], false);
-    assert_eq!(read["requiresRefresh"], true);
     let result = save(&mut bridge, &task, "2026-12-02", None, Some("x"));
     assert_eq!(result["kind"], "unavailable", "{result}");
 }
@@ -247,46 +244,4 @@ fn an_old_server_reports_daily_notes_as_unsupported() {
         "{result}"
     );
     assert_eq!(result["kind"], "general");
-}
-
-#[test]
-fn an_invalid_note_response_keeps_writes_gated_after_a_connection_check() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("server.db");
-    drop(open_fixture(&path).unwrap());
-    // The real server, except that daily notes come back for the wrong date.
-    let router =
-        tracker_server::router_for_database(&path)
-            .unwrap()
-            .layer(axum::middleware::from_fn(
-                |request: axum::extract::Request, next: axum::middleware::Next| async move {
-                    if request.uri().path().starts_with("/v1/daily-notes/") {
-                        use axum::response::IntoResponse;
-                        return axum::Json(json!({"date": "1999-01-01", "notes": []}))
-                            .into_response();
-                    }
-                    next.run(request).await
-                },
-            ));
-    let server = Server::start(router);
-    let mut bridge = server.client();
-    // SAFETY: The bridge is live and uniquely accessed.
-    let loaded = response(unsafe { tt_bridge_refresh_resources(&mut bridge) });
-    assert!(loaded.get("error").is_none(), "{loaded}");
-
-    let read = notes(&mut bridge, "2026-12-02");
-    assert_eq!(read["kind"], "protocol", "{read}");
-    // SAFETY: The bridge is live and uniquely accessed.
-    let reconnected = response(unsafe { tt_bridge_check_connection(&mut bridge) });
-    assert!(reconnected.get("error").is_none(), "{reconnected}");
-
-    let name = c("Blocked");
-    let at = c(&timestamp(at(1_000)));
-    // SAFETY: The bridge and both strings remain live, with exclusive bridge access.
-    let created =
-        response(unsafe { tt_bridge_create_task_at(&mut bridge, name.as_ptr(), at.as_ptr()) });
-    assert_eq!(
-        created["error"], "Refresh server state before changing tracker state",
-        "{created}"
-    );
 }

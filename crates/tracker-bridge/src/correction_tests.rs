@@ -110,7 +110,6 @@ fn correction_rejects_other_clients_timestamp_changes_and_stopped_timer() {
     let failure = correct(&mut first, &original, 90, None);
     assert_eq!(failure["kind"], "worklog_changed");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
     assert!(failure.get("data").is_none());
     assert_eq!(
         tracking_json(&first.application)
@@ -177,14 +176,12 @@ fn correction_rejects_invalid_times_completion_changes_and_overlap_without_writi
         let failure = correct(&mut bridge, &expected, start, end);
         assert_eq!(failure["error"], message);
         assert_eq!(failure["kind"], "general");
-        assert_eq!(failure["requiresRefresh"], false);
         assert_eq!(failure["uncertain"], false);
     }
     let failure = correct(&mut bridge, &expected, 100, Some(301));
     assert_eq!(failure["kind"], "worklog_overlap");
     assert_eq!(failure["error"], "The worklog overlaps another worklog");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], false);
     assert_eq!(
         bridge
             .application
@@ -313,7 +310,6 @@ fn remote_correction_succeeds_after_an_unrelated_write_and_keeps_original_timest
     let failure = correct(&mut second, &original, 80, None);
     assert_eq!(failure["kind"], "worklog_changed");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
     assert_eq!(
         tracking_json(&second.application)
             .unwrap()
@@ -415,7 +411,6 @@ fn remote_correction_sends_original_and_replacement_times_and_classifies_failure
         let failure = correct(&mut bridge, &original, 90, Some(210));
         assert_eq!(failure["kind"], kind, "{failure}");
         assert_eq!(failure["uncertain"], uncertain);
-        assert_eq!(failure["requiresRefresh"], true);
         assert!(failure.get("data").is_none());
         let guard = received.lock().unwrap();
         let (id, body) = guard.as_ref().unwrap();
@@ -446,7 +441,6 @@ fn remote_correction_connection_failure_is_certain_and_does_not_write() {
     let failure = correct(&mut bridge, &original, 90, None);
     assert_eq!(failure["kind"], "unavailable");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
     assert!(failure.get("data").is_none());
     assert_eq!(
         writer

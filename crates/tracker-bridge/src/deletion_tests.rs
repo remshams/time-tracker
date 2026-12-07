@@ -77,7 +77,6 @@ fn deletion_rejects_changed_missing_and_running_worklogs_without_writing() {
     let changed_end = delete(&mut bridge, completed.id(), task, 100, 210);
     assert_eq!(changed_end["kind"], "worklog_changed", "{changed_end}");
     assert_eq!(changed_end["uncertain"], false);
-    assert_eq!(changed_end["requiresRefresh"], true);
     let changed_task = delete(&mut bridge, completed.id(), other_task, 100, 200);
     assert_eq!(changed_task["kind"], "worklog_changed", "{changed_task}");
     assert_eq!(history(&mut bridge, task), vec![completed.clone()]);
@@ -86,7 +85,6 @@ fn deletion_rejects_changed_missing_and_running_worklogs_without_writing() {
     let active = delete(&mut bridge, running.id(), task, 300, 400);
     assert_eq!(active["kind"], "worklog_active", "{active}");
     assert_eq!(active["uncertain"], false);
-    assert_eq!(active["requiresRefresh"], true);
     assert_eq!(history(&mut bridge, task), vec![running, completed.clone()]);
 
     assert!(
@@ -97,7 +95,6 @@ fn deletion_rejects_changed_missing_and_running_worklogs_without_writing() {
     let missing = delete_expected(&mut bridge, &completed);
     assert_eq!(missing["kind"], "worklog_not_found", "{missing}");
     assert_eq!(missing["uncertain"], false);
-    assert_eq!(missing["requiresRefresh"], true);
 }
 
 #[test]
@@ -185,7 +182,6 @@ fn remote_deletion_removes_the_worklog_and_rejects_stale_clients() {
     let failure = delete_expected(&mut second, &original);
     assert_eq!(failure["kind"], "worklog_not_found", "{failure}");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
 }
 
 #[test]
@@ -271,7 +267,6 @@ fn remote_deletion_sends_the_expected_worklog_and_classifies_failures() {
         let failure = delete_expected(&mut bridge, &original);
         assert_eq!(failure["kind"], kind, "{failure}");
         assert_eq!(failure["uncertain"], uncertain);
-        assert_eq!(failure["requiresRefresh"], true);
         assert!(failure.get("data").is_none());
         let guard = received.lock().unwrap();
         let (id, body) = guard.as_ref().unwrap();
@@ -299,7 +294,6 @@ fn remote_deletion_connection_failure_is_certain_and_does_not_delete() {
     let failure = delete_expected(&mut bridge, &original);
     assert_eq!(failure["kind"], "unavailable");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
     assert!(failure.get("data").is_none());
     assert_eq!(history(&mut writer, task), vec![original]);
 }

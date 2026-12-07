@@ -132,23 +132,15 @@ fn local_split_failures_have_stable_kinds() {
     let missing = Worklog::new(WorklogId::generate(), source, at(100), Some(at(200))).unwrap();
     let inside = timestamp(at(150));
 
-    for (reviewed, split_at, half, destination, kind, refresh) in [
-        (&stale, inside.as_str(), None, None, "worklog_changed", true),
-        (
-            &missing,
-            inside.as_str(),
-            None,
-            None,
-            "worklog_not_found",
-            true,
-        ),
+    for (reviewed, split_at, half, destination, kind) in [
+        (&stale, inside.as_str(), None, None, "worklog_changed"),
+        (&missing, inside.as_str(), None, None, "worklog_not_found"),
         (
             &original,
             inside.as_str(),
             Some("later"),
             Some(destination),
             "worklog_overlap",
-            false,
         ),
         (
             &original,
@@ -156,7 +148,6 @@ fn local_split_failures_have_stable_kinds() {
             Some("later"),
             Some(archived),
             "destination_unavailable",
-            true,
         ),
         (
             &original,
@@ -164,12 +155,10 @@ fn local_split_failures_have_stable_kinds() {
             Some("later"),
             Some(TaskId::generate()),
             "destination_unavailable",
-            true,
         ),
     ] {
         let result = split(&mut bridge, reviewed, split_at, half, destination);
         assert_eq!(result["kind"], kind, "{result}");
-        assert_eq!(result["requiresRefresh"], refresh, "{result}");
         assert_eq!(result["uncertain"], false, "{result}");
     }
     let at_end = timestamp(at(200));
@@ -322,7 +311,6 @@ fn remote_split_round_trips_and_classifies_conflicts() {
         None,
     );
     assert_eq!(result["kind"], "worklog_changed", "{result}");
-    assert_eq!(result["requiresRefresh"], true);
     assert_eq!(result["uncertain"], false);
 
     let reviewed = Worklog::new(original.id(), destination, at(100), Some(at(150))).unwrap();
@@ -338,7 +326,6 @@ fn remote_split_round_trips_and_classifies_conflicts() {
         result["error"],
         "a split half must move to a different task"
     );
-    assert_eq!(result["requiresRefresh"], false, "{result}");
 }
 
 #[test]
@@ -357,5 +344,4 @@ fn a_server_without_the_split_route_asks_for_an_update() {
         result["error"],
         "The tracker server doesn't support this command. Update the server."
     );
-    assert_eq!(result["requiresRefresh"], true);
 }

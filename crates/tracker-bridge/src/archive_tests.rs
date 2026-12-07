@@ -50,7 +50,6 @@ fn archive_and_restore_preserve_history_other_tracking_and_concurrent_names() {
     let expected_active = writer.current_tracking().clone();
     let stale = change(&mut bridge, target, true);
     assert_eq!(stale["kind"], "conflict", "{stale}");
-    assert_eq!(stale["requiresRefresh"], true);
     assert!(!writer.task(target).unwrap().is_archived());
     for archived in [true, true, false, false] {
         let result = change(&mut bridge, target, archived);
@@ -100,7 +99,6 @@ fn concurrent_running_task_and_missing_target_have_typed_errors() {
     let failure = change(&mut bridge, id, true);
     assert_eq!(failure["kind"], "task_active");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
     assert_eq!(
         bridge.application.current_tracking(),
         writer.application.current_tracking()
@@ -109,7 +107,6 @@ fn concurrent_running_task_and_missing_target_have_typed_errors() {
         let failure = change(&mut bridge, TaskId::generate(), archived);
         assert_eq!(failure["kind"], "task_not_found");
         assert_eq!(failure["uncertain"], false);
-        assert_eq!(failure["requiresRefresh"], true);
     }
 }
 
@@ -157,7 +154,7 @@ fn archive_and_restore_reject_invalid_c_inputs_without_mutating_state() {
 }
 
 #[test]
-fn remote_archive_and_restore_require_refresh_and_preserve_committed_tracking_and_names() {
+fn remote_archive_and_restore_preserve_committed_tracking_and_names() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("remote.db");
     let mut writer = open_fixture(&path).unwrap();
@@ -169,7 +166,6 @@ fn remote_archive_and_restore_require_refresh_and_preserve_committed_tracking_an
         .unwrap();
     let server = Server::start(tracker_server::router_for_database(&path).unwrap());
     let mut bridge = server.client();
-    assert_eq!(change(&mut bridge, target, true)["kind"], "unavailable");
     bridge.application.refresh_resources().unwrap();
     let mut second = server.client();
     second.application.refresh_resources().unwrap();
@@ -185,7 +181,6 @@ fn remote_archive_and_restore_require_refresh_and_preserve_committed_tracking_an
     let stale = change(&mut bridge, target, true);
     assert_eq!(stale["kind"], "conflict");
     assert_eq!(stale["uncertain"], false);
-    assert_eq!(stale["requiresRefresh"], true);
     let expected_active = writer.application.current_tracking().clone();
     for archived in [true, true, false, false] {
         bridge.application.refresh_resources().unwrap();
@@ -200,7 +195,6 @@ fn remote_archive_and_restore_require_refresh_and_preserve_committed_tracking_an
     let failure = change(&mut bridge, tasks[1].task.id(), true);
     assert_eq!(failure["kind"], "task_active");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
     bridge.application.refresh_resources().unwrap();
     assert_eq!(
         change(&mut bridge, TaskId::generate(), false)["kind"],
@@ -329,20 +323,17 @@ fn remote_archive_payload_reuses_public_commands_and_rejects_contradictory_succe
             } else {
                 assert_eq!(response["kind"], "protocol", "{index}: {response}");
                 assert_eq!(response["uncertain"], true);
-                assert_eq!(response["requiresRefresh"], true);
                 assert!(response.get("data").is_none());
-                let blocked = change(&mut bridge, target, archived);
-                assert_eq!(blocked["kind"], "unavailable");
-                assert_eq!(blocked["uncertain"], false);
-                assert_eq!(requests.lock().unwrap().len(), 1);
-                bridge.application.refresh_resources().unwrap();
+                // The bridge sends the next write without asking for a refresh first.
+                change(&mut bridge, target, archived);
+                assert_eq!(requests.lock().unwrap().len(), 2);
             }
         }
     }
 }
 
 #[test]
-fn unavailable_archive_and_restore_keep_confirmed_state_and_block_writes_until_refresh() {
+fn unavailable_archive_and_restore_keep_confirmed_state() {
     let directory = tempfile::tempdir().unwrap();
     for archived in [true, false] {
         let path = directory.path().join(format!("offline-{archived}.db"));
@@ -361,11 +352,7 @@ fn unavailable_archive_and_restore_keep_confirmed_state_and_block_writes_until_r
         let failure = change(&mut bridge, target, archived);
         assert_eq!(failure["kind"], "unavailable");
         assert_eq!(failure["uncertain"], false);
-        assert_eq!(failure["requiresRefresh"], true);
         assert_eq!(test_resource_values(&bridge.application), before);
-        let blocked = change(&mut bridge, target, archived);
-        assert_eq!(blocked["uncertain"], false);
-        assert_eq!(blocked["requiresRefresh"], true);
         assert!(bridge.application.refresh_resources().is_err());
     }
 }
@@ -478,7 +465,6 @@ fn task_write_recovery_adopts_an_aggregate_or_preserves_the_last_coherent_pair()
         } else {
             assert!(result.is_ok());
             let error = bridge.application.refresh_resources().unwrap_err();
-            assert!(error.requires_refresh);
             assert!(!error.uncertain);
             assert_eq!(test_resource_values(&bridge.application), before);
         }
@@ -583,7 +569,7 @@ fn task_receipts_allow_newer_metadata_and_archive_state_from_recovery_reads() {
 }
 
 #[test]
-fn confirmed_receipt_survives_failed_recovery_and_blocks_writes_until_a_coherent_refresh() {
+fn confirmed_receipt_survives_failed_recovery_and_the_next_write_reaches_the_server() {
     use axum::{Json, http::StatusCode, response::IntoResponse, routing::get};
     use std::sync::{
         Arc, Mutex,
@@ -712,39 +698,7 @@ fn confirmed_receipt_survives_failed_recovery_and_blocks_writes_until_a_coherent
     assert_eq!(result["data"]["task"]["name"], "Committed name");
     assert_eq!(test_resource_values(&bridge.application), confirmed_before);
     assert_eq!(writes.load(Ordering::SeqCst), 1);
-    let blocked = bridge
-        .application
-        .rename_task_with_expected_name(
-            task.id(),
-            TaskName::new("Committed name").unwrap(),
-            TaskName::new("Next name").unwrap(),
-            at(500),
-        )
-        .unwrap_err();
-    assert_eq!(blocked.kind, "unavailable");
-    assert!(blocked.requires_refresh);
-    assert!(!blocked.uncertain);
-    assert_eq!(writes.load(Ordering::SeqCst), 1);
-
-    failed_reads.store(false, Ordering::SeqCst);
-    // A health check clears the remote failure but does not refresh the task list.
-    bridge.application.check_connection().unwrap();
-    let blocked = bridge
-        .application
-        .rename_task_with_expected_name(
-            task.id(),
-            TaskName::new("Committed name").unwrap(),
-            TaskName::new("Next name").unwrap(),
-            at(500),
-        )
-        .unwrap_err();
-    assert_eq!(
-        blocked.message,
-        "Refresh server state before changing tracker state"
-    );
-    assert!(blocked.requires_refresh);
-    assert_eq!(writes.load(Ordering::SeqCst), 1);
-    bridge.application.refresh_resources().unwrap();
+    // The recovery reads still fail; the next write goes to the server anyway.
     let next = bridge
         .application
         .rename_task_with_expected_name(
