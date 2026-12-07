@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 @testable import TrackerClient
 
@@ -18,8 +19,14 @@ private final class PendingReplies {
 
     func fail(_ index: Int, with error: any Error) { continuations[index].resume(throwing: error) }
 
-    func waitUntilSent(_ count: Int) async {
-        while sent < count { await Task.yield() }
+    func waitUntilSent(_ count: Int, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let deadline = Date().addingTimeInterval(0.5)
+        while sent < count {
+            guard Date() < deadline else {
+                throw TestTimeout(description: "Timed out waiting for \(count) requests at \(file):\(line)")
+            }
+            await Task.yield()
+        }
     }
 }
 
@@ -36,7 +43,7 @@ final class LatestRequestTests: XCTestCase {
         for _ in 0..<2 {
             requests.start({ try await replies.reply() }) { delivered.append((try? $0.get()) ?? "failure") }
         }
-        await replies.waitUntilSent(2)
+        try await replies.waitUntilSent(2)
         replies.answer(1, with: "newer")
         await settle()
         replies.answer(0, with: "older")
@@ -52,7 +59,7 @@ final class LatestRequestTests: XCTestCase {
         requests.start({ try await replies.reply() }) { outcome in
             if case .failure(let error) = outcome { delivered.append(error.localizedDescription) }
         }
-        await replies.waitUntilSent(1)
+        try await replies.waitUntilSent(1)
         replies.fail(0, with: BridgeFailure(message: "Offline"))
         await settle()
         XCTAssertEqual(delivered, ["Offline"])
@@ -65,7 +72,7 @@ final class LatestRequestTests: XCTestCase {
         var delivered: [String] = []
         requests.start({ try await replies.reply() }) { delivered.append((try? $0.get()) ?? "failure") }
         requests.reset()
-        await replies.waitUntilSent(1)
+        try await replies.waitUntilSent(1)
         replies.answer(0, with: "dropped")
         await settle()
         XCTAssertEqual(delivered, [])
@@ -76,9 +83,9 @@ final class LatestRequestTests: XCTestCase {
         let requests = LatestRequest()
         let replies = PendingReplies()
         let earlier = Task { await requests.run { try await replies.reply() } }
-        await replies.waitUntilSent(1)
+        try await replies.waitUntilSent(1)
         let later = Task { await requests.run { try await replies.reply() } }
-        await replies.waitUntilSent(2)
+        try await replies.waitUntilSent(2)
         replies.answer(0, with: "earlier")
         replies.answer(1, with: "later")
         let earlierOutcome = try await earlier.value.map { try $0.get() }
@@ -92,9 +99,9 @@ final class LatestRequestTests: XCTestCase {
         let requests = LatestRequest()
         let replies = PendingReplies()
         let running = Task { await requests.run { try await replies.reply() } }
-        await replies.waitUntilSent(1)
+        try await replies.waitUntilSent(1)
         requests.start({ try await replies.reply() }) { _ in }
-        await replies.waitUntilSent(2)
+        try await replies.waitUntilSent(2)
         replies.answer(0, with: "kept")
         replies.answer(1, with: "started")
         let outcome = try await running.value.map { try $0.get() }
@@ -106,7 +113,7 @@ final class LatestRequestTests: XCTestCase {
         let requests = LatestRequest()
         let replies = PendingReplies()
         let running = Task { await requests.run { try await replies.reply() } }
-        await replies.waitUntilSent(1)
+        try await replies.waitUntilSent(1)
         requests.reset()
         replies.answer(0, with: "dropped")
         let outcome = await running.value
