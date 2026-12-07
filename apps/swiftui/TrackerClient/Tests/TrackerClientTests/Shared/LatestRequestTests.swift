@@ -72,19 +72,33 @@ final class LatestRequestTests: XCTestCase {
     }
 
     @MainActor
-    func testRunReturnsNilOnceANewerRequestStarted() async throws {
+    func testRunKeepsTheReplyOfAnEarlierRunThatALaterRunOverlaps() async throws {
         let requests = LatestRequest()
         let replies = PendingReplies()
-        let older = Task { await requests.run { try await replies.reply() } }
+        let earlier = Task { await requests.run { try await replies.reply() } }
         await replies.waitUntilSent(1)
-        let newer = Task { await requests.run { try await replies.reply() } }
+        let later = Task { await requests.run { try await replies.reply() } }
         await replies.waitUntilSent(2)
-        replies.answer(0, with: "older")
-        replies.answer(1, with: "newer")
-        let olderOutcome = await older.value
-        let newerOutcome = try await newer.value.map { try $0.get() }
-        XCTAssertNil(olderOutcome)
-        XCTAssertEqual(newerOutcome, "newer")
+        replies.answer(0, with: "earlier")
+        replies.answer(1, with: "later")
+        let earlierOutcome = try await earlier.value.map { try $0.get() }
+        let laterOutcome = try await later.value.map { try $0.get() }
+        XCTAssertEqual(earlierOutcome, "earlier")
+        XCTAssertEqual(laterOutcome, "later")
+    }
+
+    @MainActor
+    func testStartDoesNotSupersedeARun() async throws {
+        let requests = LatestRequest()
+        let replies = PendingReplies()
+        let running = Task { await requests.run { try await replies.reply() } }
+        await replies.waitUntilSent(1)
+        requests.start({ try await replies.reply() }) { _ in }
+        await replies.waitUntilSent(2)
+        replies.answer(0, with: "kept")
+        replies.answer(1, with: "started")
+        let outcome = try await running.value.map { try $0.get() }
+        XCTAssertEqual(outcome, "kept")
     }
 
     @MainActor

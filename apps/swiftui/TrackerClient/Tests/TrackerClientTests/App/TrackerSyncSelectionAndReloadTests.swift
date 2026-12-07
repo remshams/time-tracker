@@ -30,6 +30,29 @@ final class TrackerSyncSelectionAndReloadTests: XCTestCase {
     }
 
     @MainActor
+    func testTaskWriteReloadKeepsItsReportWhenAPollReloadsMeanwhile() async throws {
+        let fixture = Fixture(reports: true)
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
+        var tasksInThen: [TaskItem] = []
+        let finished = Task { @MainActor in
+            await fixture.sync.reloadAfterTaskWrite { tasksInThen = fixture.features.taskCatalog.tasks }
+        }
+        let writeReport = try await fixture.client.next()
+        fixture.scheduler.poll?.fire()
+        let pollReport = try await fixture.client.next()
+        guard case .report = writeReport.operation, case .report = pollReport.operation else {
+            return XCTFail("Both reloads must load the report.")
+        }
+        let reloaded = TaskListResources(tasks: [firstTask, secondTask], active: nil)
+        writeReport.succeed(TaskListTotalsRefresh(taskList: reloaded, rows: []))
+        try await fixture.taskValue(finished)
+        XCTAssertEqual(tasksInThen, [firstTask, secondTask], "The write's own report must show before `then` runs.")
+        pollReport.succeed(TaskListTotalsRefresh(taskList: reloaded, rows: []))
+        try await fixture.settled()
+    }
+
+    @MainActor
     func testWorklogWriteReloadRefreshesTheTaskListThenTheHistory() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }

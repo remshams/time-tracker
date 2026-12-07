@@ -75,7 +75,7 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     // Views observe only the public values and each task's model. Ignoring the rest keeps a tick from redrawing
     // views that read the store, such as the sidebar that looks up task models with `taskTotal(taskID:)`.
     @ObservationIgnored private var request: Request?
-    /// Drops a report that a newer report or a connection change superseded.
+    /// Drops a report that a connection change superseded.
     private let reportRequests = LatestRequest()
     @ObservationIgnored private var rows: [String: Int64] = [:]
     @ObservationIgnored private var reportedActive: WorklogItem?
@@ -158,7 +158,7 @@ public final class DailyTotalsStore: ChangeGuardedStore {
 
     /// Requests today's report, which also returns the task list. Does nothing without a report client. Otherwise
     /// refreshes the totals on every path: before a first request, through the accepted task list, and after a
-    /// failure.
+    /// failure. A connection change drops the reply, and the new connection's task list refreshes the totals.
     func load() async {
         guard let reports, let requested = begin() else { return }
         // A first request shows the loading status, which the menu reads from the store.
