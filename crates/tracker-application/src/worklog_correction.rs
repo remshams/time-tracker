@@ -236,6 +236,28 @@ mod tests {
     }
 
     #[test]
+    fn a_leap_second_at_the_utc_maximum_previews_without_a_panic() {
+        let leap_second = at("+262142-12-31T23:59:60Z");
+        let result = preview_worklog_correction(
+            completed(),
+            Some(CorrectionInstant::At(leap_second)),
+            None,
+            chrono_tz::UTC,
+            leap_second,
+        );
+        assert_eq!(
+            result.start,
+            Some(canonical_timestamp(DateTime::<Utc>::MAX_UTC))
+        );
+        assert_eq!(
+            result.problem,
+            Some(CorrectionProblem::Rule(
+                WorklogCorrectionError::EndBeforeStart
+            ))
+        );
+    }
+
+    #[test]
     fn unchanged_fields_keep_the_original_values() {
         let result = preview(completed(), None, None);
         assert_eq!(

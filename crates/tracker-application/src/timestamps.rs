@@ -6,9 +6,12 @@ use tracker_domain::{Worklog, WorklogTimes};
 /// Discards sub-microsecond digits before validation or comparison.
 ///
 /// This matches persisted UTC timestamps, including instants before the epoch.
+/// Chrono stores a leap second as the next second, so a leap second in the
+/// last supported second would leave the range; it stays at the largest
+/// canonical instant instead.
 pub fn canonical_timestamp(timestamp: DateTime<Utc>) -> DateTime<Utc> {
     DateTime::from_timestamp_micros(timestamp.timestamp_micros())
-        .expect("every UTC timestamp fits the canonical microsecond range")
+        .unwrap_or_else(|| canonical_timestamp(DateTime::<Utc>::MAX_UTC))
 }
 
 /// Normalizes both worklog boundaries without validating their order.
@@ -54,6 +57,17 @@ mod tests {
                 instant.timestamp_micros()
             );
         }
+    }
+
+    /// A leap second in the last second chrono supports has no next second to
+    /// move to, so it stays at the largest canonical instant.
+    #[test]
+    fn a_leap_second_at_the_utc_maximum_stays_at_the_largest_canonical_instant() {
+        let leap_second: DateTime<Utc> = "+262142-12-31T23:59:60.5Z".parse().unwrap();
+        assert_eq!(
+            canonical_timestamp(leap_second),
+            canonical_timestamp(DateTime::<Utc>::MAX_UTC)
+        );
     }
 
     /// A reviewed worklog keeps its identity and loses only sub-microsecond digits,
