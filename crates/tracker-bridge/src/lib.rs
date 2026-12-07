@@ -1,6 +1,7 @@
 //! JSON bridge between the native desktop clients and the application service.
 
 mod backend;
+mod correction_preview;
 mod daily_notes;
 mod database;
 mod ffi;
@@ -9,12 +10,14 @@ mod lifecycle;
 mod reports;
 mod tasks;
 mod tracking;
+mod worklog_days;
 mod worklogs;
 
 use backend::{Backend, InactivePreview};
 use ffi::timestamp;
 use reports::{ReportJson, ReportRowJson};
 
+pub use correction_preview::tt_bridge_preview_worklog_correction;
 pub use daily_notes::{tt_bridge_daily_notes, tt_bridge_save_daily_note_at};
 pub use database::tt_bridge_open_path;
 pub use ffi::tt_bridge_string_free;
@@ -32,6 +35,7 @@ pub use tracking::{
     tt_bridge_pause_tracking_at, tt_bridge_resume_tracking_at,
     tt_bridge_start_tracking_if_active_at, tt_bridge_stop_tracking_at, tt_bridge_tracking,
 };
+pub use worklog_days::tt_bridge_worklog_days;
 pub use worklogs::{
     tt_bridge_correct_worklog_at, tt_bridge_delete_worklog, tt_bridge_history,
     tt_bridge_move_candidates, tt_bridge_move_worklog, tt_bridge_search_tasks,
