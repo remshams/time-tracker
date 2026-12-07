@@ -23,6 +23,8 @@ public final class TrackerFeatures {
     public let tracking: TrackingStore
     /// Views read today's status and task totals here; the store loads them when the sync asks it to.
     public let dailyTotals: DailyTotalsStore
+    /// Views read today's notes here, write and save drafts and copy the day; the store loads the notes itself.
+    public let dailyNotes: DailyNotesStore
     /// The menu bar and Quick Track read what their copy actions copy here.
     let taskCopying: TaskCopying
     /// The menu bar reads the last tracked task and its copy values here, runs the status item's primary action and
@@ -61,7 +63,8 @@ public final class TrackerFeatures {
         trackingPreferences: any TrackingPreferencesRepository,
         lastTrackedTasks: (any LastTrackedTaskRepository)? = nil,
         taskOrder: (any TaskOrderRepository)? = nil,
-        reports: (any ReportClient)? = nil, calendar: Calendar = .autoupdatingCurrent
+        reports: (any ReportClient)? = nil, dailyNotes notesClient: (any DailyNotesClient)? = nil,
+        calendar: Calendar = .autoupdatingCurrent
     ) {
         // Ticks while the app shows a running worklog's time. The stores and the sync that use it hold it.
         let displayClock = DisplayClock(scheduler: scheduler)
@@ -80,6 +83,9 @@ public final class TrackerFeatures {
         trackingPill = TrackingPill(
             tracking: tracking, catalog: taskCatalog, connection: connection, availability: trackingAvailability)
         taskCopying = TaskCopying(catalog: taskCatalog, dailyTotals: dailyTotals, tracking: tracking)
+        dailyNotes = DailyNotesStore(
+            client: notesClient, clock: clock, catalog: taskCatalog, tracking: tracking, dailyTotals: dailyTotals,
+            taskCopying: taskCopying, displayClock: displayClock)
         menuBar = MenuBarStore(
             repository: lastTrackedTasks, connection: connection, catalog: taskCatalog, tracking: tracking,
             taskCopying: taskCopying, automation: trackingAutomation, displayClock: displayClock)
@@ -89,7 +95,8 @@ public final class TrackerFeatures {
         sync = TrackerSync(
             client: client, scheduler: scheduler, catalog: taskCatalog,
             history: worklogHistory, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
-            menuBar: menuBar, automation: trackingAutomation, settings: settings, displayClock: displayClock)
+            dailyNotes: dailyNotes, menuBar: menuBar, automation: trackingAutomation, settings: settings,
+            displayClock: displayClock)
         // The history needs the catalog and the sync needs the history, so these closures are set once both exist.
         // The captures are weak because the history holds the catalog and the sync holds the history.
         taskCatalog.reloadHistory = { [weak worklogHistory] in worklogHistory?.reload() }
@@ -107,12 +114,18 @@ public final class TrackerFeatures {
         dailyTotals.acceptReportedTaskList = { [weak sync] resources in sync?.acceptReportedTaskList(resources) }
         dailyTotals.recordReadFailure = { [weak sync] failure in sync?.recordReadFailure(failure) }
         dailyTotals.refreshTaskList = { [weak sync] in sync?.refresh() }
+        // Showing a task leaves today's notes. The notes store reads the catalog, so the catalog gets a closure.
+        taskCatalog.taskShown = { [weak dailyNotes] in dailyNotes?.closePage() }
+        // A failed notes read only needs the connection recovered. The sync holds the notes store.
+        dailyNotes.recordReadFailure = { [weak sync] failure in sync?.recordReadFailure(failure) }
+        // The notes follow the day at midnight also while no worklog runs. The notes store reads the daily totals.
+        dailyTotals.rolledOver = { [weak dailyNotes] in dailyNotes?.refresh() }
         quickTrack = QuickTrackStore(
             client: client, clock: clock,
             sources: QuickTrackSources(
                 catalog: taskCatalog, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
-                automation: trackingAutomation, availability: trackingAvailability),
-            taskCopying: taskCopying, tracking: tracking,
+                automation: trackingAutomation, availability: trackingAvailability, dailyNotes: dailyNotes),
+            taskCopying: taskCopying, tracking: tracking, dailyNotes: dailyNotes,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         quickTrack.setVisible = sync.setQuickTrackVisible(_:)
         taskRename = TaskRenameStore(

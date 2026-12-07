@@ -25,7 +25,7 @@ The clients decide where a day starts: the macOS app and `tt-desktop` send the l
 - Migration 8 adds the STRICT table `daily_notes` with primary key `(task_id, note_date)`, checks for the date form and the text length, and an index by date.
 - The server adds `GET /v1/daily-notes/{date}` and `PUT /v1/daily-notes/{date}/{task_id}`. The protocol version stays at 6, because the change only adds routes and older clients never call them. A client talking to an older server gets a bare 404 and reports that the server needs an update, for the read as well as the save.
 - Notes are not cached in the application or the remote client. A failed note save needs no recovery read. A note request the server answered, with notes or a refusal such as `daily_note_changed`, leaves the state that gates task and tracking writes unchanged, so the bridge doesn't ask for a refresh of other resources. An unreachable server or an invalid response gates later writes until a refresh, as for any other request.
-- Copying for the spreadsheet happens in each desktop client: `task ⇥ rounded duration ⇥ note`, with line breaks joined by `"; "`, tabs turned into spaces and rows separated by line breaks. The rounding is the 15-minute rounding the macOS app already uses for its rounded copy. The format stays in the clients because it is presentation, and both clients test it against the cases below.
+- Copying for the spreadsheet happens in each desktop client: `task ⇥ rounded duration ⇥ note`, with tabs turned into spaces and rows separated by line breaks. A note cell with a line break or a double quote goes in double quotes, with each inner quote doubled, so a spreadsheet pastes it as one cell and keeps its line breaks. A client may also copy a row in two shorter formats with the same cell format: the time and note, `rounded duration ⇥ note` (the default for a row's copy button on macOS), and the note alone. The macOS app offers all three. The two shorter formats are macOS-only so far; the Omarchy app copies only full rows. The cell rule is the same in both clients. The rounding is the 15-minute rounding the macOS app already uses for its rounded copy. The format stays in the clients because it is presentation, and both clients test it against the cases below.
 
 ## Copy cases
 
@@ -43,11 +43,20 @@ Both desktop clients keep these cases in their copy tests. Rounding goes to the 
 
 | Task name | Note | Copied row |
 | --- | --- | --- |
-| `Review` | `Fixed tests` + line break + `Wrote docs` | `Review⇥1h 30m⇥Fixed tests; Wrote docs` |
+| `Review` | `Fixed tests` + line break + `Wrote docs` | `Review⇥1h 30m⇥"Fixed tests` + line break + `Wrote docs"` |
 | `A⇥B` | `x⇥y` | `A B⇥1h 30m⇥x y` |
 | `Review` | none | `Review⇥1h 30m⇥` |
+| `Review` | `Said "hi"` | `Review⇥1h 30m⇥"Said ""hi"""` |
 
-`⇥` stands for a tab. Each line break in a note becomes `"; "`, so an empty line becomes `"; ; "`. Rows are joined with a line break and the copy has no trailing line break.
+The macOS app also copies the time and note, and the note alone:
+
+| Format | Note | Copy |
+| --- | --- | --- |
+| Time and note | `Fixed tests` + line break + `Wrote docs` (task `Review`, 1h 30m) | `1h 30m⇥"Fixed tests` + line break + `Wrote docs"` |
+| Time and note | none | `1h 30m⇥` |
+| Note | `Said "hi"` | `"Said ""hi"""` |
+
+`⇥` stands for a tab. A line or paragraph separator (U+2028, U+2029) counts as a line break. A line break inside a quoted note is copied as `\n`, so an empty line in a note stays an empty line inside the quotes. A note without a line break or a double quote is copied as it is. Rows are joined with a line break and the copy has no trailing line break. Numbers pastes a quoted cell as one cell with its line breaks, and the duration cells still count up as before.
 
 ## Consequences
 

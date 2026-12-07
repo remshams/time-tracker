@@ -45,4 +45,22 @@ final class TimeFormattingTests: XCTestCase {
     }
 
     private func joined(_ duration: DurationText) -> String { duration.hoursAndMinutes + duration.seconds }
+
+    func testLocalDateKeyUsesTheCalendarsTimeZoneWithZeroPadding() async throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))
+        XCTAssertEqual(
+            localDateKey(try XCTUnwrap(parseTimestamp("2025-03-05T04:59:00.000Z")), calendar: calendar), "2025-03-04")
+        XCTAssertEqual(
+            localDateKey(try XCTUnwrap(parseTimestamp("2025-03-05T05:00:00.000Z")), calendar: calendar), "2025-03-05")
+    }
+
+    func testLocalDateKeyWritesTheGregorianDateForARegionalCalendar() async throws {
+        var calendar = Calendar(identifier: .buddhist)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Bangkok"))
+        XCTAssertEqual(
+            localDateKey(try XCTUnwrap(parseTimestamp("2026-12-03T16:59:00.000Z")), calendar: calendar), "2026-12-03")
+        XCTAssertEqual(
+            localDateKey(try XCTUnwrap(parseTimestamp("2026-12-03T17:00:00.000Z")), calendar: calendar), "2026-12-04")
+    }
 }

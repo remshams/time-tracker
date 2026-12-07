@@ -9,6 +9,7 @@ struct TrackerWindow: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var colorScheme
     @Environment(TaskCatalogStore.self) private var catalog
+    @Environment(DailyNotesStore.self) private var dailyNotes
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     init(runtime: TrackerAppRuntime) {
@@ -60,7 +61,7 @@ struct TrackerWindow: View {
         // The detail header shows the task name, so the toolbar leaves its room to the tracking pill. The window keeps
         // the title for the Window menu and VoiceOver.
         .toolbar(removing: .title)
-        .navigationTitle(catalog.selectedTask?.name ?? "Time Tracker")
+        .navigationTitle(dailyNotes.isPageOpen ? "Today's notes" : catalog.selectedTask?.name ?? "Time Tracker")
         .frame(minWidth: 760, minHeight: 480)
         .onAppear { runtime.installSceneOpener(openWindow) }
     }

@@ -308,6 +308,30 @@ nonisolated private final class RustBridge {
         }
     }
 
+    func dailyNotes(date: String) throws -> [DailyNote] {
+        try date.withCString { try decode(tt_bridge_daily_notes(handle, $0)) }
+    }
+
+    func saveDailyNote(taskID: String, date: String, expectedText: String?, text: String?, occurredAt: String) throws
+        -> DailyNote
+    {
+        // A C string ends at the first NUL, so a note containing one would be cut short instead of rejected.
+        guard ![expectedText, text].contains(where: { $0?.utf8.contains(0) == true }) else {
+            throw BridgeFailure(message: "Notes must not contain null characters.")
+        }
+        return try taskID.withCString { task in
+            try date.withCString { date in
+                try withOptionalCString(expectedText) { expected in
+                    try withOptionalCString(text) { text in
+                        try occurredAt.withCString { instant in
+                            try decode(tt_bridge_save_daily_note_at(handle, task, date, expected, text, instant))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     func deleteWorklog(expected: WorklogItem) throws -> WorklogDeletionResult {
         guard let expectedEnd = expected.end else {
             throw BridgeFailure(message: "Running worklogs cannot be deleted. Stop the timer first.")
@@ -327,7 +351,7 @@ nonisolated private final class RustBridge {
 }
 
 // Every handle operation, including creation and destruction, belongs to this queue.
-nonisolated final class TrackerWorker: TrackerClient, ReportClient, @unchecked Sendable {
+nonisolated final class TrackerWorker: TrackerClient, ReportClient, DailyNotesClient, @unchecked Sendable {
     private let queue = DispatchQueue(label: "com.timetracker.connection", qos: .utility)
     private let localDatabasePath: String?
     private var bridge: RustBridge?
@@ -492,5 +516,18 @@ nonisolated final class TrackerWorker: TrackerClient, ReportClient, @unchecked S
 
     func deleteWorklog(expected: WorklogItem) async throws -> WorklogDeletionResult {
         try await perform { try $0.currentBridge().deleteWorklog(expected: expected) }
+    }
+
+    func dailyNotes(date: String) async throws -> [DailyNote] {
+        try await perform { try $0.currentBridge().dailyNotes(date: date) }
+    }
+
+    func saveDailyNote(taskID: String, date: String, expectedText: String?, text: String?, occurredAt: String)
+        async throws -> DailyNote
+    {
+        try await perform {
+            try $0.currentBridge().saveDailyNote(
+                taskID: taskID, date: date, expectedText: expectedText, text: text, occurredAt: occurredAt)
+        }
     }
 }

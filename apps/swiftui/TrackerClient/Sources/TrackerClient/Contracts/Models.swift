@@ -162,6 +162,8 @@ nonisolated public struct BridgeFailure: LocalizedError, Sendable {
     public var uncertain: Bool
     public var requiresRefresh: Bool
     public var errorDescription: String? { message }
+    /// The kind of a daily note save whose reviewed note no longer matches the stored one.
+    public static let noteChangedKind = "note_changed"
 
     public init(
         message: String, kind: String = "general", uncertain: Bool = false,
@@ -232,6 +234,19 @@ nonisolated public struct WorklogSplitResult: Decodable, Equatable, Sendable {
     public init(earlier: WorklogItem, later: WorklogItem) {
         self.earlier = earlier
         self.later = later
+    }
+}
+
+/// A task's note for one local date. `text` is `nil` after a save deleted the note.
+nonisolated public struct DailyNote: Decodable, Equatable, Sendable {
+    public let taskId: String
+    public let date: String
+    public let text: String?
+
+    public init(taskId: String, date: String, text: String?) {
+        self.taskId = taskId
+        self.date = date
+        self.text = text
     }
 }
 

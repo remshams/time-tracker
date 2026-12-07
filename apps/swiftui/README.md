@@ -232,7 +232,7 @@ Use `python3 scripts/swift-style.py --format-check` to run only the formatting c
 
 ## Design tokens
 
-Views take their spacing, corner radii, fonts, opacities, colors, icon sizes, border widths and animations from the tokens in
+Views take their spacing, corner radii, fonts, opacities, colors, icon sizes, border widths, animations and shadows from the tokens in
 `Sources/TimeTrackerSwiftUI/Shared/DesignTokens/DesignTokens.swift`
 ([ADR 0040](../../docs/architecture/adr/0040-use-design-tokens-for-spacing-type-and-color-in-the-macos-app.md),
 [ADR 0041](../../docs/architecture/adr/0041-add-icon-border-and-motion-tokens-for-the-tracking-pill.md)):
@@ -259,6 +259,8 @@ VStack(alignment: .leading, spacing: Spacing.medium) {
 - `IconSize` has `marker` 10, `regular` 16, `button` 22 and `largeButton` 28. `BorderWidth` has `hairline` 1, `marker` 1.75
   and `halo` 3.
   `Motion` has `quick` and `standard` animations and the `pressScale` of a pressed marker.
+- `Elevation` holds the shadow of content that floats over the page, such as the Copy day preview: its radius, its
+  offset and the opacity of its color.
 
 Icon-only buttons use `IconButtonStyle` from `Shared/IconButtons`. Hovering one shows a neutral circle behind the
 glyph and pressing darkens it; a disabled button dims and shows no circle. Use `.buttonStyle(.icon(.large))` in the

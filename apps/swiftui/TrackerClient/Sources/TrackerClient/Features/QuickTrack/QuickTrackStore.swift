@@ -19,6 +19,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
     public private(set) var isCreating = false
     /// Whether a search for the current query is still running.
     public private(set) var isSearching = false
+    /// The task whose note card the user opened. The card shows only while that task has a row today.
+    private(set) var cardTaskID: String?
     @ObservationIgnored private var revision = 0
     /// Counts the openings, so a create request that ends after the dialog closed doesn't touch a later opening.
     @ObservationIgnored private var session = 0
@@ -33,11 +35,12 @@ public final class QuickTrackStore: ChangeGuardedStore {
     private let sources: QuickTrackSources
     private let taskCopying: TaskCopying
     private let tracking: TrackingStore
+    private let dailyNotes: DailyNotesStore
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
         client: any TrackerClient, clock: any TrackerClock, sources: QuickTrackSources, taskCopying: TaskCopying,
-        tracking: TrackingStore,
+        tracking: TrackingStore, dailyNotes: DailyNotesStore,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
@@ -45,6 +48,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         self.sources = sources
         self.taskCopying = taskCopying
         self.tracking = tracking
+        self.dailyNotes = dailyNotes
         self.reloadAfterWrite = reloadAfterWrite
     }
 
@@ -61,16 +65,21 @@ public final class QuickTrackStore: ChangeGuardedStore {
         set(\.highlight, nil)
         set(\.searchError, nil)
         set(\.createError, nil)
+        set(\.cardTaskID, nil)
         activatesAfterSearch = false
         session += 1
         isPresented = true
         setVisible(true)
         search()
+        // The list shows which tasks still need a note, which another window or computer may have written.
+        dailyNotes.load()
     }
 
     public func close() {
         guard isPresented else { return }
         isPresented = false
+        // An open card's draft stays with the notes, so the page or the next card shows it again.
+        set(\.cardTaskID, nil)
         activatesAfterSearch = false
         // A late result is dropped.
         revision += 1
@@ -200,6 +209,76 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return taskCopying.value(action, taskID: id)
     }
 
+    // MARK: Notes
+
+    /// The task whose note card shows in place of the list, or `nil` while the list shows. A card whose row left today's
+    /// notes, such as after a connection change, gives way to the list.
+    public var noteTaskID: String? {
+        guard let cardTaskID, dailyNotes.rows.contains(where: { $0.taskID == cardTaskID }),
+            dailyNotes.drafts[cardTaskID] != nil
+        else { return nil }
+        return cardTaskID
+    }
+
+    /// The note card's values, or `nil` while the list shows.
+    public var noteCard: QuickTrackNoteCard? {
+        guard let taskID = noteTaskID, let row = dailyNotes.rows.first(where: { $0.taskID == taskID }) else {
+            return nil
+        }
+        let draft = dailyNotes.drafts[taskID]
+        let savesToDay = draft.flatMap { dailyNotes.savesToAnotherDay($0) ? $0.day : nil }
+        let text = draft?.text ?? row.note ?? ""
+        return QuickTrackNoteCard(
+            taskID: taskID, name: row.name, durationText: row.durationText, text: text,
+            counterText: draft?.counterText, savesToDay: savesToDay,
+            isSaving: draft?.isSaving ?? false, conflict: draft?.conflict ?? false, error: draft?.error)
+    }
+
+    /// ⌘E: opens the note card of the highlighted task, or the running task from the header. Calls `onReject` for a
+    /// task without time today, which has no row to note, and while the notes haven't loaded.
+    public func openNote() {
+        guard isPresented, noteTaskID == nil else { return }
+        guard let taskID = highlightedTaskID, dailyNotes.rows.contains(where: { $0.taskID == taskID }),
+            dailyNotes.startDraft(taskID)
+        else { return onReject() }
+        set(\.cardTaskID, taskID)
+    }
+
+    public func setNoteText(_ text: String) {
+        guard let noteTaskID else { return }
+        dailyNotes.setDraftText(text, for: noteTaskID)
+    }
+
+    /// Esc on the card: drops the draft and shows the list again. Does nothing while the note saves, so a failed save
+    /// keeps its card and text.
+    public func closeNote() {
+        guard let noteTaskID, dailyNotes.drafts[noteTaskID]?.isSaving != true else { return }
+        dailyNotes.discard(noteTaskID)
+        set(\.cardTaskID, nil)
+    }
+
+    /// Reload on the card after a conflict: drops the draft, loads the stored notes and shows the list again.
+    public func reloadNote() {
+        guard let noteTaskID, dailyNotes.drafts[noteTaskID]?.isSaving != true else { return }
+        dailyNotes.reload(noteTaskID)
+        set(\.cardTaskID, nil)
+    }
+
+    /// ⌘↩ on the card: saves the note and shows the list again. A failed save keeps the card with its message.
+    /// Returns `false` when there's nothing to send right now, such as while the note saves, so the app can beep.
+    @discardableResult
+    public func saveNote() -> Bool {
+        guard let noteTaskID, dailyNotes.drafts[noteTaskID]?.isSaving != true else { return false }
+        Task { [weak self] in _ = await self?.saveNoteNow() }
+        return true
+    }
+
+    private func saveNoteNow() async -> Bool {
+        guard let taskID = noteTaskID else { return false }
+        // A saved draft closes, and its card with it; one that changed during the save stays open with its card.
+        return await dailyNotes.saveDraft(taskID)
+    }
+
     private var highlightedTaskID: String? {
         switch content.highlight {
         case .task(let id): return id
@@ -247,4 +326,18 @@ public final class QuickTrackStore: ChangeGuardedStore {
         // A failed search leaves only the create row, so a pending Return must not create a task from it.
         if runsPendingReturn && error == nil { activate() }
     }
+}
+
+/// The Quick Track note card: the task, its rounded time and the editor's text.
+public struct QuickTrackNoteCard: Equatable, Sendable {
+    public let taskID: String
+    public let name: String
+    public let durationText: String
+    public let text: String
+    public let counterText: String?
+    /// The day the note saves to when it was started before midnight, or `nil` for today.
+    public let savesToDay: Date?
+    public let isSaving: Bool
+    public let conflict: Bool
+    public let error: String?
 }
