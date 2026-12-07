@@ -293,6 +293,23 @@ private slots:
         QCOMPARE(f.gateway.count("refreshOverview"), 2);
     }
 
+    void aReadFromThePreviousSourceNeverReachesTheStores() {
+        Fixture f;
+        f.sync.refresh();
+        f.connection.applyDraft();
+        f.gateway.respond("connectTo", BridgeReply::success());
+        f.answer(overview(worklogJson("w1", "a", "2026-11-10T11:00:00.000Z")));
+        QVERIFY(!f.catalog.loaded());
+        QVERIFY(!f.tracking.known());
+        QVERIFY(!f.totals.known());
+        // The new source was read at once, without waiting for the old read.
+        QCOMPARE(f.gateway.count("refreshOverview"), 2);
+        f.answer(overview());
+        QVERIFY(f.catalog.loaded());
+        QVERIFY(!f.tracking.running());
+        QCOMPARE(f.gateway.count("refreshOverview"), 2);
+    }
+
     void aNewSourceWithTheSameTasksLoadsTheSelectedHistoryAgain() {
         Fixture f;
         f.sync.refresh();
@@ -320,6 +337,22 @@ private slots:
         QCOMPARE(f.gateway.count("history"), 2);
         // The refresh asked for the new day.
         QCOMPARE(f.gateway.lastArgs("refreshOverview").first(), QStringLiteral("2026-11-10T23:00:00.000Z"));
+    }
+
+    void aReadForThePreviousDayNeverReachesTheStores() {
+        Fixture f;
+        f.sync.refresh();
+        // 23:30 UTC is already the 11th in the test zone.
+        f.test.advanceTo("2026-11-10T23:30:00.000Z");
+        // The first read answers with the 10th's report after midnight.
+        f.answer(overview());
+        QVERIFY(!f.totals.known());
+        QVERIFY(!f.catalog.loaded());
+        QCOMPARE(f.gateway.count("refreshOverview"), 2);
+        f.answer(
+            BridgeReply::success(overviewJson(tasks, QJsonValue::Null, "2026-11-10T23:30:00.000Z", {{"b", 60000000}})));
+        QVERIFY(f.totals.known());
+        QCOMPARE(f.totals.secondsFor("b"), 60);
     }
 
     // Polling

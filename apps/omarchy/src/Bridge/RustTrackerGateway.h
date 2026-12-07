@@ -18,16 +18,16 @@ public:
     ~RustTrackerGateway() override;
 
     void connectTo(const ConnectionTarget &target, Callback done) override;
-    void testConnection(const ConnectionTarget &target, Callback done) override;
+    void testConnection(const ConnectionTarget &target, Ticket done) override;
     void refreshOverview(const QDateTime &dayStart, const QDateTime &dayEnd, const QDateTime &now,
-                         Callback done) override;
-    void history(const QString &taskId, const QString &cursor, Callback done) override;
+                         Ticket done) override;
+    void history(const QString &taskId, const QString &cursor, Ticket done) override;
     void createTask(const QString &name, const QDateTime &at, Callback done) override;
     void renameTask(const QString &taskId, const QString &expectedName, const QString &name, const QDateTime &at,
                     Callback done) override;
     void archiveTask(const QString &taskId, const QString &expectedName, const QDateTime &at, Callback done) override;
     void unarchiveTask(const QString &taskId, const QDateTime &at, Callback done) override;
-    void previewInactiveTasks(int inactiveDays, const QDateTime &asOf, Callback done) override;
+    void previewInactiveTasks(int inactiveDays, const QDateTime &asOf, Ticket done) override;
     void archiveInactiveTasks(int inactiveDays, const QDateTime &asOf, Callback done) override;
     void startTracking(const QString &taskId, const QString &expectedActiveWorklogId, const QDateTime &at,
                        Callback done) override;
@@ -35,7 +35,7 @@ public:
     void correctWorklog(const QString &worklogId, const QString &expectedStart, const QString &expectedEnd,
                         const QString &replacementStart, const QString &replacementEnd, const QDateTime &at,
                         Callback done) override;
-    void moveCandidates(const QString &sourceTaskId, const QString &query, Callback done) override;
+    void moveCandidates(const QString &sourceTaskId, const QString &query, Ticket done) override;
     void moveWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,
                      const QString &expectedEnd, const QString &destinationTaskId, Callback done) override;
     void splitWorklog(const QString &worklogId, const QString &expectedTaskId, const QString &expectedStart,

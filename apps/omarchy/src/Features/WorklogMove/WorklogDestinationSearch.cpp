@@ -2,7 +2,6 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QPointer>
 #include <QVariantMap>
 
 #include "Contracts/BridgeReply.h"
@@ -37,7 +36,7 @@ void WorklogDestinationSearch::begin(const QString &sourceTaskId) {
 }
 
 void WorklogDestinationSearch::reset() {
-    ++generation_;
+    search_.reset();
     active_ = false;
     setSearchState(false, false);
     const bool hadQuery = !query_.isEmpty();
@@ -67,16 +66,11 @@ void WorklogDestinationSearch::select(int index) {
 }
 
 void WorklogDestinationSearch::search() {
-    const int generation = ++generation_;
     // A new search starts without the old failure, so an identical failure shows again.
     setError(QString());
     setSearchState(true, false);
-    QPointer<WorklogDestinationSearch> self(this);
-    gateway_->moveCandidates(sourceTaskId_, query_, [self, generation](const BridgeReply &reply) {
-        if (self && generation == self->generation_) {
-            self->acceptCandidates(reply);
-        }
-    });
+    gateway_->moveCandidates(sourceTaskId_, query_,
+                             search_.start([this](const BridgeReply &reply) { acceptCandidates(reply); }));
 }
 
 void WorklogDestinationSearch::acceptCandidates(const BridgeReply &reply) {

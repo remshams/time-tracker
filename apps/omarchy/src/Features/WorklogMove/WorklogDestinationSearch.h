@@ -4,7 +4,9 @@
 #include <QString>
 #include <QVariantList>
 
-struct BridgeReply;
+#include "Contracts/BridgeReply.h"
+#include "Shared/LatestRequest.h"
+
 class TrackerGateway;
 
 // The destination search of a dialog that moves worklog time: the query, the matching tasks
@@ -69,6 +71,6 @@ private:
     bool searching_ = false;
     bool fresh_ = false;
     QString error_;
-    // Each search takes a new generation; answers for an older one are dropped.
-    int generation_ = 0;
+    // A new search or a reset drops the answer to the previous one.
+    LatestRequest<BridgeReply> search_;
 };

@@ -58,6 +58,7 @@ void ConnectionStore::markUnavailable(const QString &message) {
 
 void ConnectionStore::resetDraft() {
     draft_ = target_;
+    test_.reset();
     draftPending_ = false;
     draftResult_.clear();
     draftResultOk_ = false;
@@ -71,12 +72,9 @@ void ConnectionStore::testDraft() {
     draftPending_ = true;
     draftResult_.clear();
     emit draftChanged();
-    QPointer<ConnectionStore> self(this);
-    gateway_->testConnection(draft_, [self](const BridgeReply &reply) {
-        if (self) {
-            self->finishDraft(reply.ok, reply.ok ? tr("Connection works") : reply.error);
-        }
-    });
+    gateway_->testConnection(draft_, test_.start([this](const BridgeReply &reply) {
+        finishDraft(reply.ok, reply.ok ? tr("Connection works") : reply.error);
+    }));
 }
 
 void ConnectionStore::applyDraft() {

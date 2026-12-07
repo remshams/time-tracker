@@ -5,12 +5,13 @@
 #include <QVariantList>
 
 #include "Contracts/BridgeReply.h"
+#include "Shared/LatestRequest.h"
 
 class DisplayClock;
 class TrackerGateway;
 
 // The "archive inactive tasks" dialog. Every change of the inactivity period loads one
-// preview, and a generation counter drops the answers to older requests. Confirming
+// preview, and a new preview or a cancel drops the answer to the previous one. Confirming
 // sends the period and the time of the preview that the user saw; the core archives
 // whatever is eligible for them and reports the actual count. A failed confirmation
 // needs a fresh preview, because the bridge discards the old one when it confirms.
@@ -33,7 +34,7 @@ public:
 
     QString daysText() const { return daysText_; }
     void setDaysText(const QString &text);
-    bool loading() const { return loading_; }
+    bool loading() const { return preview_.pending(); }
     bool previewLoaded() const { return previewLoaded_; }
     QVariantList tasks() const { return tasks_; }
     bool pending() const { return pending_; }
@@ -62,14 +63,13 @@ signals:
 private:
     void loadPreview(int days);
     void clearPreview();
-    void acceptPreview(quint64 generation, int days, const QDateTime &asOf, const BridgeReply &reply);
+    void acceptPreview(int days, const QDateTime &asOf, const BridgeReply &reply);
     void finish(const BridgeReply &reply);
 
     TrackerGateway *gateway_;
     DisplayClock *clock_;
     QString daysText_;
-    quint64 generation_ = 0;
-    bool loading_ = false;
+    LatestRequest<BridgeReply> preview_;
     bool previewLoaded_ = false;
     int previewDays_ = 0;
     QDateTime previewAsOf_;

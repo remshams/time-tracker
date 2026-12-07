@@ -68,32 +68,20 @@ void BulkTaskArchivingStore::cancel() {
 }
 
 void BulkTaskArchivingStore::clearPreview() {
-    ++generation_;
-    loading_ = false;
+    preview_.reset();
     previewLoaded_ = false;
     tasks_.clear();
 }
 
 void BulkTaskArchivingStore::loadPreview(int days) {
     clearPreview();
-    loading_ = true;
-    emit stateChanged();
-    const quint64 generation = generation_;
     const QDateTime asOf = clock_->now();
-    QPointer<BulkTaskArchivingStore> self(this);
-    gateway_->previewInactiveTasks(days, asOf, [self, generation, days, asOf](const BridgeReply &reply) {
-        if (self) {
-            self->acceptPreview(generation, days, asOf, reply);
-        }
-    });
+    gateway_->previewInactiveTasks(
+        days, asOf, preview_.start([this, days, asOf](const BridgeReply &reply) { acceptPreview(days, asOf, reply); }));
+    emit stateChanged();
 }
 
-void BulkTaskArchivingStore::acceptPreview(quint64 generation, int days, const QDateTime &asOf,
-                                           const BridgeReply &reply) {
-    if (generation != generation_) {
-        return;
-    }
-    loading_ = false;
+void BulkTaskArchivingStore::acceptPreview(int days, const QDateTime &asOf, const BridgeReply &reply) {
     if (reply.ok) {
         for (const auto &value : reply.data.toObject().value(QStringLiteral("tasks")).toArray()) {
             if (const std::optional<TaskItem> item = TaskItem::fromJson(value)) {

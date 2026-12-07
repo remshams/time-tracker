@@ -1,7 +1,5 @@
 #include "App/TrackerSync.h"
 
-#include <QPointer>
-
 #include "Contracts/Models.h"
 #include "Contracts/TrackerGateway.h"
 #include "Features/Connection/ConnectionStore.h"
@@ -16,7 +14,7 @@ TrackerSync::TrackerSync(TrackerGateway *gateway, DisplayClock *clock, Stores st
     : QObject(parent), gateway_(gateway), clock_(clock), stores_(stores) {
     pollTimer_.setInterval(pollMilliseconds);
     connect(&pollTimer_, &QTimer::timeout, this, &TrackerSync::poll);
-    connect(clock_, &DisplayClock::dayChanged, this, [this] { refresh(true); });
+    connect(clock_, &DisplayClock::dayChanged, this, &TrackerSync::restart);
     connect(stores_.tracking, &TrackingStore::refreshRequested, this, [this] { refresh(true); });
     connect(stores_.connection, &ConnectionStore::connected, this, [this] {
         // A new data source shares nothing with the previous one.
@@ -24,8 +22,16 @@ TrackerSync::TrackerSync(TrackerGateway *gateway, DisplayClock *clock, Stores st
         stores_.tracking->reset();
         stores_.totals->reset();
         stores_.history->clear();
-        refresh(true);
+        restart();
     });
+}
+
+void TrackerSync::restart() {
+    overview_.reset();
+    // The read that starts now comes after every write that asked for one.
+    again_ = false;
+    againReloadsHistory_ = false;
+    refresh(true);
 }
 
 void TrackerSync::start() {
@@ -52,19 +58,14 @@ void TrackerSync::poll() {
 }
 
 void TrackerSync::refresh(bool reloadHistory) {
-    if (inFlight_) {
+    if (overview_.pending()) {
         again_ = true;
         againReloadsHistory_ = againReloadsHistory_ || reloadHistory;
         return;
     }
-    inFlight_ = true;
-    QPointer<TrackerSync> self(this);
-    gateway_->refreshOverview(clock_->dayStart(), clock_->dayEnd(), clock_->now(),
-                              [self, reloadHistory](const BridgeReply &reply) {
-        if (self) {
-            self->apply(reply, reloadHistory);
-        }
-    });
+    gateway_->refreshOverview(
+        clock_->dayStart(), clock_->dayEnd(), clock_->now(),
+        overview_.start([this, reloadHistory](const BridgeReply &reply) { apply(reply, reloadHistory); }));
 }
 
 QString TrackerSync::historySignature() const {
@@ -78,7 +79,6 @@ QString TrackerSync::historySignature() const {
 }
 
 void TrackerSync::apply(const BridgeReply &reply, bool reloadHistory) {
-    inFlight_ = false;
     if (reply.ok) {
         const Overview overview = Overview::fromJson(reply.data);
         const QString selectedBefore = stores_.catalog->selectedTaskId();
