@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [ADR 0048](0048-let-the-server-refuse-stale-writes.md) later removes the bridge's connection write block, which this record keeps.
+Accepted. Partially superseded by [ADR 0048](0048-let-the-server-refuse-stale-writes.md), which removes the bridge's connection write block that this record keeps.
 
 ## Date
 

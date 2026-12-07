@@ -24,14 +24,14 @@ The gate also grew with each feature. The daily notes work spent five commits (3
 - The clients keep reloading after every write, failed or not. The macOS app marks the connection stale when a read reports `unavailable` or `protocol`.
 - Task create, restore, resume and bulk archive carry no expected values. A retry after a timeout can create a duplicate task or start tracking that another device stopped, and bulk archive archives the tasks the server finds inactive when it runs, which can differ from the preview. The single user can fix that by hand, so no guard is added for it.
 - `tracker-remote` no longer keeps the connection failure unchanged across daily note requests. That rule only served the gate, and the TUI, the only reader of that failure, doesn't use notes.
-- `tracker-bridge/tests/remote_bridge.rs` checks that after an unreachable server, the next rename, create and start reach the server without a refresh, and that a stale rename is refused with the server's conflict.
+- `tracker-bridge/tests/remote_bridge.rs` checks that after an unreachable server, the next rename reaches the server without a refresh and the server refuses it with a conflict because its reviewed name is stale. Create and start then succeed.
 
 ## Consequences
 
 The bridge loses its gate state and the error JSON loses a field. Both apps link the bridge, so client and bridge always change together and no protocol or server change is needed.
 
-A write sent right after an outage now reaches the server instead of failing in the bridge. When the reviewed values are stale, the user sees the server's conflict message instead of the refresh message, and the reload that follows every failed write shows the current state.
+A write sent right after an outage now reaches the server instead of failing in the bridge. The macOS app still disables its write controls while the connection is stale; that is a display state, not a check on the request. When the reviewed values are stale, the user sees the server's conflict message instead of the refresh message, and the reload that follows every failed write shows the current state.
 
-Before, every remote read failure asked for a refresh, so the macOS app also marked the connection stale after a history or report read failed with a conflict or a general error. Now only `unavailable` and `protocol` failures do. A conflict on a read is rare, and the next poll or write reloads anyway.
+Before, a failed refresh or report read, a local task conflict and, while the gate was set, any failed history or preview read asked for a refresh, and the macOS app marked the connection stale for each of them. Now only `unavailable` and `protocol` failures do. A conflict on a read is rare, and the next poll or write reloads anyway.
 
 New client-side write guards need an ADR that explains why the server can't check the case.
