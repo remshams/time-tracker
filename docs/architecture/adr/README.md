@@ -41,7 +41,7 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0026](0026-use-swift-observation-for-native-presentation.md) | Use Swift Observation for native presentation | Partially superseded by ADR 0030, ADR 0032 and ADR 0034; all other decisions remain accepted. |
 | [0027](0027-check-reviewed-task-names-on-the-server.md) | Check reviewed task names on the server | Proposed; partially superseded by ADR 0031. |
 | [0028](0028-ship-a-standalone-server-binary.md) | Ship a standalone server binary | Accepted |
-| [0029](0029-send-native-requests-directly.md) | Send native requests directly | Accepted; partially superseded by ADR 0031 and ADR 0036. |
+| [0029](0029-send-native-requests-directly.md) | Send native requests directly | Accepted; partially superseded by ADR 0031, ADR 0036 and ADR 0048. |
 | [0030](0030-replace-the-session-with-feature-stores.md) | Replace the session with feature stores | Partially superseded by ADR 0032, ADR 0034, ADR 0035, ADR 0037 and ADR 0039; all other decisions remain accepted. |
 | [0031](0031-remove-server-revisions-from-writes-and-reads.md) | Remove server revisions from writes and reads | Accepted |
 | [0032](0032-move-the-dialogs-into-feature-stores.md) | Move the dialogs into feature stores | Partially superseded by ADR 0033, ADR 0034, ADR 0035, ADR 0038 and ADR 0039; all other decisions remain accepted. |
@@ -62,3 +62,5 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0047](0047-keep-a-daily-note-per-task-and-local-date.md) | Keep a daily note per task and local date | Accepted |
 | [0049](0049-group-worklogs-into-local-days-in-the-rust-core.md) | Group worklogs into local days in the Rust core | Proposed |
 | [0050](0050-drop-superseded-replies-through-one-helper-per-client.md) | Drop superseded replies through one helper per client | Proposed |
+| [0047](0047-keep-a-daily-note-per-task-and-local-date.md) | Keep a daily note per task and local date | Accepted; partially superseded by ADR 0048. |
+| [0048](0048-let-the-server-refuse-stale-writes.md) | Let the server refuse stale writes instead of a bridge write gate | Accepted |

@@ -6,6 +6,8 @@ Accepted. It partially supersedes the Swift session clauses listed under [Supers
 
 Partially superseded by [ADR 0031](0031-remove-server-revisions-from-writes-and-reads.md) for the Rust adapter's preflights, which ADR 0031 removes; all other decisions remain proposed.
 
+Partially superseded by [ADR 0048](0048-let-the-server-refuse-stale-writes.md), which removes the bridge's write gate described under Consequences.
+
 Partially superseded by [ADR 0036](0036-let-dialog-stores-claim-a-presentation-gate.md) for where the one-dialog-at-a-time rule lives: the dialog stores enforce it through a presentation gate.
 
 ## Date
@@ -67,4 +69,4 @@ Conflicts surface on save instead of while editing. After a double timeout, the 
 
 Native E2E tests check that one window owns the open sheet, that other windows disable editor actions until it closes, and that tracking still works from another window while the owner window shows a sheet. Portable tests check the independent feature states.
 
-The bridge still marks a failed remote write as requiring a refresh and rejects later writes until a task-list refresh succeeds. The reload after each failure clears that state.
+[ADR 0048](0048-let-the-server-refuse-stale-writes.md) removes the bridge's write gate: after a failed remote write, the next write goes to the server, and the reload after each failure shows the current state.

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Partially superseded by [ADR 0048](0048-let-the-server-refuse-stale-writes.md), which removes the write gate this record's note rules referred to.
 
 ## Date
 
@@ -24,7 +24,7 @@ The clients decide where a day starts: the macOS app and `tt-desktop` send the l
 - The core accepts any date. Clients reject future dates from their own clock: the desktop apps only offer today, and `tt-cli notes set` checks its local date. The server can't check "future" without trusting a client's idea of today, so it doesn't.
 - Migration 8 adds the STRICT table `daily_notes` with primary key `(task_id, note_date)`, checks for the date form and the text length, and an index by date.
 - The server adds `GET /v1/daily-notes/{date}` and `PUT /v1/daily-notes/{date}/{task_id}`. The protocol version stays at 6, because the change only adds routes and older clients never call them. A client talking to an older server gets a bare 404 and reports that the server needs an update, for the read as well as the save.
-- Notes are not cached in the application or the remote client. A failed note save needs no recovery read. A note request the server answered, with notes or a refusal such as `daily_note_changed`, leaves the state that gates task and tracking writes unchanged, so the bridge doesn't ask for a refresh of other resources. An unreachable server or an invalid response gates later writes until a refresh, as for any other request.
+- Notes are not cached in the application or the remote client. A failed note save needs no recovery read. The bridge doesn't gate later writes after a note failure; see [ADR 0048](0048-let-the-server-refuse-stale-writes.md).
 - Copying for the spreadsheet happens in each desktop client: `task ⇥ rounded duration ⇥ note`, with line breaks joined by `"; "`, tabs turned into spaces and rows separated by line breaks. The rounding is the 15-minute rounding the macOS app already uses for its rounded copy. The format stays in the clients because it is presentation, and both clients test it against the cases below.
 
 ## Copy cases
