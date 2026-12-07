@@ -168,6 +168,15 @@ fn local_split_failures_have_stable_kinds() {
         result["error"],
         "the split time must be earlier than the worklog end"
     );
+    // An invalid split stays general even when its destination is archived.
+    let result = split(
+        &mut bridge,
+        &original,
+        &at_end,
+        Some("later"),
+        Some(archived),
+    );
+    assert_eq!(result["kind"], "general", "{result}");
     assert_eq!(
         bridge
             .application
@@ -285,7 +294,7 @@ fn split_rejects_invalid_arguments_before_writing() {
 
 #[test]
 fn remote_split_round_trips_and_classifies_conflicts() {
-    let server = FixtureServer::start();
+    let mut server = FixtureServer::start();
     let mut writer = open_at(&server.database_path()).unwrap();
     let tasks = writer.application.tasks(TaskOrdering::default());
     let (source, destination) = (tasks[0].task.id(), tasks[1].task.id());
@@ -326,6 +335,10 @@ fn remote_split_round_trips_and_classifies_conflicts() {
         result["error"],
         "a split half must move to a different task"
     );
+
+    server.stop();
+    let result = split(&mut bridge, &original, &timestamp(at(130)), None, None);
+    assert_eq!(result["kind"], "unavailable", "{result}");
 }
 
 #[test]
