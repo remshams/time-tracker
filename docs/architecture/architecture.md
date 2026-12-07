@@ -372,7 +372,13 @@ such as `Features/WorklogCorrection` in both targets.
   (`DailyTotalsStore`), the selected task's history (`WorklogHistoryStore`),
   the connection (`ConnectionStore`) and each dialog's draft. `App/TrackerSync`
   reads tasks, tracking and today's report in one worker job after connecting,
-  after every write, at midnight and on a 30-second poll. `Shared/Theme`
+  after every write, at midnight and on a 30-second poll. Every read on
+  `TrackerGateway` takes a ticket from a `Shared/LatestRequest` slot that the
+  reading store owns, and the ticket drops the answer once a newer read or a
+  reset replaced it or the store is gone. `TrackerSync` resets its slot on a
+  new connection or a new day, so a read for the old source or day never
+  reaches the stores. Writes and `connectTo` answer through plain callbacks.
+  `Shared/Theme`
   follows the Omarchy theme's `colors.toml` and Hyprland's rounding, and the
   views take font sizes, spacing, opacities and fixed sizes from the
   `Shared/Tokens` singleton, which `scripts/omarchy-qml-style.py` enforces
