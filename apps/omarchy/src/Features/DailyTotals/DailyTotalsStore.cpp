@@ -1,6 +1,5 @@
 #include "Features/DailyTotals/DailyTotalsStore.h"
 
-#include <QVariantMap>
 #include <algorithm>
 #include <numeric>
 
@@ -12,6 +11,8 @@
 DailyTotalsStore::DailyTotalsStore(TaskCatalogStore *catalog, TrackingStore *tracking, DisplayClock *clock,
                                    QObject *parent)
     : QObject(parent), catalog_(catalog), tracking_(tracking), clock_(clock) {
+    // Every change of the totals updates the shares in place.
+    connect(this, &DailyTotalsStore::totalsChanged, this, [this] { shares_.setRows(shareRows()); });
     connect(clock_, &DisplayClock::ticked, this, [this] {
         if (report_ && tracking_->running()) {
             emit totalsChanged();
@@ -98,15 +99,12 @@ QList<QPair<QString, qint64>> DailyTotalsStore::ranked() const {
     return rows;
 }
 
-QVariantList DailyTotalsStore::shares() const {
+QList<DayShare> DailyTotalsStore::shareRows() const {
     const QList<QPair<QString, qint64>> rows = ranked();
     const qint64 total = sum(rows);
-    QVariantList result;
+    QList<DayShare> result;
     for (const auto &row : rows) {
-        result.append(QVariantMap{{QStringLiteral("taskId"), row.first},
-                                  {QStringLiteral("colorName"), TaskColor::nameFor(row.first)},
-                                  {QStringLiteral("seconds"), row.second},
-                                  {QStringLiteral("fraction"), static_cast<double>(row.second) / total}});
+        result.append({row.first, TaskColor::nameFor(row.first), row.second, static_cast<double>(row.second) / total});
     }
     return result;
 }

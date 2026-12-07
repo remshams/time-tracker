@@ -2,10 +2,10 @@
 
 #include <QHash>
 #include <QObject>
-#include <QVariantList>
 #include <optional>
 
 #include "Contracts/Models.h"
+#include "Features/DailyTotals/DayShareModel.h"
 
 class DisplayClock;
 class TaskCatalogStore;
@@ -19,7 +19,7 @@ class DailyTotalsStore : public QObject {
     // The totals come from an earlier report because the latest one failed.
     Q_PROPERTY(bool cached READ cached NOTIFY totalsChanged)
     Q_PROPERTY(qint64 totalSeconds READ totalSeconds NOTIFY totalsChanged)
-    Q_PROPERTY(QVariantList shares READ shares NOTIFY totalsChanged)
+    Q_PROPERTY(DayShareModel *shares READ shares CONSTANT)
     Q_PROPERTY(QString leaderTaskId READ leaderTaskId NOTIFY totalsChanged)
     Q_PROPERTY(int leaderPercent READ leaderPercent NOTIFY totalsChanged)
 public:
@@ -34,8 +34,8 @@ public:
     bool known() const { return report_.has_value(); }
     bool cached() const { return cached_; }
     qint64 totalSeconds() const;
-    // [{taskId, colorName, seconds, fraction}] for tasks with time today, largest first.
-    QVariantList shares() const;
+    // The tasks with time today, largest first.
+    DayShareModel *shares() { return &shares_; }
     QString leaderTaskId() const;
     int leaderPercent() const;
 
@@ -48,10 +48,12 @@ signals:
 
 private:
     QList<QPair<QString, qint64>> ranked() const;
+    QList<DayShare> shareRows() const;
 
     TaskCatalogStore *catalog_;
     TrackingStore *tracking_;
     DisplayClock *clock_;
     std::optional<DailyReport> report_;
     bool cached_ = false;
+    DayShareModel shares_;
 };
