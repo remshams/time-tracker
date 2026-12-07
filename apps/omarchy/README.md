@@ -60,4 +60,5 @@ The app is C++ and Qt Quick, built with qmake6. It links the Rust core through t
 - `src/App/` holds the window and the views that combine several features: the sidebar, its task rows, the tracking strip and the status line.
 - `src/App/TrackerSync` reads tasks, tracking and today's totals after connecting, after every write, at midnight and every 30 seconds.
 - `src/Shared/Tokens.qml` holds the font sizes, spacing, opacities and fixed sizes the views use. `bin/lint` rejects number literals for font sizes, spacing, padding, margins, radii and opacities anywhere else. A new QML file in `src/Shared/` also needs a line in `src/Shared/qmldir`.
+- A list that a view shows is a `QAbstractListModel` built on `src/Shared/KeyedListModel.h`, keyed by a stable id like `TaskListModel`, so updates keep unchanged rows and their delegates. `bin/lint` rejects `QVariantList` and `QList<QVariantMap>` properties in `src/Features` and `src/App`.
 - `src/Shared/Theme` reads `~/.local/state/omarchy/current/theme/colors.toml` and reloads it when the theme changes. It reads Hyprland's `decoration:rounding` once at startup.
