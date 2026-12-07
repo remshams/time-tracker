@@ -744,7 +744,7 @@ final class DailyTotalsAppTests: XCTestCase {
         try await fixture.start(resources, rows: [total(firstTask, 10)])
         fixture.scheduler.poll?.fire()
         let report = try await fixture.client.next()
-        report.fail(BridgeFailure(message: "State changed", kind: "unavailable"))
+        report.fail(BridgeFailure(message: "Server unavailable", kind: "unavailable"))
         try await fixture.settled()
         XCTAssertTrue(fixture.features.connection.stale)
         XCTAssertFalse(fixture.trackingAvailability.canStop)
