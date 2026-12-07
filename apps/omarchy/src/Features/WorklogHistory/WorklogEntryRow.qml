@@ -7,16 +7,24 @@ import "../../Shared"
 Item {
     id: row
 
-    required property var modelData
+    required property string rowKey
+    required property string worklogId
+    required property bool running
+    required property bool worklogRunning
+    required property string startLabel
+    required property string endLabel
+    required property var seconds
+    required property var runningOffset
+    required property real from
+    required property real to
     required property int labelWidth
     required property int durationWidth
     property color barColor: theme.accent
     property bool selected: false
     property bool focusedList: false
-    readonly property bool running: modelData.running
-    // The running part ticks with the tracking timer; the model itself rebuilds once a minute.
-    readonly property bool live: running && tracking.runningWorklogId === modelData.worklogId
-    readonly property var seconds: live ? Math.max(0, tracking.elapsedSeconds - modelData.runningOffset) : modelData.seconds
+    // The running part ticks with the tracking timer; the model itself updates once a minute.
+    readonly property bool live: running && tracking.runningWorklogId === worklogId
+    readonly property var shownSeconds: live ? Math.max(0, tracking.elapsedSeconds - runningOffset) : seconds
 
     signal clicked
     signal editTimesRequested
@@ -27,7 +35,7 @@ Item {
     height: Tokens.size.worklogRowHeight
 
     Accessible.role: Accessible.ListItem
-    Accessible.name: qsTr("%1 to %2, %3").arg(modelData.startLabel).arg(modelData.endLabel).arg(format.duration(row.seconds))
+    Accessible.name: qsTr("%1 to %2, %3").arg(startLabel).arg(endLabel).arg(format.duration(row.shownSeconds))
     Accessible.selected: selected
     Accessible.onPressAction: {
         row.clicked()
@@ -60,7 +68,7 @@ Item {
         x: Tokens.spacing.xxLarge
         width: row.labelWidth - Tokens.spacing.medium
         height: parent.height
-        text: row.modelData.startLabel + " – " + row.modelData.endLabel
+        text: row.startLabel + " – " + row.endLabel
         color: row.running ? row.barColor : theme.text
         font.bold: row.running
     }
@@ -83,8 +91,8 @@ Item {
         Rectangle {
             id: bar
             anchors.verticalCenter: parent.verticalCenter
-            x: track.width * row.modelData.from
-            width: Math.max(Tokens.size.minimumBarWidth, track.width * (row.modelData.to - row.modelData.from))
+            x: track.width * row.from
+            width: Math.max(Tokens.size.minimumBarWidth, track.width * (row.to - row.from))
             height: Tokens.size.barHeight
             radius: Math.min(Tokens.radius.small, theme.radius)
             color: row.barColor
@@ -118,7 +126,7 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: Tokens.spacing.xLarge
         anchors.verticalCenter: parent.verticalCenter
-        seconds: row.seconds
+        seconds: row.shownSeconds
         color: row.running ? row.barColor : theme.text
         bold: row.running
     }
@@ -139,7 +147,7 @@ Item {
         }
         MenuItem {
             text: qsTr("Delete")
-            enabled: !row.modelData.worklogRunning
+            enabled: !row.worklogRunning
             onTriggered: row.deleteRequested()
         }
     }

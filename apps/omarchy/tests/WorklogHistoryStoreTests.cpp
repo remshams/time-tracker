@@ -3,6 +3,7 @@
 #include <QTest>
 
 #include "FakeTrackerGateway.h"
+#include "ModelSpy.h"
 #include "Features/TaskCatalog/TaskCatalogStore.h"
 #include "Features/WorklogHistory/WorklogHistoryStore.h"
 #include "TestRegistry.h"
@@ -60,11 +61,11 @@ private slots:
         Fixture f;
         // Started 23:00 local yesterday, so today's part begins one hour into the worklog.
         f.load({log("w1", "2026-11-09T22:00:00.000Z")});
-        const QVariantMap today = f.history.days().first().toMap();
-        QCOMPARE(today.value("runningOffset").toLongLong(), 3600);
-        QCOMPARE(today.value("runningSeconds").toLongLong(), 13 * 3600);
-        const QVariantMap entry = today.value("entries").toList().first().toMap();
-        QCOMPARE(entry.value("runningOffset").toLongLong(), 3600);
+        const auto today = f.history.days().first();
+        QCOMPARE(today.runningOffset, 3600);
+        QCOMPARE(today.runningSeconds, 13 * 3600);
+        const auto &entry = today.entries.first();
+        QCOMPARE(entry.runningOffset, 3600);
     }
 
     void theRunningRowRebuildsTheDaysOncePerMinute() {
@@ -81,17 +82,17 @@ private slots:
     void rowsOfAWorklogPastMidnightHaveTheirOwnKeys() {
         Fixture f;
         f.load({log("w1", "2026-11-09T22:00:00.000Z")});
-        const QVariantList days = f.history.days();
-        const QVariantMap today = days.at(0).toMap();
-        const QVariantMap todayRow = today.value("entries").toList().first().toMap();
-        const QVariantMap yesterdayRow = days.at(1).toMap().value("entries").toList().first().toMap();
-        QCOMPARE(todayRow.value("rowKey").toString(), QStringLiteral("w1@2026-11-10"));
-        QCOMPARE(yesterdayRow.value("rowKey").toString(), QStringLiteral("w1@2026-11-09"));
+        const QList<TimelineDay> days = f.history.days();
+        const auto &today = days.at(0);
+        const auto &todayRow = today.entries.first();
+        const auto &yesterdayRow = days.at(1).entries.first();
+        QCOMPARE(todayRow.rowKey, QStringLiteral("w1@2026-11-10"));
+        QCOMPARE(yesterdayRow.rowKey, QStringLiteral("w1@2026-11-09"));
         // Both rows belong to a running worklog, so neither offers Delete.
-        QVERIFY(todayRow.value("worklogRunning").toBool());
-        QVERIFY(yesterdayRow.value("worklogRunning").toBool());
-        QCOMPARE(today.value("runningWorklogId").toString(), QStringLiteral("w1"));
-        QVERIFY(days.at(1).toMap().value("runningWorklogId").toString().isEmpty());
+        QVERIFY(todayRow.worklogRunning);
+        QVERIFY(yesterdayRow.worklogRunning);
+        QCOMPARE(today.runningWorklogId, QStringLiteral("w1"));
+        QVERIFY(days.at(1).runningWorklogId.isEmpty());
     }
 
     void reloadWithoutASelectionDoesNothing() {
@@ -348,33 +349,31 @@ private slots:
                 log("w2", "2026-11-10T08:00:00.000Z", "2026-11-10T09:30:00.000Z"),
                 log("w3", "2026-11-09T09:00:00.000Z", "2026-11-09T10:00:00.000Z"),
                 log("w4", "2026-11-03T09:00:00.000Z", "2026-11-03T09:10:00.000Z")});
-        const QVariantList days = f.history.days();
+        const QList<TimelineDay> days = f.history.days();
         QCOMPARE(days.size(), 3);
-        const QVariantMap today = days.at(0).toMap();
-        QCOMPARE(today.value("label").toString(), QStringLiteral("Today"));
-        QCOMPARE(today.value("date").toDate(), QDate(2026, 11, 10));
+        const auto &today = days.at(0);
+        QCOMPARE(today.label, QStringLiteral("Today"));
+        QCOMPARE(today.date, QDate(2026, 11, 10));
         // The running worklog counts up to now: one hour. Then 90 minutes.
-        QCOMPARE(today.value("totalSeconds").toLongLong(), 3600 + 5400);
-        QCOMPARE(today.value("entries").toList().size(), 2);
-        const QVariantMap yesterday = days.at(1).toMap();
-        QCOMPARE(yesterday.value("label").toString(), QStringLiteral("Yesterday"));
-        QCOMPARE(yesterday.value("totalSeconds").toLongLong(), 3600);
-        QCOMPARE(yesterday.value("entries").toList().size(), 1);
-        const QVariantMap older = days.at(2).toMap();
-        QCOMPARE(older.value("totalSeconds").toLongLong(), 600);
-        QVERIFY(older.value("label").toString() != QStringLiteral("Today"));
+        QCOMPARE(today.totalSeconds, 3600 + 5400);
+        QCOMPARE(today.entries.size(), 2);
+        const auto &yesterday = days.at(1);
+        QCOMPARE(yesterday.label, QStringLiteral("Yesterday"));
+        QCOMPARE(yesterday.totalSeconds, 3600);
+        QCOMPARE(yesterday.entries.size(), 1);
+        const auto &older = days.at(2);
+        QCOMPARE(older.totalSeconds, 600);
+        QVERIFY(older.label != QStringLiteral("Today"));
     }
 
     void aDayHoldsEntriesOnlyFromItsOwnDate() {
         Fixture f;
         f.load({log("w1", "2026-11-10T08:00:00.000Z", "2026-11-10T09:00:00.000Z"),
                 log("w2", "2026-11-09T08:00:00.000Z", "2026-11-09T09:00:00.000Z")});
-        const QVariantList days = f.history.days();
-        QCOMPARE(days.at(0).toMap().value("entries").toList().first().toMap().value("worklogId").toString(),
-                 QStringLiteral("w1"));
-        QCOMPARE(days.at(1).toMap().value("entries").toList().first().toMap().value("worklogId").toString(),
-                 QStringLiteral("w2"));
-        QCOMPARE(days.at(1).toMap().value("entries").toList().size(), 1);
+        const QList<TimelineDay> days = f.history.days();
+        QCOMPARE(days.at(0).entries.first().worklogId, QStringLiteral("w1"));
+        QCOMPARE(days.at(1).entries.first().worklogId, QStringLiteral("w2"));
+        QCOMPARE(days.at(1).entries.size(), 1);
     }
 
     void entriesCarryLabelsDurationAndAxisPosition() {
@@ -384,44 +383,44 @@ private slots:
         // Local start hours are 12 and 9; the axis keeps its minimum of eight hours.
         QCOMPARE(f.history.axisStartHour(), 9);
         QCOMPARE(f.history.axisEndHour(), 17);
-        const QVariantList entries = f.history.days().first().toMap().value("entries").toList();
-        const QVariantMap running = entries.at(0).toMap();
-        QCOMPARE(running.value("worklogId").toString(), QStringLiteral("w1"));
-        QVERIFY(running.value("running").toBool());
-        QCOMPARE(running.value("startLabel").toString(), QStringLiteral("12:00"));
-        QCOMPARE(running.value("endLabel").toString(), QStringLiteral("now"));
-        QCOMPARE(running.value("seconds").toLongLong(), 3600);
-        QCOMPARE(running.value("from").toDouble(), 0.375);
-        QCOMPARE(running.value("to").toDouble(), 0.5);
-        const QVariantMap closed = entries.at(1).toMap();
-        QVERIFY(!closed.value("running").toBool());
-        QCOMPARE(closed.value("startLabel").toString(), QStringLiteral("09:00"));
-        QCOMPARE(closed.value("endLabel").toString(), QStringLiteral("10:30"));
-        QCOMPARE(closed.value("seconds").toLongLong(), 5400);
-        QCOMPARE(closed.value("from").toDouble(), 0.0);
-        QCOMPARE(closed.value("to").toDouble(), 0.1875);
+        const auto entries = f.history.days().first().entries;
+        const auto &running = entries.at(0);
+        QCOMPARE(running.worklogId, QStringLiteral("w1"));
+        QVERIFY(running.running);
+        QCOMPARE(running.startLabel, QStringLiteral("12:00"));
+        QCOMPARE(running.endLabel, QStringLiteral("now"));
+        QCOMPARE(running.seconds, 3600);
+        QCOMPARE(running.from, 0.375);
+        QCOMPARE(running.to, 0.5);
+        const auto &closed = entries.at(1);
+        QVERIFY(!closed.running);
+        QCOMPARE(closed.startLabel, QStringLiteral("09:00"));
+        QCOMPARE(closed.endLabel, QStringLiteral("10:30"));
+        QCOMPARE(closed.seconds, 5400);
+        QCOMPARE(closed.from, 0.0);
+        QCOMPARE(closed.to, 0.1875);
     }
 
     void aWorklogPastMidnightShowsOnBothDays() {
         Fixture f;
         // 22:00 to 01:00 local: one hour on the 10th, two hours on the 9th.
         f.load({log("w1", "2026-11-09T21:00:00.000Z", "2026-11-10T00:00:00.000Z")});
-        const QVariantList days = f.history.days();
+        const QList<TimelineDay> days = f.history.days();
         QCOMPARE(days.size(), 2);
-        const QVariantMap later = days.at(0).toMap();
-        QCOMPARE(later.value("totalSeconds").toLongLong(), 3600);
-        const QVariantMap morning = later.value("entries").toList().first().toMap();
-        QCOMPARE(morning.value("worklogId").toString(), QStringLiteral("w1"));
-        QCOMPARE(morning.value("startLabel").toString(), QStringLiteral("00:00"));
-        QCOMPARE(morning.value("endLabel").toString(), QStringLiteral("01:00"));
-        QCOMPARE(morning.value("seconds").toLongLong(), 3600);
-        QCOMPARE(morning.value("from").toDouble(), 0.0);
-        const QVariantMap earlier = days.at(1).toMap();
-        QCOMPARE(earlier.value("totalSeconds").toLongLong(), 2 * 3600);
-        const QVariantMap evening = earlier.value("entries").toList().first().toMap();
-        QCOMPARE(evening.value("startLabel").toString(), QStringLiteral("22:00"));
-        QCOMPARE(evening.value("endLabel").toString(), QStringLiteral("24:00"));
-        QCOMPARE(evening.value("to").toDouble(), 1.0);
+        const auto &later = days.at(0);
+        QCOMPARE(later.totalSeconds, 3600);
+        const auto &morning = later.entries.first();
+        QCOMPARE(morning.worklogId, QStringLiteral("w1"));
+        QCOMPARE(morning.startLabel, QStringLiteral("00:00"));
+        QCOMPARE(morning.endLabel, QStringLiteral("01:00"));
+        QCOMPARE(morning.seconds, 3600);
+        QCOMPARE(morning.from, 0.0);
+        const auto &earlier = days.at(1);
+        QCOMPARE(earlier.totalSeconds, 2 * 3600);
+        const auto &evening = earlier.entries.first();
+        QCOMPARE(evening.startLabel, QStringLiteral("22:00"));
+        QCOMPARE(evening.endLabel, QStringLiteral("24:00"));
+        QCOMPARE(evening.to, 1.0);
         // The axis covers both parts: midnight to the end of the day.
         QCOMPARE(f.history.axisStartHour(), 0);
         QCOMPARE(f.history.axisEndHour(), 24);
@@ -431,23 +430,23 @@ private slots:
         Fixture f;
         // The clock is 13:00 local on the 10th; the worklog started at 23:00 local on the 9th.
         f.load({log("w1", "2026-11-09T22:00:00.000Z")});
-        const QVariantList days = f.history.days();
+        const QList<TimelineDay> days = f.history.days();
         QCOMPARE(days.size(), 2);
-        const QVariantMap today = days.at(0).toMap().value("entries").toList().first().toMap();
-        QVERIFY(today.value("running").toBool());
-        QCOMPARE(today.value("endLabel").toString(), QStringLiteral("now"));
-        const QVariantMap yesterday = days.at(1).toMap().value("entries").toList().first().toMap();
-        QVERIFY(!yesterday.value("running").toBool());
-        QCOMPARE(yesterday.value("endLabel").toString(), QStringLiteral("24:00"));
+        const auto &today = days.at(0).entries.first();
+        QVERIFY(today.running);
+        QCOMPARE(today.endLabel, QStringLiteral("now"));
+        const auto &yesterday = days.at(1).entries.first();
+        QVERIFY(!yesterday.running);
+        QCOMPARE(yesterday.endLabel, QStringLiteral("24:00"));
     }
 
     void aWorklogThatEndsBeforeItStartsHasNoLengthAndStaysOnTheAxis() {
         Fixture f;
         f.load({log("w1", "2026-11-10T09:00:00.000Z", "2026-11-09T09:00:00.000Z")});
-        const QVariantMap entry = f.history.days().first().toMap().value("entries").toList().first().toMap();
-        QCOMPARE(entry.value("seconds").toLongLong(), 0);
-        QCOMPARE(entry.value("to").toDouble(), 0.0);
-        QCOMPARE(entry.value("from").toDouble(), 0.0);
+        const auto entry = f.history.days().first().entries.first();
+        QCOMPARE(entry.seconds, 0);
+        QCOMPARE(entry.to, 0.0);
+        QCOMPARE(entry.from, 0.0);
     }
 
     void emptyHistoryUsesTheDefaultAxis() {
@@ -464,9 +463,9 @@ private slots:
         // 09:00 to 09:30 local: the end hour is 10 but the axis keeps eight hours.
         QCOMPARE(f.history.axisStartHour(), 9);
         QCOMPARE(f.history.axisEndHour(), 17);
-        const QVariantMap entry = f.history.days().first().toMap().value("entries").toList().first().toMap();
-        QCOMPARE(entry.value("from").toDouble(), 0.0);
-        QCOMPARE(entry.value("to").toDouble(), 0.0625);
+        const auto entry = f.history.days().first().entries.first();
+        QCOMPARE(entry.from, 0.0);
+        QCOMPARE(entry.to, 0.0625);
     }
 
     void theAxisGrowsToTheLatestEnd() {
@@ -491,7 +490,7 @@ private slots:
         QSignalSpy days(&f.history, &WorklogHistoryStore::daysChanged);
         f.test.advanceTo("2026-11-11T08:00:00.000Z");
         QCOMPARE(days.count(), 1);
-        QCOMPARE(f.history.days().first().toMap().value("label").toString(), QStringLiteral("Yesterday"));
+        QCOMPARE(f.history.days().first().label, QStringLiteral("Yesterday"));
     }
 
     void ticksAnnounceDaysOnlyWhileTheNewestWorklogRuns() {
@@ -511,6 +510,110 @@ private slots:
         days.clear();
         f.test.clock()->tick();
         QCOMPARE(days.count(), 1);
+    }
+
+    // The timeline model
+
+    void theTimelineListsEachDayHeaderBeforeItsEntries() {
+        Fixture f;
+        f.load({log("w1", "2026-11-10T11:00:00.000Z"),
+                log("w2", "2026-11-10T08:00:00.000Z", "2026-11-10T09:30:00.000Z"),
+                log("w3", "2026-11-09T09:00:00.000Z", "2026-11-09T10:00:00.000Z")});
+        WorklogTimelineModel *model = f.history.timeline();
+        QStringList keys;
+        for (int row = 0; row < model->rowCount(); ++row) {
+            keys.append(model->data(model->index(row), WorklogTimelineModel::RowKeyRole).toString());
+        }
+        QCOMPARE(keys, (QStringList{"2026-11-10", "w1@2026-11-10", "w2@2026-11-10", "2026-11-09", "w3@2026-11-09"}));
+        QCOMPARE(model->entryKeys(), (QStringList{"w1@2026-11-10", "w2@2026-11-10", "w3@2026-11-09"}));
+    }
+
+    void theTimelineRowsExposeTheirRoles() {
+        Fixture f;
+        // Started 23:00 local yesterday, so today's part begins one hour into the worklog.
+        f.load({log("w1", "2026-11-09T22:00:00.000Z")});
+        WorklogTimelineModel *model = f.history.timeline();
+        const QModelIndex header = model->index(0);
+        QCOMPARE(model->data(header, WorklogTimelineModel::KindRole).toString(), QStringLiteral("day"));
+        QCOMPARE(model->data(header, WorklogTimelineModel::LabelRole).toString(), QStringLiteral("Today"));
+        QCOMPARE(model->data(header, WorklogTimelineModel::TotalSecondsRole).toLongLong(), 13 * 3600);
+        QCOMPARE(model->data(header, WorklogTimelineModel::RunningWorklogIdRole).toString(), QStringLiteral("w1"));
+        QCOMPARE(model->data(header, WorklogTimelineModel::RunningSecondsRole).toLongLong(), 13 * 3600);
+        QCOMPARE(model->data(header, WorklogTimelineModel::RunningOffsetRole).toLongLong(), 3600);
+        QVERIFY(!model->data(header, WorklogTimelineModel::WorklogIdRole).isValid());
+        const QModelIndex entry = model->index(1);
+        QCOMPARE(model->data(entry, WorklogTimelineModel::KindRole).toString(), QStringLiteral("entry"));
+        QCOMPARE(model->data(entry, WorklogTimelineModel::RowKeyRole).toString(), QStringLiteral("w1@2026-11-10"));
+        QCOMPARE(model->data(entry, WorklogTimelineModel::WorklogIdRole).toString(), QStringLiteral("w1"));
+        QVERIFY(model->data(entry, WorklogTimelineModel::RunningRole).toBool());
+        QVERIFY(model->data(entry, WorklogTimelineModel::WorklogRunningRole).toBool());
+        QCOMPARE(model->data(entry, WorklogTimelineModel::StartLabelRole).toString(), QStringLiteral("00:00"));
+        QCOMPARE(model->data(entry, WorklogTimelineModel::EndLabelRole).toString(), QStringLiteral("now"));
+        QCOMPARE(model->data(entry, WorklogTimelineModel::SecondsRole).toLongLong(), 13 * 3600);
+        QCOMPARE(model->data(entry, WorklogTimelineModel::RunningOffsetRole).toLongLong(), 3600);
+        QCOMPARE(model->data(entry, WorklogTimelineModel::FromRole).toDouble(), 0.0);
+        QCOMPARE(model->data(entry, WorklogTimelineModel::ToRole).toDouble(), 13.0 / 24.0);
+        QVERIFY(!model->data(entry, WorklogTimelineModel::LabelRole).isValid());
+        const QHash<int, QByteArray> names = model->roleNames();
+        QCOMPARE(names.size(), 15);
+        for (const char *name :
+             {"kind", "rowKey", "label", "totalSeconds", "runningWorklogId", "runningSeconds", "runningOffset",
+              "worklogId", "running", "worklogRunning", "startLabel", "endLabel", "seconds", "from", "to"}) {
+            QVERIFY2(names.values().contains(QByteArray(name)), name);
+        }
+    }
+
+    void aReloadWithTheSameWorklogsLeavesTheTimelineAlone() {
+        Fixture f;
+        f.load({log("w1", "2026-11-10T08:00:00.000Z", "2026-11-10T09:00:00.000Z"),
+                log("w2", "2026-11-09T08:00:00.000Z", "2026-11-09T09:00:00.000Z")});
+        ModelSpy spy(f.history.timeline());
+        QSignalSpy keys(f.history.timeline(), &WorklogTimelineModel::entryKeysChanged);
+        f.history.reload();
+        f.gateway.respond("history", page({log("w1", "2026-11-10T08:00:00.000Z", "2026-11-10T09:00:00.000Z"),
+                                           log("w2", "2026-11-09T08:00:00.000Z", "2026-11-09T09:00:00.000Z")}));
+        QVERIFY(spy.rowsKept());
+        QVERIFY(spy.changed.isEmpty());
+        QCOMPARE(keys.count(), 0);
+    }
+
+    void aMinuteOfRunningChangesOnlyTheRunningRowAndItsDay() {
+        Fixture f;
+        // Rows: today's header, the running w1, the closed w2. The axis stays at 09 to 17.
+        f.load(
+            {log("w1", "2026-11-10T11:00:00.000Z"), log("w2", "2026-11-10T08:00:00.000Z", "2026-11-10T09:30:00.000Z")});
+        ModelSpy spy(f.history.timeline());
+        f.test.advanceTo("2026-11-10T12:01:00.000Z");
+        QVERIFY(spy.rowsKept());
+        QCOMPARE(spy.changedRows(), (QList<int>{0, 1}));
+        QCOMPARE(spy.changedRoles(0),
+                 (QList<int>{WorklogTimelineModel::TotalSecondsRole, WorklogTimelineModel::RunningSecondsRole}));
+        QCOMPARE(spy.changedRoles(1), (QList<int>{WorklogTimelineModel::SecondsRole, WorklogTimelineModel::ToRole}));
+    }
+
+    void anOlderPageAppendsRows() {
+        Fixture f;
+        f.load({log("w1", "2026-11-10T08:00:00.000Z", "2026-11-10T09:00:00.000Z")}, "cursor-2");
+        ModelSpy spy(f.history.timeline());
+        QSignalSpy keys(f.history.timeline(), &WorklogTimelineModel::entryKeysChanged);
+        f.history.loadMore();
+        f.gateway.respond("history", page({log("w2", "2026-11-09T08:00:00.000Z", "2026-11-09T09:00:00.000Z")}));
+        QVERIFY(spy.reset.isEmpty());
+        QVERIFY(spy.removed.isEmpty());
+        QVERIFY(spy.moved.isEmpty());
+        // The day header and its entry.
+        QCOMPARE(spy.inserted.count(), 2);
+        QVERIFY(spy.changed.isEmpty());
+        QCOMPARE(keys.count(), 1);
+        QCOMPARE(f.history.timeline()->entryKeys(), (QStringList{"w1@2026-11-10", "w2@2026-11-09"}));
+    }
+
+    void clearingEmptiesTheTimeline() {
+        Fixture f;
+        f.load({log("w1", "2026-11-10T08:00:00.000Z", "2026-11-10T09:00:00.000Z")});
+        f.history.clear();
+        QCOMPARE(f.history.timeline()->rowCount(), 0);
+        QVERIFY(f.history.timeline()->entryKeys().isEmpty());
     }
 
     // Single worklogs
