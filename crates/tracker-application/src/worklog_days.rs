@@ -4,7 +4,7 @@
 //! touches, so a day's total is the sum of its segments. Clients show the
 //! days as they come and don't split or sum worklogs themselves (ADR 0049).
 
-use chrono::{DateTime, Days, NaiveDate, Timelike, Utc};
+use chrono::{DateTime, Days, NaiveDate, Offset, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use tracker_domain::{WorklogId, WorklogTimes};
 
@@ -85,6 +85,18 @@ pub struct HourAxis {
     pub end_hour: u32,
 }
 
+/// An instant whose local date in the time zone lies outside the dates chrono supports.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalDateOutOfRange;
+
+impl std::fmt::Display for LocalDateOutOfRange {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("A timestamp has no local date in this time zone")
+    }
+}
+
+impl std::error::Error for LocalDateOutOfRange {}
+
 /// Groups `worklogs` into local days of `timezone`.
 ///
 /// A running worklog, without an end, ends at `now`. An end before the start
@@ -96,11 +108,12 @@ pub fn group_worklog_days(
     timezone: Tz,
     now: DateTime<Utc>,
     has_older: bool,
-) -> WorklogDays {
-    let mut segments: Vec<WorklogSegment> = worklogs
-        .iter()
-        .flat_map(|(id, times)| worklog_segments(*id, *times, timezone, now))
-        .collect();
+) -> Result<WorklogDays, LocalDateOutOfRange> {
+    let today = local_date(now, timezone)?;
+    let mut segments: Vec<WorklogSegment> = Vec::new();
+    for (id, times) in worklogs {
+        segments.extend(worklog_segments(*id, *times, timezone, now)?);
+    }
     // A stable sort, so segments that start together keep the input order.
     segments.sort_by(|left, right| {
         right
@@ -109,7 +122,6 @@ pub fn group_worklog_days(
             .then(right.start.cmp(&left.start))
     });
     let axis = hour_axis(&segments);
-    let today = local_date(now, timezone);
     let mut days: Vec<WorklogDay> = Vec::new();
     for segment in segments {
         match days.last_mut() {
@@ -128,7 +140,7 @@ pub fn group_worklog_days(
             day.total_seconds = Some(day.segments.iter().map(|segment| segment.seconds).sum());
         }
     }
-    WorklogDays { days, axis }
+    Ok(WorklogDays { days, axis })
 }
 
 /// Splits one worklog at each local midnight.
@@ -137,11 +149,11 @@ fn worklog_segments(
     times: WorklogTimes,
     timezone: Tz,
     now: DateTime<Utc>,
-) -> Vec<WorklogSegment> {
+) -> Result<Vec<WorklogSegment>, LocalDateOutOfRange> {
     let start = times.start();
     let end = times.end().unwrap_or(now).max(start);
-    let first = local_date(start, timezone);
-    let last = local_date(end, timezone);
+    let first = local_date(start, timezone)?;
+    let last = local_date(end, timezone)?;
     // Bounded by the number of dates, so the walk always ends.
     let mut segments: Vec<WorklogSegment> = (0..=(last - first).num_days())
         .filter_map(|offset| {
@@ -176,7 +188,7 @@ fn worklog_segments(
         segment.continues_after = index + 1 < count;
         segment.running = times.is_active() && index + 1 == count;
     }
-    segments
+    Ok(segments)
 }
 
 /// The first instant after `date`, skipping a date the time zone left out.
@@ -187,8 +199,12 @@ fn next_day_start(timezone: Tz, date: NaiveDate) -> Option<DateTime<Utc>> {
         .or_else(|| day_start(timezone, next.succ_opt()?).ok())
 }
 
-fn local_date(at: DateTime<Utc>, timezone: Tz) -> NaiveDate {
-    at.with_timezone(&timezone).date_naive()
+fn local_date(at: DateTime<Utc>, timezone: Tz) -> Result<NaiveDate, LocalDateOutOfRange> {
+    let offset = timezone.offset_from_utc_datetime(&at.naive_utc()).fix();
+    at.naive_utc()
+        .checked_add_offset(offset)
+        .map(|local| local.date())
+        .ok_or(LocalDateOutOfRange)
 }
 
 /// The wall-clock hours of `at` on `date`; an instant on a later date is 24.
@@ -237,6 +253,16 @@ mod tests {
         text.parse().unwrap()
     }
 
+    /// Groups worklogs whose local dates are all in range.
+    fn group(
+        worklogs: &[(WorklogId, WorklogTimes)],
+        timezone: Tz,
+        now: DateTime<Utc>,
+        has_older: bool,
+    ) -> WorklogDays {
+        group_worklog_days(worklogs, timezone, now, has_older).unwrap()
+    }
+
     fn id(tag: u128) -> WorklogId {
         WorklogId::from_uuid(uuid::Uuid::from_u128(tag))
     }
@@ -251,7 +277,7 @@ mod tests {
 
     /// Groups in UTC with the clock at noon on 18 November 2026.
     fn days(worklogs: &[(WorklogId, WorklogTimes)]) -> WorklogDays {
-        group_worklog_days(worklogs, chrono_tz::UTC, at("2026-11-18T12:00:00Z"), false)
+        group(worklogs, chrono_tz::UTC, at("2026-11-18T12:00:00Z"), false)
     }
 
     fn ids(day: &WorklogDay) -> Vec<WorklogId> {
@@ -322,7 +348,7 @@ mod tests {
     #[test]
     fn days_follow_the_time_zone() {
         // 23:30 UTC on the 17th is 00:30 on the 18th in Berlin.
-        let result = group_worklog_days(
+        let result = group(
             &[worklog(
                 1,
                 "2026-11-17T23:30:00Z",
@@ -386,10 +412,10 @@ mod tests {
             worklog(2, "2026-11-17T09:00:00Z", Some("2026-11-17T09:30:00Z")),
         ];
         let now = at("2026-11-18T12:00:00Z");
-        let partial = group_worklog_days(&logs, chrono_tz::UTC, now, true);
+        let partial = group(&logs, chrono_tz::UTC, now, true);
         assert_eq!(totals(&partial), [Some(3600), None]);
         assert_eq!(totals(&days(&logs)), [Some(3600), Some(1800)]);
-        let only_today = group_worklog_days(&logs[..1], chrono_tz::UTC, now, true);
+        let only_today = group(&logs[..1], chrono_tz::UTC, now, true);
         assert_eq!(totals(&only_today), [None]);
     }
 
@@ -483,7 +509,7 @@ mod tests {
 
     #[test]
     fn a_running_worklog_ends_now_and_only_its_last_segment_runs() {
-        let result = group_worklog_days(
+        let result = group(
             &[worklog(1, "2026-11-17T23:10:00Z", None)],
             chrono_tz::UTC,
             at("2026-11-18T00:05:30Z"),
@@ -513,15 +539,15 @@ mod tests {
             worklog(1, "2026-11-17T23:00:00Z", None),
             worklog(2, "2026-11-17T20:00:00Z", Some("2026-11-17T21:00:00Z")),
         ];
-        let before = group_worklog_days(&logs, chrono_tz::UTC, at("2026-11-18T01:00:00Z"), false);
-        let after = group_worklog_days(&logs, chrono_tz::UTC, at("2026-11-18T01:01:00Z"), false);
+        let before = group(&logs, chrono_tz::UTC, at("2026-11-18T01:00:00Z"), false);
+        let after = group(&logs, chrono_tz::UTC, at("2026-11-18T01:01:00Z"), false);
         assert_eq!(totals(&before), [Some(3600), Some(7200)]);
         assert_eq!(totals(&after), [Some(3660), Some(7200)]);
     }
 
     #[test]
     fn a_running_end_before_the_start_is_the_start() {
-        let result = group_worklog_days(
+        let result = group(
             &[worklog(1, "2026-11-18T09:00:00Z", None)],
             chrono_tz::UTC,
             at("2026-11-18T08:00:00Z"),
@@ -555,7 +581,7 @@ mod tests {
         // Berlin moved its clocks back from 03:00 to 02:00 on 25 October 2026.
         let berlin = chrono_tz::Europe::Berlin;
         let now = at("2026-10-25T12:00:00Z");
-        let after = group_worklog_days(
+        let after = group(
             &[worklog(
                 1,
                 "2026-10-25T09:00:00Z",
@@ -569,7 +595,7 @@ mod tests {
         assert_eq!(hours(segment), (10.0, 11.5));
         assert_eq!(segment.seconds, 5400);
         // 02:30 summer time to 02:30 winter time is an hour on the clock's same reading.
-        let repeated = group_worklog_days(
+        let repeated = group(
             &[worklog(
                 1,
                 "2026-10-25T00:30:00Z",
@@ -583,7 +609,7 @@ mod tests {
         assert_eq!(hours(segment), (2.5, 2.5));
         assert_eq!(segment.seconds, 3600);
         // A worklog that ends during the repeated hour, before its own wall-clock start.
-        let backwards = group_worklog_days(
+        let backwards = group(
             &[worklog(
                 1,
                 "2026-10-25T00:50:00Z",
@@ -608,7 +634,7 @@ mod tests {
             // 28 March 22:00 to 30 March 01:00 local; 29 March has 23 hours.
             ("2026-03-28T21:00:00Z", "2026-03-29T23:00:00Z", 23 * 3600),
         ] {
-            let result = group_worklog_days(
+            let result = group(
                 &[worklog(1, start, Some(end))],
                 berlin,
                 at("2026-11-18T12:00:00Z"),
@@ -623,7 +649,7 @@ mod tests {
     #[test]
     fn a_date_the_time_zone_skipped_has_no_day() {
         // Samoa skipped 30 December 2011: 23:00 on the 29th was followed by 00:00 on the 31st.
-        let result = group_worklog_days(
+        let result = group(
             &[worklog(
                 1,
                 "2011-12-30T09:00:00Z",
@@ -642,7 +668,7 @@ mod tests {
     #[test]
     fn the_running_segment_carries_its_offset_for_a_live_timer() {
         // 22:00 UTC is 23:00 in Berlin, so today's segment starts an hour into the worklog.
-        let result = group_worklog_days(
+        let result = group(
             &[worklog(1, "2026-11-09T22:00:00Z", None)],
             chrono_tz::Europe::Berlin,
             at("2026-11-10T12:00:00Z"),
@@ -662,7 +688,7 @@ mod tests {
         // Half a second before midnight, so yesterday's part is shorter than a second.
         let start = at("2026-11-17T23:59:59.500Z");
         let now = at("2026-11-18T00:00:00.600Z");
-        let result = group_worklog_days(
+        let result = group(
             &[(id(1), WorklogTimes::new(start, None))],
             chrono_tz::UTC,
             now,
@@ -676,6 +702,52 @@ mod tests {
             total, elapsed,
             "the segments add up to the worklog's whole seconds"
         );
+    }
+
+    #[test]
+    fn an_instant_whose_local_date_is_out_of_range_is_an_error() {
+        let tokyo = chrono_tz::Asia::Tokyo;
+        let last = at("+262142-12-31T23:59:59Z");
+        let today = at("2026-11-18T12:00:00Z");
+        assert_eq!(
+            group_worklog_days(&[], tokyo, last, false),
+            Err(LocalDateOutOfRange),
+            "now"
+        );
+        let ends_last = worklog(1, "2026-11-18T09:00:00Z", Some("+262142-12-31T23:59:59Z"));
+        assert_eq!(
+            group_worklog_days(&[ends_last], tokyo, today, false),
+            Err(LocalDateOutOfRange),
+            "a worklog's end"
+        );
+        let starts_first = (
+            id(2),
+            WorklogTimes::new(DateTime::<Utc>::MIN_UTC, Some(today)),
+        );
+        assert_eq!(
+            group_worklog_days(&[starts_first], chrono_tz::America::New_York, today, false),
+            Err(LocalDateOutOfRange),
+            "a worklog's start"
+        );
+    }
+
+    #[test]
+    fn the_range_error_names_the_problem() {
+        assert_eq!(
+            LocalDateOutOfRange.to_string(),
+            "A timestamp has no local date in this time zone"
+        );
+    }
+
+    #[test]
+    fn a_worklog_on_the_last_supported_date_has_one_day() {
+        let result = group(
+            &[worklog(1, "+262142-12-31T22:00:00Z", None)],
+            chrono_tz::UTC,
+            at("+262142-12-31T23:00:00Z"),
+            false,
+        );
+        assert_eq!(totals(&result), [Some(3600)]);
     }
 
     #[test]
