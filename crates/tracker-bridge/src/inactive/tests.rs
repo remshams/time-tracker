@@ -205,7 +205,6 @@ fn local_confirmation_rechecks_candidates_and_consumes_failed_preview() {
     let failure = archive(&mut bridge, 14, as_of);
     assert!(failure.get("error").is_some(), "{failure}");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
     assert_eq!(
         archive(&mut bridge, 14, as_of)["error"],
         "Load an archive preview before confirming"
@@ -332,7 +331,6 @@ fn unavailable_preview_and_confirmation_invalidate_context_and_preserve_confirme
         assert_eq!(failure["kind"], "unavailable");
         // A refused connection never delivers the confirmation, so it stays certain.
         assert_eq!(failure["uncertain"], false);
-        assert_eq!(failure["requiresRefresh"], true);
         assert_eq!(test_resource_values(&bridge.application), before);
         assert_eq!(
             archive(&mut bridge, 14, as_of)["error"],

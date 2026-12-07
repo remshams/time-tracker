@@ -20,7 +20,6 @@ pub(crate) use tracker_client::InactivePreview;
 pub(crate) struct Backend {
     application: TrackerBackend,
     runtime: Runtime,
-    requires_refresh: bool,
 }
 
 #[derive(Debug)]
@@ -28,7 +27,6 @@ pub(crate) struct BridgeError {
     pub message: String,
     pub kind: &'static str,
     pub uncertain: bool,
-    pub requires_refresh: bool,
 }
 
 impl From<String> for BridgeError {
@@ -37,14 +35,12 @@ impl From<String> for BridgeError {
             message,
             kind: "general",
             uncertain: false,
-            requires_refresh: false,
         }
     }
 }
 
 impl Backend {
     fn new(application: TrackerBackend) -> Result<Self, String> {
-        let requires_refresh = application.is_remote();
         let runtime = Builder::new_current_thread()
             .enable_all()
             .build()
@@ -52,7 +48,6 @@ impl Backend {
         Ok(Self {
             application,
             runtime,
-            requires_refresh,
         })
     }
 
@@ -82,9 +77,9 @@ impl Backend {
 
     /// Refreshes the task catalog and tracking state together.
     pub fn refresh_resources(&mut self) -> Result<(), BridgeError> {
-        let result = self.runtime.block_on(self.application.refresh_task_list());
-        self.record_refresh(&result);
-        result.map_err(refresh_error)
+        self.runtime
+            .block_on(self.application.refresh_task_list())
+            .map_err(refresh_error)
     }
 
     /// Refreshes the task list with totals and returns the report's canonical cutoff.
@@ -94,22 +89,17 @@ impl Backend {
         end: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> Result<super::ReportJson, BridgeError> {
-        let result = self.runtime.block_on(
-            self.application
-                .refresh_task_list_with_totals(start, end, now),
-        );
-        self.record_refresh(&result);
-        let report = result.map_err(refresh_error)?;
+        let report = self
+            .runtime
+            .block_on(
+                self.application
+                    .refresh_task_list_with_totals(start, end, now),
+            )
+            .map_err(refresh_error)?;
         Ok(super::ReportJson {
             rows: report_rows(&report)?,
             now: super::timestamp(report.now),
         })
-    }
-
-    fn record_refresh<T>(&mut self, result: &Result<T, RefreshError>) {
-        if self.application.is_remote() {
-            self.requires_refresh = result.is_err();
-        }
     }
 
     #[cfg(test)]
@@ -127,32 +117,7 @@ impl Backend {
         self.application.search_active_tasks(query)
     }
 
-    fn check_write(&self) -> Result<(), BridgeError> {
-        if self.application.is_remote()
-            && (self.requires_refresh
-                || self
-                    .application
-                    .remote_application()
-                    .is_some_and(|application| application.last_failure().is_some()))
-        {
-            return Err(BridgeError {
-                message: "Refresh server state before changing tracker state".into(),
-                kind: "unavailable",
-                uncertain: false,
-                requires_refresh: true,
-            });
-        }
-        Ok(())
-    }
-
-    fn record_write_completion(&mut self) {
-        self.requires_refresh |= self
-            .application
-            .remote_application()
-            .is_some_and(|application| application.last_failure().is_some());
-    }
-
-    fn operation_error(&mut self, error: ApplicationError, write: bool) -> BridgeError {
+    fn operation_error(&self, error: ApplicationError, write: bool) -> BridgeError {
         if !self.application.is_remote() {
             return local_error(error);
         }
@@ -164,19 +129,17 @@ impl Backend {
                 .remote_application()
                 .is_some_and(|application| application.last_write_attempted())
             && matches!(kind, "unavailable" | "protocol");
-        self.requires_refresh |= write || matches!(kind, "unavailable" | "protocol");
         BridgeError {
             message: failure.message().to_owned(),
             kind,
             uncertain,
-            requires_refresh: self.requires_refresh,
         }
     }
 
     /// Maps a failed remote worklog write, keeping the operation's own kind
     /// when `kind` recognizes the failure.
     fn remote_write_error(
-        &mut self,
+        &self,
         error: ApplicationError,
         kind: fn(&ApplicationError) -> Option<&'static str>,
     ) -> BridgeError {
@@ -188,13 +151,12 @@ impl Backend {
         mapped
     }
 
-    fn task_operation_error(&mut self, error: ApplicationError) -> BridgeError {
+    fn task_operation_error(&self, error: ApplicationError) -> BridgeError {
         let kind = task_operation_error_kind(&error);
         let mut mapped = self.operation_error(error, true);
         if kind == "conflict" {
             mapped.kind = kind;
             mapped.uncertain = false;
-            mapped.requires_refresh = true;
         }
         mapped
     }
@@ -204,11 +166,9 @@ impl Backend {
         name: TaskName,
         occurred_at: DateTime<Utc>,
     ) -> Result<Task, BridgeError> {
-        self.check_write()?;
         let result = self
             .runtime
             .block_on(self.application.create_task(name, occurred_at));
-        self.record_write_completion();
         result.map_err(|error| self.operation_error(error, true))
     }
 
@@ -219,7 +179,6 @@ impl Backend {
         name: TaskName,
         occurred_at: DateTime<Utc>,
     ) -> Result<Task, BridgeError> {
-        self.check_write()?;
         let result = self
             .runtime
             .block_on(self.application.rename_task_with_expected_name(
@@ -228,7 +187,6 @@ impl Backend {
                 name,
                 occurred_at,
             ));
-        self.record_write_completion();
         result.map_err(|error| self.task_operation_error(error))
     }
 
@@ -239,11 +197,9 @@ impl Backend {
         task_id: TaskId,
         occurred_at: DateTime<Utc>,
     ) -> Result<SetActiveTaskOutcome, BridgeError> {
-        self.check_write()?;
         let result = self
             .runtime
             .block_on(self.application.set_active_task(task_id, occurred_at));
-        self.record_write_completion();
         result.map_err(|error| self.operation_error(error, true))
     }
 
@@ -252,11 +208,9 @@ impl Backend {
         worklog_id: WorklogId,
         occurred_at: DateTime<Utc>,
     ) -> Result<ClearActiveTaskOutcome, BridgeError> {
-        self.check_write()?;
         let result = self
             .runtime
             .block_on(self.application.clear_active_task(worklog_id, occurred_at));
-        self.record_write_completion();
         result.map_err(|error| self.operation_error(error, true))
     }
 
@@ -281,18 +235,14 @@ impl Backend {
         &mut self,
         preview: InactivePreview,
     ) -> Result<usize, BridgeError> {
-        self.check_write()?;
         let result = self
             .runtime
             .block_on(self.application.archive_inactive_tasks(preview));
-        self.record_write_completion();
         result.map_err(|error| {
             if self.application.is_remote() {
                 self.operation_error(error, true)
             } else {
-                let mut mapped = local_archive_error(error);
-                mapped.requires_refresh = true;
-                mapped
+                local_archive_error(error)
             }
         })
     }
@@ -310,7 +260,6 @@ impl Backend {
             replacement,
             occurred_at,
         ));
-        self.record_write_completion();
         result.map_err(|error| {
             if !self.application.is_remote() {
                 return correction_error(error);
@@ -332,7 +281,6 @@ impl Backend {
             expected,
             destination_task_id,
         ));
-        self.record_write_completion();
         result.map_err(|error| self.move_error(error, destination_task_id))
     }
 
@@ -351,7 +299,6 @@ impl Backend {
             movement,
             occurred_at,
         ));
-        self.record_write_completion();
         // A split reports failures with the move error kinds on purpose, so both apps handle
         // split and move failures the same way.
         result.map_err(|error| match movement {
@@ -378,7 +325,6 @@ impl Backend {
                 self.application
                     .delete_completed_worklog(id, expected_task_id, expected),
             );
-        self.record_write_completion();
         result.map_err(|error| {
             if !self.application.is_remote() {
                 return deletion_error(error);
@@ -387,7 +333,7 @@ impl Backend {
         })
     }
 
-    fn move_error(&mut self, error: ApplicationError, destination: TaskId) -> BridgeError {
+    fn move_error(&self, error: ApplicationError, destination: TaskId) -> BridgeError {
         if !self.application.is_remote() {
             return local_move_error(&self.application, error, destination);
         }
@@ -422,12 +368,10 @@ impl Backend {
         task_id: TaskId,
         occurred_at: DateTime<Utc>,
     ) -> Result<SetActiveTaskOutcome, BridgeError> {
-        self.check_write()?;
         let result = self.runtime.block_on(
             self.application
                 .start_tracking_if_idle(task_id, occurred_at),
         );
-        self.record_write_completion();
         result.map_err(|error| self.operation_error(error, true))
     }
 
@@ -438,7 +382,6 @@ impl Backend {
         expected: Option<WorklogId>,
         occurred_at: DateTime<Utc>,
     ) -> Result<SetActiveTaskOutcome, BridgeError> {
-        self.check_write()?;
         let result = self
             .runtime
             .block_on(self.application.set_active_task_with_expected_active(
@@ -446,7 +389,6 @@ impl Backend {
                 expected,
                 occurred_at,
             ));
-        self.record_write_completion();
         result.map_err(|error| {
             if !self.application.is_remote()
                 && matches!(error, ApplicationError::TrackingStateChanged)
@@ -455,7 +397,6 @@ impl Backend {
                     message: "Tracking state changed. Refresh and retry.".into(),
                     kind: "conflict",
                     uncertain: false,
-                    requires_refresh: true,
                 }
             } else {
                 self.operation_error(error, true)
@@ -492,9 +433,8 @@ impl Backend {
 
     /// Maps a daily note failure. A changed note asks the client to reload
     /// the notes, and a remote write that may have reached the server is
-    /// uncertain. Only an unreachable server or an invalid response asks for
-    /// a refresh of the other resources, as for any other request.
-    fn daily_note_error(&mut self, error: ApplicationError, write: bool) -> BridgeError {
+    /// uncertain.
+    fn daily_note_error(&self, error: ApplicationError, write: bool) -> BridgeError {
         let failure = error.failure();
         let kind = match (failure.source(), failure.category()) {
             (_, ApplicationFailureCategory::DailyNoteChanged) => "note_changed",
@@ -509,12 +449,10 @@ impl Backend {
                 .application
                 .remote_application()
                 .is_some_and(|application| application.last_write_attempted());
-        self.requires_refresh |= remote_failure;
         BridgeError {
             message: failure.message().to_owned(),
             kind,
             uncertain,
-            requires_refresh: remote_failure,
         }
     }
 
@@ -526,7 +464,7 @@ impl Backend {
         self.runtime
             .block_on(self.application.worklogs_for_task(task_id, cursor))
     }
-    pub fn history_error(&mut self, error: ApplicationError) -> BridgeError {
+    pub fn history_error(&self, error: ApplicationError) -> BridgeError {
         self.operation_error(error, false)
     }
 
@@ -536,37 +474,31 @@ impl Backend {
         expected_name: TaskName,
         at: DateTime<Utc>,
     ) -> Result<Task, BridgeError> {
-        self.check_write()?;
         let result = self
             .runtime
             .block_on(
                 self.application
                     .archive_task_with_expected_name(id, &expected_name, at),
             );
-        self.record_write_completion();
         result.map_err(|error| self.archive_operation_error(error))
     }
 
     pub fn unarchive_task(&mut self, id: TaskId, at: DateTime<Utc>) -> Result<Task, BridgeError> {
-        self.check_write()?;
         let result = self
             .runtime
             .block_on(self.application.unarchive_task(id, at));
-        self.record_write_completion();
         result.map_err(|error| self.archive_operation_error(error))
     }
 
-    fn archive_operation_error(&mut self, error: ApplicationError) -> BridgeError {
+    fn archive_operation_error(&self, error: ApplicationError) -> BridgeError {
         if !self.application.is_remote() {
             return local_archive_error(error);
         }
-        self.requires_refresh = true;
         let mut mapped = archive_error(&error);
         mapped.uncertain &= self
             .application
             .remote_application()
             .is_some_and(|application| application.last_write_attempted());
-        mapped.requires_refresh = true;
         mapped
     }
 }
@@ -591,7 +523,6 @@ fn remote_read_error(error: RemoteError) -> BridgeError {
         message: error.to_string(),
         kind: remote_error_kind(&error),
         uncertain: false,
-        requires_refresh: true,
     }
 }
 fn refresh_error(error: RefreshError) -> BridgeError {
@@ -629,7 +560,6 @@ fn local_error(error: ApplicationError) -> BridgeError {
     let mut mapped: BridgeError = error.failure().message().to_owned().into();
     if error.failure().category() == ApplicationFailureCategory::TaskChanged {
         mapped.kind = "conflict";
-        mapped.requires_refresh = true;
     }
     mapped
 }
@@ -639,15 +569,15 @@ fn local_move_error(
     error: ApplicationError,
     destination_task_id: TaskId,
 ) -> BridgeError {
+    let recovery_failed = error.failure().recovery_failed();
     let mut mapped = move_error(error);
     if mapped.kind == "general"
-        && !mapped.requires_refresh
+        && !recovery_failed
         && application
             .task(destination_task_id)
             .is_none_or(|task| task.is_archived())
     {
         mapped.kind = "destination_unavailable";
-        mapped.requires_refresh = true;
     }
     mapped
 }
@@ -676,8 +606,6 @@ fn archive_error(error: &ApplicationError) -> BridgeError {
                 ApplicationFailureSource::RemoteUnavailable
                     | ApplicationFailureSource::RemoteProtocol
             ),
-        requires_refresh: failure.recovery_failed()
-            || matches!(kind, "conflict" | "task_active" | "task_not_found"),
     }
 }
 
@@ -695,7 +623,6 @@ fn correction_error(error: ApplicationError) -> BridgeError {
         message: error.failure().message().to_owned(),
         kind,
         uncertain: false,
-        requires_refresh: kind == "worklog_changed",
     }
 }
 
@@ -715,7 +642,6 @@ fn deletion_error(error: ApplicationError) -> BridgeError {
         message: failure.message().to_owned(),
         kind: kind.unwrap_or("general"),
         uncertain: false,
-        requires_refresh: failure.recovery_failed() || kind.is_some(),
     }
 }
 
@@ -735,13 +661,6 @@ fn move_error(error: ApplicationError) -> BridgeError {
         message: failure.message().to_owned(),
         kind: move_error_kind(&error).unwrap_or("general"),
         uncertain: false,
-        requires_refresh: failure.recovery_failed()
-            || matches!(
-                failure.category(),
-                ApplicationFailureCategory::WorklogNotFound
-                    | ApplicationFailureCategory::WorklogChanged
-                    | ApplicationFailureCategory::TaskNotFound
-            ),
     }
 }
 
@@ -820,7 +739,6 @@ mod archive_mapping_tests {
                     );
             let mapped = archive_error(&error);
             assert_eq!(mapped.kind, kind);
-            assert!(mapped.requires_refresh);
             assert!(mapped.uncertain);
         }
         let storage = ApplicationError::TaskRecovery(RepositoryError::Backend {
@@ -828,14 +746,12 @@ mod archive_mapping_tests {
         });
         let mapped = local_archive_error(storage);
         assert_eq!(mapped.kind, "general");
-        assert!(mapped.requires_refresh);
         assert!(mapped.uncertain);
         let write_failure =
             local_archive_error(ApplicationError::Repository(RepositoryError::Backend {
                 message: "write failed".into(),
             }));
         assert_eq!(write_failure.kind, "general");
-        assert!(!write_failure.requires_refresh);
         assert!(!write_failure.uncertain);
         for (error, kind) in [
             (

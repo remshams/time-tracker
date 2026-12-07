@@ -278,8 +278,6 @@ fn remote_mode_uses_only_server_tasks_and_preserves_click_timestamps() {
     let unloaded = client.task_list(false);
     assert!(unloaded.0["data"].is_null());
     assert!(unloaded.1["data"].is_null());
-    let disconnected = client.start("00000000-0000-0000-0000-000000000001", at());
-    assert_eq!(disconnected["requiresRefresh"], true);
     let resources = client.task_list(true);
     let tasks = resources.0["data"]["value"].as_array().unwrap();
     let first = tasks[0]["id"].as_str().unwrap();
@@ -319,10 +317,6 @@ fn remote_mode_uses_only_server_tasks_and_preserves_click_timestamps() {
 fn remote_creation_persists_client_ids_timestamps_and_preserves_tracking() {
     let server = Server::start();
     let mut client = Client::open(&server.endpoint());
-    assert_eq!(
-        client.create("Before refresh", at())["requiresRefresh"],
-        true
-    );
     let initial = client.task_list(true);
     let active = client.start(initial.0["data"]["value"][0]["id"].as_str().unwrap(), at());
     let created = client.create("  Server project 🛠  ", at() + Duration::seconds(5));
@@ -424,9 +418,7 @@ fn uncertain_creation_recovers_the_same_id_after_polling_or_retries_the_original
             client.task_list(true);
             let failed = client.create("Recovery project", at());
             assert_eq!(failed["uncertain"], true, "{failure}: {failed}");
-            assert_eq!(failed["requiresRefresh"], true);
             let first = requests.lock().unwrap()[0].clone();
-            assert_eq!(client.create("Recovery project", at())["uncertain"], false);
             client.task_list(true);
             *recovered.lock().unwrap() = true;
             let count = requests.lock().unwrap().len();
@@ -532,11 +524,6 @@ fn remote_rename_conflicts_and_outages_require_reconciliation_without_changing_c
     let conflict = first.rename(id, "Updated name", Utc::now());
     assert_eq!(conflict["kind"], "conflict", "{conflict}");
     assert_eq!(conflict["uncertain"], false);
-    assert_eq!(conflict["requiresRefresh"], true);
-    assert_eq!(
-        first.rename(id, "Updated name", Utc::now())["requiresRefresh"],
-        true
-    );
     first.task_list(true);
     let renamed = first.rename(id, "Updated name", Utc::now());
     assert!(renamed.get("error").is_none(), "{renamed}");
@@ -545,13 +532,46 @@ fn remote_rename_conflicts_and_outages_require_reconciliation_without_changing_c
     let offline = first.rename(id, "Offline name", Utc::now());
     assert_eq!(offline["kind"], "unavailable");
     assert_eq!(offline["uncertain"], false);
-    assert_eq!(offline["requiresRefresh"], true);
     assert_eq!(first.task_list(false), confirmed);
     assert_eq!(
         first.rename(id, "Offline name", Utc::now())["uncertain"],
         false
     );
     assert_eq!(first.task_list(true).0["kind"], "unavailable");
+}
+
+/// The bridge keeps no write gate (ADR 0048): after a failed write, the next
+/// write goes to the server, which refuses it only when the reviewed values are stale.
+#[test]
+fn after_an_unreachable_server_the_server_refuses_stale_writes_instead_of_the_bridge() {
+    let mut server = Server::start();
+    let address = server.address;
+    let mut first = Client::open(&server.endpoint());
+    let mut second = Client::open(&server.endpoint());
+    let initial = first.task_list(true);
+    second.task_list(true);
+    let id = initial.0["data"]["value"][0]["id"].as_str().unwrap();
+    server.stop();
+    let offline = first.rename(id, "Offline name", Utc::now());
+    assert_eq!(offline["kind"], "unavailable", "{offline}");
+
+    let directory = std::mem::replace(&mut server.directory, TempDir::new().unwrap());
+    let _server = Server::with_database(directory, address);
+    let concurrent = second.rename(id, "Other client name", Utc::now());
+    assert!(concurrent.get("error").is_none(), "{concurrent}");
+    let stale = first.rename(id, "Updated name", Utc::now());
+    assert_eq!(stale["kind"], "conflict", "{stale}");
+    assert_eq!(stale["error"], "Task changed in another client", "{stale}");
+    // The conflict reloaded the task, so the reviewed name is current again.
+    let renamed = first.rename(id, "Updated name", Utc::now());
+    assert_eq!(renamed["data"]["task"]["name"], "Updated name", "{renamed}");
+    let created = first.create("After the outage", Utc::now());
+    assert_eq!(
+        created["data"]["task"]["name"], "After the outage",
+        "{created}"
+    );
+    let started = first.start(id, Utc::now());
+    assert!(started["data"]["active"]["id"].is_string(), "{started}");
 }
 
 #[test]
@@ -593,14 +613,12 @@ fn remote_rename_rejects_inconsistent_result_names_and_invalid_receipts() {
         let rejected = client.rename(&id, "Updated", at());
         assert_eq!(rejected["kind"], "protocol", "{failure}: {rejected}");
         assert_eq!(rejected["uncertain"], true);
-        assert_eq!(rejected["requiresRefresh"], true);
-        assert_eq!(client.rename(&id, "Updated", at())["uncertain"], false);
         assert!(client.task_list(true).0.get("error").is_none());
     }
 }
 
 #[test]
-fn stale_remote_writes_require_refresh_and_never_stop_another_clients_timer() {
+fn stale_remote_writes_never_stop_another_clients_timer() {
     let server = Server::start();
     let mut first = Client::open(&server.endpoint());
     let mut second = Client::open(&server.endpoint());
@@ -619,14 +637,6 @@ fn stale_remote_writes_require_refresh_and_never_stop_another_clients_timer() {
     );
     assert_eq!(rejected["kind"], "conflict", "{rejected}");
     assert_eq!(rejected["uncertain"], false);
-    assert_eq!(rejected["requiresRefresh"], true);
-    assert_eq!(
-        first.start(
-            tasks[0]["id"].as_str().unwrap(),
-            at() + Duration::seconds(11)
-        )["requiresRefresh"],
-        true
-    );
     assert_eq!(
         first.task_list(true).1["data"]["value"],
         switched["data"]["active"]
@@ -654,7 +664,6 @@ fn start_never_switches_a_timer_learned_from_history_but_not_rendered_yet() {
     first.history(first_task, None);
     let rejected = first.start_if_active(second_task, None, at() + Duration::seconds(1));
     assert_eq!(rejected["kind"], "conflict", "{rejected}");
-    assert_eq!(rejected["requiresRefresh"], true);
     assert_eq!(
         second.task_list(true).1["data"]["value"],
         started["data"]["active"]
@@ -689,7 +698,6 @@ fn unavailable_server_keeps_confirmed_cache_and_blocks_writes_without_local_fall
     let failure = client.start(task, at());
     assert_eq!(failure["kind"], "unavailable", "{failure}");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
     assert_eq!(client.task_list(false), resources);
     assert_eq!(client.task_list(true).0["kind"], "unavailable");
     assert_eq!(client.start(task, at())["uncertain"], false);
@@ -719,7 +727,6 @@ fn incompatible_health_protocol_is_reported_before_loading_resources() {
     let failure = client.task_list(true).0;
     assert_eq!(failure["kind"], "protocol", "{failure}");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
     assert!(client.task_list(false).0["data"].is_null());
 }
 
@@ -741,10 +748,6 @@ fn failed_write_response_remains_uncertain_after_a_successful_recovery_read() {
     let failure = client.start("00000000-0000-0000-0000-000000000001", at());
     assert_eq!(failure["kind"], "unavailable", "{failure}");
     assert_eq!(failure["uncertain"], true);
-    assert_eq!(failure["requiresRefresh"], true);
-    let blocked = client.start("00000000-0000-0000-0000-000000000001", at());
-    assert_eq!(blocked["uncertain"], false);
-    assert_eq!(blocked["requiresRefresh"], true);
 }
 
 #[test]
@@ -917,7 +920,6 @@ fn reviewed_task_names_guard_local_and_remote_c_commands_against_a_second_writer
                     "remote={remote}, rename={rename}: {rejected}"
                 );
                 assert_eq!(rejected["uncertain"], false);
-                assert_eq!(rejected["requiresRefresh"], true);
                 let stored =
                     TrackerApplication::load(SqliteRepository::open(server.path()).unwrap())
                         .unwrap();
@@ -1005,11 +1007,7 @@ fn rejected_reviewed_task_commands_remain_conflicts_when_recovery_reads_fail() {
                 "rename={rename}, unavailable={unavailable}: {failure}"
             );
             assert_eq!(failure["uncertain"], false);
-            assert_eq!(failure["requiresRefresh"], true);
             assert_eq!(client.task_list(false), confirmed);
-            let blocked = client.reviewed_task_command(&id, "Reviewed name", rename);
-            assert_eq!(blocked["requiresRefresh"], true);
-            assert_eq!(blocked["uncertain"], false);
             assert_eq!(requests.lock().unwrap().len(), 1);
             assert_eq!(
                 requests.lock().unwrap()[0]["action"],

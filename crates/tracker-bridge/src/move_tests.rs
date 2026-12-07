@@ -159,7 +159,6 @@ fn stale_source_times_missing_rows_overlap_and_unavailable_destination_are_class
         let result = move_to(&mut bridge, expected, destination);
         assert_eq!(result["kind"], "worklog_changed");
         assert_eq!(result["uncertain"], false);
-        assert_eq!(result["requiresRefresh"], true);
     }
     let missing = Worklog::new(
         WorklogId::generate(),
@@ -340,7 +339,6 @@ fn remote_moves_succeed_after_an_unrelated_write_keep_original_guards_and_candid
     let failure = move_to(&mut second, &original, tasks[2].task.id());
     assert_eq!(failure["kind"], "worklog_changed");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
     let latest = first
         .application
         .worklogs_for_task(destination, None)
@@ -465,7 +463,6 @@ fn remote_move_rejects_wrong_identity_destination_times_and_invalid_receipts() {
             let failure = move_to(&mut bridge, &original, destination);
             assert_eq!(failure["kind"], "protocol", "{index}: {failure}");
             assert_eq!(failure["uncertain"], true);
-            assert_eq!(failure["requiresRefresh"], true);
             assert!(failure.get("data").is_none());
         }
         let server = mock_server(initial.clone(), baseline);
@@ -552,7 +549,6 @@ fn remote_move_sends_original_task_and_microsecond_times_and_classifies_failures
         let failure = move_to(&mut bridge, &original, tasks[1].task.id());
         assert_eq!(failure["kind"], kind, "{failure}");
         assert_eq!(failure["uncertain"], uncertain);
-        assert_eq!(failure["requiresRefresh"], true);
         let received = received.lock().unwrap();
         let (id, body) = received.as_ref().unwrap();
         assert_eq!(id, &original.id().to_string());
@@ -579,7 +575,6 @@ fn remote_move_connection_failure_is_certain_and_does_not_write() {
     let failure = move_to(&mut bridge, &original, tasks[1].task.id());
     assert_eq!(failure["kind"], "unavailable");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(failure["requiresRefresh"], true);
     assert_eq!(
         writer
             .application
@@ -604,7 +599,6 @@ fn remote_move_classifies_archived_and_missing_destination_from_recovered_resour
         let result = move_to(&mut bridge, &original, destination);
         assert_eq!(result["kind"], "destination_unavailable", "{result}");
         assert_eq!(result["uncertain"], false);
-        assert_eq!(result["requiresRefresh"], true);
     }
     assert_eq!(
         writer
@@ -702,7 +696,6 @@ fn remote_move_failed_recovery_keeps_uncertain_transport_error() {
     let failure = move_to(&mut bridge, &original, tasks[1].task.id());
     assert_eq!(failure["kind"], "unavailable");
     assert_eq!(failure["uncertain"], true);
-    assert_eq!(failure["requiresRefresh"], true);
 }
 
 #[test]
