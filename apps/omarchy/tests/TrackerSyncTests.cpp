@@ -298,12 +298,12 @@ private slots:
         f.sync.refresh();
         f.connection.applyDraft();
         f.gateway.respond("connectTo", BridgeReply::success());
+        // The new source is read at once, before the old read answers.
+        QCOMPARE(f.gateway.count("refreshOverview"), 2);
         f.answer(overview(worklogJson("w1", "a", "2026-11-10T11:00:00.000Z")));
         QVERIFY(!f.catalog.loaded());
         QVERIFY(!f.tracking.known());
         QVERIFY(!f.totals.known());
-        // The new source was read at once, without waiting for the old read.
-        QCOMPARE(f.gateway.count("refreshOverview"), 2);
         f.answer(overview());
         QVERIFY(f.catalog.loaded());
         QVERIFY(!f.tracking.running());
@@ -344,6 +344,8 @@ private slots:
         f.sync.refresh();
         // 23:30 UTC is already the 11th in the test zone.
         f.test.advanceTo("2026-11-10T23:30:00.000Z");
+        // The new day is read at once, before the old read answers.
+        QCOMPARE(f.gateway.count("refreshOverview"), 2);
         // The first read answers with the 10th's report after midnight.
         f.answer(overview());
         QVERIFY(!f.totals.known());
