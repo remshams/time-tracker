@@ -4,7 +4,7 @@
 //! before storing, and [`preview_worklog_correction`] runs it on every edit, so
 //! a preview can't accept what the write rejects (ADR 0049).
 
-use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono::{DateTime, LocalResult, NaiveDate, NaiveTime, Offset, TimeZone, Utc};
 use chrono_tz::Tz;
 use tracker_domain::{WorklogCorrectionError, WorklogTimes};
 
@@ -12,18 +12,18 @@ use crate::timestamps::{canonical_timestamp, canonical_worklog_times};
 
 /// Checks replacement times against the original at UTC microsecond precision.
 ///
-/// Returns the canonical replacement that the write stores. Sub-microsecond
+/// Sub-microsecond
 /// digits are dropped before the check, so a replacement whose end is less
 /// than a microsecond after its start has no duration.
 pub fn check_worklog_correction(
     original: WorklogTimes,
     replacement: WorklogTimes,
     occurred_at: DateTime<Utc>,
-) -> Result<WorklogTimes, WorklogCorrectionError> {
-    let replacement = canonical_worklog_times(replacement);
-    canonical_worklog_times(original)
-        .validate_correction(replacement, canonical_timestamp(occurred_at))?;
-    Ok(replacement)
+) -> Result<(), WorklogCorrectionError> {
+    canonical_worklog_times(original).validate_correction(
+        canonical_worklog_times(replacement),
+        canonical_timestamp(occurred_at),
+    )
 }
 
 /// A new value for one end of a worklog, as the user entered it.
@@ -70,9 +70,15 @@ pub struct CorrectionPreview {
 }
 
 impl CorrectionInstant<'_> {
-    fn resolve(self, timezone: Tz) -> Result<DateTime<Utc>, LocalTimeError> {
+    /// Resolves the value in `timezone`; a repeated local time takes the
+    /// offset of `replaced`, the instant this value replaces.
+    fn resolve(
+        self,
+        timezone: Tz,
+        replaced: DateTime<Utc>,
+    ) -> Result<DateTime<Utc>, LocalTimeError> {
         match self {
-            Self::Local { date, time } => local_minute(timezone, date, time),
+            Self::Local { date, time } => local_minute(timezone, date, time, replaced),
             Self::At(at) => Ok(canonical_timestamp(at)),
         }
     }
@@ -92,9 +98,13 @@ pub fn preview_worklog_correction(
     now: DateTime<Utc>,
 ) -> CorrectionPreview {
     let original = canonical_worklog_times(original);
-    let start = start.map_or(Ok(original.start()), |value| value.resolve(timezone));
+    let start = start.map_or(Ok(original.start()), |value| {
+        value.resolve(timezone, original.start())
+    });
     let end = end.map_or(Ok(original.end()), |value| {
-        value.resolve(timezone).map(Some)
+        value
+            .resolve(timezone, original.end().unwrap_or(original.start()))
+            .map(Some)
     });
     let now = canonical_timestamp(now);
     let problem = match (start, end) {
@@ -120,15 +130,30 @@ pub fn preview_worklog_correction(
 
 /// Reads local date and time fields as an instant in `timezone`.
 ///
-/// A time that occurs twice, when the clocks go back, is its first occurrence.
-pub fn local_minute(timezone: Tz, date: &str, time: &str) -> Result<DateTime<Utc>, LocalTimeError> {
+/// A time that occurs twice, when the clocks go back, is the occurrence with
+/// the offset of `replaced`, so editing the minutes of a worklog in the
+/// repeated hour keeps it there. Otherwise it is the first occurrence.
+pub fn local_minute(
+    timezone: Tz,
+    date: &str,
+    time: &str,
+    replaced: DateTime<Utc>,
+) -> Result<DateTime<Utc>, LocalTimeError> {
     let date = parse_date(date.trim()).ok_or(LocalTimeError::Unreadable)?;
     let time = parse_time(time.trim()).ok_or(LocalTimeError::Unreadable)?;
-    timezone
-        .from_local_datetime(&date.and_time(time))
-        .earliest()
-        .map(|at| at.with_timezone(&Utc))
-        .ok_or(LocalTimeError::Skipped)
+    let at = match timezone.from_local_datetime(&date.and_time(time)) {
+        LocalResult::Single(at) => at,
+        LocalResult::Ambiguous(first, second) => {
+            let offset = replaced.with_timezone(&timezone).offset().fix();
+            if second.offset().fix() == offset {
+                second
+            } else {
+                first
+            }
+        }
+        LocalResult::None => return Err(LocalTimeError::Skipped),
+    };
+    Ok(at.with_timezone(&Utc))
 }
 
 fn parse_date(text: &str) -> Option<NaiveDate> {
@@ -185,23 +210,6 @@ mod tests {
     }
 
     #[test]
-    fn the_check_returns_the_canonical_replacement() {
-        let original =
-            WorklogTimes::new(at("2026-11-18T09:00:00Z"), Some(at("2026-11-18T10:00:00Z")));
-        let replacement = WorklogTimes::new(
-            at("2026-11-18T08:00:00.123456789Z"),
-            Some(at("2026-11-18T10:00:00.000000999Z")),
-        );
-        assert_eq!(
-            check_worklog_correction(original, replacement, at(NOW)),
-            Ok(WorklogTimes::new(
-                at("2026-11-18T08:00:00.123456Z"),
-                Some(at("2026-11-18T10:00:00Z"))
-            ))
-        );
-    }
-
-    #[test]
     fn the_check_needs_a_positive_canonical_duration() {
         // f7f8ace6: an end less than a microsecond after the start has no duration once stored.
         let original =
@@ -222,7 +230,7 @@ mod tests {
         let replacement = WorklogTimes::new(at("2026-11-18T11:00:00.000000500Z"), None);
         assert_eq!(
             check_worklog_correction(original, replacement, at("2026-11-18T11:00:00.000000100Z")),
-            Ok(WorklogTimes::new(at("2026-11-18T11:00:00Z"), None)),
+            Ok(()),
             "both sides drop the same sub-microsecond digits"
         );
     }
@@ -321,12 +329,41 @@ mod tests {
     }
 
     #[test]
-    fn a_time_the_clocks_repeat_is_its_first_occurrence() {
-        // Berlin moved its clocks from 03:00 back to 02:00 on 25 October 2026.
-        assert_eq!(
-            local_minute(chrono_tz::Europe::Berlin, "2026-10-25", "02:30"),
-            Ok(at("2026-10-25T00:30:00Z"))
+    fn a_repeated_time_keeps_the_offset_of_the_time_it_replaces() {
+        // Berlin moved its clocks from 03:00 back to 02:00 on 25 October 2026,
+        // so 02:00 to 03:00 local happened at 00:00Z to 01:00Z and again at 01:00Z to 02:00Z.
+        let berlin = chrono_tz::Europe::Berlin;
+        for (replaced, expected) in [
+            ("2026-10-25T00:40:00Z", "2026-10-25T00:59:00Z"),
+            ("2026-10-25T01:40:00Z", "2026-10-25T01:59:00Z"),
+            ("2026-10-24T12:00:00Z", "2026-10-25T00:59:00Z"),
+        ] {
+            assert_eq!(
+                local_minute(berlin, "2026-10-25", "02:59", at(replaced)),
+                Ok(at(expected)),
+                "{replaced}"
+            );
+        }
+        // Editing only the end of a worklog in the second 02:00 hour keeps it there.
+        let second_hour =
+            WorklogTimes::new(at("2026-10-25T01:40:00Z"), Some(at("2026-10-25T01:55:00Z")));
+        let result = preview_worklog_correction(
+            second_hour,
+            None,
+            local("2026-10-25", "02:59"),
+            berlin,
+            at(NOW),
         );
+        assert_eq!(result.end, Some(at("2026-10-25T01:59:00Z")));
+        assert_eq!(result.problem, None);
+        let start = preview_worklog_correction(
+            second_hour,
+            local("2026-10-25", "02:30"),
+            None,
+            berlin,
+            at(NOW),
+        );
+        assert_eq!(start.start, Some(at("2026-10-25T01:30:00Z")));
     }
 
     #[test]
@@ -398,7 +435,10 @@ mod tests {
             ("2026-02-28", "0:00"),
             ("2026-12-31", "23:59"),
         ] {
-            assert!(local_minute(utc, date, time).is_ok(), "{date} {time}");
+            assert!(
+                local_minute(utc, date, time, at(NOW)).is_ok(),
+                "{date} {time}"
+            );
         }
         for (date, time) in [
             ("2026-11-8", "09:30"),
@@ -418,7 +458,7 @@ mod tests {
             ("2026-11-18", "09:30:00"),
         ] {
             assert_eq!(
-                local_minute(utc, date, time),
+                local_minute(utc, date, time, at(NOW)),
                 Err(LocalTimeError::Unreadable),
                 "{date} {time}"
             );
