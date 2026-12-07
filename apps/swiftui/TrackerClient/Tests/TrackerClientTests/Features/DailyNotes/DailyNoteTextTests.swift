@@ -59,16 +59,6 @@ final class DailyNoteTextTests: XCTestCase {
         XCTAssertFalse(DailyNotesSummary(total: 2, written: 2, durationText: nil, notesLoaded: false).isComplete)
     }
 
-    func testCopyPreviewNamesTheRowsWithoutANote() async {
-        let preview = DailyNotesCopyPreview(rows: [
-            DayCopyRow(name: "Billing", duration: "1h 0m", note: "Done"),
-            DayCopyRow(name: "Code review", duration: "45m", note: nil),
-        ])
-        XCTAssertEqual(preview.heading, "Copies 2 rows")
-        XCTAssertEqual(preview.missingLines, ["Code review has no note yet. Its note cell stays empty."])
-        XCTAssertEqual(DailyNotesCopyPreview(rows: [preview.rows[0]]).heading, "Copies 1 row")
-    }
-
     func testDraftCountsAndComparesTheNormalizedText() async {
         var draft = DailyNoteDraft(taskID: "t", date: "2025-01-01", expectedText: "Done", text: "Done")
         XCTAssertTrue(draft.isUnchanged)

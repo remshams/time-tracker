@@ -74,8 +74,6 @@ private struct Scenario {
     var totals = fixtureTotals
     /// Changes the stores once the window has loaded, such as opening today's notes. The capture shows the result.
     var setup: ((TrackerFeatures) -> Void)? = nil
-    /// Shows the Copy day preview, which otherwise needs the pointer over the button.
-    var showsCopyDayPreview = false
     /// Renders only the default window size.
     var defaultSizeOnly = false
     /// Shows every icon button as hovered, for reviewing the hover circle.
@@ -127,27 +125,6 @@ private let scenarios: [Scenario] = [
                 - Approved the fix
                 -\u{20}
                 """, for: "t2")
-        }, defaultSizeOnly: true),
-    // Both window sizes, so a preview wider than the narrow detail column shows up.
-    Scenario(
-        name: "notes-copy-preview", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
-        setup: { $0.dailyNotes.openPage() }, showsCopyDayPreview: true),
-    // More rows than the preview shows, so it counts the rest.
-    Scenario(
-        name: "notes-copy-preview-long", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        totals: fixtureTasks.map { TaskReportTotal(taskId: $0.id, durationMicroseconds: Int64(0.5 * hour * 1_000_000)) },
-        setup: { $0.dailyNotes.openPage() }, showsCopyDayPreview: true),
-    Scenario(
-        name: "notes-copied-row", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
-        setup: { features in
-            features.dailyNotes.openPage()
-            _ = features.dailyNotes.copyRowText(taskID: "t1")
-        }, defaultSizeOnly: true),
-    Scenario(
-        name: "notes-copied-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", totals: notesTotals,
-        setup: { features in
-            features.dailyNotes.openPage()
-            _ = features.dailyNotes.copyDay()
         }, defaultSizeOnly: true),
     // The fixture client reports every note save as a changed note.
     Scenario(
@@ -413,7 +390,6 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         .environment(features.bulkTaskArchiving)
         .environment(features.worklogCorrection)
         .environment(\.iconButtonsShowHover, scenario.showsHover)
-        .environment(\.showsCopyDayPreview, scenario.showsCopyDayPreview)
 
     let controller = NSHostingController(rootView: root)
     controller.sceneBridgingOptions = [.toolbars, .title]
@@ -524,9 +500,6 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
             store.setNoteText(
                 (1...12).map { "- Reviewed part \($0) of the PDF export PR" }.joined(separator: "\n"))
         }),
-    QuickTrackScenario(
-        name: "quick-track-note-copied", active: fixtureActive, moves: [true, true],
-        setup: { _ = $0.copyNoteRow() }),
 ]
 
 /// Renders the Quick Track dialog in a borderless offscreen window over a plain backdrop, which stands in for the
@@ -592,7 +565,7 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
     return (url, flat)
 }
 
-/// The window of a popover the window shows, such as the Copy day preview.
+/// The window of a popover the window shows.
 private func popoverWindow(of window: NSWindow) -> NSWindow? {
     let popover = NSApplication.shared.windows.first {
         $0 !== window && $0.isVisible && String(describing: type(of: $0)).contains("Popover")

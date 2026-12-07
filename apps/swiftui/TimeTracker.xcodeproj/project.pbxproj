@@ -116,8 +116,8 @@
 		0193117F77A240E164B17232 /* NoteEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C25ED5A11EC2BF51FB1CE0B0 /* NoteEditor.swift */; };
 		A1B2C3D4E5F60718293A4B5C /* NoteText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* NoteText.swift */; };
 		22D80E05CB887B1A1D29B4B2 /* DailyNotesPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10B2C0D2F6C978EE8BA29584 /* DailyNotesPage.swift */; };
+		D4E5A0010000000000000001 /* DayExportMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4E5A0010000000000000002 /* DayExportMenu.swift */; };
 		A1E7890D2D904C99D6DDBAC0 /* QuickTrackNoteCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FEB4F0981D13BB569109C4E /* QuickTrackNoteCardView.swift */; };
-		614599BC500EAF6307638689 /* ToastView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C0B3740E05E68454285F8A8 /* ToastView.swift */; };
 		1ADDB65E6220641A64C0BDA1 /* DailyNotesUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6021743A496C9CADE716E677 /* DailyNotesUITests.swift */; };
 		A44CA7A19EEBCFDC181788E4 /* DailyNotesUITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F56834A7A72F3975E9F7165B /* DailyNotesUITestSupport.swift */; };
 		C4CA75C100552C373F949568 /* QuickTrackNoteUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3924C44B5A07C69AD181912D /* QuickTrackNoteUITests.swift */; };
@@ -249,8 +249,8 @@
 		C25ED5A11EC2BF51FB1CE0B0 /* NoteEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteEditor.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5D /* NoteText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteText.swift; sourceTree = "<group>"; };
 		10B2C0D2F6C978EE8BA29584 /* DailyNotesPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyNotesPage.swift; sourceTree = "<group>"; };
+		D4E5A0010000000000000002 /* DayExportMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayExportMenu.swift; sourceTree = "<group>"; };
 		2FEB4F0981D13BB569109C4E /* QuickTrackNoteCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTrackNoteCardView.swift; sourceTree = "<group>"; };
-		2C0B3740E05E68454285F8A8 /* ToastView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToastView.swift; sourceTree = "<group>"; };
 		6021743A496C9CADE716E677 /* DailyNotesUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyNotesUITests.swift; sourceTree = "<group>"; };
 		F56834A7A72F3975E9F7165B /* DailyNotesUITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyNotesUITestSupport.swift; sourceTree = "<group>"; };
 		3924C44B5A07C69AD181912D /* QuickTrackNoteUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTrackNoteUITests.swift; sourceTree = "<group>"; };
@@ -360,7 +360,6 @@
 			isa = PBXGroup;
 			children = (
 				B6E402145736B1CBAE98E926 /* KeyHints */,
-				61B0DCDA108EBD079CD77960 /* Toasts */,
 				B37F6E685A6DC999026F1A12 /* DesignTokens */,
 				8C0E2AD77BE57DADA769AAA5 /* Durations */,
 				7A1C0E5B2F4D8A6E9B3C1D82 /* Dialog */,
@@ -863,19 +862,12 @@
 			isa = PBXGroup;
 			children = (
 				10B2C0D2F6C978EE8BA29584 /* DailyNotesPage.swift */,
+				D4E5A0010000000000000002 /* DayExportMenu.swift */,
 				29CBC11255730C45CFDE331E /* DailyNotesLine.swift */,
 				C25ED5A11EC2BF51FB1CE0B0 /* NoteEditor.swift */,
 				A1B2C3D4E5F60718293A4B5D /* NoteText.swift */,
 			);
 			path = DailyNotes;
-			sourceTree = "<group>";
-		};
-		61B0DCDA108EBD079CD77960 /* Toasts */ = {
-			isa = PBXGroup;
-			children = (
-				2C0B3740E05E68454285F8A8 /* ToastView.swift */,
-			);
-			path = Toasts;
 			sourceTree = "<group>";
 		};
 		53899D3C63B5B593FF07F257 /* DailyNotes */ = {
@@ -1018,8 +1010,8 @@
 				0193117F77A240E164B17232 /* NoteEditor.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* NoteText.swift in Sources */,
 				22D80E05CB887B1A1D29B4B2 /* DailyNotesPage.swift in Sources */,
+				D4E5A0010000000000000001 /* DayExportMenu.swift in Sources */,
 				A1E7890D2D904C99D6DDBAC0 /* QuickTrackNoteCardView.swift in Sources */,
-				614599BC500EAF6307638689 /* ToastView.swift in Sources */,
 				70CFFA638258678FEE45A6A3 /* KeyHint.swift in Sources */,
 				687268B1AB9067BF07B092E5 /* QuickTrackView.swift in Sources */,
 				A1C0DE0000000000000000A1 /* TaskPasteboard.swift in Sources */,

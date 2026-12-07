@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 import TrackerClient
 
-/// "Today's notes" in the detail area: one row per task with time today, its rounded time and its note, and "Copy day",
-/// which puts the rows on the pasteboard for a spreadsheet.
+/// "Today's notes" in the detail area: one row per task with time today, its rounded time and its note, and "Export",
+/// which writes the day to a spreadsheet or a PDF.
 ///
 /// A note shows as plain text until the user clicks it; then an editor takes its place. Tab saves the note and moves to
 /// the next task, ⌘↩ saves, and Esc discards the draft. The editor with keyboard focus follows the store's
@@ -15,9 +15,7 @@ struct DailyNotesPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                DailyNotesHeader(previewWidth: width - 2 * Spacing.xLarge)
-                    // The Copy day preview draws over the rows below the header.
-                    .zIndex(1)
+                DailyNotesHeader()
                 if let error = notes.loadError {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(TextRole.detail)
@@ -52,10 +50,6 @@ struct DailyNotesPage: View {
         } action: {
             width = $0
         }
-        .overlay(alignment: .bottom) {
-            ToastPresenter(toast: notes.toasts.current, dismiss: notes.dismissToast)
-                .padding(.bottom, Spacing.xLarge)
-        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("daily-notes.page")
     }
@@ -66,14 +60,9 @@ struct DailyNotesPage: View {
     }
 }
 
-/// The title, the date with today's total and the missing notes, and "Copy day". Hovering Copy day previews the copy
-/// under the whole header, so the preview never hides a wrapped subtitle.
+/// The title, the date with today's total and the missing notes, and "Export".
 private struct DailyNotesHeader: View {
-    /// The room the Copy day preview may take.
-    let previewWidth: CGFloat
     @Environment(DailyNotesStore.self) private var notes
-    @Environment(\.showsCopyDayPreview) private var alwaysShowsPreview
-    @State private var hoversCopyDay = false
 
     var body: some View {
         HStack(alignment: .top, spacing: Spacing.large) {
@@ -85,44 +74,18 @@ private struct DailyNotesHeader: View {
                 Text(notes.summary.subtitle(date: dateText))
                     .font(TextRole.detail)
                     .foregroundStyle(.secondary)
-                    // Next to Copy day in a narrow column the subtitle wraps, so the missing count is never cut off.
+                    // Next to Export in a narrow column the subtitle wraps, so the missing count is never cut off.
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("daily-notes.subtitle")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !notes.rows.isEmpty {
-                CopyDayButton(isHovered: $hoversCopyDay)
-                    // A copy before the notes load would present unknown notes as missing.
+                DayExportMenu()
+                    // An export before the notes load would present unknown notes as missing.
                     .disabled(!notes.notesLoaded)
             }
         }
         .padding(.bottom, Spacing.large)
-        // The preview draws under the header instead of in a popover: a transient popover closes on the next click
-        // outside it and swallows that click, which would be the click on Copy day itself. It takes no clicks.
-        .overlay(alignment: .bottomTrailing) {
-            // A line with no height on the header's bottom edge, which the preview hangs from.
-            Color.clear.frame(height: 0).overlay(alignment: .topTrailing) { preview }.allowsHitTesting(false)
-        }
-    }
-
-    @ViewBuilder private var preview: some View {
-        // The overlay checks that the notes are loaded, so notes that load while the pointer rests still preview,
-        // and a reload hides the preview until they're back.
-        if !notes.rows.isEmpty && ((hoversCopyDay && notes.notesLoaded) || alwaysShowsPreview) {
-            DayCopyPreviewView(preview: notes.copyPreview(), maxWidth: previewWidth)
-                .fixedSize()
-                .background(.thickMaterial, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
-                .overlay {
-                    RoundedRectangle(cornerRadius: CornerRadius.medium)
-                        .stroke(.separator, lineWidth: BorderWidth.hairline)
-                }
-                // Lifts the preview off the rows, which share its background in dark mode.
-                .shadow(
-                    color: .black.opacity(Elevation.floatingShadowOpacity), radius: Elevation.floatingShadowRadius,
-                    y: Elevation.floatingShadowOffset
-                )
-                .allowsHitTesting(false)
-        }
     }
 
     private var dateText: String {
@@ -130,134 +93,7 @@ private struct DailyNotesHeader: View {
     }
 }
 
-extension EnvironmentValues {
-    /// Shows the Copy day preview without a pointer, so the design snapshots can render it.
-    @Entry var showsCopyDayPreview = false
-}
-
-/// Copies the day's rows. Hovering it shows the header's preview of them as spreadsheet cells.
-private struct CopyDayButton: View {
-    @Binding var isHovered: Bool
-    @Environment(DailyNotesStore.self) private var notes
-
-    var body: some View {
-        Button {
-            isHovered = false
-            if let text = notes.copyDay() { TaskPasteboard.copy(text) }
-        } label: {
-            Label("Copy day", systemImage: "doc.on.doc")
-        }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .keyboardShortcut("c", modifiers: [.command, .shift])
-        .help("Copy every row for a spreadsheet (⌘⇧C)")
-        .accessibilityIdentifier("daily-notes.copy-day")
-        .onHover { isHovered = $0 }
-    }
-}
-
-/// The rows "Copy day" pastes, as cells. A missing note's cell is tinted, with a line that names the task. It fits
-/// `maxWidth`: the task column gives up its width first, then the note column, which is what the preview is for. A
-/// long day shows its first rows and how many more the copy holds, and the same for the lines about missing notes.
-struct DayCopyPreviewView: View {
-    let preview: DailyNotesCopyPreview
-    let maxWidth: CGFloat
-
-    var body: some View {
-        let shown = Array(preview.rows.prefix(DayCopyPreviewLayout.maxRows))
-        let hidden = preview.rows.count - shown.count
-        let widths = DayCopyPreviewLayout.columnWidths(fitting: maxWidth - 2 * Spacing.large)
-        VStack(alignment: .leading, spacing: Spacing.small) {
-            Text(preview.heading)
-                .font(TextRole.captionEmphasis)
-                .foregroundStyle(.secondary)
-            Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
-                ForEach(Array(shown.enumerated()), id: \.offset) { _, row in
-                    let cells = row.previewCells
-                    GridRow {
-                        cell(cells[0]).frame(width: widths.name)
-                        cell(cells[1]).frame(width: widths.duration)
-                        // The note shows its line breaks; the copy quotes it, so it stays in one cell.
-                        cell(
-                            cells[2], lines: DayCopyPreviewLayout.maxNoteLines,
-                            tint: row.note == nil ? ColorRole.attention : nil
-                        )
-                        .frame(width: widths.note)
-                    }
-                }
-            }
-            .overlay { Rectangle().stroke(.separator, lineWidth: BorderWidth.hairline) }
-            if hidden > 0 {
-                Text("+\(hidden) more \(hidden == 1 ? "row" : "rows")")
-                    .font(TextRole.caption)
-                    .foregroundStyle(.secondary)
-            }
-            let missing = preview.missingLines
-            ForEach(missing.prefix(DayCopyPreviewLayout.maxMissingLines), id: \.self) { line in
-                missingLine(line)
-            }
-            if missing.count > DayCopyPreviewLayout.maxMissingLines {
-                missingLine("+\(missing.count - DayCopyPreviewLayout.maxMissingLines) more without a note")
-            }
-        }
-        .padding(Spacing.large)
-        .frame(width: widths.total + 2 * Spacing.large, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("daily-notes.copy-preview")
-    }
-
-    private func missingLine(_ text: String) -> some View {
-        HStack(spacing: Spacing.xSmall) {
-            Circle().fill(ColorRole.attention).frame(width: IconSize.dot, height: IconSize.dot)
-            Text(text)
-                .lineLimit(1)
-                .truncationMode(.tail)
-        }
-        .font(TextRole.caption)
-        .foregroundStyle(.secondary)
-    }
-
-    private func cell(_ text: String, lines: Int = 1, tint: Color? = nil) -> some View {
-        Text(text)
-            .font(TextRole.caption)
-            .lineLimit(lines)
-            .truncationMode(.tail)
-            .padding(.horizontal, Spacing.small)
-            .padding(.vertical, Spacing.xSmall)
-            // Each cell fills its row, so the borders line up when a note takes several lines.
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(tint.map { $0.opacity(Emphasis.restingTint) } ?? Color.clear)
-            .border(.separator, width: BorderWidth.hairline)
-    }
-}
-
-enum DayCopyPreviewLayout {
-    /// The widest task column. Long names end in an ellipsis.
-    static let nameWidth: CGFloat = 180
-    static let durationWidth: CGFloat = 72
-    /// The widest note column. Long notes end in an ellipsis.
-    static let noteWidth: CGFloat = 260
-    /// The narrowest a shrinking column gets.
-    static let minimumColumnWidth: CGFloat = 64
-    /// The rows the preview shows before it counts the rest, so it fits the smallest window.
-    static let maxRows = 5
-    /// The lines of a note the preview shows before it ends in an ellipsis.
-    static let maxNoteLines = 3
-    /// The lines about missing notes the preview shows at most.
-    static let maxMissingLines = 3
-
-    /// The column widths that fit `width`: the task column shrinks first, then the note column.
-    static func columnWidths(fitting width: CGFloat) -> (
-        name: CGFloat, duration: CGFloat, note: CGFloat, total: CGFloat
-    ) {
-        let name = min(nameWidth, max(minimumColumnWidth, width - durationWidth - noteWidth))
-        let note = min(noteWidth, max(minimumColumnWidth, width - durationWidth - name))
-        return (name, durationWidth, note, name + durationWidth + note)
-    }
-}
-
-/// One task: its color, name and rounded time on the left, its note on the right. Hovering shows the copy button, which
-/// copies the time and note; right-clicking it offers the other copies.
+/// One task: its color, name and rounded time on the left, its note on the right.
 private struct DailyNoteRowView: View {
     let row: DailyNoteRow
     let draft: DailyNoteDraft?
@@ -271,27 +107,6 @@ private struct DailyNoteRowView: View {
                 .frame(width: taskColumnWidth, alignment: .leading)
             noteColumn
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                copy(.timeAndNote)
-            } label: {
-                Image(systemName: "doc.on.doc")
-            }
-            .buttonStyle(.icon(.compact))
-            // Hidden, the button must not take keyboard focus and copy a row nobody sees. The row's accessibility
-            // actions copy without hovering.
-            .disabled(!isHovered || !hasCopyableTime)
-            .opacity(isHovered ? 1 : 0)
-            // Only the button has the menu: the note's editor has its own.
-            .contextMenu {
-                ForEach(RowCopyFormat.allCases, id: \.self) { format in
-                    Button(format.title) { copy(format) }
-                        .disabled(!canCopy(format))
-                        .accessibilityIdentifier("daily-notes.copy-row.\(row.taskID).\(format)")
-                }
-            }
-            .help("Copy the time and note. Right-click for more.")
-            .accessibilityLabel("Copy the time and note of \(row.name)")
-            .accessibilityIdentifier("daily-notes.copy-row.\(row.taskID)")
         }
         .padding(.vertical, Spacing.medium)
         .padding(.horizontal, Spacing.small)
@@ -304,22 +119,6 @@ private struct DailyNoteRowView: View {
         .animation(Motion.standard, value: isHovered)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("daily-notes.row.\(row.taskID)")
-        .accessibilityActions {
-            ForEach(RowCopyFormat.allCases.filter(canCopy), id: \.self) { format in
-                Button(format.title) { copy(format) }
-            }
-        }
-    }
-
-    /// A row from before midnight isn't part of today's copy.
-    private var hasCopyableTime: Bool { notes.notesLoaded && !row.durationText.isEmpty }
-
-    private func canCopy(_ format: RowCopyFormat) -> Bool {
-        hasCopyableTime && format.canCopy(note: row.note)
-    }
-
-    private func copy(_ format: RowCopyFormat) {
-        if let text = notes.copyRowText(taskID: row.taskID, as: format) { TaskPasteboard.copy(text) }
     }
 
     private var taskColumn: some View {
@@ -501,7 +300,6 @@ private struct DailyNotesKeyHints: View {
             KeyHint(key: "tab", action: "Next task")
             KeyHint(key: "⌘↩", action: "Save")
             KeyHint(key: "esc", action: "Discard")
-            KeyHint(key: "⌘⇧C", action: "Copy day")
         }
         .font(TextRole.caption)
         .foregroundStyle(.secondary)

@@ -95,8 +95,6 @@ enum TextRole {
     static let note = Font.body
     /// `note` for the AppKit text view of the note editors. It must change together with `note`.
     static let noteEditor = NSFont.preferredFont(forTextStyle: .body)
-    /// Text that shows exactly what a copy puts on the pasteboard, such as Quick Track's "Copies as" line.
-    static let copyPreview = Font.caption.monospaced()
     static let heading = Font.headline
     static let detail = Font.subheadline
     static let detailEmphasis = Font.subheadline.weight(.medium)

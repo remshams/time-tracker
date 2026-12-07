@@ -67,20 +67,3 @@ public struct DailyNotesSummary: Equatable, Sendable {
 
     static let empty = DailyNotesSummary(total: 0, written: 0, durationText: nil, notesLoaded: false)
 }
-
-/// What the "Copy day" button would copy, for its preview.
-public struct DailyNotesCopyPreview: Equatable, Sendable {
-    public let rows: [DayCopyRow]
-
-    /// One line per task without a note, such as "Code review has no note yet. Its note cell stays empty."
-    public var missingLines: [String] {
-        rows.filter { $0.note == nil }.map { "\($0.name) has no note yet. Its note cell stays empty." }
-    }
-
-    /// "Copies 3 rows", the preview's heading.
-    public var heading: String { "Copies \(rowCount(rows.count))" }
-}
-
-func rowCount(_ count: Int) -> String {
-    "\(count) \(count == 1 ? "row" : "rows")"
-}

@@ -36,7 +36,7 @@ uses = []
 uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/DailyNotes"]
-uses = ["Features/TaskCopying"]
+uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/DailyTotals"]
 uses = ["Features/DailyNotes"]

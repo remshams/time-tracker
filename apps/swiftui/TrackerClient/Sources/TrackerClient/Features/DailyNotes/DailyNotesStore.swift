@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Holds today's notes for the whole app: the rows of "Today's notes", the drafts being written, and the copy texts
+/// Holds today's notes for the whole app: the rows of "Today's notes", the drafts being written, and the day to export
 /// (ADR 0047).
 ///
 /// The rows are the tasks with time today, in the order of `DailyTotalsStore.shares`: most time first, then by name.
@@ -22,13 +22,13 @@ public final class DailyNotesStore: ChangeGuardedStore {
     public private(set) var rows: [DailyNoteRow] = []
     /// The drafts whose task has no row in `rows`, such as a changed draft from a day that has ended whose task has no
     /// time today. The page lists them above today's rows until they're saved or discarded. They count neither in the
-    /// summary nor in the copies.
+    /// summary nor in the export.
     public private(set) var earlierRows: [DailyNoteRow] = []
     public private(set) var summary = DailyNotesSummary.empty
     /// The stored note of each task that has one on `date`.
     private(set) var notes: [String: String] = [:]
     /// Whether `notes` holds the notes of `date`. Until then the rows show no note state, and nothing can be edited or
-    /// copied, because a missing note can't be told from one that hasn't loaded.
+    /// exported, because a missing note can't be told from one that hasn't loaded.
     public private(set) var notesLoaded = false
     /// Why the last read failed, as the tracker reported it.
     public private(set) var loadError: String?
@@ -36,8 +36,6 @@ public final class DailyNotesStore: ChangeGuardedStore {
     public private(set) var drafts: [String: DailyNoteDraft] = [:]
     /// The row whose editor has keyboard focus.
     public private(set) var focusedTaskID: String?
-    /// The confirmation after a copy from the page.
-    public private(set) var toasts = Toasts()
     private let client: (any DailyNotesClient)?
     private let clock: any TrackerClock
     private let catalog: TaskCatalogStore
@@ -71,8 +69,6 @@ public final class DailyNotesStore: ChangeGuardedStore {
     /// changed.
     public func openPage() {
         set(\.isPageOpen, true)
-        // A toast whose page closed before it hid would show again.
-        set(\.toasts, toasts.cleared())
         if !refresh() { load() }
     }
 
@@ -124,7 +120,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
         let rows = dailyTotals.shares.map { share in
             DailyNoteRow(
                 taskID: share.taskID, name: share.name, archived: archived.contains(share.taskID),
-                durationText: DayCopyFormatter.duration(TimeInterval(share.seconds)),
+                durationText: roundedDurationText(TimeInterval(share.seconds)),
                 isRunning: share.taskID == runningID, note: notes[share.taskID])
         }
         set(\.rows, rows)
@@ -133,7 +129,7 @@ public final class DailyNotesStore: ChangeGuardedStore {
             \.summary,
             DailyNotesSummary(
                 total: rows.count, written: rows.count { $0.note != nil },
-                durationText: dailyTotals.dayTotal.map(DayCopyFormatter.duration), notesLoaded: notesLoaded))
+                durationText: dailyTotals.dayTotal.map(roundedDurationText), notesLoaded: notesLoaded))
         return loads
     }
 
@@ -353,54 +349,18 @@ public final class DailyNotesStore: ChangeGuardedStore {
         updateEarlierRows()
     }
 
-    // MARK: Copying
+    // MARK: Export
 
-    /// The rows "Copy day" copies: the stored notes, not the drafts. A running task's time is measured now. Empty
-    /// until the notes have loaded, so a copy never presents unknown notes as missing.
-    private func copyRows() -> [DayCopyRow] {
-        notesLoaded ? rows.map(copyRow) : []
+    /// The day "Export" writes: the stored notes, not the drafts. A running task's time is measured now. `nil` until
+    /// the notes have loaded, so an export never presents unknown notes as missing, and on a day without tracked time.
+    public func dayExport() -> DayExport? {
+        guard notesLoaded, let date, let day, !rows.isEmpty else { return nil }
+        let exported = rows.map { row in
+            let seconds =
+                taskCopying.dailyDuration(taskID: row.taskID)
+                ?? TimeInterval(dailyTotals.shares.first { $0.taskID == row.taskID }?.seconds ?? 0)
+            return DayExportRow(name: row.name, hours: roundedHours(seconds), note: notes[row.taskID])
+        }
+        return DayExport(date: date, day: day, rows: exported)
     }
-
-    private func copyRow(_ row: DailyNoteRow) -> DayCopyRow {
-        let duration = taskCopying.dailyDuration(taskID: row.taskID).map(DayCopyFormatter.duration)
-        return DayCopyRow(name: row.name, duration: duration ?? row.durationText, note: notes[row.taskID])
-    }
-
-    /// What "Copy day" would copy, for its preview.
-    public func copyPreview() -> DailyNotesCopyPreview {
-        DailyNotesCopyPreview(rows: copyRows())
-    }
-
-    /// The text "Copy day" puts on the pasteboard, or `nil` on a day without tracked time. Shows its toast.
-    public func copyDay() -> String? {
-        let rows = copyRows()
-        guard !rows.isEmpty else { return nil }
-        let missing = rows.count { $0.note == nil }
-        let without = missing == 0 ? "" : ", \(missing) without a note"
-        set(
-            \.toasts,
-            toasts.showing("Copied \(rowCount(rows.count))\(without). Paste into Numbers with a cell selected."))
-        return DayCopyFormatter.day(rows)
-    }
-
-    /// The row a task copies with its stored note, or `nil` for a task without time today or before the notes have
-    /// loaded. Quick Track copies through this too and shows its own toast.
-    func copyRow(taskID: String) -> DayCopyRow? {
-        guard notesLoaded else { return nil }
-        return rows.first { $0.taskID == taskID }.map(copyRow)
-    }
-
-    /// The text a row's copy button puts on the pasteboard in `format`, or `nil` when there's nothing to copy: for a
-    /// task without time today, and for the note alone of a task without a note. Shows its toast.
-    public func copyRowText(taskID: String, as format: RowCopyFormat = .timeAndNote) -> String? {
-        guard let row = copyRow(taskID: taskID), format.canCopy(note: row.note) else { return nil }
-        set(\.toasts, toasts.showing(format.toast(taskName: row.name)))
-        return row.text(format)
-    }
-
-    /// Hides the toast once it has shown, unless a newer one replaced it.
-    public func dismissToast(_ toast: Toast) {
-        set(\.toasts, toasts.dismissing(toast))
-    }
-
 }
