@@ -483,6 +483,21 @@ final class BulkTaskArchivingTests: XCTestCase {
     }
 
     @MainActor
+    func testInvalidDaysDropTheReplyOfTheRunningPreview() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start()
+        fixture.bulkTaskArchiving.open()
+        let request = try await fixture.client.next()
+        fixture.bulkTaskArchiving.setDays("")
+        try await answerOutdated(request)
+        XCTAssertTrue(fixture.bulkTaskArchiving.tasks.isEmpty)
+        XCTAssertFalse(fixture.bulkTaskArchiving.hasPreview)
+        XCTAssertEqual(fixture.bulkTaskArchiving.error, "Enter a positive whole number of days.")
+        XCTAssertFalse(fixture.bulkTaskArchiving.canSubmit)
+    }
+
+    @MainActor
     func testCancelIgnoresLateResponses() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
