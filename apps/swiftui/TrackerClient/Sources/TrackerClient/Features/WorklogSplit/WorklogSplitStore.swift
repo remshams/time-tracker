@@ -10,7 +10,10 @@ import Observation
 @Observable
 public final class WorklogSplitStore: ChangeGuardedStore {
     public private(set) var isPresented = false {
-        didSet { gate.update(self, isShown: isPresented) }
+        didSet {
+            gate.update(self, isShown: isPresented)
+            if !isPresented { search.dropReplies() }
+        }
     }
     public private(set) var original: WorklogItem?
     public private(set) var taskName = ""
@@ -126,7 +129,7 @@ public final class WorklogSplitStore: ChangeGuardedStore {
         guard canEdit, value != movesHalf else { return }
         movesHalf = value
         error = nil
-        if value { search.start(source: searchSource) }
+        if value, let original { search.start(sourceTaskID: original.taskId) }
     }
 
     public func setMovedHalf(_ half: WorklogSplitHalf) {
@@ -136,14 +139,14 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     }
 
     public func setQuery(_ value: String) {
-        guard canEdit, movesHalf, search.setQuery(value, source: searchSource) else { return }
+        guard canEdit, movesHalf, let original, search.setQuery(value, sourceTaskID: original.taskId) else { return }
         error = nil
     }
 
     public func retryCandidates() {
-        guard canEdit, movesHalf else { return }
+        guard canEdit, movesHalf, let original else { return }
         error = nil
-        search.start(source: searchSource)
+        search.start(sourceTaskID: original.taskId)
     }
 
     public func select(taskID: String) {
@@ -214,10 +217,6 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     private func taskName(of half: WorklogSplitHalf) -> String? {
         guard movesHalf, half == movedHalf else { return taskName }
         return candidates.first { $0.id == selectedTaskID }?.name
-    }
-
-    private var searchSource: @MainActor () -> String? {
-        { [weak self] in self?.isPresented == true ? self?.original?.taskId : nil }
     }
 }
 

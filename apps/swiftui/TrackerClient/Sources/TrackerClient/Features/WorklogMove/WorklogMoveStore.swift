@@ -8,7 +8,10 @@ import Observation
 @Observable
 public final class WorklogMoveStore {
     public private(set) var isPresented = false {
-        didSet { gate.update(self, isShown: isPresented) }
+        didSet {
+            gate.update(self, isShown: isPresented)
+            if !isPresented { search.dropReplies() }
+        }
     }
     public private(set) var original: WorklogItem?
     public private(set) var sourceTaskName = ""
@@ -60,8 +63,8 @@ public final class WorklogMoveStore {
     }
 
     public func setQuery(_ value: String) {
-        guard canEdit else { return }
-        if search.setQuery(value, source: searchSource) { writeError = nil }
+        guard canEdit, let original else { return }
+        if search.setQuery(value, sourceTaskID: original.taskId) { writeError = nil }
     }
 
     public func retryCandidates() {
@@ -102,11 +105,8 @@ public final class WorklogMoveStore {
     }
 
     private func startSearch() {
+        guard let original else { return }
         writeError = nil
-        search.start(source: searchSource)
-    }
-
-    private var searchSource: @MainActor () -> String? {
-        { [weak self] in self?.isPresented == true ? self?.original?.taskId : nil }
+        search.start(sourceTaskID: original.taskId)
     }
 }
