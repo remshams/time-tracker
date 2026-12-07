@@ -4,7 +4,9 @@
 #include <QVariantList>
 #include <optional>
 
+#include "Contracts/BridgeReply.h"
 #include "Contracts/Models.h"
+#include "Shared/LatestRequest.h"
 
 class DisplayClock;
 class TaskCatalogStore;
@@ -77,7 +79,7 @@ private:
     bool loading_ = false;
     bool loaded_ = false;
     QString error_;
-    // Each request takes a new generation; answers for an older one are dropped.
-    int generation_ = 0;
+    // A new page request or a clear drops the answer to the previous one.
+    LatestRequest<BridgeReply> page_;
     qint64 shownMinute_ = -1;
 };

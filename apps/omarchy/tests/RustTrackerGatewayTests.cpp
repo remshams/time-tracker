@@ -16,6 +16,12 @@ namespace {
 
 using Done = TrackerGateway::Callback;
 
+// A ticket for a read that nothing replaces. It keeps its own slot alive until it answers.
+TrackerGateway::Ticket alwaysAnswered(Done done) {
+    auto slot = std::make_shared<LatestRequest<BridgeReply>>();
+    return slot->start([slot, done = std::move(done)](const BridgeReply &reply) { done(reply); });
+}
+
 // Runs one gateway call and waits for its answer on the event loop.
 BridgeReply await(const std::function<void(Done)> &call) {
     std::optional<BridgeReply> reply;
@@ -47,7 +53,8 @@ private:
     QTemporaryDir configHome_;
 
     BridgeReply overview(RustTrackerGateway &gateway) {
-        return await([&](const Done &done) { gateway.refreshOverview(ago(86400), ago(-86400), ago(0), done); });
+        return await(
+            [&](const Done &done) { gateway.refreshOverview(ago(86400), ago(-86400), ago(0), alwaysAnswered(done)); });
     }
 
     QString createTask(RustTrackerGateway &gateway, const QString &name) {
@@ -79,7 +86,7 @@ private slots:
         const BridgeReply reply = overview(gateway);
         QVERIFY(!reply.ok);
         QCOMPARE(reply.error, QStringLiteral("Database is not open"));
-        QVERIFY(!await([&](const Done &done) { gateway.history("task", QString(), done); }).ok);
+        QVERIFY(!await([&](const Done &done) { gateway.history("task", QString(), alwaysAnswered(done)); }).ok);
         QVERIFY(!await([&](const Done &done) { gateway.createTask("Name", ago(0), done); }).ok);
         const BridgeReply split = await([&](const Done &done) {
             gateway.splitWorklog("worklog", "task", "start", QString(), ago(0), QString(), QString(), ago(0), done);
@@ -93,9 +100,11 @@ private slots:
             RustTrackerGateway gateway;
             QVERIFY(await([&](const Done &done) { gateway.connectTo({false, QString()}, done); }).ok);
             // Queued behind each other; the gateway goes away before any of them runs.
-            gateway.refreshOverview(ago(86400), ago(-86400), ago(0), [&](const BridgeReply &) { ++readAnswers; });
+            gateway.refreshOverview(ago(86400), ago(-86400), ago(0),
+                                    alwaysAnswered([&](const BridgeReply &) { ++readAnswers; }));
             gateway.createTask(QStringLiteral("Written while quitting"), ago(60), [](const BridgeReply &) {});
-            gateway.history(QStringLiteral("task"), QString(), [&](const BridgeReply &) { ++readAnswers; });
+            gateway.history(QStringLiteral("task"), QString(),
+                            alwaysAnswered([&](const BridgeReply &) { ++readAnswers; }));
         }
         QCOMPARE(readAnswers, 0);
         RustTrackerGateway reopened;
@@ -121,7 +130,7 @@ private slots:
         RustTrackerGateway gateway;
         QVERIFY(await([&](const Done &done) { gateway.connectTo({false, QString()}, done); }).ok);
         const QString id = createTask(gateway, "Kept by the test");
-        QVERIFY(await([&](const Done &done) { gateway.testConnection({false, QString()}, done); }).ok);
+        QVERIFY(await([&](const Done &done) { gateway.testConnection({false, QString()}, alwaysAnswered(done)); }).ok);
         QVERIFY(findTask(gateway, id));
     }
 
@@ -144,7 +153,8 @@ private slots:
         std::optional<BridgeReply> created;
         std::optional<BridgeReply> read;
         gateway.createTask("Created in order", ago(600), [&](const BridgeReply &reply) { created = reply; });
-        gateway.refreshOverview(ago(86400), ago(-86400), ago(0), [&](const BridgeReply &reply) { read = reply; });
+        gateway.refreshOverview(ago(86400), ago(-86400), ago(0),
+                                alwaysAnswered([&](const BridgeReply &reply) { read = reply; }));
         QTRY_VERIFY_WITH_TIMEOUT(created && read, 15000);
         QVERIFY(created->ok);
         const QString id = dataString(*created, "task", "id");
@@ -162,7 +172,7 @@ private slots:
         bool answered = false;
         gateway->connectTo({false, QString()}, [&answered](const BridgeReply &) { answered = true; });
         gateway->refreshOverview(ago(86400), ago(-86400), ago(0),
-                                 [&answered](const BridgeReply &) { answered = true; });
+                                 alwaysAnswered([&answered](const BridgeReply &) { answered = true; }));
         gateway.reset();
         QTest::qWait(20);
         // The answers died with the gateway; what matters is that nothing crashed.
@@ -213,7 +223,8 @@ private slots:
     void anUnknownTaskIsRejected() {
         RustTrackerGateway gateway;
         QVERIFY(await([&](const Done &done) { gateway.connectTo({false, QString()}, done); }).ok);
-        const BridgeReply reply = await([&](const Done &done) { gateway.history("not-a-task", QString(), done); });
+        const BridgeReply reply =
+            await([&](const Done &done) { gateway.history("not-a-task", QString(), alwaysAnswered(done)); });
         QVERIFY(!reply.ok);
         QCOMPARE(reply.error, QStringLiteral("Invalid task ID"));
     }
@@ -224,7 +235,8 @@ private slots:
         const QString id = createTask(gateway, "Never worked on");
         // A task nobody tracked counts as inactive from its creation, 30 days before this check.
         const QDateTime asOf = ago(-30 * 86400);
-        const BridgeReply preview = await([&](const Done &done) { gateway.previewInactiveTasks(7, asOf, done); });
+        const BridgeReply preview =
+            await([&](const Done &done) { gateway.previewInactiveTasks(7, asOf, alwaysAnswered(done)); });
         QVERIFY2(preview.ok, qPrintable(preview.error));
         QCOMPARE(preview.data.toObject().value("inactiveDays").toInt(), 7);
         bool listed = false;
@@ -247,7 +259,8 @@ private slots:
     void aNegativeInactivityPeriodIsRejectedByTheCore() {
         RustTrackerGateway gateway;
         QVERIFY(await([&](const Done &done) { gateway.connectTo({false, QString()}, done); }).ok);
-        const BridgeReply reply = await([&](const Done &done) { gateway.previewInactiveTasks(-5, ago(0), done); });
+        const BridgeReply reply =
+            await([&](const Done &done) { gateway.previewInactiveTasks(-5, ago(0), alwaysAnswered(done)); });
         QVERIFY(!reply.ok);
         QCOMPARE(reply.error, QStringLiteral("inactivity period must be at least one day"));
     }
@@ -305,7 +318,8 @@ private slots:
         QVERIFY(idle.report->microseconds.value(first) >= qint64(1799) * 1000000);
         QVERIFY(idle.report->microseconds.value(second) >= qint64(1199) * 1000000);
 
-        const BridgeReply history = await([&](const Done &done) { gateway.history(first, QString(), done); });
+        const BridgeReply history =
+            await([&](const Done &done) { gateway.history(first, QString(), alwaysAnswered(done)); });
         QVERIFY2(history.ok, qPrintable(history.error));
         const std::optional<HistoryPage> page = HistoryPage::fromJson(history.data);
         QVERIFY(page);
@@ -332,8 +346,8 @@ private slots:
         QVERIFY(await([&](const Done &done) { gateway.stopTracking(worklogId, ago(6000), done); }).ok);
 
         auto readLog = [&](const QString &taskId) {
-            const std::optional<HistoryPage> page =
-                HistoryPage::fromJson(await([&](const Done &done) { gateway.history(taskId, QString(), done); }).data);
+            const std::optional<HistoryPage> page = HistoryPage::fromJson(
+                await([&](const Done &done) { gateway.history(taskId, QString(), alwaysAnswered(done)); }).data);
             return page && !page->worklogs.isEmpty() ? std::optional<WorklogItem>(page->worklogs.first())
                                                      : std::nullopt;
         };
@@ -356,7 +370,8 @@ private slots:
         QCOMPARE(Timestamps::format(log->start), newStart);
         QCOMPARE(Timestamps::format(*log->end), newEnd);
 
-        const BridgeReply candidates = await([&](const Done &done) { gateway.moveCandidates(source, "target", done); });
+        const BridgeReply candidates =
+            await([&](const Done &done) { gateway.moveCandidates(source, "target", alwaysAnswered(done)); });
         QVERIFY2(candidates.ok, qPrintable(candidates.error));
         QCOMPARE(candidates.data.toArray().size(), 1);
         QCOMPARE(candidates.data.toArray().first().toObject().value("id").toString(), target);
@@ -408,8 +423,8 @@ private slots:
             await([&](const Done &done) { gateway.startTracking(task, QString(), ago(5000), done); });
         const QString worklogId = dataString(started, "active", "id");
         QVERIFY(await([&](const Done &done) { gateway.stopTracking(worklogId, ago(4000), done); }).ok);
-        const std::optional<HistoryPage> before =
-            HistoryPage::fromJson(await([&](const Done &done) { gateway.history(task, QString(), done); }).data);
+        const std::optional<HistoryPage> before = HistoryPage::fromJson(
+            await([&](const Done &done) { gateway.history(task, QString(), alwaysAnswered(done)); }).data);
         QVERIFY(before);
         QCOMPARE(before->worklogs.size(), 1);
         const WorklogItem original = before->worklogs.first();
@@ -452,8 +467,8 @@ private slots:
         QCOMPARE(later->taskId, task);
         QCOMPARE(Timestamps::format(later->start), Timestamps::format(splitAt));
         QVERIFY(later->end == original.end);
-        const std::optional<HistoryPage> after =
-            HistoryPage::fromJson(await([&](const Done &done) { gateway.history(task, QString(), done); }).data);
+        const std::optional<HistoryPage> after = HistoryPage::fromJson(
+            await([&](const Done &done) { gateway.history(task, QString(), alwaysAnswered(done)); }).data);
         QVERIFY(after);
         QCOMPARE(after->worklogs.size(), 2);
     }
@@ -499,8 +514,8 @@ private slots:
 
     void testingAnUnreachableServerFailsAsUnavailable() {
         RustTrackerGateway gateway;
-        const BridgeReply reply =
-            await([&](const Done &done) { gateway.testConnection({true, "http://127.0.0.1:1"}, done); });
+        const BridgeReply reply = await(
+            [&](const Done &done) { gateway.testConnection({true, "http://127.0.0.1:1"}, alwaysAnswered(done)); });
         QVERIFY(!reply.ok);
         QCOMPARE(reply.kind, QStringLiteral("unavailable"));
         QVERIFY(reply.error.contains("unavailable"));
@@ -508,8 +523,8 @@ private slots:
 
     void theServerUrlIsTrimmedBeforeItIsUsed() {
         RustTrackerGateway gateway;
-        const BridgeReply reply =
-            await([&](const Done &done) { gateway.testConnection({true, "  http://127.0.0.1:1\n"}, done); });
+        const BridgeReply reply = await(
+            [&](const Done &done) { gateway.testConnection({true, "  http://127.0.0.1:1\n"}, alwaysAnswered(done)); });
         QVERIFY(!reply.ok);
         QCOMPARE(reply.kind, QStringLiteral("unavailable"));
     }
@@ -517,7 +532,8 @@ private slots:
     void testingAnInvalidServerUrlExplainsTheProblem() {
         RustTrackerGateway gateway;
         for (const QString &url : {QStringLiteral("not a url"), QString(), QStringLiteral("   ")}) {
-            const BridgeReply reply = await([&](const Done &done) { gateway.testConnection({true, url}, done); });
+            const BridgeReply reply =
+                await([&](const Done &done) { gateway.testConnection({true, url}, alwaysAnswered(done)); });
             QVERIFY(!reply.ok);
             QVERIFY2(reply.error.contains("invalid tracker endpoint"), qPrintable(reply.error));
         }

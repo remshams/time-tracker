@@ -258,6 +258,20 @@ private slots:
         QVERIFY(f.store.draftPending());
     }
 
+    void aTestAnswerFromBeforeAResetIsDropped() {
+        Fixture f;
+        f.store.testDraft();
+        f.store.resetDraft();
+        f.store.setDraftRemote(true);
+        f.store.testDraft();
+        f.gateway.respond("testConnection", BridgeReply::failure("Connection refused"));
+        QVERIFY(f.store.draftPending());
+        QVERIFY(f.store.draftResult().isEmpty());
+        f.gateway.respond("testConnection", BridgeReply::success());
+        QVERIFY(!f.store.draftPending());
+        QCOMPARE(f.store.draftResult(), QStringLiteral("Connection works"));
+    }
+
     void aTestAnswerAfterTheStoreIsGoneIsIgnored() {
         FakeTrackerGateway gateway;
         QTemporaryDir dir;

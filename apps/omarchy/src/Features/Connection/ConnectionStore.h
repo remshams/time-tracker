@@ -4,6 +4,7 @@
 #include <QSettings>
 
 #include "Contracts/TrackerGateway.h"
+#include "Shared/LatestRequest.h"
 
 // The data source the app uses and the Settings draft for changing it. The saved choice
 // changes only after a connection to the new target succeeded; a failure keeps the
@@ -44,7 +45,8 @@ public:
     void markReachable();
     void markUnavailable(const QString &message);
 
-    // Copies the current target into the draft and clears the last result.
+    // Copies the current target into the draft and clears the last result. The answer to a
+    // test that is still running is dropped.
     Q_INVOKABLE void resetDraft();
     Q_INVOKABLE void testDraft();
     // Connects to the draft target and saves it once the connection works.
@@ -66,6 +68,7 @@ private:
     QSettings *settings_;
     ConnectionTarget target_;
     ConnectionTarget draft_;
+    LatestRequest<BridgeReply> test_;
     QString status_ = QStringLiteral("connecting");
     QString statusMessage_;
     bool draftPending_ = false;

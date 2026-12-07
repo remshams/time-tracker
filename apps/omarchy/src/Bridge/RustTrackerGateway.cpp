@@ -104,7 +104,7 @@ void RustTrackerGateway::connectTo(const ConnectionTarget &target, Callback done
     }, std::move(done), Call::Read);
 }
 
-void RustTrackerGateway::testConnection(const ConnectionTarget &target, Callback done) {
+void RustTrackerGateway::testConnection(const ConnectionTarget &target, Ticket done) {
     run([target](Bridge *&) {
         BridgeReply reply;
         tt_bridge_close(openChecked(target, &reply));
@@ -113,7 +113,7 @@ void RustTrackerGateway::testConnection(const ConnectionTarget &target, Callback
 }
 
 void RustTrackerGateway::refreshOverview(const QDateTime &dayStart, const QDateTime &dayEnd, const QDateTime &now,
-                                         Callback done) {
+                                         Ticket done) {
     run([start = stamp(dayStart), end = stamp(dayEnd), cutoff = stamp(now)](Bridge *&bridge) {
         BridgeReply refreshed = take(tt_bridge_refresh_resources(bridge));
         if (!refreshed.ok) {
@@ -134,7 +134,7 @@ void RustTrackerGateway::refreshOverview(const QDateTime &dayStart, const QDateT
     }, std::move(done), Call::Read);
 }
 
-void RustTrackerGateway::history(const QString &taskId, const QString &cursor, Callback done) {
+void RustTrackerGateway::history(const QString &taskId, const QString &cursor, Ticket done) {
     run([task = utf8(taskId), page = utf8(cursor)](Bridge *&bridge) {
         return take(tt_bridge_history(bridge, task.constData(), optional(page)));
     }, std::move(done), Call::Read);
@@ -168,7 +168,7 @@ void RustTrackerGateway::unarchiveTask(const QString &taskId, const QDateTime &a
     }, std::move(done));
 }
 
-void RustTrackerGateway::previewInactiveTasks(int inactiveDays, const QDateTime &asOf, Callback done) {
+void RustTrackerGateway::previewInactiveTasks(int inactiveDays, const QDateTime &asOf, Ticket done) {
     run([days = static_cast<uint32_t>(qMax(0, inactiveDays)), when = stamp(asOf)](Bridge *&bridge) {
         return take(tt_bridge_preview_inactive_tasks_at(bridge, days, when.constData()));
     }, std::move(done), Call::Read);
@@ -206,7 +206,7 @@ void RustTrackerGateway::correctWorklog(const QString &worklogId, const QString 
         std::move(done));
 }
 
-void RustTrackerGateway::moveCandidates(const QString &sourceTaskId, const QString &query, Callback done) {
+void RustTrackerGateway::moveCandidates(const QString &sourceTaskId, const QString &query, Ticket done) {
     run([task = utf8(sourceTaskId), text = utf8(query)](Bridge *&bridge) {
         return take(tt_bridge_move_candidates(bridge, task.constData(), text.constData()));
     }, std::move(done), Call::Read);

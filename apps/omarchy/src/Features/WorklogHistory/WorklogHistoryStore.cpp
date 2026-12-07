@@ -1,6 +1,5 @@
 #include "Features/WorklogHistory/WorklogHistoryStore.h"
 
-#include <QPointer>
 #include <QVariantMap>
 #include <algorithm>
 #include <cmath>
@@ -193,7 +192,7 @@ void WorklogHistoryStore::loadMore() {
 }
 
 void WorklogHistoryStore::clear() {
-    ++generation_;
+    page_.reset();
     taskId_.clear();
     worklogs_.clear();
     nextCursor_.clear();
@@ -215,31 +214,25 @@ void WorklogHistoryStore::selectTask(const QString &taskId) {
 }
 
 void WorklogHistoryStore::request(const QString &cursor) {
-    const int generation = ++generation_;
-    const QString taskId = taskId_;
     setLoading(true);
-    QPointer<WorklogHistoryStore> self(this);
-    gateway_->history(taskId, cursor, [self, generation, cursor](const BridgeReply &reply) {
-        if (!self || generation != self->generation_) {
-            return;
-        }
-        self->setLoading(false);
+    gateway_->history(taskId_, cursor, page_.start([this, cursor](const BridgeReply &reply) {
+        setLoading(false);
         const std::optional<HistoryPage> page = reply.ok ? HistoryPage::fromJson(reply.data) : std::nullopt;
         if (!page) {
-            self->setError(reply.ok ? tr("The history could not be read") : reply.error);
+            setError(reply.ok ? tr("The history could not be read") : reply.error);
             return;
         }
-        self->setError(QString());
+        setError(QString());
         if (cursor.isEmpty() || page->reset) {
-            self->worklogs_ = page->worklogs;
+            worklogs_ = page->worklogs;
         } else {
-            self->worklogs_.append(page->worklogs);
+            worklogs_.append(page->worklogs);
         }
-        self->nextCursor_ = page->nextCursor;
-        self->loaded_ = true;
-        emit self->rowsChanged();
-        emit self->daysChanged();
-    });
+        nextCursor_ = page->nextCursor;
+        loaded_ = true;
+        emit rowsChanged();
+        emit daysChanged();
+    }));
 }
 
 void WorklogHistoryStore::setLoading(bool loading) {
