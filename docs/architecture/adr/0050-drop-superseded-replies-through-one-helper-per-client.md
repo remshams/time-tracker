@@ -28,6 +28,7 @@ Each native client has one helper that drops superseded replies, and every store
 
 - A store keeps one helper per kind of read, such as the Quick Track search or the history pages.
 - Starting a read through the helper supersedes the running one, whatever it asks for. The request captures what it asks for, such as the task, the day or the query, so the store doesn't compare keys when the reply arrives.
+- A read whose caller waits for its own reply and acts on it is superseded only by a reset. `TrackerSync` reloads after a write and then, for example, selects the created task. A poll that reloads meanwhile must not drop the write's reload, or the follow-up runs against the list from before the write.
 - The store resets the helper when the user moves on without starting another read: a dialog closes, the days field becomes invalid, the selection or the connection changes.
 - Requests are never cancelled. Only their replies are dropped, including failures, so a superseded failure doesn't mark the connection stale.
 - A reply that is still current can be invalid for the store's state, for example a report for a day that has ended. The store checks that as part of validating the reply, like any other malformed reply.
@@ -35,9 +36,9 @@ Each native client has one helper that drops superseded replies, and every store
 
 ### Swift
 
-`Shared/LatestRequest` in the TrackerClient package holds a counter. `start(_:deliver:)` sends a request in a new task and calls `deliver` with its outcome while no later `start`, `run` or `reset` happened. `run(_:)` does the same for a caller that waits, such as `DailyTotalsStore.load()`, and returns `nil` for a superseded reply.
+`Shared/LatestRequest` in the TrackerClient package holds two counters. `start(_:deliver:)` sends a request in a new task and calls `deliver` with its outcome while no later `start` or `reset` happened. `run(_:)` serves a caller that waits, such as `DailyTotalsStore.load()`: it returns the outcome, or `nil` when a `reset` happened while the request ran.
 
-`BulkTaskArchivingStore` (previews), `QuickTrackStore` (searches), `WorklogDestinationSearch` (move and split destinations), `WorklogHistoryStore` (history pages) and `DailyTotalsStore` (today's report) use it. The move and split dialogs drop the search reply when they close, so the search takes the source task as a value instead of reading the dialog again.
+`BulkTaskArchivingStore` (previews), `QuickTrackStore` (searches), `WorklogDestinationSearch` (move and split destinations) and `WorklogHistoryStore` (history pages) use `start`. `DailyTotalsStore` runs today's report through `run` and resets it on a connection change. The move and split dialogs drop the search reply when they close, so the search takes the source task as a value instead of reading the dialog again.
 
 `scripts/swift-style.py` rejects a `generation` or `revision` variable in the package's sources and names `LatestRequest` in its error. The check is a name match: it catches the counters the stores used before, not every possible hand-written guard. Review covers the rest.
 
@@ -45,7 +46,9 @@ The settings window's connection test lives in the macOS app target, which can't
 
 ### Qt
 
-The Omarchy client adopts the rule in a parallel change, with `apps/omarchy/src/Shared/LatestRequest.h`. That change describes its helper here.
+The Omarchy client is planned to adopt the rule in a parallel change, with `apps/omarchy/src/Shared/LatestRequest.h`, which will describe its helper in this section. Until then its stores keep their own checks.
+
+The TUI is out of scope for this record.
 
 ### Rejected alternatives
 
@@ -55,6 +58,7 @@ The Omarchy client adopts the rule in a parallel change, with `apps/omarchy/src/
 
 ## Consequences
 
-- A newer read of the same kind always wins, even for the same key. Two history reloads of one task apply only the second page.
+- A newer read started through `start` always wins, even for the same key. Two history reloads of one task apply only the second page.
+- Overlapping `run` reads of one connection each apply their reply in arrival order, as before.
 - A store that adds a background read uses the helper or explains in review why it doesn't need one.
 - The Quick Track create flow keeps its `session` counter, because it scopes a write's follow-up to a dialog opening.
