@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tracker_application::timestamps::{canonical_timestamp as canonical, canonical_worklog_times};
+use tracker_application::worklog_correction::check_worklog_correction;
 use tracker_application::{GlobalWorklogCursor, WorklogCursor};
 use tracker_domain::{TaskId, Worklog, WorklogId, WorklogTimes};
 use tracker_protocol::{WorklogCursorDto, WorklogDto, parse_worklog_cursor};
@@ -76,9 +77,7 @@ fn validate_mutation(command: &Worklogs, now: DateTime<Utc>) -> Result<(), CliEr
         } => {
             let original = canonical_worklog_times(times(expected));
             original.validate().map_err(CliError::input)?;
-            let replacement = canonical_worklog_times(replacement(expected, *start, *end));
-            original
-                .validate_correction(replacement, canonical(now))
+            check_worklog_correction(original, replacement(expected, *start, *end), now)
                 .map_err(CliError::input)?;
         }
         Worklogs::Move {
