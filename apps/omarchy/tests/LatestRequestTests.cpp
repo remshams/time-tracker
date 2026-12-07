@@ -1,0 +1,70 @@
+#include <QTest>
+#include <memory>
+
+#include "Shared/LatestRequest.h"
+#include "TestRegistry.h"
+
+namespace {
+using Slot = LatestRequest<int>;
+} // namespace
+
+class LatestRequestTests : public QObject {
+    Q_OBJECT
+private slots:
+    void theLatestRequestIsAnswered() {
+        Slot slot;
+        int answer = 0;
+        const Slot::Ticket ticket = slot.start([&](int reply) { answer = reply; });
+        QVERIFY(slot.pending());
+        ticket(7);
+        QCOMPARE(answer, 7);
+        QVERIFY(!slot.pending());
+    }
+
+    void aNewerRequestDropsTheOlderAnswer() {
+        Slot slot;
+        QList<int> answers;
+        const Slot::Ticket older = slot.start([&](int reply) { answers.append(reply); });
+        const Slot::Ticket newer = slot.start([&](int reply) { answers.append(reply); });
+        older(1);
+        // The newer request is still on its way.
+        QVERIFY(slot.pending());
+        newer(2);
+        older(3);
+        QCOMPARE(answers, QList<int>({2}));
+        QVERIFY(!slot.pending());
+    }
+
+    void resetDropsTheAnswerOnItsWay() {
+        Slot slot;
+        bool answered = false;
+        const Slot::Ticket ticket = slot.start([&](int) { answered = true; });
+        slot.reset();
+        QVERIFY(!slot.pending());
+        ticket(1);
+        QVERIFY(!answered);
+    }
+
+    void anAnswerAfterTheSlotIsGoneIsDropped() {
+        auto slot = std::make_unique<Slot>();
+        bool answered = false;
+        const Slot::Ticket ticket = slot->start([&](int) { answered = true; });
+        slot.reset();
+        ticket(1);
+        QVERIFY(!answered);
+    }
+
+    void slotsDontReplaceEachOther() {
+        Slot first;
+        Slot second;
+        QList<int> answers;
+        const Slot::Ticket one = first.start([&](int reply) { answers.append(reply); });
+        const Slot::Ticket two = second.start([&](int reply) { answers.append(reply); });
+        one(1);
+        two(2);
+        QCOMPARE(answers, QList<int>({1, 2}));
+    }
+};
+
+REGISTER_TEST(LatestRequestTests)
+#include "LatestRequestTests.moc"
