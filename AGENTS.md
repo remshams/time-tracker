@@ -8,7 +8,7 @@ Time Tracker shares a Rust core across a terminal UI, an automation CLI, a nativ
 - The user works in one window at a time. For example, while the macOS menu bar panel is open, they don't edit data in the main window.
 - The user may switch between computers but rarely sends commands from two of them at once. Concurrent use of several windows or machines can happen, but don't optimize for it.
 - Don't complicate the code for rare cases. If another window or machine changed data in the meantime, telling the user to reload is acceptable when handling the change automatically would add a lot of code or effort.
-- Don't add client-side write gates or guards. Writes carry the values the user reviewed and the server refuses stale ones ([ADR 0048](docs/architecture/adr/0048-let-the-server-refuse-stale-writes.md)).
+- Don't make the bridge or the Rust clients refuse a write because an earlier request failed or the cached data may be stale. Writes carry the values the user reviewed and the server refuses stale ones ([ADR 0048](docs/architecture/adr/0048-let-the-server-refuse-stale-writes.md)).
 - Simple doesn't mean sloppy. The quality bar stays the same: correct behavior, clear errors, tests, and the validation steps below.
 
 ## Code organization
