@@ -39,6 +39,11 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   cursor holding the last ID and a database counter
   ([ADR 0004](adr/0004-paginated-worklog-history.md),
   [ADR 0024](adr/0024-id-only-worklog-cursors-and-positive-durations.md)).
+- **Worklog day**: one local calendar date of a task's history. A worklog
+  past midnight has a segment on each date it touches, and a day's total is the
+  sum of its segments. All days share one hour axis. Owner:
+  [worklog days](../../crates/tracker-application/src/worklog_days.rs)
+  ([ADR 0049](adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)).
 - **Report**: task totals for an interval. Running work is clipped at an explicit
   cutoff and archived tasks stay included. Owner:
   [report use cases](../../crates/tracker-application/src/service/reports.rs).
@@ -208,6 +213,9 @@ such as `Features/WorklogCorrection` in both targets.
   contract, calendar and search policies, and semantic failures
   ([ADR 0012](adr/0012-share-client-query-and-failure-policies.md),
   [ADR 0022](adr/0022-consolidate-application-and-repository-contracts.md)).
+  It groups worklogs into local days and checks worklog corrections with one
+  function that the write, `tt-cli` and the correction preview share
+  ([ADR 0049](adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)).
 - [tracker-storage](../../crates/tracker-storage/src/sqlite/mod.rs):
   `SqliteRepository` implements the repository contract with database paths,
   [migrations](../../crates/tracker-storage/src/migrate.rs), coherent reads and
@@ -245,7 +253,9 @@ such as `Features/WorklogCorrection` in both targets.
   tracking and worklog writes carry the reviewed values, and so do daily note saves
   (`tt_bridge_save_daily_note_at`); `tt_bridge_daily_notes` reads one day's notes. Create (`tt_bridge_create_task_at`), restore
   (`tt_bridge_unarchive_task_at`) and bulk archive
-  (`tt_bridge_archive_inactive_tasks_at`) carry none.
+  (`tt_bridge_archive_inactive_tasks_at`) carry none. `tt_bridge_worklog_days`
+  and `tt_bridge_preview_worklog_correction` take a JSON request and need no
+  open bridge.
 - [TrackerClient](../../apps/swiftui/TrackerClient/Sources/TrackerClient/App/TrackerFeatures.swift):
   feature state, `TrackerFeatures` and `TrackerSync` behind injected client,
   report, clock, scheduler and settings interfaces. Each action sends its request right away; each feature

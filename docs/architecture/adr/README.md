@@ -60,3 +60,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0045](0045-enforce-feature-dependencies-with-a-checked-graph.md) | Enforce feature dependencies with a checked graph | Proposed |
 | [0046](0046-split-a-worklog-in-one-write.md) | Split a worklog in one write | Accepted |
 | [0047](0047-keep-a-daily-note-per-task-and-local-date.md) | Keep a daily note per task and local date | Accepted |
+| [0049](0049-group-worklogs-into-local-days-in-the-rust-core.md) | Group worklogs into local days in the Rust core | Proposed |
