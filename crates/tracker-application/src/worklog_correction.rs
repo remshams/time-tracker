@@ -1,0 +1,427 @@
+//! Worklog correction rules for the write and for the preview a client shows while the user edits.
+//!
+//! [`check_worklog_correction`] is the one check: the correction write runs it
+//! before storing, and [`preview_worklog_correction`] runs it on every edit, so
+//! a preview can't accept what the write rejects (ADR 0049).
+
+use chrono::{DateTime, NaiveDate, NaiveTime, TimeZone, Utc};
+use chrono_tz::Tz;
+use tracker_domain::{WorklogCorrectionError, WorklogTimes};
+
+use crate::timestamps::{canonical_timestamp, canonical_worklog_times};
+
+/// Checks replacement times against the original at UTC microsecond precision.
+///
+/// Returns the canonical replacement that the write stores. Sub-microsecond
+/// digits are dropped before the check, so a replacement whose end is less
+/// than a microsecond after its start has no duration.
+pub fn check_worklog_correction(
+    original: WorklogTimes,
+    replacement: WorklogTimes,
+    occurred_at: DateTime<Utc>,
+) -> Result<WorklogTimes, WorklogCorrectionError> {
+    let replacement = canonical_worklog_times(replacement);
+    canonical_worklog_times(original)
+        .validate_correction(replacement, canonical_timestamp(occurred_at))?;
+    Ok(replacement)
+}
+
+/// A new value for one end of a worklog, as the user entered it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CorrectionInstant<'a> {
+    /// A local date as `YYYY-MM-DD` and a time as `H:MM` or `HH:MM`, in the
+    /// preview's time zone. Surrounding spaces are ignored.
+    Local { date: &'a str, time: &'a str },
+    /// An instant a client already resolved, such as a date picker's value.
+    At(DateTime<Utc>),
+}
+
+/// Why local date and time fields name no instant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalTimeError {
+    /// The fields don't match `YYYY-MM-DD` and `HH:MM`, or name no calendar date or time.
+    Unreadable,
+    /// The clocks skipped this time on this date, for example 02:30 when
+    /// daylight saving time starts at 02:00.
+    Skipped,
+}
+
+/// What stops a correction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CorrectionProblem {
+    Start(LocalTimeError),
+    End(LocalTimeError),
+    Rule(WorklogCorrectionError),
+}
+
+/// The values a correction dialog shows while the user edits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CorrectionPreview {
+    /// The canonical start the write would send, or `None` while unreadable.
+    pub start: Option<DateTime<Utc>>,
+    /// The canonical end the write would send. `None` for a running worklog
+    /// or while unreadable.
+    pub end: Option<DateTime<Utc>>,
+    /// Whole seconds from start to end, or to `now` for a running worklog.
+    /// Negative when the end comes first; `None` while either is unreadable.
+    pub duration_seconds: Option<i64>,
+    /// The first problem, or `None` when the write would accept these times.
+    pub problem: Option<CorrectionProblem>,
+}
+
+impl CorrectionInstant<'_> {
+    fn resolve(self, timezone: Tz) -> Result<DateTime<Utc>, LocalTimeError> {
+        match self {
+            Self::Local { date, time } => local_minute(timezone, date, time),
+            Self::At(at) => Ok(canonical_timestamp(at)),
+        }
+    }
+}
+
+/// Resolves the edited start and end of `original`.
+///
+/// `None` keeps the original value with its seconds and fraction. A running
+/// original keeps running unless `end` is given, which the correction rules
+/// then reject. Problems come in field order: the start's fields, the end's
+/// fields, then the rules the write enforces, checked against `now`.
+pub fn preview_worklog_correction(
+    original: WorklogTimes,
+    start: Option<CorrectionInstant<'_>>,
+    end: Option<CorrectionInstant<'_>>,
+    timezone: Tz,
+    now: DateTime<Utc>,
+) -> CorrectionPreview {
+    let original = canonical_worklog_times(original);
+    let start = start.map_or(Ok(original.start()), |value| value.resolve(timezone));
+    let end = end.map_or(Ok(original.end()), |value| {
+        value.resolve(timezone).map(Some)
+    });
+    let now = canonical_timestamp(now);
+    let problem = match (start, end) {
+        (Err(error), _) => Some(CorrectionProblem::Start(error)),
+        (_, Err(error)) => Some(CorrectionProblem::End(error)),
+        (Ok(start), Ok(end)) => {
+            check_worklog_correction(original, WorklogTimes::new(start, end), now)
+                .err()
+                .map(CorrectionProblem::Rule)
+        }
+    };
+    let duration_seconds = match (start, end) {
+        (Ok(start), Ok(end)) => Some((end.unwrap_or(now) - start).num_seconds()),
+        _ => None,
+    };
+    CorrectionPreview {
+        start: start.ok(),
+        end: end.ok().flatten(),
+        duration_seconds,
+        problem,
+    }
+}
+
+/// Reads local date and time fields as an instant in `timezone`.
+///
+/// A time that occurs twice, when the clocks go back, is its first occurrence.
+pub fn local_minute(timezone: Tz, date: &str, time: &str) -> Result<DateTime<Utc>, LocalTimeError> {
+    let date = parse_date(date.trim()).ok_or(LocalTimeError::Unreadable)?;
+    let time = parse_time(time.trim()).ok_or(LocalTimeError::Unreadable)?;
+    timezone
+        .from_local_datetime(&date.and_time(time))
+        .earliest()
+        .map(|at| at.with_timezone(&Utc))
+        .ok_or(LocalTimeError::Skipped)
+}
+
+fn parse_date(text: &str) -> Option<NaiveDate> {
+    let mut parts = text.split('-');
+    let year = number(parts.next()?, 4..=4)?;
+    let month = number(parts.next()?, 2..=2)?;
+    let day = number(parts.next()?, 2..=2)?;
+    if parts.next().is_some() {
+        return None;
+    }
+    NaiveDate::from_ymd_opt(i32::try_from(year).ok()?, month, day)
+}
+
+fn parse_time(text: &str) -> Option<NaiveTime> {
+    let (hour, minute) = text.split_once(':')?;
+    NaiveTime::from_hms_opt(number(hour, 1..=2)?, number(minute, 2..=2)?, 0)
+}
+
+/// Reads ASCII digits whose count lies in `digits`.
+fn number(text: &str, digits: std::ops::RangeInclusive<usize>) -> Option<u32> {
+    if !digits.contains(&text.len()) || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(text: &str) -> DateTime<Utc> {
+        text.parse().unwrap()
+    }
+
+    fn local(date: &'static str, time: &'static str) -> Option<CorrectionInstant<'static>> {
+        Some(CorrectionInstant::Local { date, time })
+    }
+
+    fn completed() -> WorklogTimes {
+        WorklogTimes::new(
+            at("2026-11-18T09:00:12.345678Z"),
+            Some(at("2026-11-18T10:00:00Z")),
+        )
+    }
+
+    const NOW: &str = "2026-11-18T12:00:00Z";
+
+    fn preview(
+        original: WorklogTimes,
+        start: Option<CorrectionInstant<'static>>,
+        end: Option<CorrectionInstant<'static>>,
+    ) -> CorrectionPreview {
+        preview_worklog_correction(original, start, end, chrono_tz::UTC, at(NOW))
+    }
+
+    #[test]
+    fn the_check_returns_the_canonical_replacement() {
+        let original =
+            WorklogTimes::new(at("2026-11-18T09:00:00Z"), Some(at("2026-11-18T10:00:00Z")));
+        let replacement = WorklogTimes::new(
+            at("2026-11-18T08:00:00.123456789Z"),
+            Some(at("2026-11-18T10:00:00.000000999Z")),
+        );
+        assert_eq!(
+            check_worklog_correction(original, replacement, at(NOW)),
+            Ok(WorklogTimes::new(
+                at("2026-11-18T08:00:00.123456Z"),
+                Some(at("2026-11-18T10:00:00Z"))
+            ))
+        );
+    }
+
+    #[test]
+    fn the_check_needs_a_positive_canonical_duration() {
+        // f7f8ace6: an end less than a microsecond after the start has no duration once stored.
+        let original =
+            WorklogTimes::new(at("2026-11-18T09:00:00Z"), Some(at("2026-11-18T10:00:00Z")));
+        let replacement = WorklogTimes::new(
+            at("2026-11-18T09:30:00.000001100Z"),
+            Some(at("2026-11-18T09:30:00.000001900Z")),
+        );
+        assert_eq!(
+            check_worklog_correction(original, replacement, at(NOW)),
+            Err(WorklogCorrectionError::ZeroDuration)
+        );
+    }
+
+    #[test]
+    fn the_check_compares_the_operation_time_at_microsecond_precision() {
+        let original = WorklogTimes::new(at("2026-11-18T09:00:00Z"), None);
+        let replacement = WorklogTimes::new(at("2026-11-18T11:00:00.000000500Z"), None);
+        assert_eq!(
+            check_worklog_correction(original, replacement, at("2026-11-18T11:00:00.000000100Z")),
+            Ok(WorklogTimes::new(at("2026-11-18T11:00:00Z"), None)),
+            "both sides drop the same sub-microsecond digits"
+        );
+    }
+
+    #[test]
+    fn unchanged_fields_keep_the_original_values() {
+        let result = preview(completed(), None, None);
+        assert_eq!(
+            result,
+            CorrectionPreview {
+                start: Some(at("2026-11-18T09:00:12.345678Z")),
+                end: Some(at("2026-11-18T10:00:00Z")),
+                duration_seconds: Some(3587),
+                problem: None,
+            }
+        );
+    }
+
+    #[test]
+    fn local_fields_resolve_in_the_time_zone() {
+        let result = preview_worklog_correction(
+            completed(),
+            local(" 2026-11-18 ", " 9:30 "),
+            local("2026-11-18", "10:45"),
+            chrono_tz::Europe::Berlin,
+            at(NOW),
+        );
+        assert_eq!(result.start, Some(at("2026-11-18T08:30:00Z")));
+        assert_eq!(result.end, Some(at("2026-11-18T09:45:00Z")));
+        assert_eq!(result.duration_seconds, Some(4500));
+        assert_eq!(result.problem, None);
+    }
+
+    #[test]
+    fn resolved_instants_are_canonical() {
+        let result = preview(
+            completed(),
+            Some(CorrectionInstant::At(at("2026-11-18T08:00:00.123456789Z"))),
+            None,
+        );
+        assert_eq!(result.start, Some(at("2026-11-18T08:00:00.123456Z")));
+    }
+
+    #[test]
+    fn unreadable_fields_name_their_side() {
+        let result = preview(
+            completed(),
+            local("2026-11-18", "9.30"),
+            local("x", "10:00"),
+        );
+        assert_eq!(
+            result,
+            CorrectionPreview {
+                start: None,
+                end: None,
+                duration_seconds: None,
+                problem: Some(CorrectionProblem::Start(LocalTimeError::Unreadable)),
+            }
+        );
+        let end = preview(completed(), None, local("2026-11-18", "25:00"));
+        assert_eq!(
+            end.problem,
+            Some(CorrectionProblem::End(LocalTimeError::Unreadable))
+        );
+        assert_eq!(end.start, Some(at("2026-11-18T09:00:12.345678Z")));
+        assert_eq!(end.duration_seconds, None);
+    }
+
+    #[test]
+    fn a_time_the_clocks_skip_names_no_instant() {
+        // Berlin moved its clocks from 02:00 to 03:00 on 29 March 2026.
+        let original =
+            WorklogTimes::new(at("2026-03-29T05:00:00Z"), Some(at("2026-03-29T06:00:00Z")));
+        let result = preview_worklog_correction(
+            original,
+            local("2026-03-29", "02:30"),
+            None,
+            chrono_tz::Europe::Berlin,
+            at(NOW),
+        );
+        assert_eq!(
+            result.problem,
+            Some(CorrectionProblem::Start(LocalTimeError::Skipped))
+        );
+        let end = preview_worklog_correction(
+            original,
+            None,
+            local("2026-03-29", "02:30"),
+            chrono_tz::Europe::Berlin,
+            at(NOW),
+        );
+        assert_eq!(
+            end.problem,
+            Some(CorrectionProblem::End(LocalTimeError::Skipped))
+        );
+    }
+
+    #[test]
+    fn a_time_the_clocks_repeat_is_its_first_occurrence() {
+        // Berlin moved its clocks from 03:00 back to 02:00 on 25 October 2026.
+        assert_eq!(
+            local_minute(chrono_tz::Europe::Berlin, "2026-10-25", "02:30"),
+            Ok(at("2026-10-25T00:30:00Z"))
+        );
+    }
+
+    #[test]
+    fn the_write_rules_apply_to_the_preview() {
+        for (start, end, problem) in [
+            ("10:00", "10:00", WorklogCorrectionError::ZeroDuration),
+            ("10:00", "09:00", WorklogCorrectionError::EndBeforeStart),
+            (
+                "12:01",
+                "12:30",
+                WorklogCorrectionError::StartAfterOccurredAt,
+            ),
+            ("11:00", "12:01", WorklogCorrectionError::EndAfterOccurredAt),
+        ] {
+            let result = preview(
+                completed(),
+                local("2026-11-18", start),
+                local("2026-11-18", end),
+            );
+            assert_eq!(
+                result.problem,
+                Some(CorrectionProblem::Rule(problem)),
+                "{start}-{end}"
+            );
+        }
+        assert_eq!(
+            preview(
+                completed(),
+                local("2026-11-18", "10:00"),
+                local("2026-11-18", "09:00")
+            )
+            .duration_seconds,
+            Some(-3600)
+        );
+        assert_eq!(
+            preview(completed(), None, local("2026-11-18", "12:00")).problem,
+            None,
+            "an end at the current time is allowed"
+        );
+    }
+
+    #[test]
+    fn a_running_worklog_lasts_until_now_and_keeps_running() {
+        let running = WorklogTimes::new(at("2026-11-18T09:00:00Z"), None);
+        let result = preview(running, local("2026-11-18", "11:00"), None);
+        assert_eq!(
+            result,
+            CorrectionPreview {
+                start: Some(at("2026-11-18T11:00:00Z")),
+                end: None,
+                duration_seconds: Some(3600),
+                problem: None,
+            }
+        );
+        assert_eq!(
+            preview(running, None, local("2026-11-18", "11:00")).problem,
+            Some(CorrectionProblem::Rule(
+                WorklogCorrectionError::CompletionStateChanged
+            ))
+        );
+    }
+
+    #[test]
+    fn dates_and_times_need_their_exact_shapes() {
+        let utc = chrono_tz::UTC;
+        for (date, time) in [
+            ("2026-11-18", "9:30"),
+            ("2026-11-18", "09:30"),
+            ("2026-02-28", "0:00"),
+            ("2026-12-31", "23:59"),
+        ] {
+            assert!(local_minute(utc, date, time).is_ok(), "{date} {time}");
+        }
+        for (date, time) in [
+            ("2026-11-8", "09:30"),
+            ("26-11-18", "09:30"),
+            ("+026-11-18", "09:30"),
+            ("2026-11-18-01", "09:30"),
+            ("2026-02-30", "09:30"),
+            ("2026-13-01", "09:30"),
+            ("2026/11/18", "09:30"),
+            ("2026-11-18", "009:30"),
+            ("2026-11-18", "09:3"),
+            ("2026-11-18", "09:300"),
+            ("2026-11-18", "9"),
+            ("2026-11-18", "24:00"),
+            ("2026-11-18", "09:60"),
+            ("2026-11-18", "+9:30"),
+            ("2026-11-18", "09:30:00"),
+        ] {
+            assert_eq!(
+                local_minute(utc, date, time),
+                Err(LocalTimeError::Unreadable),
+                "{date} {time}"
+            );
+        }
+    }
+}

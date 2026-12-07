@@ -5,6 +5,7 @@ use tracker_domain::{TaskId, Worklog, WorklogId, WorklogSplitMove, WorklogTimes}
 
 use super::{TrackerApplication, canonical_timestamp, canonical_worklog_times};
 use crate::timestamps::canonical_worklog;
+use crate::worklog_correction::check_worklog_correction;
 use crate::{
     ApplicationError, GlobalWorklogCursor, GlobalWorklogPage, MoveCandidate, RepositoryError,
     TaskListItem, TaskOrdering, TrackerRepository, WorklogCursor, WorklogPage,
@@ -197,7 +198,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
                 self.recover_after_worklog_correction(RepositoryError::WorklogChanged { id })
             );
         }
-        current.corrected(replacement, occurred_at)?;
+        check_worklog_correction(current.times(), replacement, occurred_at)?;
 
         let correction =
             match self
