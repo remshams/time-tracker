@@ -1,6 +1,5 @@
 #include "Features/WorklogHistory/WorklogHistoryStore.h"
 
-#include <QVariantMap>
 #include <algorithm>
 #include <cmath>
 
@@ -31,10 +30,11 @@ constexpr int minimumAxisHours = 8;
 WorklogHistoryStore::WorklogHistoryStore(TrackerGateway *gateway, TaskCatalogStore *catalog, DisplayClock *clock,
                                          QObject *parent)
     : QObject(parent), gateway_(gateway), catalog_(catalog), clock_(clock) {
+    // The timeline updates its rows in place, so unchanged rows keep their delegates.
+    connect(this, &WorklogHistoryStore::daysChanged, this, [this] { timeline_.setDays(days()); });
     connect(catalog_, &TaskCatalogStore::selectionChanged, this, [this] { selectTask(catalog_->selectedTaskId()); });
     connect(clock_, &DisplayClock::ticked, this, [this] {
-        // The running bar grows on the axis once a minute. Rebuilding the days every second
-        // would recreate the rows and close their menus; the running row's time ticks in QML.
+        // The running bar grows on the axis once a minute; the running row's time ticks in QML.
         const qint64 minute = clock_->now().toSecsSinceEpoch() / 60;
         if (minute != shownMinute_ && !worklogs_.isEmpty() && worklogs_.first().isRunning()) {
             shownMinute_ = minute;
@@ -68,75 +68,47 @@ QList<WorklogHistoryStore::DaySegment> WorklogHistoryStore::segments() const {
     return result;
 }
 
-QVariantList WorklogHistoryStore::days() const {
+QList<TimelineDay> WorklogHistoryStore::days() const {
     const QDate today = clock_->now().toLocalTime().date();
     const QList<DaySegment> parts = segments();
     const auto [startHour, endHour] = axisHours(parts);
     const double axisStart = startHour * 60.0;
     const double axisSpan = (endHour - startHour) * 60.0;
-    QVariantList result;
-    QVariantMap day;
-    QVariantList entries;
-    qint64 dayTotal = 0;
-    // The running part of a day, which QML keeps current between rebuilds.
-    QString runningWorklogId;
-    qint64 runningSeconds = 0;
-    qint64 runningOffset = 0;
-    QDate current;
-    auto flush = [&] {
-        if (!current.isValid()) {
-            return;
-        }
-        day.insert(QStringLiteral("label"), Format::dayLabel(current, today));
-        day.insert(QStringLiteral("totalSeconds"), dayTotal);
-        day.insert(QStringLiteral("runningWorklogId"), runningWorklogId);
-        day.insert(QStringLiteral("runningSeconds"), runningSeconds);
-        day.insert(QStringLiteral("runningOffset"), runningOffset);
-        day.insert(QStringLiteral("entries"), entries);
-        result.append(day);
-    };
+    QList<TimelineDay> result;
     for (const DaySegment &part : parts) {
-        if (part.day != current) {
-            flush();
-            current = part.day;
-            day = QVariantMap{{QStringLiteral("date"), part.day}};
-            entries.clear();
-            dayTotal = 0;
-            runningWorklogId.clear();
-            runningSeconds = 0;
-            runningOffset = 0;
+        if (result.isEmpty() || result.last().date != part.day) {
+            TimelineDay day;
+            day.date = part.day;
+            day.label = Format::dayLabel(part.day, today);
+            result.append(day);
         }
+        TimelineDay &day = result.last();
         const qint64 seconds = qMax<qint64>(0, part.from.secsTo(part.to));
-        dayTotal += seconds;
+        day.totalSeconds += seconds;
         const bool running = part.worklog->isRunning() && part.last;
-        // Seconds between the worklog's start and this part's start, so the running part's
-        // length is the tracking timer minus this offset.
         const qint64 offset = part.worklog->start.secsTo(part.from);
         if (running) {
-            runningWorklogId = part.worklog->id;
-            runningSeconds = seconds;
-            runningOffset = offset;
+            day.runningWorklogId = part.worklog->id;
+            day.runningSeconds = seconds;
+            day.runningOffset = offset;
         }
         const bool endsAtMidnight = part.to == part.day.addDays(1).startOfDay();
         const QString endLabel = running          ? tr("now")
                                  : endsAtMidnight ? QStringLiteral("24:00")
                                                   : Format::clockTime(part.to);
-        entries.append(QVariantMap{
-            {QStringLiteral("worklogId"), part.worklog->id},
-            // A worklog past midnight has one row per day; the key tells those rows apart.
-            {QStringLiteral("rowKey"), part.worklog->id + QLatin1Char('@') + part.day.toString(Qt::ISODate)},
-            {QStringLiteral("running"), running},
-            // Every part of a running worklog, also yesterday's, belongs to a worklog that can't be deleted.
-            {QStringLiteral("worklogRunning"), part.worklog->isRunning()},
-            {QStringLiteral("startLabel"), Format::clockTime(part.from)},
-            {QStringLiteral("endLabel"), endLabel},
-            {QStringLiteral("seconds"), seconds},
-            {QStringLiteral("runningOffset"), offset},
-            {QStringLiteral("from"), qBound(0.0, (minuteOfDay(part.from, part.day) - axisStart) / axisSpan, 1.0)},
-            {QStringLiteral("to"), qBound(0.0, (minuteOfDay(part.to, part.day) - axisStart) / axisSpan, 1.0)},
+        day.entries.append({
+            .worklogId = part.worklog->id,
+            .rowKey = part.worklog->id + QLatin1Char('@') + part.day.toString(Qt::ISODate),
+            .running = running,
+            .worklogRunning = part.worklog->isRunning(),
+            .startLabel = Format::clockTime(part.from),
+            .endLabel = endLabel,
+            .seconds = seconds,
+            .runningOffset = offset,
+            .from = qBound(0.0, (minuteOfDay(part.from, part.day) - axisStart) / axisSpan, 1.0),
+            .to = qBound(0.0, (minuteOfDay(part.to, part.day) - axisStart) / axisSpan, 1.0),
         });
     }
-    flush();
     return result;
 }
 

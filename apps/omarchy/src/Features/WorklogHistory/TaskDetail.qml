@@ -21,13 +21,7 @@ Rectangle {
     signal createRequested
 
     // Row keys in display order, for keyboard navigation.
-    readonly property var rowKeys: {
-        const keys = []
-        for (const day of history.days)
-            for (const entry of day.entries)
-                keys.push(entry.rowKey)
-        return keys
-    }
+    readonly property var rowKeys: history.timeline.entryKeys
 
     function moveWorklogSelection(step) {
         if (rowKeys.length === 0)

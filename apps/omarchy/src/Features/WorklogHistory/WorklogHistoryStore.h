@@ -1,11 +1,11 @@
 #pragma once
 
 #include <QObject>
-#include <QVariantList>
 #include <optional>
 
 #include "Contracts/BridgeReply.h"
 #include "Contracts/Models.h"
+#include "Features/WorklogHistory/WorklogTimelineModel.h"
 #include "Shared/LatestRequest.h"
 
 class DisplayClock;
@@ -22,7 +22,7 @@ class WorklogHistoryStore : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(bool hasMore READ hasMore NOTIFY rowsChanged)
     Q_PROPERTY(int count READ count NOTIFY rowsChanged)
-    Q_PROPERTY(QVariantList days READ days NOTIFY daysChanged)
+    Q_PROPERTY(WorklogTimelineModel *timeline READ timeline CONSTANT)
     Q_PROPERTY(int axisStartHour READ axisStartHour NOTIFY daysChanged)
     Q_PROPERTY(int axisEndHour READ axisEndHour NOTIFY daysChanged)
 public:
@@ -35,7 +35,9 @@ public:
     QString error() const { return error_; }
     bool hasMore() const { return !nextCursor_.isEmpty(); }
     int count() const { return static_cast<int>(worklogs_.size()); }
-    QVariantList days() const;
+    // The worklogs grouped by local day, newest first. The timeline model shows them.
+    QList<TimelineDay> days() const;
+    WorklogTimelineModel *timeline() { return &timeline_; }
     int axisStartHour() const;
     int axisEndHour() const;
 
@@ -82,4 +84,5 @@ private:
     // A new page request or a clear drops the answer to the previous one.
     LatestRequest<BridgeReply> page_;
     qint64 shownMinute_ = -1;
+    WorklogTimelineModel timeline_;
 };
