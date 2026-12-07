@@ -87,12 +87,9 @@ fn days(request: DaysRequest) -> Result<DaysJson, BridgeError> {
         .collect::<Result<Vec<_>, _>>()?;
     let timezone: Tz = parse(&request.time_zone, "Invalid time zone")?;
     let now: DateTime<Utc> = parse(&request.now, "Invalid current time")?;
-    Ok(days_json(group_worklog_days(
-        &worklogs,
-        timezone,
-        now,
-        request.has_older,
-    )))
+    group_worklog_days(&worklogs, timezone, now, request.has_older)
+        .map(days_json)
+        .map_err(|error| error.to_string().into())
 }
 
 fn days_json(days: WorklogDays) -> DaysJson {
@@ -252,6 +249,9 @@ mod tests {
         bad_zone["timeZone"] = json!("Mars/Base");
         let mut bad_now = request(json!([]));
         bad_now["now"] = json!("noon");
+        let mut beyond_last_date = request(json!([]));
+        beyond_last_date["timeZone"] = json!("Asia/Tokyo");
+        beyond_last_date["now"] = json!("+262142-12-31T23:59:59Z");
         let mut unknown = request(json!([]));
         unknown["extra"] = json!(1);
         for (body, message) in [
@@ -269,6 +269,10 @@ mod tests {
             ),
             (bad_zone, "Invalid time zone"),
             (bad_now, "Invalid current time"),
+            (
+                beyond_last_date,
+                "A timestamp has no local date in this time zone",
+            ),
         ] {
             assert_eq!(call(&body)["error"], json!(message), "{body}");
         }
