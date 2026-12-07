@@ -737,14 +737,14 @@ final class DailyTotalsAppTests: XCTestCase {
     }
 
     @MainActor
-    func testFailureRequiringRefreshDisablesWritesAndRecoversWithRefreshBeforeReport() async throws {
+    func testUnavailableReportDisablesWritesAndRecoversWithRefreshBeforeReport() async throws {
         let fixture = Fixture(reports: true, calendar: dailyCalendar())
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask], active: activeWorklog)
         try await fixture.start(resources, rows: [total(firstTask, 10)])
         fixture.scheduler.poll?.fire()
         let report = try await fixture.client.next()
-        report.fail(BridgeFailure(message: "State changed", requiresRefresh: true))
+        report.fail(BridgeFailure(message: "State changed", kind: "unavailable"))
         try await fixture.settled()
         XCTAssertTrue(fixture.features.connection.stale)
         XCTAssertFalse(fixture.trackingAvailability.canStop)

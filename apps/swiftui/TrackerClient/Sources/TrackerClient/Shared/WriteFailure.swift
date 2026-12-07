@@ -6,5 +6,5 @@ func writeFailure(_ error: Error) -> Error {
     guard let failure = error as? BridgeFailure, failure.uncertain else { return error }
     return BridgeFailure(
         message: "Could not confirm the change. Check the reloaded data before trying again. \(failure.message)",
-        kind: failure.kind, uncertain: true, requiresRefresh: failure.requiresRefresh)
+        kind: failure.kind, uncertain: true)
 }

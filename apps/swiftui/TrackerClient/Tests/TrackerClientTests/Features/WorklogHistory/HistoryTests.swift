@@ -168,7 +168,7 @@ final class HistoryTests: XCTestCase {
     }
 
     @MainActor
-    func testHistoryRequiringRefreshDisablesTrackingUntilResourcesAreConfirmed() async throws {
+    func testUnavailableHistoryDisablesTrackingUntilResourcesAreConfirmed() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask], active: nil)
@@ -176,7 +176,7 @@ final class HistoryTests: XCTestCase {
         XCTAssertTrue(fixture.canStartSelectedTask)
         fixture.features.worklogHistory.reload()
         let history = try await fixture.client.next()
-        history.fail(BridgeFailure(message: "Tracker state must be refreshed", requiresRefresh: true))
+        history.fail(BridgeFailure(message: "Tracker state must be refreshed", kind: "unavailable"))
         try await fixture.settled()
 
         XCTAssertTrue(fixture.features.worklogHistory.unavailable)

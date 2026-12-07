@@ -242,21 +242,20 @@ public final class DailyTotalsStore: ChangeGuardedStore {
         let report = refresh.report
         if let now = report.now, parseTimestamp(now) == nil {
             throw BridgeFailure(
-                message: "The report contains an invalid cutoff.", kind: "protocol", requiresRefresh: true)
+                message: "The report contains an invalid cutoff.", kind: "protocol")
         }
         var rowIDs = Set<String>()
         for row in report.rows {
             guard validTotal(row), rowIDs.insert(row.taskId).inserted
             else {
                 throw BridgeFailure(
-                    message: "The report contains invalid task totals.", kind: "protocol", requiresRefresh: true)
+                    message: "The report contains invalid task totals.", kind: "protocol")
             }
         }
         if let active = refresh.taskList.tracking.value {
             guard validRunningWorklog(active) else {
                 throw BridgeFailure(
-                    message: "The report contains invalid running worklog data.", kind: "protocol",
-                    requiresRefresh: true)
+                    message: "The report contains invalid running worklog data.", kind: "protocol")
             }
         }
     }
