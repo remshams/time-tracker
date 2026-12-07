@@ -253,9 +253,11 @@ such as `Features/WorklogCorrection` in both targets.
   tracking and worklog writes carry the reviewed values, and so do daily note saves
   (`tt_bridge_save_daily_note_at`); `tt_bridge_daily_notes` reads one day's notes. Create (`tt_bridge_create_task_at`), restore
   (`tt_bridge_unarchive_task_at`) and bulk archive
-  (`tt_bridge_archive_inactive_tasks_at`) carry none. `tt_bridge_worklog_days`
-  and `tt_bridge_preview_worklog_correction` take a JSON request and need no
-  open bridge.
+  (`tt_bridge_archive_inactive_tasks_at`) carry none. The bridge sends every
+  write to the backend and keeps no write gate; the server refuses stale writes
+  ([ADR 0048](adr/0048-let-the-server-refuse-stale-writes.md)).
+  `tt_bridge_worklog_days` and `tt_bridge_preview_worklog_correction` take a
+  JSON request and need no open bridge.
 - [TrackerClient](../../apps/swiftui/TrackerClient/Sources/TrackerClient/App/TrackerFeatures.swift):
   feature state, `TrackerFeatures` and `TrackerSync` behind injected client,
   report, clock, scheduler and settings interfaces. Each action sends its request right away; each feature
