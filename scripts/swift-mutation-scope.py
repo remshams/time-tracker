@@ -86,7 +86,7 @@ TEST_PRODUCTION = {
     "App/StoreRefreshTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, TRACKING, CATALOG, HISTORY, TOTALS, CONNECTION,
     ],
-    "App/TrackerSyncSelectionAndReloadTests.swift": [FEATURES, SYNC, TRACKING, CATALOG, HISTORY, CONNECTION],
+    "App/TrackerSyncSelectionAndReloadTests.swift": [FEATURES, SYNC, TRACKING, CATALOG, HISTORY, CONNECTION, TOTALS],
     "Contracts/ModelsTests.swift": [MODELS, DEPENDENCIES, TIME_FORMATTING],
     "Features/BulkTaskArchiving/BulkTaskArchivingTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, BULK_ARCHIVING, CATALOG, TRACKING, CONNECTION, CONNECTION_TESTING,
