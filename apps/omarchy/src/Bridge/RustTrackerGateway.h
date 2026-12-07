@@ -48,6 +48,8 @@ private:
     using Job = std::function<BridgeReply(Bridge *&bridge)>;
     enum class Call { Read, Write };
     void run(Job job, Callback done, Call call = Call::Write);
+    // Every read is skipped on quit, because nobody waits for its answer.
+    void run(Job job, Ticket done) { run(std::move(job), std::move(done), Call::Read); }
 
     QThreadPool worker_;
     Bridge *bridge_ = nullptr; // Touched only by jobs on `worker_`.

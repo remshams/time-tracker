@@ -27,6 +27,8 @@ uses = [
 [nodes."Bridge"]
 uses = []
 
+# TrackerGateway takes LatestRequest tickets, so Contracts uses Shared and Shared must
+# not include anything from Contracts.
 [nodes."Contracts"]
 uses = []
 

@@ -32,7 +32,8 @@ void DailyTotalsStore::accept(const std::optional<DailyReport> &report) {
         }
         return;
     }
-    // A report requested before midnight arrives after it; yesterday's totals are not today's.
+    // TrackerSync drops a read from before midnight once the clock ticks into the new day.
+    // A report that arrives between midnight and that tick still carries yesterday's totals.
     if (report->cutoff.toLocalTime().date() != clock_->now().toLocalTime().date()) {
         return;
     }
