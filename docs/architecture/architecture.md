@@ -334,6 +334,13 @@ such as `Features/WorklogCorrection` in both targets.
   A store that reopens its own dialog after a failed write, such as a failed
   unarchive, doesn't check the gate, so that dialog can still show behind
   another one.
+  The stores that read in the background, such as the Quick Track and
+  destination searches, the archive preview, the history pages and today's
+  report, send each read through `Shared/LatestRequest`. It drops a reply once
+  a newer read of the same kind started or the store reset it, for example when
+  a dialog closes or the connection changes, and `scripts/swift-style.py`
+  rejects hand-written `generation` and `revision` counters in the package
+  ([ADR 0050](adr/0050-drop-superseded-replies-through-one-helper-per-client.md)).
   Settings checks a connection with the stateless `testConnectionSettings`
   function, which leaves the current connection unchanged.
   Views change the tab and selection on `TaskCatalogStore`, and retry the

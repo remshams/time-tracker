@@ -1,0 +1,60 @@
+# 0050: drop superseded replies through one helper per client
+
+## Status
+
+Proposed.
+
+## Date
+
+2026-12-07
+
+## Context
+
+The native clients send reads in the background: searches, previews, history pages and today's report. A reply can arrive after the user moved on, for example after typing another query, selecting another task, closing a dialog or switching the connection. Applying such a reply shows data for something the user no longer looks at.
+
+Each store guarded against this by hand, with its own counter or key comparison, and each one forgot a case:
+
+- Swift: 7d7b5431 ignored results from closed presentations, b85ab1d8 rejected stale loads, and ea0e3290 and af0748d2 fixed further cases. `BulkTaskArchivingStore` kept a `generation` counter, `QuickTrackStore` and `WorklogDestinationSearch` a `revision` counter, and `WorklogHistoryStore` compared the requested task with the selected one.
+- TUI: 581c8419.
+- Qt: 655e0760 ("A report for another day is ignored", "No reads run while the first connection opens").
+
+The hand-written checks still had gaps. `WorklogHistoryStore` kept an older page of the selected task that was loading when a reload started, and appended it to the reloaded first page. `DailyTotalsStore` accepted a report that the previous connection answered after a source change, which replaced the new connection's totals and task list.
+
+## Decision
+
+Each native client has one helper that drops superseded replies, and every store routes its background reads through it.
+
+### The rule
+
+- A store keeps one helper per kind of read, such as the Quick Track search or the history pages.
+- Starting a read through the helper supersedes the running one, whatever it asks for. The request captures what it asks for, such as the task, the day or the query, so the store doesn't compare keys when the reply arrives.
+- The store resets the helper when the user moves on without starting another read: a dialog closes, the days field becomes invalid, the selection or the connection changes.
+- Requests are never cancelled. Only their replies are dropped, including failures, so a superseded failure doesn't mark the connection stale.
+- A reply that is still current can be invalid for the store's state, for example a report for a day that has ended. The store checks that as part of validating the reply, like any other malformed reply.
+- Writes stay out of scope. A write's follow-up, such as Quick Track starting a created task, belongs to the dialog opening that sent it, not to the newest read.
+
+### Swift
+
+`Shared/LatestRequest` in the TrackerClient package holds a counter. `start(_:deliver:)` sends a request in a new task and calls `deliver` with its outcome while no later `start`, `run` or `reset` happened. `run(_:)` does the same for a caller that waits, such as `DailyTotalsStore.load()`, and returns `nil` for a superseded reply.
+
+`BulkTaskArchivingStore` (previews), `QuickTrackStore` (searches), `WorklogDestinationSearch` (move and split destinations), `WorklogHistoryStore` (history pages) and `DailyTotalsStore` (today's report) use it. The move and split dialogs drop the search reply when they close, so the search takes the source task as a value instead of reading the dialog again.
+
+`scripts/swift-style.py` rejects a `generation` or `revision` variable in the package's sources and names `LatestRequest` in its error. The check is a name match: it catches the counters the stores used before, not every possible hand-written guard. Review covers the rest.
+
+The settings window's connection test lives in the macOS app target, which can't see the package's internal helper. It stays as it is for now.
+
+### Qt
+
+The Omarchy client adopts the rule in a parallel change, with `apps/omarchy/src/Shared/LatestRequest.h`. That change describes its helper here.
+
+### Rejected alternatives
+
+- **Cancel the superseded request.** The bridge and the HTTP client don't support cancellation, and a cancelled request can still have reached the tracker. Dropping the reply gives the same result for reads.
+- **Compare a key when the reply arrives.** This is what the stores did. Each store had to know which state changes invalidate a reply, and the history store missed a reload of the same task.
+- **A lint rule that understands every guard.** A name check is cheap and catches the pattern the stores repeated. A check that recognises any comparison between a captured value and a stored one would need a Swift parser.
+
+## Consequences
+
+- A newer read of the same kind always wins, even for the same key. Two history reloads of one task apply only the second page.
+- A store that adds a background read uses the helper or explains in review why it doesn't need one.
+- The Quick Track create flow keeps its `session` counter, because it scopes a write's follow-up to a dialog opening.
