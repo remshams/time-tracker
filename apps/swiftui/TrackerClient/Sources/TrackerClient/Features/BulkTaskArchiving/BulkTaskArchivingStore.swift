@@ -116,8 +116,7 @@ public final class BulkTaskArchivingStore {
                 value.tasks.allSatisfy({ !$0.archived })
             else {
                 throw BridgeFailure(
-                    message: "The tracker returned an invalid archive preview.", kind: "protocol",
-                    requiresRefresh: true)
+                    message: "The tracker returned an invalid archive preview.", kind: "protocol")
             }
             preview = value
         } catch {

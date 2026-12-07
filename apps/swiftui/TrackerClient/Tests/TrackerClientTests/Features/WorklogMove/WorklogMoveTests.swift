@@ -674,7 +674,7 @@ final class WorklogMoveTests: XCTestCase {
         command.moved(worklog: moved)
         let refresh = try await fixture.client.next()
         XCTAssertEqual(refresh.operation, .refresh(fixture.features.connection.settings))
-        refresh.fail(BridgeFailure(message: "Server unavailable", kind: "unavailable", requiresRefresh: true))
+        refresh.fail(BridgeFailure(message: "Server unavailable", kind: "unavailable"))
         try await finishHistory(fixture)
 
         XCTAssertEqual(fixture.features.tracking.active, log)

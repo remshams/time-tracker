@@ -75,11 +75,11 @@ public final class ConnectionStore: ChangeGuardedStore {
         set(\.message, failure.localizedDescription)
     }
 
-    /// Whether a read failure marks the connection as failed: the bridge asks for a refresh, or the tracker is
-    /// unavailable or speaks another protocol. Callers pass read failures, which the bridge never marks as uncertain.
+    /// Whether a read failure marks the connection as failed: the tracker is unavailable or speaks another
+    /// protocol. Callers pass read failures, which the bridge never marks as uncertain.
     func requiresRecovery(after failure: Error) -> Bool {
         guard let failure = failure as? BridgeFailure else { return false }
-        return failure.requiresRefresh || failure.kind == "unavailable" || failure.kind == "protocol"
+        return failure.kind == "unavailable" || failure.kind == "protocol"
     }
 }
 

@@ -82,7 +82,7 @@ final class TaskCreationTests: XCTestCase {
         let refresh = try await fixture.client.next()
         XCTAssertEqual(refresh.operation, .refresh(fixture.features.connection.settings))
         try await fixture.update("the failed reload") {
-            refresh.fail(BridgeFailure(message: "Server unavailable", kind: "unavailable", requiresRefresh: true))
+            refresh.fail(BridgeFailure(message: "Server unavailable", kind: "unavailable"))
         } until: {
             fixture.features.connection.stale
         }
@@ -111,7 +111,7 @@ final class TaskCreationTests: XCTestCase {
         command.created(task: secondTask)
         let refresh = try await fixture.client.next()
         XCTAssertEqual(refresh.operation, .refresh(fixture.features.connection.settings))
-        refresh.fail(BridgeFailure(message: "Server unavailable", kind: "unavailable", requiresRefresh: true))
+        refresh.fail(BridgeFailure(message: "Server unavailable", kind: "unavailable"))
         let history = try await fixture.client.next()
         XCTAssertEqual(history.operation, .history(task: firstTask.id, cursor: nil))
         history.succeed(emptyPage)

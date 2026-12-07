@@ -160,17 +160,12 @@ nonisolated public struct BridgeFailure: LocalizedError, Sendable {
     public let message: String
     public var kind: String
     public var uncertain: Bool
-    public var requiresRefresh: Bool
     public var errorDescription: String? { message }
 
-    public init(
-        message: String, kind: String = "general", uncertain: Bool = false,
-        requiresRefresh: Bool = false
-    ) {
+    public init(message: String, kind: String = "general", uncertain: Bool = false) {
         self.message = message
         self.kind = kind
         self.uncertain = uncertain
-        self.requiresRefresh = requiresRefresh
     }
 }
 
