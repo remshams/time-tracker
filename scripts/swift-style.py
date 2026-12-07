@@ -33,6 +33,10 @@ TOKEN_ARGUMENTS = (r"\.(?:padding|cornerRadius)\([^)]*?"
 TOKEN_LITERAL = re.compile(rf"(?:{TOKEN_ARGUMENTS})(?<![\w.])(?!0(?:\.0+)?(?![\w.]))\d"
                            r"|\.opacity\([^)]*?(?<![\w.])(?![01](?:\.0+)?(?![\w.]))\d")
 SWIFT_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+# A store drops superseded replies through LatestRequest (ADR 0050), not through its own generation or revision
+# counter, which each store used to compare by hand and each forgot a case of.
+REQUEST_COUNTER_SCOPE = "apps/swiftui/TrackerClient/Sources/TrackerClient"
+REQUEST_COUNTER = re.compile(r"\bvar\s+(?:generation|revision)\b")
 
 
 def source_files(root: Path) -> list[Path]:
@@ -52,16 +56,27 @@ def needs_staged_check() -> bool:
                for path in output.split("\0"))
 
 
+def code_lines(path: Path):
+    """Yields each line's number, text and code without comments and one-line strings."""
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        yield number, line, SWIFT_STRING.sub('""', line).split("//", 1)[0]
+
+
 def token_literal_violations(root: Path) -> list[str]:
     violations = []
     for path in sorted((root / TOKEN_SCOPE).rglob("*.swift")):
         if path.is_relative_to(root / TOKEN_FOLDER):
             continue
-        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-            code = SWIFT_STRING.sub('""', line).split("//", 1)[0]
+        for number, line, code in code_lines(path):
             if TOKEN_LITERAL.search(code):
                 violations.append(f"{path.relative_to(root)}:{number}: {line.strip()}")
     return violations
+
+
+def request_counter_violations(root: Path) -> list[str]:
+    return [f"{path.relative_to(root)}:{number}: {line.strip()}"
+            for path in sorted((root / REQUEST_COUNTER_SCOPE).rglob("*.swift"))
+            for number, line, code in code_lines(path) if REQUEST_COUNTER.search(code)]
 
 
 def tool(name: str, version: str) -> str:
@@ -86,6 +101,9 @@ def check(*, format_files: bool, format_only: bool) -> None:
         if violations := token_literal_violations(ROOT):
             raise ValueError("use a token from Shared/DesignTokens instead of a number literal:\n" +
                              "\n".join(violations))
+        if violations := request_counter_violations(ROOT):
+            raise ValueError("drop superseded replies with LatestRequest instead of a generation or revision "
+                             "counter:\n" + "\n".join(violations))
 
 
 def main() -> int:
