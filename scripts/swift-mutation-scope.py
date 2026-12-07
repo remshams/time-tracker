@@ -63,6 +63,7 @@ CHANGE_GUARD = "Shared/ChangeGuardedStore.swift"
 WRITE_FAILURE = "Shared/WriteFailure.swift"
 PRESENTATION_GATE = "Shared/PresentationGate.swift"
 DISPLAY_CLOCK = "Shared/DisplayClock.swift"
+LATEST_REQUEST = "Shared/LatestRequest.swift"
 QUICK_TRACK_STORE = "Features/QuickTrack/QuickTrackStore.swift"
 QUICK_TRACK_CONTENT = "Features/QuickTrack/QuickTrackContent.swift"
 QUICK_TRACK_SOURCES = "Features/QuickTrack/QuickTrackSources.swift"
@@ -211,6 +212,7 @@ TEST_PRODUCTION = {
         CORRECTION, MOVE, DELETION, TRACKING, CATALOG, HISTORY, CONNECTION,
     ],
     "Shared/DisplayClockTests.swift": [DISPLAY_CLOCK],
+    "Shared/LatestRequestTests.swift": [LATEST_REQUEST],
     "Shared/DelayedProgressPresentationTests.swift": ["Shared/DelayedProgressPresentation.swift"],
     "Shared/TimeFormattingTests.swift": [TIME_FORMATTING],
     "Support/FixtureCleanupTests.swift": [
@@ -224,11 +226,15 @@ TEST_PRODUCTION = {
 # presentation gate. The tracking, daily totals and menu bar stores drive the display
 # clock, and the split dialog follows its ticks. The daily totals store builds the
 # shares and the last tracked text. The menu sources build every menu duration text.
+# The stores that read in the background drop superseded replies through LatestRequest.
 # A direct change to a key file still selects only that file.
 TEST_PRODUCTION_COMPANIONS = {
     TRACKING: (TIME_FORMATTING, CHANGE_GUARD, PRESENTATION_GATE, DISPLAY_CLOCK),
-    **{store: (CHANGE_GUARD,) for store in (CATALOG, HISTORY, CONNECTION, AUTOMATION)},
-    TOTALS: (CHANGE_GUARD, DISPLAY_CLOCK, TOTAL_SHARE, LAST_TRACKED),
+    **{store: (CHANGE_GUARD,) for store in (CATALOG, CONNECTION, AUTOMATION)},
+    HISTORY: (CHANGE_GUARD, LATEST_REQUEST),
+    TOTALS: (CHANGE_GUARD, DISPLAY_CLOCK, TOTAL_SHARE, LAST_TRACKED, LATEST_REQUEST),
+    QUICK_TRACK_STORE: (LATEST_REQUEST,),
+    DESTINATION_SEARCH: (LATEST_REQUEST,),
     MENU_BAR_STORE: (CHANGE_GUARD, DISPLAY_CLOCK),
     SPLIT: (CHANGE_GUARD, DISPLAY_CLOCK, WRITE_FAILURE, PRESENTATION_GATE),
     MENU_SOURCES: (DURATION_LINE,),
@@ -238,8 +244,9 @@ TEST_PRODUCTION_COMPANIONS = {
     SYNC: (WRITE_FAILURE,),
     **{
         owner: (WRITE_FAILURE, PRESENTATION_GATE)
-        for owner in (RENAME, ARCHIVING, CREATION, DELETION, MOVE, BULK_ARCHIVING, CORRECTION)
+        for owner in (RENAME, ARCHIVING, CREATION, DELETION, MOVE, CORRECTION)
     },
+    BULK_ARCHIVING: (WRITE_FAILURE, PRESENTATION_GATE, LATEST_REQUEST),
 }
 
 
