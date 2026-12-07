@@ -214,16 +214,15 @@ fn hour_axis(segments: &[WorklogSegment]) -> HourAxis {
         .iter()
         .map(|segment| segment.end_hour)
         .fold(first, f64::max);
-    let minimum = i64::from(MINIMUM_AXIS_HOURS);
-    let mut low = first.floor() as i64;
-    let mut high = low.max(last.ceil() as i64);
-    let missing = (minimum - (high - low)).max(0);
+    let low = first.floor() as i64;
+    let high = last.ceil() as i64;
+    let span = (high - low).max(i64::from(MINIMUM_AXIS_HOURS));
+    let missing = span - (high - low);
     let earlier = low.min((missing + 1) / 2);
-    high = (high + missing - earlier).min(24);
-    low = (low - earlier).min(high - minimum);
+    let end = (high + missing - earlier).min(24);
     HourAxis {
-        start_hour: low as u32,
-        end_hour: high as u32,
+        start_hour: (end - span) as u32,
+        end_hour: end as u32,
     }
 }
 
@@ -303,6 +302,18 @@ mod tests {
                 .collect::<Vec<_>>(),
             [0, 1]
         );
+    }
+
+    #[test]
+    fn segment_hours_keep_fractions_of_a_second() {
+        let result = days(&[worklog(
+            1,
+            "2026-11-18T09:00:00.900Z",
+            Some("2026-11-18T09:00:01.800Z"),
+        )]);
+        let (start, end) = hours(&result.days[0].segments[0]);
+        assert!((start - (9.0 + 0.9 / 3600.0)).abs() < 1e-12, "{start}");
+        assert!((end - (9.0 + 1.8 / 3600.0)).abs() < 1e-12, "{end}");
     }
 
     #[test]
