@@ -254,7 +254,7 @@ fn automation_commands_reject_null_bridges_identifiers_and_timestamps() {
 }
 
 #[test]
-fn remote_resume_requires_authoritative_resources_before_writing() {
+fn remote_resume_against_an_unreachable_server_is_certain() {
     let mut bridge = Bridge::new(Backend::remote("http://127.0.0.1:12345").unwrap());
     let rejected = resume(&mut bridge, TaskId::generate(), "2026-10-04T10:00:00Z");
     assert_eq!(rejected["kind"], "unavailable");
