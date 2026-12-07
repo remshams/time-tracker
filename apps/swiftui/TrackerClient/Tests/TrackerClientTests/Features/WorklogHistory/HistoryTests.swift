@@ -176,14 +176,14 @@ final class HistoryTests: XCTestCase {
         XCTAssertTrue(fixture.canStartSelectedTask)
         fixture.features.worklogHistory.reload()
         let history = try await fixture.client.next()
-        history.fail(BridgeFailure(message: "Tracker state must be refreshed", kind: "unavailable"))
+        history.fail(BridgeFailure(message: "Server unavailable", kind: "unavailable"))
         try await fixture.settled()
 
         XCTAssertTrue(fixture.features.worklogHistory.unavailable)
         XCTAssertTrue(fixture.features.connection.stale)
         XCTAssertFalse(fixture.canStartSelectedTask)
         XCTAssertEqual(fixture.features.connection.statusText, "Unavailable")
-        XCTAssertEqual(fixture.features.connection.message, "Tracker state must be refreshed")
+        XCTAssertEqual(fixture.features.connection.message, "Server unavailable")
 
         fixture.sync.refresh()
         let refresh = try await fixture.client.next()

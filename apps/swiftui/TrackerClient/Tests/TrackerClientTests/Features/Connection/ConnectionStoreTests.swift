@@ -106,7 +106,7 @@ final class ConnectionStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testOnlyRefreshUnavailableAndProtocolFailuresRequireRecovery() async {
+    func testOnlyUnavailableAndProtocolFailuresRequireRecovery() async {
         let store = ConnectionStore(settings: .local)
 
         XCTAssertTrue(store.requiresRecovery(after: BridgeFailure(message: "Offline", kind: "unavailable")))
