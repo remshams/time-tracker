@@ -3,6 +3,7 @@
 pub mod calendar_reports;
 pub mod task_search;
 pub mod timestamps;
+pub mod worklog_correction;
 pub mod worklog_days;
 
 mod error;
