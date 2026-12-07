@@ -41,9 +41,6 @@ impl RemoteSession {
     pub(super) fn set_failure(&mut self, failure: RemoteFailureKind) {
         self.last_failure = Some(failure);
     }
-    pub(super) fn restore_failure(&mut self, failure: Option<RemoteFailureKind>) {
-        self.last_failure = failure;
-    }
     pub(super) async fn check_connection(&mut self) -> Result<(), RemoteError> {
         let health: HealthDto = self.read("v1/health").await?;
         if health.protocol_version != tracker_protocol::VERSION || health.status != "ok" {
