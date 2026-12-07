@@ -3,10 +3,9 @@ import Observation
 
 /// The destination search of a dialog that moves worklog time: the query, the matching tasks and the selection.
 ///
-/// The dialog's store owns one instance and decides when the dialog accepts edits. A search runs per revision, and
-/// results for older revisions are dropped. Every call that starts a search passes `source`, which names the task the
-/// worklog leaves, or is `nil` while the dialog isn't shown. It is read again when the results arrive, so results for
-/// a closed dialog are dropped and the source task never appears among its own destinations.
+/// The dialog's store owns one instance and decides when the dialog accepts edits. Every call that starts a search
+/// passes `sourceTaskID`, the task the worklog leaves, which never appears among its own destinations. A newer search,
+/// `reset` and `dropReplies`, which the store calls when the dialog closes, drop the reply of a running search.
 @Observable
 final class WorklogDestinationSearch {
     private(set) var query = ""
@@ -15,7 +14,7 @@ final class WorklogDestinationSearch {
     private(set) var isSearching = false
     /// Why the last search failed, or `nil` while it hasn't.
     private(set) var error: String?
-    private var revision = 0
+    private let searches = LatestRequest()
 
     private let client: any TrackerClient
 
@@ -23,9 +22,9 @@ final class WorklogDestinationSearch {
         self.client = client
     }
 
-    /// Clears the search and drops the results of every search still running.
+    /// Clears the search and drops the reply of a running search.
     func reset() {
-        revision += 1
+        searches.reset()
         query = ""
         candidates = []
         selectedTaskID = nil
@@ -33,29 +32,27 @@ final class WorklogDestinationSearch {
         error = nil
     }
 
+    /// Drops the reply of a running search and keeps the content, which a closing sheet still shows.
+    func dropReplies() {
+        searches.reset()
+    }
+
     /// Whether `value` replaced the query and started a search.
-    func setQuery(_ value: String, source: @escaping @MainActor () -> String?) -> Bool {
+    func setQuery(_ value: String, sourceTaskID: String) -> Bool {
         guard value != query else { return false }
         query = value
-        start(source: source)
+        start(sourceTaskID: sourceTaskID)
         return true
     }
 
-    /// Starts a new search revision. Results for older revisions are dropped.
-    func start(source: @escaping @MainActor () -> String?) {
-        guard let sourceTaskID = source() else { return }
-        revision += 1
+    /// Searches the destinations for the current query.
+    func start(sourceTaskID: String) {
         selectedTaskID = nil
         error = nil
         isSearching = true
-        Task { [weak self, revision, query] in
-            guard let self else { return }
-            do {
-                let values = try await client.moveCandidates(sourceTaskID: sourceTaskID, query: query)
-                accept(values, revision: revision, source: source)
-            } catch {
-                fail(error, revision: revision, source: source)
-            }
+        let query = query
+        searches.start({ [client] in try await client.moveCandidates(sourceTaskID: sourceTaskID, query: query) }) {
+            [weak self] outcome in self?.finish(outcome, sourceTaskID: sourceTaskID)
         }
     }
 
@@ -73,19 +70,15 @@ final class WorklogDestinationSearch {
         return select(taskID: candidates[min(max(index + offset, 0), candidates.count - 1)].id)
     }
 
-    private func accept(
-        _ values: [WorklogMoveCandidate], revision: Int, source: @MainActor () -> String?
-    ) {
-        guard let sourceTaskID = source(), revision == self.revision else { return }
-        candidates = values.filter { $0.id != sourceTaskID }
-        selectedTaskID = candidates.first?.id
+    private func finish(_ outcome: Result<[WorklogMoveCandidate], any Error>, sourceTaskID: String) {
         isSearching = false
-    }
-
-    private func fail(_ failure: Error, revision: Int, source: @MainActor () -> String?) {
-        guard source() != nil, revision == self.revision else { return }
-        candidates = []
-        isSearching = false
-        error = failure.localizedDescription
+        switch outcome {
+        case .success(let values):
+            candidates = values.filter { $0.id != sourceTaskID }
+            selectedTaskID = candidates.first?.id
+        case .failure(let failure):
+            candidates = []
+            error = failure.localizedDescription
+        }
     }
 }
