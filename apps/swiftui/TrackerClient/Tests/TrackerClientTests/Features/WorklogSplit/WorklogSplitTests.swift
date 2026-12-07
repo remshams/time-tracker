@@ -513,6 +513,10 @@ final class WorklogSplitTests: XCTestCase {
                 occurredAt: "2025-01-01T00:00:00.000Z"))
         let result = halves(of: log, at: "2024-12-31T23:59:00.000000Z", laterTask: secondTask.id)
         command.divided(result, resources: TaskListResources(tasks: [firstTask, secondTask], active: result.later))
+        // The new running worklog reloads the history, and the reload after the write supersedes that request.
+        let superseded = try await fixture.client.next()
+        XCTAssertEqual(superseded.operation, .history(task: firstTask.id, cursor: nil))
+        superseded.succeed(emptyPage)
         try await finishHistory(fixture, rows: [result.earlier])
 
         XCTAssertEqual(fixture.features.tracking.active, result.later)

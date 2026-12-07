@@ -20,9 +20,10 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     // Only the page requests read the cursor and the requested task, so views don't observe them.
     @ObservationIgnored private(set) var nextCursor: String?
     @ObservationIgnored private var taskID: String?
+    private let pages = LatestRequest()
     /// Receives a failed page request's error, so that `TrackerSync` can recover the connection. It isn't called for a
-    /// failure whose task is no longer selected. `TrackerFeatures` sets it once, after it creates `TrackerSync`, which
-    /// needs this store.
+    /// request that a newer request or a selection change superseded. `TrackerFeatures` sets it once, after it creates
+    /// `TrackerSync`, which needs this store.
     @ObservationIgnored var recordReadFailure: @MainActor (Error) -> Void = { _ in }
     private let client: any TrackerClient
     private let catalog: TaskCatalogStore
@@ -39,7 +40,7 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         worklogs.first { $0.id == id } ?? (tracking.active?.id == id ? tracking.active : nil)
     }
 
-    /// Starts over with the selected task's first page. Requests are never cancelled.
+    /// Starts over with the selected task's first page. The reply of an earlier page request is dropped.
     public func reload() {
         let selectedTaskID = catalog.selectedTaskID
         request(selectedTaskID: selectedTaskID)
@@ -58,6 +59,7 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     func acceptConnection() { request(selectedTaskID: nil) }
 
     func request(selectedTaskID: String?) {
+        pages.reset()
         if taskID != selectedTaskID {
             set(\.worklogs, [])
             setCursor(nil)
@@ -103,19 +105,16 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         set(\.error, message)
     }
 
-    private func load(taskID requested: String, cursor: String?) {
+    private func load(taskID: String, cursor: String?) {
         beginLoading()
-        Task { [weak self] in
+        pages.start({ [client] in try await client.history(taskID: taskID, cursor: cursor) }) { [weak self] outcome in
             guard let self else { return }
-            do {
-                let page = try await client.history(taskID: requested, cursor: cursor)
-                // Drop a page whose task is no longer selected.
-                guard requested == taskID else { return }
+            switch outcome {
+            case .success(let page):
                 accept(page, cursor: cursor)
-            } catch {
-                guard requested == taskID else { return }
-                fail(error)
-                recordReadFailure(error)
+            case .failure(let failure):
+                fail(failure)
+                recordReadFailure(failure)
             }
         }
     }
