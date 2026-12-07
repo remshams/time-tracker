@@ -403,6 +403,11 @@ such as `Features/WorklogCorrection` in both targets.
   source or day never reaches the stores. Writes and `connectTo` answer through
   plain callbacks. On quit, `RustTrackerGateway` still runs queued writes but
   skips queued reads and reconnects.
+  Lists that views show, such as the sidebar tasks, the history timeline, today's
+  shares and the dialogs' task lists, are `QAbstractListModel` subclasses of
+  `Shared/KeyedListModel`. They update rows in place by a stable key, so a poll or
+  a clock tick keeps each unchanged row's delegate and open menu;
+  `scripts/omarchy-list-models.py` rejects `QVariantList` list properties.
   `Shared/Theme`
   follows the Omarchy theme's `colors.toml` and Hyprland's rounding, and the
   views take font sizes, spacing, opacities and fixed sizes from the
@@ -546,8 +551,8 @@ HTTP API through their public interfaces. Before handoff, run
 tests, the crate graph check, `cargo llvm-cov` for the full test suite with
 coverage and `cargo crap`. Swift changes also run `scripts/swift-style.py` and the
 Swift feature dependency check. Changes to `tt-desktop` or `tracker-bridge` also
-run `apps/omarchy/bin/lint` (clang-format, the QML design tokens, the feature
-dependency check and clang-tidy)
+run `apps/omarchy/bin/lint` (clang-format, the QML design tokens, the list
+model check, the feature dependency check and clang-tidy)
 and `apps/omarchy/bin/test --coverage` (Qt Test). Mutation checks with
 cargo-mutants and `scripts/swift-mutations.py` cover the files a task changed
 ([ADR 0014](adr/0014-scope-mutation-checks-to-task-changes.md)).

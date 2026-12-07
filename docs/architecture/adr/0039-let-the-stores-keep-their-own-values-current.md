@@ -35,6 +35,8 @@ After [ADR 0038](0038-move-the-remaining-feature-rules-out-of-tracker-sync.md), 
 
 The observed values stay stored and change-guarded. Computing them from an observable clock would be less code, but every view that reads a timer or a total would redraw each second, and the per-task `TaskDailyTotal` objects would lose their purpose.
 
+The Qt client follows the same rule for lists. A store hands QML a `Shared/KeyedListModel` that updates rows in place by a stable key, never a new `QVariantList`, so a tick or poll doesn't recreate the rows and close their menus. `scripts/omarchy-list-models.py` enforces it.
+
 ### When values change
 
 - `TrackingStore` refreshes the timer text on a tick, on a new task list and on wake. It reads `ConnectionStore.confirmed` itself.
