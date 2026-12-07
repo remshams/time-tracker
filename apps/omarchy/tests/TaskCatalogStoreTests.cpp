@@ -552,27 +552,34 @@ private slots:
         QCOMPARE(store.model()->rows().at(1).name, QStringLiteral("Beta renamed"));
     }
 
-    void aDifferentSetOfRowsResetsTheModel() {
+    void aNewTaskIsInsertedWithoutAReset() {
         TestClock test;
         TaskCatalogStore store(test.clock());
         store.accept({item("a", "Alpha"), item("b", "Beta")});
         QSignalSpy reset(store.model(), &QAbstractItemModel::modelReset);
+        QSignalSpy inserted(store.model(), &QAbstractItemModel::rowsInserted);
+        QSignalSpy removed(store.model(), &QAbstractItemModel::rowsRemoved);
         store.accept({item("a", "Alpha"), item("b", "Beta"), item("c", "Gamma")});
-        QCOMPARE(reset.count(), 1);
-        // The same number of rows with other tasks is a reset without a count change.
+        QCOMPARE(inserted.count(), 1);
+        // The same number of rows with another task removes one row and inserts one.
         store.accept({item("a", "Alpha"), item("b", "Beta"), item("d", "Delta")});
-        QCOMPARE(reset.count(), 2);
+        QCOMPARE(removed.count(), 1);
+        QCOMPARE(inserted.count(), 2);
+        QCOMPARE(reset.count(), 0);
     }
 
-    void aDifferentOrderResetsTheModel() {
+    void aDifferentOrderMovesTheRow() {
         TestClock test;
         TaskCatalogStore store(test.clock());
         store.accept({item("a", "Alpha", false, "2026-11-01T09:00:00.000Z"),
                       item("b", "Beta", false, "2026-11-02T09:00:00.000Z")});
         QSignalSpy reset(store.model(), &QAbstractItemModel::modelReset);
+        QSignalSpy moved(store.model(), &QAbstractItemModel::rowsMoved);
         store.accept({item("a", "Alpha", false, "2026-11-03T09:00:00.000Z"),
                       item("b", "Beta", false, "2026-11-02T09:00:00.000Z")});
-        QCOMPARE(reset.count(), 1);
+        QCOMPARE(moved.count(), 1);
+        QCOMPARE(reset.count(), 0);
+        QCOMPARE(store.model()->indexOf("a"), 0);
     }
 
     void modelExposesEveryRole() {

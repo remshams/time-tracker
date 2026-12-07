@@ -1,7 +1,6 @@
 #pragma once
 
-#include <QAbstractListModel>
-#include <QList>
+#include "Shared/KeyedListModel.h"
 
 struct TaskRow {
     QString id;
@@ -10,26 +9,21 @@ struct TaskRow {
     QString lastWorked;
     bool archived = false;
 
+    QString key() const { return id; }
     bool operator==(const TaskRow &other) const = default;
 };
 
 // The rows of one sidebar tab, in display order.
-class TaskListModel : public QAbstractListModel {
+class TaskListModel : public KeyedListModel<TaskRow> {
     Q_OBJECT
 public:
     enum Role { IdRole = Qt::UserRole + 1, NameRole, ColorNameRole, LastWorkedRole, ArchivedRole };
 
-    using QAbstractListModel::QAbstractListModel;
+    using KeyedListModel::KeyedListModel;
 
-    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
-
-    // Replaces the rows. Leaves the model alone when nothing changed, so views keep their state.
-    void setRows(const QList<TaskRow> &rows);
-    const QList<TaskRow> &rows() const { return rows_; }
     Q_INVOKABLE int indexOf(const QString &taskId) const;
 
-private:
-    QList<TaskRow> rows_;
+protected:
+    QVariant value(const TaskRow &row, int role) const override;
 };
