@@ -21,10 +21,11 @@ Item {
         Repeater {
             model: totals.shares
             Rectangle {
-                required property var modelData
+                required property string colorName
+                required property double fraction
                 height: root.height
-                width: root.width * modelData.fraction
-                color: theme.taskColor(modelData.colorName)
+                width: root.width * fraction
+                color: theme.taskColor(colorName)
             }
         }
     }

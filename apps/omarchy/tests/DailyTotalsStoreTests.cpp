@@ -2,6 +2,7 @@
 #include <QTest>
 
 #include "FakeTrackerGateway.h"
+#include "ModelSpy.h"
 #include "Features/DailyTotals/DailyTotalsStore.h"
 #include "Features/TaskCatalog/TaskCatalogStore.h"
 #include "Features/Tracking/TrackingStore.h"
@@ -55,7 +56,7 @@ private slots:
         Fixture f;
         QVERIFY(!f.totals.known());
         QCOMPARE(f.totals.totalSeconds(), 0);
-        QVERIFY(f.totals.shares().isEmpty());
+        QVERIFY(f.totals.shares()->rows().isEmpty());
         QVERIFY(f.totals.leaderTaskId().isEmpty());
         QCOMPARE(f.totals.leaderPercent(), 0);
         QCOMPARE(f.totals.secondsFor("a"), -1);
@@ -97,26 +98,24 @@ private slots:
     void sharesRankTasksByTimeWithTheirFractions() {
         Fixture f;
         f.totals.accept(report("2026-11-10T12:00:00.000Z", {{"a", 1800 * second}, {"b", 3600 * second}}));
-        const QVariantList shares = f.totals.shares();
+        const QList<DayShare> shares = f.totals.shares()->rows();
         QCOMPARE(shares.size(), 2);
-        const QVariantMap first = shares.at(0).toMap();
-        QCOMPARE(first.value("taskId").toString(), QStringLiteral("b"));
-        QCOMPARE(first.value("colorName").toString(), TaskColor::nameFor("b"));
-        QCOMPARE(first.value("seconds").toLongLong(), 3600);
-        QVERIFY(qAbs(first.value("fraction").toDouble() - 2.0 / 3.0) < 1e-9);
-        const QVariantMap second = shares.at(1).toMap();
-        QCOMPARE(second.value("taskId").toString(), QStringLiteral("a"));
-        QCOMPARE(second.value("seconds").toLongLong(), 1800);
-        QVERIFY(qAbs(second.value("fraction").toDouble() - 1.0 / 3.0) < 1e-9);
+        QCOMPARE(shares.at(0).taskId, QStringLiteral("b"));
+        QCOMPARE(shares.at(0).colorName, TaskColor::nameFor("b"));
+        QCOMPARE(shares.at(0).seconds, 3600);
+        QVERIFY(qAbs(shares.at(0).fraction - 2.0 / 3.0) < 1e-9);
+        QCOMPARE(shares.at(1).taskId, QStringLiteral("a"));
+        QCOMPARE(shares.at(1).seconds, 1800);
+        QVERIFY(qAbs(shares.at(1).fraction - 1.0 / 3.0) < 1e-9);
     }
 
     void sharesLeaveOutTasksWithoutTimeAndTasksThatAreNotInTheCatalog() {
         Fixture f;
         f.totals.accept(report("2026-11-10T12:00:00.000Z", {{"a", 60 * second}, {"c", 0}, {"gone", 600 * second}}));
-        const QVariantList shares = f.totals.shares();
+        const QList<DayShare> shares = f.totals.shares()->rows();
         QCOMPARE(shares.size(), 1);
-        QCOMPARE(shares.first().toMap().value("taskId").toString(), QStringLiteral("a"));
-        QCOMPARE(shares.first().toMap().value("fraction").toDouble(), 1.0);
+        QCOMPARE(shares.first().taskId, QStringLiteral("a"));
+        QCOMPARE(shares.first().fraction, 1.0);
         // The day total still counts everything the report holds.
         QCOMPARE(f.totals.totalSeconds(), 660);
     }
@@ -124,9 +123,9 @@ private slots:
     void equalTimesKeepTheCatalogOrder() {
         Fixture f;
         f.totals.accept(report("2026-11-10T12:00:00.000Z", {{"a", 60 * second}, {"b", 60 * second}}));
-        const QVariantList shares = f.totals.shares();
-        QCOMPARE(shares.at(0).toMap().value("taskId").toString(), QStringLiteral("a"));
-        QCOMPARE(shares.at(1).toMap().value("taskId").toString(), QStringLiteral("b"));
+        const QList<DayShare> shares = f.totals.shares()->rows();
+        QCOMPARE(shares.at(0).taskId, QStringLiteral("a"));
+        QCOMPARE(shares.at(1).taskId, QStringLiteral("b"));
     }
 
     void leaderIsTheLargestShare() {
@@ -154,7 +153,7 @@ private slots:
         QVERIFY(f.totals.known());
         QVERIFY(f.totals.leaderTaskId().isEmpty());
         QCOMPARE(f.totals.leaderPercent(), 0);
-        QVERIFY(f.totals.shares().isEmpty());
+        QVERIFY(f.totals.shares()->rows().isEmpty());
     }
 
     // The running worklog
@@ -252,6 +251,58 @@ private slots:
         QCOMPARE(changed.count(), 1);
         f.catalog.accept({item("a", "Alpha")});
         QCOMPARE(changed.count(), 2);
+    }
+
+    // The shares model
+
+    void anUnchangedReportLeavesTheSharesAlone() {
+        Fixture f;
+        f.totals.accept(report("2026-11-10T12:00:00.000Z", {{"a", 1800 * second}, {"b", 3600 * second}}));
+        ModelSpy spy(f.totals.shares());
+        f.totals.accept(report("2026-11-10T12:00:00.000Z", {{"a", 1800 * second}, {"b", 3600 * second}}));
+        QVERIFY(spy.rowsKept());
+        QVERIFY(spy.changed.isEmpty());
+    }
+
+    void aTickChangesOnlyTheValuesThatGrew() {
+        Fixture f;
+        f.run("w1", "a", "2026-11-10T11:00:00.000Z");
+        f.totals.accept(report("2026-11-10T12:00:00.000Z", {{"a", 1800 * second}, {"b", 3600 * second}}));
+        ModelSpy spy(f.totals.shares());
+        f.test.advanceTo("2026-11-10T12:00:10.000Z");
+        QVERIFY(spy.rowsKept());
+        // Row 0 is "b": only its fraction changed. Row 1 is the running "a": its seconds too.
+        QCOMPARE(spy.changedRows(), (QList<int>{0, 1}));
+        QCOMPARE(spy.changedRoles(0), (QList<int>{DayShareModel::FractionRole}));
+        QCOMPARE(spy.changedRoles(1), (QList<int>{DayShareModel::SecondsRole, DayShareModel::FractionRole}));
+        QCOMPARE(f.totals.shares()->rows().at(1).seconds, 1810);
+    }
+
+    void aTaskThatOvertakesAnotherMovesItsRow() {
+        Fixture f;
+        f.totals.accept(report("2026-11-10T12:00:00.000Z", {{"a", 1800 * second}, {"b", 3600 * second}}));
+        ModelSpy spy(f.totals.shares());
+        f.totals.accept(report("2026-11-10T12:00:00.000Z", {{"a", 5400 * second}, {"b", 3600 * second}}));
+        QVERIFY(spy.reset.isEmpty());
+        QVERIFY(spy.inserted.isEmpty());
+        QCOMPARE(spy.moved.count(), 1);
+        QCOMPARE(f.totals.shares()->rows().first().taskId, QStringLiteral("a"));
+    }
+
+    void theSharesModelExposesEveryRole() {
+        Fixture f;
+        f.totals.accept(report("2026-11-10T12:00:00.000Z", {{"a", 60 * second}}));
+        DayShareModel *model = f.totals.shares();
+        const QModelIndex index = model->index(0);
+        QCOMPARE(model->data(index, DayShareModel::TaskIdRole).toString(), QStringLiteral("a"));
+        QCOMPARE(model->data(index, DayShareModel::ColorNameRole).toString(), TaskColor::nameFor("a"));
+        QCOMPARE(model->data(index, DayShareModel::SecondsRole).toLongLong(), 60);
+        QCOMPARE(model->data(index, DayShareModel::FractionRole).toDouble(), 1.0);
+        QVERIFY(!model->data(index, Qt::UserRole + 99).isValid());
+        QCOMPARE(model->roleNames().value(DayShareModel::TaskIdRole), QByteArray("taskId"));
+        QCOMPARE(model->roleNames().value(DayShareModel::ColorNameRole), QByteArray("colorName"));
+        QCOMPARE(model->roleNames().value(DayShareModel::SecondsRole), QByteArray("seconds"));
+        QCOMPARE(model->roleNames().value(DayShareModel::FractionRole), QByteArray("fraction"));
     }
 
     // Reset
