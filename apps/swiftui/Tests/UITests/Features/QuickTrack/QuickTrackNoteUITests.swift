@@ -49,30 +49,6 @@ class QuickTrackNoteUITests: TrackerUITestCase {
         XCTAssertNil(try fixture.notes().text(task))
     }
 
-    func testCommandDCopiesTheTimeAndNoteAndTheOtherCopyKeysStillWork() throws {
-        let task = try fixture.create("Sprint planning")
-        try completedToday(task, duration: 2_700)
-        try fixture.setNote(task, "Estimated\tthe epics")
-        withRestoredClipboard {
-            launch()
-            openQuickTrack()
-            quickTrackSearch.typeText("Sprint")
-            let row = quickTrackRow(task)
-            waitUntil("The match is highlighted") { row.exists && (row.value as? String) == "Highlighted" }
-            app.typeKey("d", modifierFlags: .command)
-            waitForPasteboard("45m\tEstimated the epics")
-            XCTAssertTrue(element("toast").waitForExistence(timeout: timeout))
-            app.typeKey("c", modifierFlags: .command)
-            waitForPasteboard("Sprint planning")
-            app.typeKey("s", modifierFlags: .command)
-            waitForPasteboard("45m")
-            // A cleared pasteboard makes sure ⌘T wrote the text and ⌘S's copy didn't just stay.
-            NSPasteboard.general.clearContents()
-            app.typeKey("t", modifierFlags: .command)
-            waitForPasteboard("45m 0s")
-        }
-    }
-
     func testReturnOnTheCardContinuesAList() throws {
         let task = try fixture.create("Planning")
         try completedToday(task)
@@ -92,24 +68,6 @@ class QuickTrackNoteUITests: TrackerUITestCase {
         waitForStoredNote(task, "- Estimated the epics\n- Split the stories")
     }
 
-    func testCommandDOnTheCardSavesAndCopies() throws {
-        let task = try fixture.create("Code review")
-        try completedToday(task, duration: 5_400)
-        withRestoredClipboard {
-            launch()
-            openQuickTrack()
-            quickTrackSearch.typeText("Code")
-            let row = quickTrackRow(task)
-            waitUntil("The match is highlighted") { row.exists && (row.value as? String) == "Highlighted" }
-            app.typeKey("e", modifierFlags: .command)
-            let editor = element("quick-track.note-editor")
-            XCTAssertTrue(editor.waitForExistence(timeout: timeout))
-            editor.typeText("Reviewed the PR")
-            app.typeKey("d", modifierFlags: .command)
-            waitForPasteboard("1h 30m\tReviewed the PR")
-            waitForStoredNote(task, "Reviewed the PR")
-        }
-    }
 }
 
 @MainActor

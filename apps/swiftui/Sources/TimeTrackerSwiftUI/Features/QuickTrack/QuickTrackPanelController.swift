@@ -69,9 +69,9 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
     }
 
     /// Runs a key equivalent and reports whether it handled it. In the list, ⌘C copies the task name, ⌘T the exact
-    /// duration, ⌘S the rounded duration, ⌘D the time and note, and ⌘E opens the note card. ⌘C with text
-    /// selected in the search field is left to the field, which copies the text. On the note card, ⌘↩ saves and ⌘D
-    /// saves and copies the time and note; the other keys go to the editor.
+    /// duration, ⌘S the rounded duration, and ⌘E opens the note card. ⌘C with text
+    /// selected in the search field is left to the field, which copies the text. On the note card, ⌘↩ saves; the other
+    /// keys go to the editor.
     private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         // Caps Lock and the function-key flag don't count, so only ⌘ with no other modifier matches.
         guard event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
@@ -85,9 +85,6 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
             action = .copyName
         case "t": action = .copyExact
         case "s": action = .copyRounded
-        case "d":
-            copy(store.copyNoteRow())
-            return true
         case "e":
             store.openNote()
             return true
@@ -101,11 +98,6 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
         switch key {
         case "\r":
             if !store.saveNote() { NSSound.beep() }
-        case "d":
-            Task { [store] in
-                // A failed save keeps the card with its message and beeps like the other rejected keys.
-                if let row = await store.saveNoteAndCopy() { TaskPasteboard.copy(row) } else { NSSound.beep() }
-            }
         default: return false
         }
         return true

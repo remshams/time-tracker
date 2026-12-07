@@ -1,9 +1,9 @@
 import SwiftUI
 import TrackerClient
 
-/// The note card that ⌘E shows in place of the Quick Track list: the task with its rounded time, the editor, and the
-/// time and note ⌘D copies. ⌘↩ saves and returns to the list, ⌘D also copies the time and note, and Esc drops the
-/// draft and goes back. The panel handles ⌘↩ and ⌘D, because they're key equivalents.
+/// The note card that ⌘E shows in place of the Quick Track list: the task with its rounded time and the editor. ⌘↩
+/// saves and returns to the list, and Esc drops the draft and goes back. The panel handles ⌘↩, because it's a key
+/// equivalent.
 struct QuickTrackNoteCardView: View {
     let card: QuickTrackNoteCard
     let store: QuickTrackStore
@@ -46,22 +46,11 @@ struct QuickTrackNoteCardView: View {
                         .foregroundStyle(ColorRole.error)
                         .accessibilityIdentifier("quick-track.note-error")
                 }
-                // A note for an earlier day isn't part of today's copy.
-                if let copiesAs = card.copiesAs {
-                    Text("Copies as \(copiesAs)")
-                        .font(TextRole.copyPreview)
-                        .foregroundStyle(.secondary)
-                        // The note shows its line breaks; the copy quotes it, so it stays in one cell.
-                        .lineLimit(QuickTrackLayout.copiesAsMaxLines)
-                        .truncationMode(.tail)
-                        .accessibilityIdentifier("quick-track.note-copies-as")
-                }
             }
             .padding(Spacing.large)
             Divider()
             HStack(spacing: Spacing.large) {
                 KeyHint(key: "⌘↩", action: "Save")
-                KeyHint(key: "⌘D", action: "Save and copy time and note")
                 KeyHint(key: "esc", action: "Back")
                 Spacer()
             }

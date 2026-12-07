@@ -21,8 +21,6 @@ public final class QuickTrackStore: ChangeGuardedStore {
     public private(set) var isSearching = false
     /// The task whose note card the user opened. The card shows only while that task has a row today.
     private(set) var cardTaskID: String?
-    /// The confirmation after a copy from the dialog.
-    public private(set) var toasts = Toasts()
     @ObservationIgnored private var revision = 0
     /// Counts the openings, so a create request that ends after the dialog closed doesn't touch a later opening.
     @ObservationIgnored private var session = 0
@@ -68,7 +66,6 @@ public final class QuickTrackStore: ChangeGuardedStore {
         set(\.searchError, nil)
         set(\.createError, nil)
         set(\.cardTaskID, nil)
-        set(\.toasts, toasts.cleared())
         activatesAfterSearch = false
         session += 1
         isPresented = true
@@ -231,13 +228,9 @@ public final class QuickTrackStore: ChangeGuardedStore {
         let draft = dailyNotes.drafts[taskID]
         let savesToDay = draft.flatMap { dailyNotes.savesToAnotherDay($0) ? $0.day : nil }
         let text = draft?.text ?? row.note ?? ""
-        let normalized = DailyNoteText.normalized(text)
-        let preview = DayCopyRow(
-            name: row.name, duration: row.durationText, note: normalized.isEmpty ? nil : normalized)
         return QuickTrackNoteCard(
             taskID: taskID, name: row.name, durationText: row.durationText, text: text,
-            copiesAs: savesToDay == nil ? preview.previewText : nil, counterText: draft?.counterText,
-            savesToDay: savesToDay,
+            counterText: draft?.counterText, savesToDay: savesToDay,
             isSaving: draft?.isSaving ?? false, conflict: draft?.conflict ?? false, error: draft?.error)
     }
 
@@ -280,36 +273,10 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return true
     }
 
-    /// ⌘D on the card: saves the note, then returns its time and note to copy. Returns `nil` when the save failed, and
-    /// for a note that saves to an earlier day, whose row today's copy doesn't hold.
-    public func saveNoteAndCopy() async -> String? {
-        guard let taskID = noteTaskID, noteCard?.savesToDay == nil, await saveNoteNow() else { return nil }
-        return copyRow(taskID: taskID)
-    }
-
     private func saveNoteNow() async -> Bool {
         guard let taskID = noteTaskID else { return false }
         // A saved draft closes, and its card with it; one that changed during the save stays open with its card.
         return await dailyNotes.saveDraft(taskID)
-    }
-
-    /// ⌘D in the list: the highlighted task's time and note, as a row's copy button copies them, or `nil` for a task
-    /// without time today.
-    public func copyNoteRow() -> String? {
-        guard isPresented, noteTaskID == nil, let taskID = highlightedTaskID else { return nil }
-        return copyRow(taskID: taskID)
-    }
-
-    /// Copies the task's time and note through the notes store and confirms it in the dialog's toast.
-    private func copyRow(taskID: String) -> String? {
-        guard let row = dailyNotes.copyRow(taskID: taskID) else { return nil }
-        set(\.toasts, toasts.showing(RowCopyFormat.timeAndNote.toast(taskName: row.name)))
-        return row.text(.timeAndNote)
-    }
-
-    /// Hides the toast once it has shown, unless a newer one replaced it.
-    public func dismissToast(_ toast: Toast) {
-        set(\.toasts, toasts.dismissing(toast))
     }
 
     private var highlightedTaskID: String? {
@@ -361,15 +328,12 @@ public final class QuickTrackStore: ChangeGuardedStore {
     }
 }
 
-/// The Quick Track note card: the task, its rounded time, the editor's text and the copy preview.
+/// The Quick Track note card: the task, its rounded time and the editor's text.
 public struct QuickTrackNoteCard: Equatable, Sendable {
     public let taskID: String
     public let name: String
     public let durationText: String
     public let text: String
-    /// The time and note ⌘D copies, with an arrow between the cells, such as "1h 30m ⇥ Reviewed the PR", or `nil` for
-    /// a note that saves to an earlier day, which ⌘D doesn't copy. The note keeps its line breaks.
-    public let copiesAs: String?
     public let counterText: String?
     /// The day the note saves to when it was started before midnight, or `nil` for today.
     public let savesToDay: Date?

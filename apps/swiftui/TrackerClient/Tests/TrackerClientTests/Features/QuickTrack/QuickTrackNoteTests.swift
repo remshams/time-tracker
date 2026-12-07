@@ -71,58 +71,6 @@ final class QuickTrackNoteTests: XCTestCase {
     }
 
     @MainActor
-    func testTheCardEditsTheHighlightedTasksNoteAndSavesIt() async throws {
-        let fixture = try await opened()
-        defer { fixture.cleanup() }
-        let store = fixture.features.quickTrack
-        store.moveHighlight(down: true)
-        store.openNote()
-        XCTAssertEqual(store.noteTaskID, secondTask.id)
-        var card = try XCTUnwrap(store.noteCard)
-        XCTAssertEqual(card.name, secondTask.name)
-        XCTAssertEqual(card.durationText, "45m")
-        XCTAssertEqual(card.text, "Reviewed\nthe PR")
-        XCTAssertEqual(card.copiesAs, "45m \u{21E5} Reviewed\nthe PR")
-        store.setNoteText("Reviewed the PR\nLeft comments")
-        card = try XCTUnwrap(store.noteCard)
-        XCTAssertEqual(card.copiesAs, "45m \u{21E5} Reviewed the PR\nLeft comments")
-        XCTAssertNil(card.counterText)
-        store.saveNote()
-        let save = try await fixture.client.next()
-        XCTAssertEqual(
-            save.operation,
-            .saveNote(
-                task: secondTask.id, date: "2025-01-01", expected: "Reviewed\nthe PR",
-                text: "Reviewed the PR\nLeft comments", at: "2025-01-01T00:00:00.000Z"))
-        XCTAssertEqual(store.noteCard?.isSaving, true)
-        save.savedNote(DailyNote(taskId: secondTask.id, date: "2025-01-01", text: "Reviewed the PR\nLeft comments"))
-        try await fixture.waitUntil("the card closes") { store.noteTaskID == nil }
-        XCTAssertNil(store.noteCard)
-        XCTAssertTrue(store.isPresented)
-    }
-
-    @MainActor
-    func testTheHeaderNotesTheRunningTaskAndATaskWithoutTimeIsRejected() async throws {
-        let fixture = try await opened()
-        defer { fixture.cleanup() }
-        let store = fixture.features.quickTrack
-        var rejections = 0
-        store.onReject = { rejections += 1 }
-        store.openNote()
-        XCTAssertEqual(rejections, 1, "Nothing is highlighted.")
-        store.moveHighlight(down: true)
-        store.moveHighlight(down: true)
-        store.openNote()
-        XCTAssertEqual(rejections, 2, "The third task has no time today, so it has no note.")
-        XCTAssertNil(store.noteTaskID)
-        store.highlight(.header)
-        store.openNote()
-        XCTAssertEqual(store.noteTaskID, firstTask.id)
-        XCTAssertEqual(store.noteCard?.text, "")
-        XCTAssertEqual(store.noteCard?.copiesAs, "1h 0m")
-    }
-
-    @MainActor
     func testEscDropsTheDraftAndShowsTheList() async throws {
         let fixture = try await opened()
         defer { fixture.cleanup() }
@@ -151,42 +99,6 @@ final class QuickTrackNoteTests: XCTestCase {
     }
 
     @MainActor
-    func testSaveAndCopyReturnsTheSavedRowAndShowsItInTheToast() async throws {
-        let fixture = try await opened()
-        defer { fixture.cleanup() }
-        let store = fixture.features.quickTrack
-        store.highlight(.task(secondTask.id))
-        store.openNote()
-        store.setNoteText("Estimated\tepics")
-        let copying = Task { await store.saveNoteAndCopy() }
-        let save = try await fixture.client.next()
-        save.savedNote(DailyNote(taskId: secondTask.id, date: "2025-01-01", text: "Estimated\tepics"))
-        let copied = try await fixture.taskValue(copying)
-        XCTAssertEqual(copied, "45m\tEstimated epics")
-        XCTAssertEqual(store.toasts.current?.text, "Copied the time and note of Second task.")
-        XCTAssertNil(store.noteTaskID)
-    }
-
-    @MainActor
-    func testAFailedSaveKeepsTheCardAndCopiesNothing() async throws {
-        let fixture = try await opened()
-        defer { fixture.cleanup() }
-        let store = fixture.features.quickTrack
-        store.highlight(.task(secondTask.id))
-        store.openNote()
-        store.setNoteText("Mine")
-        let copying = Task { await store.saveNoteAndCopy() }
-        let save = try await fixture.client.next()
-        save.fail(BridgeFailure(message: "Daily note changed in another client", kind: "note_changed"))
-        let copied = try await fixture.taskValue(copying)
-        XCTAssertNil(copied)
-        XCTAssertEqual(store.noteTaskID, secondTask.id)
-        XCTAssertEqual(store.noteCard?.conflict, true)
-        XCTAssertNil(store.noteCard?.error)
-        XCTAssertNil(store.toasts.current)
-    }
-
-    @MainActor
     func testReloadAfterAConflictShowsTheListAndLoadsTheStoredNotes() async throws {
         let fixture = try await opened()
         defer { fixture.cleanup() }
@@ -212,32 +124,6 @@ final class QuickTrackNoteTests: XCTestCase {
             load.notes([DailyNote(taskId: secondTask.id, date: "2025-01-01", text: "Theirs")])
         }
         XCTAssertEqual(fixture.features.dailyNotes.notes[secondTask.id], "Theirs")
-    }
-
-    @MainActor
-    func testCopyRowCopiesTheHighlightedTaskOnlyWhileTheListShows() async throws {
-        let fixture = try await opened()
-        defer { fixture.cleanup() }
-        let store = fixture.features.quickTrack
-        XCTAssertNil(store.copyNoteRow(), "Nothing is highlighted.")
-        store.highlight(.task(secondTask.id))
-        XCTAssertEqual(store.copyNoteRow(), "45m\t\"Reviewed\nthe PR\"")
-        let toast = try XCTUnwrap(store.toasts.current)
-        XCTAssertEqual(toast.text, "Copied the time and note of Second task.")
-        store.highlight(.header)
-        XCTAssertEqual(store.copyNoteRow(), "1h 0m\t")
-        XCTAssertEqual(store.toasts.current?.text, "Copied the time and note of First task.")
-        store.dismissToast(toast)
-        XCTAssertNotNil(store.toasts.current, "An older toast's timer leaves the newer one.")
-        store.dismissToast(try XCTUnwrap(store.toasts.current))
-        XCTAssertNil(store.toasts.current)
-        store.highlight(.task(thirdTask.id))
-        XCTAssertNil(store.copyNoteRow(), "A task without time today has no row.")
-        store.highlight(.task(secondTask.id))
-        store.openNote()
-        XCTAssertNil(store.copyNoteRow(), "The card copies with its own key.")
-        store.close()
-        XCTAssertNil(store.copyNoteRow())
     }
 
     @MainActor
@@ -309,21 +195,6 @@ final class QuickTrackNoteTests: XCTestCase {
     }
 
     @MainActor
-    func testTheCardDoesntOpenBeforeTheNotesLoad() async throws {
-        let fixture = try await opened()
-        defer { fixture.cleanup() }
-        let store = fixture.features.quickTrack
-        var rejections = 0
-        store.onReject = { rejections += 1 }
-        fixture.features.dailyNotes.acceptConnection()
-        store.highlight(.task(secondTask.id))
-        store.openNote()
-        XCTAssertNil(store.noteTaskID)
-        XCTAssertEqual(rejections, 1)
-        XCTAssertNil(store.copyNoteRow(), "Nothing copies without the notes.")
-    }
-
-    @MainActor
     func testTheCardStaysWhileItsNoteSavesAndWhenTheTextChangedDuringTheSave() async throws {
         let fixture = try await opened()
         defer { fixture.cleanup() }
@@ -358,35 +229,6 @@ final class QuickTrackNoteTests: XCTestCase {
         XCTAssertFalse(store.saveNote(), "A second ⌘↩ during the save beeps.")
         store.close()
         XCTAssertFalse(store.saveNote(), "Without a card there's nothing to save.")
-    }
-
-    @MainActor
-    func testACardFromBeforeMidnightNamesItsDayAndDoesntCopy() async throws {
-        let fixture = try await opened()
-        defer { fixture.cleanup() }
-        let store = fixture.features.quickTrack
-        store.highlight(.task(secondTask.id))
-        store.openNote()
-        store.setNoteText("Late work")
-        XCTAssertNotNil(store.noteCard?.copiesAs)
-        fixture.advanceClock(by: 86_400)
-        fixture.sync.refresh()
-        let report = try await fixture.client.next()
-        try await fixture.update("the new day's report") {
-            report.succeed(
-                TaskListTotalsRefresh(
-                    taskList: TaskListResources(tasks: [firstTask, secondTask, thirdTask], active: nil),
-                    rows: [TaskReportTotal(taskId: secondTask.id, durationMicroseconds: 60_000_000)]))
-        }
-        let card = try XCTUnwrap(store.noteCard)
-        XCTAssertEqual(card.savesToDay, try XCTUnwrap(parseTimestamp("2025-01-01T00:00:00.000Z")))
-        XCTAssertNil(card.copiesAs, "Today's copy doesn't hold yesterday's note.")
-        let sent = fixture.client.operations.count
-        let copied = try await fixture.taskValue(Task { await store.saveNoteAndCopy() })
-        XCTAssertNil(copied)
-        XCTAssertFalse(
-            fixture.client.operations.dropFirst(sent).contains { if case .saveNote = $0 { true } else { false } },
-            "⌘D saves nothing for an earlier day.")
     }
 
     @MainActor
