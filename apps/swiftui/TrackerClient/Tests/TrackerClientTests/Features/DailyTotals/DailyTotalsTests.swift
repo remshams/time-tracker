@@ -938,6 +938,35 @@ final class DailyTotalsAppTests: XCTestCase {
     }
 
     @MainActor
+    func testReportOfThePreviousConnectionIsDroppedAfterASourceChange() async throws {
+        let fixture = Fixture(reports: true, calendar: dailyCalendar())
+        defer { fixture.cleanup() }
+        let resources = TaskListResources(tasks: [firstTask], active: nil)
+        try await fixture.start(resources, rows: [total(firstTask, 100)])
+        fixture.scheduler.poll?.fire()
+        let previous = try await fixture.client.next()
+        guard case .report(let previousSettings, _, _, _) = previous.operation else {
+            return XCTFail("The poll must load the report.")
+        }
+        XCTAssertEqual(previousSettings, .local)
+        let connected = Task { await fixture.features.connection.connect(serverSettings) }
+        try await fixture.client.next().succeed(resources)
+        try await fixture.client.next().succeed(TaskListTotalsRefresh(taskList: resources, rows: [total(firstTask, 7)]))
+        try await fixture.client.next().succeed(emptyPage)
+        let connectedResult = try await fixture.taskValue(connected)
+        XCTAssertTrue(connectedResult)
+        try await fixture.update("the previous connection's report") {
+            previous.succeed(
+                TaskListTotalsRefresh(
+                    taskList: TaskListResources(tasks: [firstTask, secondTask], active: nil),
+                    rows: [total(firstTask, 100)]))
+        }
+        try await fixture.settled()
+        XCTAssertEqual(fixture.features.taskCopying.dailyDuration(taskID: firstTask.id), 7)
+        XCTAssertEqual(fixture.features.taskCatalog.tasks, [firstTask])
+    }
+
+    @MainActor
     func testTrackingCommandReloadsReportBeforeHistoryAndNeverAddsWholeActiveElapsed() async throws {
         let fixture = Fixture(reports: true, calendar: dailyCalendar())
         defer { fixture.cleanup() }

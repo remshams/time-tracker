@@ -75,6 +75,8 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     // Views observe only the public values and each task's model. Ignoring the rest keeps a tick from redrawing
     // views that read the store, such as the sidebar that looks up task models with `taskTotal(taskID:)`.
     @ObservationIgnored private var request: Request?
+    /// Drops a report that a newer report or a connection change superseded.
+    private let reportRequests = LatestRequest()
     @ObservationIgnored private var rows: [String: Int64] = [:]
     @ObservationIgnored private var reportedActive: WorklogItem?
     @ObservationIgnored private var anchorDate: Date?
@@ -161,10 +163,15 @@ public final class DailyTotalsStore: ChangeGuardedStore {
         guard let reports, let requested = begin() else { return }
         // A first request shows the loading status, which the menu reads from the store.
         refreshTotals()
+        let settings = connection.settings
+        guard
+            let outcome = await reportRequests.run({
+                try await reports.refreshTaskListWithTotals(
+                    settings: settings, start: requested.start, end: requested.end, now: requested.now)
+            })
+        else { return }
         do {
-            let refreshed = try await reports.refreshTaskListWithTotals(
-                settings: connection.settings, start: requested.start,
-                end: requested.end, now: requested.now)
+            let refreshed = try outcome.get()
             try validate(refreshed)
             accept(refreshed, requested: requested)
             acceptReportedTaskList(refreshed.taskList)
@@ -184,8 +191,9 @@ public final class DailyTotalsStore: ChangeGuardedStore {
         return true
     }
 
-    /// Drops the totals of the previous connection.
+    /// Drops the totals of the previous connection and the report it still loads.
     func acceptConnection() {
+        reportRequests.reset()
         // Only the totals start over, so the views that read the day don't redraw.
         if !updateDay() { dropTotals() }
     }
