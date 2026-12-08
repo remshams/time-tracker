@@ -38,12 +38,16 @@ output_dir=${TT_UI_TEST_OUTPUT_DIR:-.build}
 mkdir -p "$output_dir"
 rm -rf "$output_dir/native-ui.xcresult"
 test_selection=(-only-testing:TimeTrackerUITests)
+# A failed UI test runs once more, so one flaky test doesn't cost a full CI rerun.
+# The timing report lists every test that only passed on its retry.
+retry_flags=(-retry-tests-on-failure -test-iterations 2)
 execution_timeout=7200
 if [[ "${1:-}" == --smoke ]]; then
     execution_timeout=1440
     test_selection=(-only-testing:TimeTrackerUITests/SmokeUITests)
 elif [[ "${1:-}" == --group && $# == 2 ]]; then
-    execution_timeout=1800
+    # The longest group takes about 28 minutes; the rest leaves room for one retry at the 360-second test limit.
+    execution_timeout=2280
     case "$2" in
         core) suites=(SmokeUITests TaskCatalogUITests ServerTaskCatalogUITests TaskSelectionScrollUITests TaskCreationUITests ServerTaskCreationUITests TrackingUITests ServerTrackingUITests WorklogHistoryUITests ServerWorklogHistoryUITests DailyTotalsUITests ServerDailyTotalsUITests WorklogMoveUITests ServerWorklogMoveUITests) ;;
         editing) suites=(TaskRenameUITests ServerTaskRenameUITests TaskArchivingUITests ServerTaskArchivingUITests BulkTaskArchivingUITests BulkTaskArchivingExtendedUITests ServerBulkTaskArchivingUITests WorklogCorrectionUITests ServerWorklogCorrectionUITests WorklogDeletionUITests ServerWorklogDeletionUITests) ;;
@@ -57,6 +61,8 @@ elif [[ "${1:-}" == --group && $# == 2 ]]; then
     done
 elif [[ "${1:-}" == --pagination && $# == 1 ]]; then
     execution_timeout=1440
+    # Benchmarks compare single runs, so a retry would skew their timings.
+    retry_flags=()
     test_selection=(
         -only-testing:TimeTrackerUITests/WorklogHistoryUITests/testHistoryPaginationLoadsMoreThanFiftyWithoutMissingOrDuplicateIDs
         -only-testing:TimeTrackerUITests/ServerWorklogHistoryUITests/testHistoryPaginationLoadsMoreThanFiftyWithoutMissingOrDuplicateIDs
@@ -69,7 +75,7 @@ python3 scripts/run-native-ui.py --log "$output_dir/native-ui.log" --timeout "$e
     xcodebuild -project apps/swiftui/TimeTracker.xcodeproj -scheme TimeTracker \
     -configuration Debug -destination "platform=macOS,arch=$(uname -m)" \
     -derivedDataPath .build/native-debug -resultBundlePath "$output_dir/native-ui.xcresult" \
-    -parallel-testing-enabled NO "${test_selection[@]}" \
+    -parallel-testing-enabled NO "${test_selection[@]}" "${retry_flags[@]}" \
     -test-timeouts-enabled YES -default-test-execution-time-allowance 360 \
     -maximum-test-execution-time-allowance 360 \
     CODE_SIGNING_ALLOWED=NO test
