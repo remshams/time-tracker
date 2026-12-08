@@ -2,6 +2,7 @@
 """Stream native UI tests with deadlines and capture stalled process samples."""
 
 import argparse
+from collections import Counter
 import json
 import math
 import os
@@ -103,7 +104,8 @@ def summarize(log):
     # With retries enabled, Xcode adds "(Iteration 1 of 2)" to every start line.
     starts = re.findall(r"Test Case '-\[([^\]]+)\]' started(?: \(Iteration \d+ of \d+\))?\.", text)
     completions = re.findall(r"Test Case '-\[([^\]]+)\]' (passed|failed) \(([0-9.]+) seconds\)", text)
-    completed_names = {name for name, _, _ in completions}
+    # A retried test starts twice, so only a start without its own completion counts as unfinished.
+    open_runs = Counter(starts) - Counter(name for name, _, _ in completions)
     tests = [{"name": name, "result": result, "seconds": float(seconds)}
              for name, result, seconds in completions]
     phase_events = []
@@ -141,7 +143,7 @@ def summarize(log):
     return {"completed_tests": len(tests), "test_seconds": sum(test["seconds"] for test in tests),
             "tests": tests,
             "passed_on_retry": sorted(failed_names & passed_names),
-            "unfinished_tests": [name for name in starts if name not in completed_names],
+            "unfinished_tests": [name for name in dict.fromkeys(starts) if open_runs[name]],
             "slowest_tests": sorted(tests, key=lambda test: test["seconds"], reverse=True)[:10],
             "phase_events": phase_events, "phase_aggregates": list(phase_aggregates.values()),
             "malformed_phase_events": malformed_phase_events}
