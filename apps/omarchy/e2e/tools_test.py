@@ -1,4 +1,7 @@
-"""Tests for the exploratory testing tools that need no running session."""
+"""Tests for the exploratory testing tools that need no running session.
+
+The name keeps them out of the black-box E2E suite; bin/test runs them.
+"""
 
 from __future__ import annotations
 

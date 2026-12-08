@@ -22,13 +22,9 @@ import gi
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi  # noqa: E402
 
-APP_DIR = Path(__file__).resolve().parent.parent
-REPO_DIR = APP_DIR.parent.parent
-APP_BINARY = Path(os.environ.get("TT_DESKTOP_BINARY", APP_DIR / "build" / "tt-desktop"))
-CLI_BINARY = Path(os.environ.get("TT_CLI_BINARY", REPO_DIR / "target" / "debug" / "tt-cli"))
+from headless import APP_BINARY, APP_ENV, ATSPI_BUS, ATSPI_REGISTRY, CLI_BINARY, KEY_DELAY_MS, SWAY_ENV, sway_config
+
 TIMEOUT = float(os.environ.get("TT_E2E_TIMEOUT", "10"))
-# wtype uploads a new keymap on each run; the client needs a moment before the first key.
-KEY_DELAY_MS = "250"
 
 
 class Desktop:
@@ -41,13 +37,13 @@ class Desktop:
     def start(self) -> None:
         log = open(self.runtime / "desktop.log", "w")
         self.processes.append(
-            subprocess.Popen(["/usr/lib/at-spi-bus-launcher", "--launch-immediately"], stdout=log, stderr=log)
+            subprocess.Popen(ATSPI_BUS, stdout=log, stderr=log)
         )
         time.sleep(0.5)
-        self.processes.append(subprocess.Popen(["/usr/lib/at-spi2-registryd"], stdout=log, stderr=log))
+        self.processes.append(subprocess.Popen(ATSPI_REGISTRY, stdout=log, stderr=log))
         config = self.runtime / "sway.conf"
-        config.write_text("output HEADLESS-1 resolution 1280x800\ndefault_border none\n")
-        env = dict(os.environ, WLR_BACKENDS="headless", WLR_LIBINPUT_NO_DEVICES="1", WLR_RENDERER="pixman")
+        config.write_text(sway_config())
+        env = dict(os.environ, **SWAY_ENV)
         self.processes.append(subprocess.Popen(["sway", "-c", str(config)], stdout=log, stderr=log, env=env))
         socket = wait_for(lambda: next(iter(sorted(self.runtime.glob("wayland-[0-9]"))), None), "sway's socket")
         os.environ["WAYLAND_DISPLAY"] = socket.name
@@ -129,8 +125,7 @@ class TrackerApp:
     def __init__(self, data_home: Path, config_home: Path) -> None:
         env = dict(
             os.environ,
-            QT_QPA_PLATFORM="wayland",
-            QT_LINUX_ACCESSIBILITY_ALWAYS_ON="1",
+            **APP_ENV,
             XDG_DATA_HOME=str(data_home),
             XDG_CONFIG_HOME=str(config_home),
             # No Omarchy theme: the app falls back to its built-in palette.

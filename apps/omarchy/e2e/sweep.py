@@ -30,9 +30,11 @@ import tempfile
 import time
 from pathlib import Path
 
+from explore import WORKDAY_RUNNING, WORKDAY_SECOND
+
 EXPLORE = Path(__file__).resolve().parent / "explore.py"
 
-# Name, keys from the task list with Code review selected and running, and the dialog's heading.
+# Name, keys from the task list with the running task selected, and the dialog's heading.
 DIALOGS = [
     ("new task", ["n"], "New task"),
     ("rename", ["e"], "Rename task"),
@@ -47,9 +49,9 @@ DIALOGS = [
 ]
 # Name, keys before the right-click, and the click's node options.
 MENUS = [
-    ("task row menu", [], ["--role", "list item", "--contains", "Support inbox"]),
+    ("task row menu", [], ["--role", "list item", "--contains", WORKDAY_SECOND]),
     ("worklog row menu", ["l"], ["--role", "list item", "--contains", "to now"]),
-    ("tracking strip menu", [], ["--role", "button", "--contains", "Stop Code review"]),
+    ("tracking strip menu", [], ["--role", "button", "--contains", f"Stop {WORKDAY_RUNNING}"]),
 ]
 # The footer shows each hint's action, not its key.
 HINT_KEYS = {"start": "space", "stop": "space", "new": "n", "rename": "e", "filter": "slash",
@@ -62,7 +64,9 @@ STATES = [
 ]
 
 
-class Session:
+class ExploreClient:
+    """One explore.py session, driven through its command line."""
+
     def __init__(self, name: str) -> None:
         self.name = name
 
@@ -93,7 +97,7 @@ class Session:
     def fresh(self, keys: list[str] = ()) -> None:
         """Restarts the app on the session's data, so one check can't leave state for the next."""
         self.run("app", "restart")
-        self.run("find", "--role", "list item", "--contains", "Code review")
+        self.run("find", "--role", "list item", "--contains", WORKDAY_RUNNING)
         self.keys(list(keys))
 
 
@@ -106,13 +110,13 @@ def wait_until(probe, timeout: float = 3.0) -> bool:
     return False
 
 
-def keyboard_works(session: Session) -> bool:
+def keyboard_works(session: ExploreClient) -> bool:
     before = session.selection()
     session.run("key", "j")
     return wait_until(lambda: session.selection() != before)
 
 
-def check_focus(session: Session) -> list[dict]:
+def check_focus(session: ExploreClient) -> list[dict]:
     faults = []
     # Name, keys that open it, the node options of a right-click (menus only), and what shows while open.
     openers = [(name, keys, None, ["--role", "heading", "--name", heading]) for name, keys, heading in DIALOGS]
@@ -150,7 +154,7 @@ def dialog_box(nodes: list[dict], heading: str) -> tuple[dict, list[dict]] | Non
     return None
 
 
-def check_fit(session: Session, size: str, out: Path) -> list[dict]:
+def check_fit(session: ExploreClient, size: str, out: Path) -> list[dict]:
     faults = []
     for name, keys, heading in DIALOGS:
         session.fresh(keys)
@@ -186,20 +190,20 @@ def check_fit(session: Session, size: str, out: Path) -> list[dict]:
     return faults
 
 
-def snapshot(session: Session) -> tuple[list[str], str]:
+def snapshot(session: ExploreClient) -> tuple[list[str], str]:
     """What the window shows and the stored tracking state, without the ticking digits."""
     lines = [f"{n['depth']} {n['role']} {n['name']} {n['text']} {n['flags']}" for n in session.nodes()]
     tracking = session.run("cli", "--field", "data.state", "tracking", "status")
     return [re.sub(r"\d", "#", line) for line in lines], tracking
 
 
-def footer_hints(session: Session) -> list[str]:
+def footer_hints(session: ExploreClient) -> list[str]:
     nodes = session.nodes()
     in_dialog = any(n["role"] == "dialog" for n in nodes)
     return [] if in_dialog else [n["name"] for n in nodes if n["role"] == "label" and n["name"] in HINT_KEYS]
 
 
-def check_hints(session: Session) -> list[dict]:
+def check_hints(session: ExploreClient) -> list[dict]:
     faults = []
     for state, keys in STATES:
         session.fresh(keys)
@@ -217,7 +221,7 @@ def check_hints(session: Session) -> list[dict]:
 
 
 def with_session(name: str, up: list[str], body):
-    session = Session(name)
+    session = ExploreClient(name)
     session.run("down", check=False)
     try:
         session.run("up", "--seed", "workday", *up)
