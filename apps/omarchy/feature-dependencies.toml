@@ -24,6 +24,8 @@ uses = [
     "Features/WorklogSplit",
 ]
 
+# Features include only Bridge/WorklogRules, the pure exports that need no open bridge.
+# Everything else reaches the bridge through Contracts/TrackerGateway.
 [nodes."Bridge"]
 uses = []
 
