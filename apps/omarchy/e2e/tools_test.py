@@ -41,6 +41,18 @@ def node(depth: int, role: str, name: str = "") -> dict:
     return {"depth": depth, "role": role, "name": name, "flags": [], "text": None, "extents": [0, 0, 1, 1]}
 
 
+class FenceTests(unittest.TestCase):
+    def test_a_process_shares_the_network_of_a_holder_in_its_own_namespace(self) -> None:
+        session = mock.Mock(state=mock.Mock(return_value={"holder": explore.os.getpid()}))
+        self.assertTrue(explore.in_holder_network(session))
+
+    def test_without_a_live_holder_the_process_is_not_inside(self) -> None:
+        gone = mock.Mock(state=mock.Mock(side_effect=FileNotFoundError("state.json")))
+        self.assertFalse(explore.in_holder_network(gone))
+        dead = mock.Mock(state=mock.Mock(return_value={"holder": 2 ** 22 + 1}))
+        self.assertFalse(explore.in_holder_network(dead))
+
+
 class DialogBoxTests(unittest.TestCase):
     def test_finds_the_dialog_around_the_heading_and_only_its_nodes(self) -> None:
         nodes = [node(0, "frame"), node(1, "dialog"), node(2, "heading", "Settings"), node(2, "button", "Connect"),
@@ -91,9 +103,15 @@ class ReplayTests(unittest.TestCase):
             replay.run_line("s", ["expect-fail", "find", "--name", "Gone"], {})
 
     def test_expect_fail_does_not_pass_on_a_usage_error(self) -> None:
-        misspelt = mock.Mock(returncode=replay.USAGE_ERROR, stdout="", stderr="invalid choice: 'fnd'")
+        misspelt = mock.Mock(returncode=replay.USAGE_ERROR, stdout="",
+                             stderr="usage: explore.py ...\nexplore.py: error: invalid choice: 'fnd'")
         with mock.patch.object(replay, "invoke", return_value=misspelt), self.assertRaises(replay.Failure):
             replay.run_line("s", ["expect-fail", "fnd", "--name", "Gone"], {})
+
+    def test_expect_fail_passes_when_an_exec_command_exits_with_2(self) -> None:
+        failed = mock.Mock(returncode=replay.USAGE_ERROR, stdout="", stderr="grep: missing: No such file")
+        with mock.patch.object(replay, "invoke", return_value=failed):
+            replay.run_line("s", ["expect-fail", "exec", "grep", "-q", "x", "missing"], {})
 
     def test_an_unclosed_quote_fails_the_file_and_names_the_line(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

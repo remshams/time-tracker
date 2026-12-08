@@ -38,7 +38,8 @@ from pathlib import Path
 from explore import SESSIONS, WORKDAY_RUNNING, WORKDAY_SECOND, invoke
 
 
-# What argparse exits with, so a misspelt command can't pass as an expected failure.
+# What argparse exits with, so a misspelt command can't pass as an expected failure. `exec` passes
+# its command's exit code through, so the usage text tells the two apart.
 USAGE_ERROR = 2
 
 
@@ -69,7 +70,7 @@ def run_line(session: str, words: list[str], names: dict[str, str]) -> None:
         result = invoke(session, rest)
         if result.returncode == 0:
             raise Failure(f"expected a failure, got: {result.stdout.strip()}")
-        if result.returncode == USAGE_ERROR:
+        if result.returncode == USAGE_ERROR and "usage:" in result.stderr:
             raise Failure(f"not a valid command: {result.stderr.strip()}")
     else:
         command = {"expect": ["find"], "expect-gone": ["find", "--gone"]}.get(head, [head])

@@ -28,13 +28,17 @@ this file and must not edit it.
 - Don't edit repository files. Write notes and screenshots only into the session's own directory or a
   scratch directory you were given.
 - Use your own session name, so parallel sessions don't collide. Run `down` when you are done.
+- The namespace blocks the network, not the file system. The user's own session bus stays reachable
+  by its path, and through it systemd could start processes outside the fence. Never call `busctl`,
+  `systemd-run`, `dbus-send` or similar from `exec`.
 
 ## The tool
 
 Build once: `apps/omarchy/bin/build` and `cargo build --locked -p tracker-cli -p tracker-server-app`.
-Besides what `bin/e2e` needs (sway, wtype, at-spi2-core, python-gobject), the tool uses grim for
-screenshots, and `wayland-scanner`, a C compiler and libwayland-client to build `pointer/` into
-`build/` on the first `up`. That build is outside qmake and `bin/lint`. `--faketime` needs libfaketime.
+Besides what `bin/e2e` needs (sway, wtype, at-spi2-core, python-gobject), the tool needs
+unprivileged user namespaces, `ip` from iproute2, curl for the selftest, grim for screenshots, and
+`wayland-scanner`, a C compiler and libwayland-client to build `pointer/` into `build/` on the first
+`up`. That build is outside qmake and `bin/lint`. `--faketime` needs libfaketime.
 `tools_test.py` holds the tools' unit tests; `bin/test` runs them.
 
 ```sh
@@ -78,7 +82,9 @@ Known limits of the tool:
   send them in separate `key` calls, since a burst can drop one.
 - `type` can't send text that starts with `-`.
 - Several sessions at once share the machine's CPU. If `up` fails while others run, read
-  `/tmp/tt-explore/<name>/logs` and try again.
+  `<root>/logs` and try again. `up` prints the root: `$TT_EXPLORE_HOME/<name>`, by default
+  `$TMPDIR/tt-explore/<name>` or `/tmp/tt-explore/<name>`. Keep that path short, since it holds the
+  session's sockets.
 
 The app reads tasks, tracking and today's totals every 30 seconds and after each of its own writes.
 A change made through `cli` shows up after the next poll or `r`.
