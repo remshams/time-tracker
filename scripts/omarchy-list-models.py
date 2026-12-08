@@ -23,16 +23,20 @@ CHECKED = ("Features", "App")
 LIST_PROPERTY = re.compile(r"Q_PROPERTY\(\s*(?P<type>QVariantList|QList\s*<\s*QVariantMap\s*>)\s+(?P<name>\w+)")
 
 
+LINE_COMMENT = re.compile(r"//[^\n]*")
+
+
 def violations(path: Path, text: str) -> list[str]:
+    # The whole text is matched, so a declaration may span several lines.
+    code = LINE_COMMENT.sub("", text)
     found: list[str] = []
-    for line_number, line in enumerate(text.splitlines(), start=1):
-        code = line.split("//", 1)[0]
-        for match in LIST_PROPERTY.finditer(code):
-            found.append(
-                f"{path}:{line_number}: {match.group('name')} is a {match.group('type')} property; "
-                "expose a QAbstractListModel keyed by a stable id instead, like TaskListModel "
-                "(see Shared/KeyedListModel.h)"
-            )
+    for match in LIST_PROPERTY.finditer(code):
+        line_number = code.count("\n", 0, match.start()) + 1
+        found.append(
+            f"{path}:{line_number}: {match.group('name')} is a {match.group('type')} property; "
+            "expose a QAbstractListModel keyed by a stable id instead, like TaskListModel "
+            "(see Shared/KeyedListModel.h)"
+        )
     return found
 
 

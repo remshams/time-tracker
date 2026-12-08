@@ -45,6 +45,11 @@ class ViolationTests(unittest.TestCase):
         ])
         self.assertEqual(messages(text), [])
 
+    def test_a_declaration_across_lines_fails_on_its_first_line(self):
+        found = messages("class Store {\n    Q_PROPERTY(\n        QVariantList rows READ rows NOTIFY rowsChanged)\n};")
+        self.assertEqual(len(found), 1)
+        self.assertIn("Store.h:2: rows is a QVariantList property", found[0])
+
     def test_comments_are_ignored(self):
         self.assertEqual(messages("// Q_PROPERTY(QVariantList rows READ rows)"), [])
 
