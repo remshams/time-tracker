@@ -16,7 +16,7 @@ apps/omarchy/bin/build release   # release build
 apps/omarchy/bin/test            # Qt Test unit tests offscreen, then the exploratory tools' unit tests
 ```
 
-For exploratory testing, `explore/explore.py` starts the app in a headless session with its own data and no network access beyond loopback, and keeps it running between commands. `explore/sweep.py` runs the checks that need no judgement, and `explore/replay.py` reruns recorded findings. [explore/EXPLORATORY.md](explore/EXPLORATORY.md) has the recipe and the test charters.
+For exploratory testing, `explore/explore.py` starts the app in a headless session with its own data and no network access beyond loopback, and keeps it running between commands. `explore/sweep.py` runs the checks that need no judgement, and `explore/replay.py` reruns recorded findings. [explore/EXPLORATORY.md](explore/EXPLORATORY.md) has the recipe and the test charters. `e2e/` holds only the black-box suite that CI runs, `explore/` the tools you run by hand, and `headless/` the session setup both use; the two don't import each other.
 
 To install the current checkout as an Arch package, so it shows up in the app launcher, run `python3 scripts/install-omarchy-app.py` from the repository root.
 
