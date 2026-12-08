@@ -2,30 +2,29 @@ import Foundation
 import XCTest
 @testable import TrackerClient
 
+/// The dialog axis around worklogs on 18 November 2026, each given by its UTC start and end times.
 @MainActor
 private func axis(_ ranges: [(String, String)]) -> WorklogHourAxis {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(identifier: "UTC")!
-    let worklogs = ranges.enumerated().map { index, range in
-        WorklogItem(
-            id: "w\(index)", taskId: "task", start: "2026-11-18T\(range.0):00.000Z",
-            end: "2026-11-18T\(range.1):00.000Z")
+    let spans = ranges.map { range in
+        WorklogSpan(
+            start: parseTimestamp("2026-11-18T\(range.0):00.000Z")!,
+            end: parseTimestamp("2026-11-18T\(range.1):00.000Z")!,
+            now: parseTimestamp("2026-11-18T12:00:00.000Z")!, calendar: calendar, locale: Locale(identifier: "en_GB"))
     }
-    return WorklogDays(
-        worklogs: worklogs, runningEnd: nil, hasOlder: false, today: parseTimestamp("2026-11-18T12:00:00.000Z")!,
-        todaySeconds: nil, calendar: calendar, locale: Locale(identifier: "en_GB")
-    ).axis
+    return WorklogHourAxis(covering: spans)
 }
 
 final class WorklogHourAxisTests: XCTestCase {
     @MainActor
-    func testEmptyHistoryShowsAWorkingDay() async {
+    func testNoSpansShowAWorkingDay() async {
         let empty = axis([])
         XCTAssertEqual([empty.startHour, empty.endHour], [9, 17])
     }
 
     @MainActor
-    func testAxisFitsTheRowsRoundedOutToWholeHours() async {
+    func testAxisFitsTheSpansRoundedOutToWholeHours() async {
         let fitted = axis([("07:45", "12:00"), ("13:10", "19:20")])
         XCTAssertEqual([fitted.startHour, fitted.endHour], [7, 20])
     }

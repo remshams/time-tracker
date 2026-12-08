@@ -14,11 +14,15 @@ public final class WorklogCorrectionStore {
     public private(set) var isSubmitting = false
     public private(set) var error: String?
     public private(set) var original: WorklogItem?
+    /// The edited worklog's whole seconds, from the Rust core's preview of the draft, or `nil` while the worklog runs
+    /// or the draft has no positive duration.
+    public private(set) var durationSeconds: Int?
     private var draftStart = Date(timeIntervalSince1970: 0)
     private var draftEnd: Date?
     private var calendar = Calendar(identifier: .gregorian)
 
     private let client: any TrackerClient
+    private let rules: any WorklogRules
     private let clock: any TrackerClock
     private let connection: ConnectionStore
     private let catalog: TaskCatalogStore
@@ -28,11 +32,13 @@ public final class WorklogCorrectionStore {
     private let reloadAfterWrite: @MainActor () async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, connection: ConnectionStore, catalog: TaskCatalogStore,
+        client: any TrackerClient, rules: any WorklogRules, clock: any TrackerClock, connection: ConnectionStore,
+        catalog: TaskCatalogStore,
         history: WorklogHistoryStore, tracking: TrackingStore, gate: PresentationGate,
         reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
+        self.rules = rules
         self.clock = clock
         self.connection = connection
         self.catalog = catalog
@@ -46,14 +52,13 @@ public final class WorklogCorrectionStore {
 
     public var canEdit: Bool { isPresented && !isSubmitting }
 
-    public var canSubmit: Bool {
-        guard canEdit, let original else { return false }
-        return replacementStart != original.start || replacementEnd != original.end
-    }
+    public var canSubmit: Bool { canEdit && (changedStart != nil || changedEnd != nil) }
 
-    public var start: Date { parseTimestamp(replacementStart) ?? draftStart }
+    /// The draft start: the original start while it stays in its minute, otherwise the chosen minute.
+    public var start: Date { changedStart ?? parseTimestamp(original?.start) ?? draftStart }
 
-    public var end: Date? { parseTimestamp(replacementEnd) }
+    /// The draft end, or `nil` while the worklog runs.
+    public var end: Date? { changedEnd ?? parseTimestamp(original?.end) }
 
     public var timezone: TimeZone { calendar.timeZone }
 
@@ -68,18 +73,21 @@ public final class WorklogCorrectionStore {
         calendar.timeZone = timezone
         error = nil
         isPresented = true
+        previewDuration()
     }
 
     public func setStart(_ value: Date) {
         guard canEdit else { return }
         draftStart = minute(value)
         error = nil
+        previewDuration()
     }
 
     public func setEnd(_ value: Date) {
         guard canEdit, original?.end != nil else { return }
         draftEnd = minute(value)
         error = nil
+        previewDuration()
     }
 
     public func cancel() {
@@ -90,10 +98,18 @@ public final class WorklogCorrectionStore {
     public func submit() {
         guard canSubmit, let original else { return }
         let now = clock.now
-        if let message = validationError(at: now) {
-            error = message
+        let preview: WorklogCorrectionPreview
+        do {
+            preview = try self.preview(at: now)
+        } catch {
+            self.error = error.localizedDescription
             return
         }
+        guard preview.problem == nil, let replacementStart = preview.start else {
+            error = preview.message ?? "The times can't be read."
+            return
+        }
+        let replacementEnd = preview.end
         isSubmitting = true
         error = nil
         Task { [weak self] in
@@ -118,28 +134,36 @@ public final class WorklogCorrectionStore {
         return date.addingTimeInterval(-Double(second) - fraction)
     }
 
-    private var replacementStart: String {
+    /// The chosen start minute, or `nil` while the draft stays in the original start's minute.
+    private var changedStart: Date? {
         guard let original, let date = parseTimestamp(original.start), minute(draftStart) == minute(date) else {
-            return formatTimestamp(minute(draftStart))
+            return minute(draftStart)
         }
-        return original.start
-    }
-
-    private var replacementEnd: String? {
-        guard let draftEnd else { return nil }
-        if let value = original?.end, let date = parseTimestamp(value), minute(draftEnd) == minute(date) {
-            return value
-        }
-        return formatTimestamp(minute(draftEnd))
-    }
-
-    private func validationError(at now: Date) -> String? {
-        guard start <= now else { return "Start must not be in the future." }
-        guard let end, let replacementEnd else { return nil }
-        guard hasPositiveWorklogDuration(start: replacementStart, end: replacementEnd) else {
-            return "End must be after Start."
-        }
-        guard end <= now else { return "End must not be in the future." }
         return nil
+    }
+
+    /// The chosen end minute, or `nil` while the worklog runs or the draft stays in the original end's minute.
+    private var changedEnd: Date? {
+        guard let draftEnd else { return nil }
+        if let date = parseTimestamp(original?.end), minute(draftEnd) == minute(date) { return nil }
+        return minute(draftEnd)
+    }
+
+    /// Asks the Rust core to check the draft at `now` with the correction write's rules. An unchanged time keeps the
+    /// original value.
+    private func preview(at now: Date) throws -> WorklogCorrectionPreview {
+        guard let original else { throw BridgeFailure(message: "No worklog is open.") }
+        return try WorklogCorrectionPreview.check(
+            WorklogCorrectionPreviewRequest(
+                originalStart: original.start, originalEnd: original.end,
+                start: changedStart.map { .init(at: formatTimestamp($0)) },
+                end: changedEnd.map { .init(at: formatTimestamp($0)) }, timeZone: calendar.timeZone.identifier,
+                now: formatTimestamp(now)),
+            rules: rules)
+    }
+
+    private func previewDuration() {
+        let seconds = original?.end == nil ? nil : (try? preview(at: clock.now))?.durationSeconds
+        durationSeconds = seconds.flatMap { $0 > 0 ? $0 : nil }
     }
 }

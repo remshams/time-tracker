@@ -56,7 +56,7 @@ public final class TrackerFeatures {
     public let presentationGate = PresentationGate()
 
     public init(
-        client: any TrackerClient, clock: any TrackerClock,
+        client: any TrackerClient, rules: any WorklogRules, clock: any TrackerClock,
         scheduler: any TrackerScheduler, settings: any ConnectionSettingsRepository,
         trackingPreferences: any TrackingPreferencesRepository,
         lastTrackedTasks: (any LastTrackedTaskRepository)? = nil,
@@ -67,7 +67,8 @@ public final class TrackerFeatures {
         let displayClock = DisplayClock(scheduler: scheduler)
         taskCatalog = TaskCatalogStore(orderRepository: taskOrder)
         connection = ConnectionStore(settings: settings.load() ?? .local)
-        worklogHistory = WorklogHistoryStore(client: client, catalog: taskCatalog, connection: connection)
+        worklogHistory = WorklogHistoryStore(
+            client: client, rules: rules, clock: clock, catalog: taskCatalog, connection: connection)
         tracking = TrackingStore(
             client: client, clock: clock, connection: connection, catalog: taskCatalog, gate: presentationGate,
             displayClock: displayClock)
@@ -135,7 +136,8 @@ public final class TrackerFeatures {
             recordPreviewFailure: sync.recordReadFailure,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         worklogCorrection = WorklogCorrectionStore(
-            client: client, clock: clock, connection: connection, catalog: taskCatalog, history: worklogHistory,
+            client: client, rules: rules, clock: clock, connection: connection, catalog: taskCatalog,
+            history: worklogHistory,
             tracking: tracking, gate: presentationGate, reloadAfterWrite: sync.reloadAfterWorklogWrite)
         worklogSplit = WorklogSplitStore(
             client: client, clock: clock, connection: connection, catalog: taskCatalog, history: worklogHistory,

@@ -25,14 +25,40 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     /// request that a newer request or a selection change superseded. `TrackerFeatures` sets it once, after it creates
     /// `TrackerSync`, which needs this store.
     @ObservationIgnored var recordReadFailure: @MainActor (Error) -> Void = { _ in }
+    // The last grouping and what it was asked for, so a redraw in the same minute doesn't cross the bridge again.
+    @ObservationIgnored private var grouped: (key: GroupingKey, result: Result<WorklogDayGrouping, any Error>)?
     private let client: any TrackerClient
+    private let rules: any WorklogRules
+    private let clock: any TrackerClock
     private let catalog: TaskCatalogStore
     private let connection: ConnectionStore
 
-    init(client: any TrackerClient, catalog: TaskCatalogStore, connection: ConnectionStore) {
+    init(
+        client: any TrackerClient, rules: any WorklogRules, clock: any TrackerClock, catalog: TaskCatalogStore,
+        connection: ConnectionStore
+    ) {
         self.client = client
+        self.rules = rules
+        self.clock = clock
         self.catalog = catalog
         self.connection = connection
+    }
+
+    /// The loaded worklogs grouped into local days of `timeZone` by the Rust core. A running worklog ends at
+    /// `runningEnd`, or now while its elapsed time is unknown. The store asks the core again only when the worklogs,
+    /// whether older ones exist, the time zone or the minute changed; between two groupings the running row ticks on
+    /// its own (ADR 0049).
+    func dayGrouping(runningEnd: Date?, timeZone: TimeZone) -> Result<WorklogDayGrouping, any Error> {
+        let now = runningEnd ?? clock.now
+        let key = GroupingKey(
+            worklogs: worklogs, hasOlder: hasMore, timeZone: timeZone,
+            minute: Int((now.timeIntervalSince1970 / 60).rounded(.down)))
+        if let grouped, grouped.key == key { return grouped.result }
+        let result = Result {
+            try WorklogDayGrouping.group(worklogs, hasOlder: hasMore, timeZone: timeZone, now: now, rules: rules)
+        }
+        grouped = (key, result)
+        return result
     }
 
     /// A worklog from the shown history, or the running one, which the history may not have loaded.
@@ -117,6 +143,13 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
                 recordReadFailure(failure)
             }
         }
+    }
+
+    private struct GroupingKey: Equatable {
+        let worklogs: [WorklogItem]
+        let hasOlder: Bool
+        let timeZone: TimeZone
+        let minute: Int
     }
 
     private func setCursor(_ cursor: String?) {

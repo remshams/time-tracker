@@ -1,5 +1,8 @@
 import Foundation
 
+/// Whether `end` lies after `start` at the stored microsecond precision, the rule the split write applies to each half.
+/// The correction dialog asks the Rust core instead (ADR 0049); the split dialog keeps this copy until the core
+/// exports a split preview.
 func hasPositiveWorklogDuration(start: String, end: String) -> Bool {
     guard let start = worklogTimestampParts(start), let end = worklogTimestampParts(end) else { return false }
     if start.0 != end.0 { return end.0 > start.0 }

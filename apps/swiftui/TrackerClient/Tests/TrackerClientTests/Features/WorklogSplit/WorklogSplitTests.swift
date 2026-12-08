@@ -136,6 +136,18 @@ final class WorklogSplitTests: XCTestCase {
     }
 
     @MainActor
+    func testHalvesNeedAPositiveDurationAtTheStoredMicroseconds() {
+        let start = "2024-12-30T10:00:00.123456000Z"
+        XCTAssertTrue(hasPositiveWorklogDuration(start: start, end: "2024-12-30T11:00:00.123457000+01:00"))
+        XCTAssertFalse(hasPositiveWorklogDuration(start: start, end: "2024-12-30T11:00:00.123456999+01:00"))
+        XCTAssertFalse(hasPositiveWorklogDuration(start: start, end: "2024-12-30T10:00:00.123455999Z"))
+        XCTAssertTrue(hasPositiveWorklogDuration(start: start, end: "2024-12-30T10:00:01.000000Z"))
+        XCTAssertFalse(hasPositiveWorklogDuration(start: start, end: "2024-12-30T09:59:59.999999Z"))
+        XCTAssertFalse(hasPositiveWorklogDuration(start: "invalid", end: start))
+        XCTAssertFalse(hasPositiveWorklogDuration(start: start, end: "invalid"))
+    }
+
+    @MainActor
     func testCompletedWorklogDefaultsToItsMidpointRoundedToTheMinute() async throws {
         let cases = [
             (precise.start, precise.end!, "2024-12-30T09:30:00.000Z"),

@@ -442,9 +442,54 @@ extension TrackingStore {
     }
 }
 
+/// Answers the worklog rules with canned JSON in the Rust core's format and records each request.
+///
+/// The rules themselves are tested in Rust, so these answers only exercise how the package sends requests and shows
+/// answers. Without a set answer, the days are empty and the correction preview accepts the draft as sent.
+@MainActor
+final class FakeWorklogRules: WorklogRules {
+    var daysAnswer = #"{"data":{"days":[],"axis":{"startHour":9,"endHour":17}}}"#
+    var previewAnswer: (@MainActor (WorklogCorrectionPreviewRequest) -> String)?
+    private(set) var dayRequests: [WorklogDaysRequest] = []
+    private(set) var previewRequests: [WorklogCorrectionPreviewRequest] = []
+
+    func worklogDays(_ request: String) -> String {
+        guard let decoded = try? JSONDecoder().decode(WorklogDaysRequest.self, from: Data(request.utf8)) else {
+            return Self.unreadable
+        }
+        dayRequests.append(decoded)
+        return daysAnswer
+    }
+
+    func previewWorklogCorrection(_ request: String) -> String {
+        guard
+            let decoded = try? JSONDecoder().decode(WorklogCorrectionPreviewRequest.self, from: Data(request.utf8))
+        else { return Self.unreadable }
+        previewRequests.append(decoded)
+        if let previewAnswer { return previewAnswer(decoded) }
+        let start = decoded.start?.at ?? decoded.originalStart
+        let end = decoded.end?.at ?? decoded.originalEnd
+        let preview = WorklogCorrectionPreview(
+            start: start, end: end,
+            durationSeconds: end.flatMap(parseTimestamp).map { Int($0.timeIntervalSince(parseTimestamp(start)!)) },
+            problem: nil, message: nil)
+        return Self.answer(preview)
+    }
+
+    /// `value` as the bridge's `{"data": ...}` answer.
+    static func answer(_ value: some Encodable) -> String {
+        guard let data = try? JSONEncoder().encode(value) else { return unreadable }
+        return "{\"data\":\(String(decoding: data, as: UTF8.self))}"
+    }
+
+    /// The answer to a request the fake can't read, as the bridge answers a malformed one.
+    private static let unreadable = #"{"error":"Invalid request","kind":"general"}"#
+}
+
 @MainActor
 final class Fixture {
     let client = FakeClient()
+    let rules = FakeWorklogRules()
     let clock = FakeClock()
     let scheduler = FakeScheduler()
     let settings: MemorySettings
@@ -479,7 +524,7 @@ final class Fixture {
         let preferences = MemoryTrackingPreferences(TrackingPreferences(pauseOnScreenLock: pauseOnScreenLock))
         self.preferences = preferences
         features = TrackerFeatures(
-            client: client, clock: clock, scheduler: scheduler, settings: settings,
+            client: client, rules: rules, clock: clock, scheduler: scheduler, settings: settings,
             trackingPreferences: preferences, lastTrackedTasks: lastTrackedTasks, taskOrder: taskOrder,
             reports: reports ? client : nil, calendar: calendar)
     }
