@@ -137,8 +137,10 @@ class NativeScopeTests(unittest.TestCase):
 
     def test_listed_paths_require_swift_checks(self):
         self.assert_each_change_requires("swift", (
-            "apps/swiftui/App.swift", "apps/swiftui/TrackerClient/Tests/TrackerClientTests/StoreTests.swift",
-            "apps/swiftui/TrackerClient/Package.swift", "apps/swiftui/feature-dependencies.toml",
+            "apps/swiftui/Sources/TimeTrackerSwiftUI/App.swift",
+            "apps/swiftui/TrackerClient/Tests/TrackerClientTests/StoreTests.swift",
+            "apps/swiftui/TrackerClient/Package.swift", "apps/swiftui/TrackerClient/Package.resolved",
+            "apps/swiftui/feature-dependencies.toml",
             ".swift-format", ".swiftlint.yml", ".github/actions/setup-swift/action.yml", ".github/workflows/ci.yml",
             "scripts/ci-native-scope.py", "scripts/feature-dependencies.py", "scripts/install-swift-style-tools.py",
             "scripts/swift-coverage.py", "scripts/swift-style-tools.resolved", "scripts/swift-style.py"))
@@ -148,7 +150,8 @@ class NativeScopeTests(unittest.TestCase):
             "apps/swiftui/TrackerClient/Sources/TrackerClient/Store.swift",
             "apps/swiftui/TrackerClient/Tests/TrackerClientTests/StoreTests.swift",
             "apps/swiftui/TrackerClient/Package.swift", ".github/actions/setup-muter/action.yml",
-            ".github/actions/setup-swift/action.yml", ".github/workflows/ci.yml", "scripts/ci-native-scope.py", "scripts/install-swift-muter.py",
+            ".github/actions/setup-swift/action.yml", ".github/workflows/ci.yml", "scripts/ci-native-scope.py",
+            "scripts/install-swift-muter.py",
             "scripts/swift-muter-regressions.py", "scripts/swift-mutation-scope.py", "scripts/swift-mutations.py",
             "scripts/swift_muter_tools.py", "scripts/tests/test_install_swift_muter.py",
             "scripts/tests/test_swift_muter_ternary.py"))
@@ -166,14 +169,23 @@ class NativeScopeTests(unittest.TestCase):
             self.assertEqual(reason, f"none of the 4 changed files affect {label} checks")
 
     def test_app_changes_outside_the_package_skip_swift_mutation_checks(self):
-        self.write("apps/swiftui/App.swift", "struct App { let changed = true }\n")
-        self.write("apps/swiftui/Tests/UITests/Features/TrackingUITests.swift", "// test\n")
+        self.write("apps/swiftui/Sources/TimeTrackerSwiftUI/App.swift", "struct App { let changed = true }\n")
         self.write("apps/swiftui/TrackerClient/README.md", "Package notes\n")
         self.commit("Change the app target")
         self.assertTrue(self.scope(check="swift")[0])
         required, reason = self.scope(check="swift_mutations")
         self.assertFalse(required, reason)
-        self.assertEqual(reason, "none of the 3 changed files affect Swift mutation checks")
+        self.assertEqual(reason, "none of the 2 changed files affect Swift mutation checks")
+
+    def test_ui_test_and_app_resource_changes_skip_linux_swift_checks(self):
+        self.write("apps/swiftui/Tests/UITests/Features/TrackingUITests.swift", "// test\n")
+        self.write("apps/swiftui/Info.plist", "<plist/>\n")
+        self.commit("Change the UI tests")
+        self.assertTrue(self.scope()[0])
+        for check, label in (("swift", "Swift"), ("swift_mutations", "Swift mutation")):
+            required, reason = self.scope(check=check)
+            self.assertFalse(required, reason)
+            self.assertEqual(reason, f"none of the 2 changed files affect {label} checks")
 
     def test_moving_a_native_file_into_documentation_requires_native_checks(self):
         self.git("mv", "apps/swiftui/App.swift", "docs/App.swift")

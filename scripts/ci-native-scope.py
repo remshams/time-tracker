@@ -23,7 +23,8 @@ NATIVE_FILES = SHARED_CI_FILES | {
 }
 # The Linux Swift job runs these tests, and Rust tests never reach the app.
 NATIVE_TEST_DIRECTORIES = ("apps/swiftui/TrackerClient/Tests/",)
-SWIFT_DIRECTORIES = (".github/actions/setup-swift/",)
+# The Linux Swift job builds and tests the whole portable package, and checks the app's Swift sources.
+SWIFT_DIRECTORIES = ("apps/swiftui/TrackerClient/", ".github/actions/setup-swift/")
 SWIFT_FILES = SHARED_CI_FILES | {
     ".swift-format",
     ".swiftlint.yml",
@@ -65,8 +66,8 @@ def affects_native(path: str) -> bool:
 
 
 def affects_swift(path: str) -> bool:
-    return (path.startswith("apps/swiftui/") and path.endswith(".swift")) or path.startswith(SWIFT_DIRECTORIES) \
-        or path in SWIFT_FILES
+    return (path.startswith("apps/swiftui/Sources/") and path.endswith(".swift")) \
+        or path.startswith(SWIFT_DIRECTORIES) or path in SWIFT_FILES
 
 
 def affects_swift_mutations(path: str) -> bool:
