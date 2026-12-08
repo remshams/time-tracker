@@ -5,8 +5,10 @@
 #include "FakeTrackerGateway.h"
 #include "Features/TaskArchiving/TaskArchivingStore.h"
 #include "Features/TaskCatalog/TaskCatalogStore.h"
+#include "Features/Tracking/TrackingStore.h"
 #include "Shared/DisplayClock.h"
 #include "TestRegistry.h"
+#include "TestSupport.h"
 
 namespace {
 
@@ -36,7 +38,9 @@ private slots:
         catalog = std::make_unique<TaskCatalogStore>(clock.get());
         catalog->accept({task(QStringLiteral("a"), QStringLiteral("Alpha")),
                          task(QStringLiteral("z"), QStringLiteral("Zulu"), true)});
-        store = std::make_unique<TaskArchivingStore>(gateway.get(), catalog.get(), clock.get());
+        tracking = std::make_unique<TrackingStore>(gateway.get(), clock.get());
+        tracking->accept(std::nullopt);
+        store = std::make_unique<TaskArchivingStore>(gateway.get(), catalog.get(), tracking.get(), clock.get());
     }
 
     void anActiveTaskAsksForConfirmationWithoutWriting() {
@@ -171,6 +175,31 @@ private slots:
         QVERIFY(store->canSubmit());
     }
 
+    void theRunningTaskIsNamedBeforeConfirming() {
+        tracking->accept(
+            WorklogItem::fromJson(TestSupport::worklogJson(QStringLiteral("w"), QStringLiteral("a"), kStamp)));
+        store->begin(QStringLiteral("a"));
+        QVERIFY(store->taskRunning());
+        QVERIFY(store->canSubmit());
+    }
+
+    void anotherTaskThatRunsDoesNotCount() {
+        tracking->accept(
+            WorklogItem::fromJson(TestSupport::worklogJson(QStringLiteral("w"), QStringLiteral("b"), kStamp)));
+        store->begin(QStringLiteral("a"));
+        QVERIFY(!store->taskRunning());
+    }
+
+    void archivingTheRunningTaskSaysToStopTrackingFirst() {
+        store->begin(QStringLiteral("a"));
+        store->submit();
+        gateway->respond("archiveTask",
+                         BridgeReply::failure(QStringLiteral("task 0190 is active and cannot be archived"),
+                                              QStringLiteral("task_active")));
+        QCOMPARE(store->error(), QStringLiteral("Tracking runs on this task. Stop it, then archive the task."));
+        QVERIFY(store->canSubmit());
+    }
+
     void aSecondSubmitWhilePendingSendsNothing() {
         store->begin(QStringLiteral("a"));
         store->submit();
@@ -219,6 +248,7 @@ private:
     std::unique_ptr<FakeTrackerGateway> gateway;
     std::unique_ptr<DisplayClock> clock;
     std::unique_ptr<TaskCatalogStore> catalog;
+    std::unique_ptr<TrackingStore> tracking;
     std::unique_ptr<TaskArchivingStore> store;
 };
 
