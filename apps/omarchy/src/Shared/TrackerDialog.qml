@@ -29,8 +29,10 @@ Popup {
 
     parent: Overlay.overlay
     anchors.centerIn: parent
-    // A layout ignores an implicit width set on it, so the frame fixes the width itself.
-    width: root.dialogWidth
+    // A layout ignores an implicit width set on it, so the frame fixes the width itself. In a
+    // small window the dialog keeps a margin, and its content scrolls between title and actions.
+    width: Math.min(root.dialogWidth, parent.width - 2 * Tokens.spacing.large)
+    height: Math.min(implicitHeight, parent.height - 2 * Tokens.spacing.large)
     modal: true
     focus: true
     padding: 0
@@ -69,12 +71,44 @@ Popup {
             Accessible.name: root.title
         }
 
-        ColumnLayout {
-            id: body
+        Flickable {
+            id: scroller
             Layout.fillWidth: true
-            Layout.leftMargin: Tokens.spacing.xLarge
-            Layout.rightMargin: Tokens.spacing.xLarge
-            spacing: Tokens.spacing.medium
+            Layout.fillHeight: true
+            Layout.preferredHeight: body.implicitHeight
+            contentWidth: width
+            contentHeight: body.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
+
+            // Scrolls the field that takes the keyboard into view.
+            function reveal(item) {
+                for (let parent = item; parent; parent = parent.parent) {
+                    if (parent === body) {
+                        const top = item.mapToItem(body, 0, 0).y
+                        if (top < contentY)
+                            contentY = top
+                        else if (top + item.height > contentY + height)
+                            contentY = Math.min(contentHeight - height, top + item.height - height)
+                        return
+                    }
+                }
+            }
+
+            ColumnLayout {
+                id: body
+                x: Tokens.spacing.xLarge
+                width: scroller.width - 2 * Tokens.spacing.xLarge
+                spacing: Tokens.spacing.medium
+            }
+        }
+        Connections {
+            target: root.opened ? scroller.Window.window : null
+            function onActiveFocusItemChanged() {
+                if (scroller.Window.activeFocusItem)
+                    scroller.reveal(scroller.Window.activeFocusItem)
+            }
         }
 
         Txt {
