@@ -46,7 +46,8 @@ if [[ "${1:-}" == --smoke ]]; then
     execution_timeout=1440
     test_selection=(-only-testing:TimeTrackerUITests/SmokeUITests)
 elif [[ "${1:-}" == --group && $# == 2 ]]; then
-    # The longest group takes about 28 minutes; the rest leaves room for one retry at the 360-second test limit.
+    # The longest group takes about 28 minutes; the rest leaves room to retry one test that runs up to its
+    # 360-second limit. A silent hang still stops the run after 180 seconds, without a retry.
     execution_timeout=2280
     case "$2" in
         core) suites=(SmokeUITests TaskCatalogUITests ServerTaskCatalogUITests TaskSelectionScrollUITests TaskCreationUITests ServerTaskCreationUITests TrackingUITests ServerTrackingUITests WorklogHistoryUITests ServerWorklogHistoryUITests DailyTotalsUITests ServerDailyTotalsUITests WorklogMoveUITests ServerWorklogMoveUITests) ;;
