@@ -1,3 +1,4 @@
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <cstdlib>
@@ -284,9 +285,9 @@ private slots:
                               "2026-11-20T12:00:00.000Z"}));
     }
 
-    void aRunningPreviewGrowsWithTheClockAndACompletedOneDoesNot() {
+    void aRunningPreviewGrowsWithTheClockWhileTheDraftIsOpen() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog(w1, startText), WorklogFixture::worklog(w2, startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
         QSignalSpy preview(&store, &WorklogCorrectionStore::previewChanged);
 
@@ -297,16 +298,49 @@ private slots:
         QCOMPARE(preview.count(), 1);
         QCOMPARE(store.durationSeconds(), qint64(14429));
 
-        store.begin(w2);
-        preview.clear();
-        fixture.clock.tick();
-        QCOMPARE(preview.count(), 0);
-
-        store.begin(w1);
         store.cancel();
         preview.clear();
         fixture.clock.tick();
         QCOMPARE(preview.count(), 0);
+    }
+
+    void aStartThatWasInTheFutureBecomesSavableOnceTheClockPassesIt() {
+        WorklogFixture fixture;
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
+        WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
+        store.begin(w1);
+        // The clock shows 13:00 in Berlin; the end moves later so the start stays before it.
+        store.setEndTime("14:00");
+        store.setStartTime("13:30");
+        QVERIFY(!store.canSave());
+        QSignalSpy canSave(&store, &WorklogCorrectionStore::canSaveChanged);
+
+        fixture.now = fixture.now.addSecs(3600);
+        fixture.clock.tick();
+
+        QVERIFY(store.validationMessage().isEmpty());
+        QVERIFY(store.canSave());
+        QCOMPARE(canSave.count(), 1);
+    }
+
+    void aPreviewTheCoreRefusesBlocksSavingWithItsMessage() {
+        const QByteArray zone = qgetenv("TZ");
+        const auto restore = qScopeGuard([&] {
+            qputenv("TZ", zone);
+            tzset();
+        });
+        WorklogFixture fixture;
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
+        WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
+        store.begin(w1);
+        // A POSIX zone rule instead of an IANA name.
+        qputenv("TZ", "CET-1");
+        tzset();
+
+        store.setStartTime("09:15");
+
+        QCOMPARE(store.validationMessage(), QStringLiteral("Invalid time zone"));
+        QVERIFY(!store.canSave());
     }
 
     void aSavePendsUntilTheAnswerAndSucceeds() {

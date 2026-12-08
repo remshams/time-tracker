@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QDateTime>
 #include <QObject>
 #include <optional>
 
@@ -111,6 +110,6 @@ private:
     QString error_;
     // Each draft and each save takes a new session; answers for an older one are dropped.
     int session_ = 0;
-    // Whether a draft is open. The preview of a running worklog only ticks while it is.
+    // Whether a draft is open. The preview is checked again on each tick only while it is.
     bool active_ = false;
 };
