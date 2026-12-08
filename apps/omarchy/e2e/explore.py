@@ -35,16 +35,17 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from headless import (APP_BINARY, APP_ENV, ATSPI_BUS, ATSPI_REGISTRY, CLI_BINARY, KEY_DELAY_MS, SERVER_BINARY,
+                      SWAY_ENV, sway_config)
+
 HERE = Path(__file__).resolve().parent
-REPO_DIR = HERE.parent.parent.parent
-APP_BINARY = Path(os.environ.get("TT_DESKTOP_BINARY", HERE.parent / "build" / "tt-desktop"))
-CLI_BINARY = Path(os.environ.get("TT_CLI_BINARY", REPO_DIR / "target" / "debug" / "tt-cli"))
-SERVER_BINARY = Path(os.environ.get("TT_SERVER_BINARY", REPO_DIR / "target" / "debug" / "tt-server"))
 POINTER_SOURCE = HERE / "pointer"
 POINTER_BINARY = HERE.parent / "build" / "seat-pointer"
 SESSIONS = Path(os.environ.get("TT_EXPLORE_HOME", Path(os.environ.get("TMPDIR", "/tmp")) / "tt-explore"))
-KEY_DELAY_MS = "250"
 TIMEOUT = 10.0
+# The workday seed's first two tasks, in the order the sidebar shows them. The first one is running.
+WORKDAY_RUNNING = "Code review"
+WORKDAY_SECOND = "Support inbox"
 
 # Variables from the user's desktop that must never reach the session.
 LEAKY = ("WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "SWAYSOCK", "DBUS_SESSION_BUS_ADDRESS",
@@ -177,12 +178,12 @@ def build_pointer() -> None:
 def start_desktop(session: Session, state: dict) -> None:
     env = session.env(state)
     log = session.logs / "desktop.log"
-    state["pids"]["atspi"] = spawn(["/usr/lib/at-spi-bus-launcher", "--launch-immediately"], log, env)
+    state["pids"]["atspi"] = spawn(ATSPI_BUS, log, env)
     time.sleep(0.5)
-    state["pids"]["registry"] = spawn(["/usr/lib/at-spi2-registryd"], log, env)
+    state["pids"]["registry"] = spawn(ATSPI_REGISTRY, log, env)
     config = session.root / "sway.conf"
-    config.write_text(f"output HEADLESS-1 resolution {state['size']}\ndefault_border none\nxwayland disable\n")
-    sway_env = dict(env, WLR_BACKENDS="headless", WLR_LIBINPUT_NO_DEVICES="1", WLR_RENDERER="pixman")
+    config.write_text(sway_config(state["size"]))
+    sway_env = dict(env, **SWAY_ENV)
     state["pids"]["sway"] = spawn(["sway", "-c", str(config)], log, sway_env)
     wayland = wait_for(lambda: next(iter(sorted(session.runtime.glob("wayland-[0-9]"))), None), "sway's socket")
     swaysock = wait_for(lambda: next(iter(session.runtime.glob("sway-ipc.*.sock")), None), "sway's IPC socket")
@@ -214,7 +215,7 @@ def server_url(state: dict) -> str:
 def start_app(session: Session, state: dict, faketime: str | None = None) -> None:
     if alive(state["pids"].get("app")):
         return
-    env = dict(session.env(state), QT_QPA_PLATFORM="wayland", QT_LINUX_ACCESSIBILITY_ALWAYS_ON="1")
+    env = dict(session.env(state), **APP_ENV)
     if faketime:
         library = Path("/usr/lib/faketime/libfaketime.so.1")
         if not library.exists():
@@ -262,7 +263,8 @@ def seed(session: Session, state: dict, name: str) -> None:
 
     def work(task_id: str, start: datetime, minutes: int) -> None:
         worklog = cli(session, state, "tracking", "start", task_id, at=start)["data"]["worklog"]
-        cli(session, state, "tracking", "stop", "--expected-active", worklog["id"], at=start + timedelta(minutes=minutes))
+        end = start + timedelta(minutes=minutes)
+        cli(session, state, "tracking", "stop", "--expected-active", worklog["id"], at=end)
 
     if name == "empty":
         return
@@ -276,8 +278,8 @@ def seed(session: Session, state: dict, name: str) -> None:
             for slot in range(3):
                 work(many, (today - timedelta(days=day)).replace(hour=8 + slot * 3), 50)
     if name in ("workday", "busy"):
-        review, mail, migration, idea = (task(n) for n in ("Code review", "Support inbox", "Database migration",
-                                                           "Forgotten idea"))
+        review, mail, migration, idea = (task(n) for n in (WORKDAY_RUNNING, WORKDAY_SECOND,
+                                                           "Database migration", "Forgotten idea"))
         yesterday = today - timedelta(days=1)
         work(migration, yesterday.replace(hour=9), 90)
         work(review, yesterday.replace(hour=13), 45)
