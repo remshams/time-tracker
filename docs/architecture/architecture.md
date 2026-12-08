@@ -561,7 +561,7 @@ Swift feature dependency check. Changes to `tt-desktop` or `tracker-bridge` also
 run `apps/omarchy/bin/lint` (clang-format, the QML design tokens, the list
 model check, the feature dependency check and clang-tidy)
 and `apps/omarchy/bin/test --coverage` (Qt Test, then the unit tests of the
-exploratory test tools in `apps/omarchy/e2e`). Mutation checks with
+exploratory test tools in `apps/omarchy/explore`). Mutation checks with
 cargo-mutants and `scripts/swift-mutations.py` cover the files a task changed
 ([ADR 0014](adr/0014-scope-mutation-checks-to-task-changes.md)).
 
