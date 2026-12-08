@@ -14,8 +14,8 @@ WorklogCorrectionStore::WorklogCorrectionStore(TrackerGateway *gateway, WorklogH
                                                DisplayClock *clock, QObject *parent)
     : QObject(parent), gateway_(gateway), history_(history), clock_(clock) {
     connect(clock_, &DisplayClock::ticked, this, [this] {
-        // A running worklog's end is the current time, so its duration preview grows.
-        if (active_ && running()) {
+        // A running worklog's duration grows, and a time that was in the future may have passed.
+        if (active_) {
             refreshPreview();
         }
     });
