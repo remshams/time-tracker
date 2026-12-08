@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the black-box E2E tests against a debug build of tt-desktop in a headless
 # sway session with its own D-Bus and accessibility bus, away from the user's desktop.
-# Needs sway, wtype, at-spi2-core and python-gobject.
+# Needs sway, wtype, at-spi2-core, python-gobject, and cc with wayland-scanner for the
+# pointer helper the tests click with.
 # Usage: bin/e2e [unittest arguments, for example -k test_space]
 set -euo pipefail
 app_dir=$(cd "$(dirname "$0")/.." && pwd)

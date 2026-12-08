@@ -82,6 +82,69 @@ class TrackingTests(DesktopTestCase):
         self.assertNotEqual(status["active_worklog"]["task_id"], first)
         self.assertIsNotNone(self.data.worklogs(first)[0]["end"])
 
+    def test_keys_work_after_a_context_menu_closes(self) -> None:
+        running = self.data.create_task("Code review")
+        self.data.create_task("Support inbox")
+        self.data.create_task("Database migration")
+        self.data.work(running, self.now - timedelta(hours=3), 30)
+        self.data.start(running, at=self.now - timedelta(minutes=25))
+        app = self.launch()
+        app.wait_for("button", contains="Stop Code review")
+
+        # Keys pressed before the menu opens are what left the keyboard nowhere after it closed.
+        app.key("j", "k")
+        app.click(app.wait_for("button", contains="Stop Code review"), "right")
+        app.wait_for("menu item", name="Show task")
+        app.key("Escape")
+        app.wait_gone("menu item", name="Show task")
+        app.key("j")
+        app.wait_for("heading", name="Database migration")
+
+        app.key("k")
+        app.click(app.wait_for("list item", contains="Support inbox"), "right")
+        app.wait_for("menu item", name="Rename")
+        app.key("Escape")
+        app.wait_gone("menu item", name="Rename")
+        app.key("k")
+        app.wait_for("heading", name="Database migration")
+
+        app.key("k", "l", "j", "k")
+        app.click(app.wait_for("list item", contains="to now"), "right")
+        app.wait_for("menu item", name="Edit times")
+        app.key("Escape")
+        app.wait_gone("menu item", name="Edit times")
+        app.key("j")
+        app.wait_selected("list item", contains=", 0:30:00")
+
+        app.key("h", "space")
+        app.wait_for("button", contains="Start Code review")
+        self.assertIsNotNone(self.data.worklogs(running)[0]["end"])
+
+    def test_a_dialog_opened_from_a_context_menu_keeps_the_keyboard(self) -> None:
+        task = self.data.create_task("Support inbox")
+        start = self.now - timedelta(hours=3)
+        self.data.work(task, start, 30)
+        worklog = f"{start.astimezone():%H:%M} to"
+        app = self.launch()
+        app.wait_for("list item", contains="Support inbox")
+
+        app.key("j", "k")
+        app.click(app.wait_for("list item", contains="Support inbox"), "right")
+        app.click(app.wait_for("menu item", name="Rename"))
+        app.wait_focused("Task name")
+        app.type("Mail")
+        app.key("Return")
+        app.wait_for("list item", contains="Mail")
+        self.assertIn("Mail", self.data.tasks())
+
+        app.key("l", "j", "k")
+        app.click(app.wait_for("list item", contains=worklog), "right")
+        app.click(app.wait_for("menu item", name="Delete"))
+        app.wait_for("heading", name="Delete worklog")
+        app.key("Return")
+        app.wait_gone("list item", contains=worklog)
+        self.assertEqual(self.data.worklogs(task), [])
+
 
 class TaskTests(DesktopTestCase):
     def test_n_creates_a_task_and_selects_it(self) -> None:
