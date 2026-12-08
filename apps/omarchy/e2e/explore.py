@@ -196,7 +196,7 @@ def start_desktop(session: Session, state: dict) -> None:
     config.write_text(sway_config(state["size"]))
     sway_env = dict(env, **SWAY_ENV)
     state["pids"]["sway"] = spawn(["sway", "-c", str(config)], log, sway_env)
-    wayland = wait_for(lambda: next(iter(sorted(session.runtime.glob("wayland-[0-9]"))), None), "sway's socket")
+    wayland = wait_for(lambda: min(session.runtime.glob("wayland-[0-9]"), default=None), "sway's socket")
     swaysock = wait_for(lambda: next(iter(session.runtime.glob("sway-ipc.*.sock")), None), "sway's IPC socket")
     state["wayland"], state["swaysock"] = wayland.name, str(swaysock)
     state["pids"]["pointer"] = spawn([str(POINTER_BINARY)], log, session.env(state))
@@ -254,7 +254,7 @@ def write_settings(session: Session, state: dict) -> None:
 
 
 def cli(session: Session, state: dict, *args: str, at: datetime | None = None, check: bool = True):
-    target = ["--server", server_url(state)] if state.get("server") else ["--db", str(session.database())]
+    target = ["--server", server_url(state)] if state["server"] else ["--db", str(session.database())]
     command = [str(CLI_BINARY), *target]
     if at is not None:
         command += ["--at", at.astimezone(timezone.utc).isoformat()]
@@ -458,7 +458,7 @@ def cmd_down(session: Session, args) -> None:
     state = session.state()
     for name in ("app", "server", "pointer", "sway", "registry", "atspi"):
         kill(state["pids"].get(name))
-    kill(state.get("holder"))
+    kill(state["holder"])
     if not args.keep:
         shutil.rmtree(session.root, ignore_errors=True)
     print(f"Session {session.root.name} is down.")
@@ -467,8 +467,8 @@ def cmd_down(session: Session, args) -> None:
 def cmd_status(session: Session, args) -> None:
     state = session.state()
     report = {name: alive(pid) for name, pid in state["pids"].items()}
-    report["namespace"] = alive(state.get("holder"))
-    if state.get("server"):
+    report["namespace"] = alive(state["holder"])
+    if state["server"]:
         report["server_url"] = server_url(state)
     report["root"] = str(session.root)
     print(json.dumps(report, indent=2))
@@ -607,7 +607,7 @@ def cmd_seed(session: Session, args) -> None:
 
 def cmd_server(session: Session, args) -> None:
     state = session.state()
-    if not state.get("server"):
+    if not state["server"]:
         sys.exit("This session has no server. Start it with `up --server`.")
     if args.action in ("stop", "restart"):
         kill(state["pids"].get("server"))
