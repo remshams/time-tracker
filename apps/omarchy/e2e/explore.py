@@ -43,6 +43,7 @@ POINTER_SOURCE = HERE / "pointer"
 POINTER_BINARY = HERE.parent / "build" / "seat-pointer"
 SESSIONS = Path(os.environ.get("TT_EXPLORE_HOME", Path(os.environ.get("TMPDIR", "/tmp")) / "tt-explore"))
 TIMEOUT = 10.0
+SEEDS = ("empty", "workday", "busy")
 # The workday seed's first two tasks, in the order the sidebar shows them. The first one is running.
 WORKDAY_RUNNING = "Code review"
 WORKDAY_SECOND = "Support inbox"
@@ -153,9 +154,13 @@ def reenter(session: Session, argv: list[str]) -> None:
     pid = session.state()["holder"]
     if not alive(pid):
         sys.exit("The session's namespace is gone. Run `down`, then `up` again.")
-    env = dict(os.environ, TT_EXPLORE_INSIDE="1")
-    os.execvpe("nsenter", ["nsenter", "-t", str(pid), "-U", "-n", "--preserve-credentials",
-                           sys.executable, str(Path(__file__).resolve()), *argv], env)
+    os.execvpe("nsenter", inside_command(pid, argv), dict(os.environ, TT_EXPLORE_INSIDE="1"))
+
+
+def inside_command(holder: int, argv: list[str]) -> list[str]:
+    """This script with `argv`, inside the namespaces of the session whose holder process is `holder`."""
+    return ["nsenter", "-t", str(holder), "-U", "-n", "--preserve-credentials", sys.executable,
+            str(Path(__file__).resolve()), *argv]
 
 
 def free_port() -> int:
@@ -233,11 +238,12 @@ def start_app(session: Session, state: dict, faketime: str | None = None) -> Non
     wait_for(lambda: application(state) is not None, "tt-desktop on the accessibility bus", 20)
 
 
-def write_settings(session: Session, state: dict, remote: bool) -> None:
+def write_settings(session: Session, state: dict) -> None:
     # The keys belong to src/Features/Connection/ConnectionStore.cpp. selftest/server.replay fails if
     # they drift and the app opens the local database instead of the session's server.
     config = session.home / ".config" / "tt-desktop"
     config.mkdir(parents=True, exist_ok=True)
+    remote = state["server"]
     lines = ["[connection]", f"remote={'true' if remote else 'false'}"]
     if remote:
         lines.append(f"serverUrl={server_url(state)}")
@@ -405,7 +411,6 @@ def cmd_up(session: Session, args) -> None:
         target.mkdir(parents=True)
         shutil.copy(source, target / "colors.toml")
     state = {"pids": {}, "server": args.server, "size": args.size, "bus": f"unix:path={session.runtime / 'bus'}"}
-    session.save(state)
     # Outer namespace: root, so it can bring up loopback. Inner one: the user's own uid again.
     me = f"--map-user={os.getuid()}", f"--map-group={os.getgid()}"
     holder = subprocess.Popen(
@@ -415,16 +420,16 @@ def cmd_up(session: Session, args) -> None:
         stdout=open(session.logs / "dbus.log", "w"), stderr=subprocess.STDOUT, start_new_session=True,
         # Services the bus activates inherit this, so none of the user's desktop may be in it.
         env=session.env(state))
+    # Saved before the waits, so `down` can stop the holder when one of them times out.
+    state["holder"] = holder.pid
+    session.save(state)
     wait_for(lambda: (session.runtime / "bus").exists(), "the session bus")
     # The holder is `sh` until it execs; wait for the inner dbus-daemon to own the pid.
     wait_for(lambda: Path(f"/proc/{holder.pid}/comm").read_text().strip() == "dbus-daemon", "the namespace")
-    state["holder"] = holder.pid
-    session.save(state)
     argv = ["--session", session.root.name, "_boot"] + (["--seed", args.seed] if args.seed else [])
     if args.faketime:
         argv += ["--faketime", args.faketime]
-    booted = subprocess.run(["nsenter", "-t", str(holder.pid), "-U", "-n", "--preserve-credentials", sys.executable,
-                             str(Path(__file__).resolve()), *argv], env=dict(os.environ, TT_EXPLORE_INSIDE="1"))
+    booted = subprocess.run(inside_command(holder.pid, argv), env=dict(os.environ, TT_EXPLORE_INSIDE="1"))
     if booted.returncode != 0:
         args.keep = True
         cmd_down(session, args)
@@ -437,7 +442,7 @@ def cmd_boot(session: Session, args) -> None:
     if state["server"]:
         start_server(session, state)
     session.save(state)
-    write_settings(session, state, state["server"])
+    write_settings(session, state)
     session.database().parent.mkdir(parents=True, exist_ok=True)
     if args.seed:
         seed(session, state, args.seed)
@@ -559,7 +564,7 @@ def cmd_click(session: Session, args) -> None:
     if args.at:
         x, y = (int(v) for v in args.at.split(","))
     else:
-        _, accessible, role, name, _ = wait_for(lambda: find(state, args), "the node to click")
+        _, accessible, *_ = wait_for(lambda: find(state, args), "the node to click", args.timeout)
         extents = accessible.get_extents(Atspi.CoordType.WINDOW)
         ox, oy = window_origin(env)
         # Qt reports a dialog's controls relative to the dialog, and the dialog itself at 0,0. The app
@@ -644,7 +649,7 @@ def main() -> None:
 
     up = commands.add_parser("up", help="start a fenced session with tt-desktop")
     up.add_argument("--server", action="store_true", help="connect the app to a fresh local tt-server")
-    up.add_argument("--seed", choices=("empty", "workday", "busy"), help="data to create before the app starts")
+    up.add_argument("--seed", choices=SEEDS, help="data to create before the app starts")
     up.add_argument("--theme", action="store_true", help="copy the current Omarchy theme colors in")
     up.add_argument("--size", default="1280x800", help="output size, for example 900x600")
     up.add_argument("--faketime", help="libfaketime spec for the app, for example '@2026-12-08 23:58:30'")
@@ -692,7 +697,7 @@ def main() -> None:
     cli_.add_argument("--field", help="print only this dotted path of the JSON, e.g. data.id; fails if tt-cli does")
     cli_.add_argument("args", nargs=argparse.REMAINDER)
     seed_ = commands.add_parser("seed", help="add seed data to a running session")
-    seed_.add_argument("name", choices=("empty", "workday", "busy"))
+    seed_.add_argument("name", choices=SEEDS)
     server = commands.add_parser("server", help="stop or start the local tt-server, e.g. to test an outage")
     server.add_argument("action", choices=("stop", "start", "restart"))
     app = commands.add_parser("app", help="stop, start or restart tt-desktop; data and settings stay")

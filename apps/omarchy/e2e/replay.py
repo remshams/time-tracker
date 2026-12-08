@@ -43,15 +43,20 @@ class Failure(Exception):
     pass
 
 
+def succeed(session: str, words: list[str]) -> str:
+    """Runs one explore.py command and returns its output, or raises with it when the command fails."""
+    result = invoke(session, words)
+    if result.returncode != 0:
+        raise Failure(output(result))
+    return result.stdout
+
+
 def run_line(session: str, words: list[str], names: dict[str, str]) -> None:
     head, rest = words[0], words[1:]
     if head == "let":
         if len(rest) < 3 or rest[1] != "=":
             raise Failure("write `let NAME = <command>`")
-        result = invoke(session, rest[2:])
-        if result.returncode != 0:
-            raise Failure(output(result))
-        names[rest[0]] = result.stdout.strip()
+        names[rest[0]] = succeed(session, rest[2:]).strip()
     elif head == "equal":
         if len(rest) != 2:
             raise Failure("write `equal <a> <b>`")
@@ -63,9 +68,7 @@ def run_line(session: str, words: list[str], names: dict[str, str]) -> None:
             raise Failure(f"expected a failure, got: {result.stdout.strip()}")
     else:
         command = {"expect": ["find"], "expect-gone": ["find", "--gone"]}.get(head, [head])
-        result = invoke(session, command + rest)
-        if result.returncode != 0:
-            raise Failure(output(result))
+        succeed(session, command + rest)
 
 
 def output(result: subprocess.CompletedProcess) -> str:
@@ -79,8 +82,8 @@ def replay(path: Path, keep: bool) -> bool:
         "WORKDAY_RUNNING": WORKDAY_RUNNING,
         "WORKDAY_SECOND": WORKDAY_SECOND,
     }
-    lines = [(number, line.strip()) for number, line in enumerate(path.read_text().splitlines(), 1)]
-    lines = [(number, line) for number, line in lines if line and not line.startswith("#")]
+    lines = [(number, line.strip()) for number, line in enumerate(path.read_text().splitlines(), 1)
+             if line.strip() and not line.strip().startswith("#")]
     if not lines or not lines[0][1].startswith("up"):
         print(f"FAIL {path}: the first command must be `up`")
         return False
