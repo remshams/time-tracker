@@ -37,7 +37,7 @@ this file and must not edit it.
 Build once: `apps/omarchy/bin/build` and `cargo build --locked -p tracker-cli -p tracker-server-app`.
 Besides what `bin/e2e` needs (sway, wtype, at-spi2-core, python-gobject), the tool needs
 unprivileged user namespaces, `ip` from iproute2, curl for the selftest, grim for screenshots, and
-`wayland-scanner`, a C compiler and libwayland-client to build `pointer/` into `build/` on the first
+`wayland-scanner`, a C compiler and libwayland-client to build `headless/pointer/` into `build/` on the first
 `up`. That build is outside qmake and `bin/lint`. `--faketime` needs libfaketime.
 `test_tools.py` holds the tools' unit tests; `bin/test` runs them. The tools share the headless
 session setup in `apps/omarchy/headless` with the E2E harness.

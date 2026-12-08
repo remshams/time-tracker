@@ -38,12 +38,10 @@ from pathlib import Path
 
 # The headless session setup lives in apps/omarchy/headless, shared with the E2E harness.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "headless"))
-from headless import (APP_BINARY, APP_ENV, ATSPI_BUS, ATSPI_REGISTRY, CLI_BINARY, KEY_DELAY_MS, SERVER_BINARY,
-                      SWAY_ENV, sway_config)
+from headless import (APP_BINARY, APP_ENV, ATSPI_BUS, ATSPI_REGISTRY, CLI_BINARY, KEY_DELAY_MS, POINTER_BINARY,
+                      SERVER_BINARY, SWAY_ENV, build_pointer, click_at, sway_config, window_origin)
 
 HERE = Path(__file__).resolve().parent
-POINTER_SOURCE = HERE / "pointer"
-POINTER_BINARY = HERE.parent / "build" / "seat-pointer"
 SESSIONS = Path(os.environ.get("TT_EXPLORE_HOME", Path(os.environ.get("TMPDIR", "/tmp")) / "tt-explore"))
 TIMEOUT = 10.0
 SEEDS = ("empty", "workday", "busy")
@@ -182,23 +180,6 @@ def free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         return probe.getsockname()[1]
-
-
-def build_pointer() -> None:
-    """Compiles the virtual pointer helper when its sources are newer than the binary."""
-    sources = list(POINTER_SOURCE.iterdir())
-    if POINTER_BINARY.exists() and all(src.stat().st_mtime <= POINTER_BINARY.stat().st_mtime for src in sources):
-        return
-    POINTER_BINARY.parent.mkdir(parents=True, exist_ok=True)
-    generated = POINTER_BINARY.parent / "seat-pointer-protocol"
-    generated.mkdir(exist_ok=True)
-    xml = POINTER_SOURCE / "wlr-virtual-pointer-unstable-v1.xml"
-    header = generated / "wlr-virtual-pointer-unstable-v1-client-protocol.h"
-    code = generated / "wlr-virtual-pointer-unstable-v1-protocol.c"
-    subprocess.run(["wayland-scanner", "client-header", str(xml), str(header)], check=True)
-    subprocess.run(["wayland-scanner", "private-code", str(xml), str(code)], check=True)
-    subprocess.run(["cc", "-O2", f"-I{generated}", str(POINTER_SOURCE / "seat-pointer.c"), str(code),
-                    "-lwayland-client", "-o", str(POINTER_BINARY)], check=True)
 
 
 def start_desktop(session: Session, state: dict) -> None:
@@ -560,22 +541,6 @@ def cmd_type(session: Session, args) -> None:
     time.sleep(args.settle)
 
 
-def window_origin(env: dict) -> tuple[int, int]:
-    tree = json.loads(subprocess.run(["swaymsg", "-t", "get_tree", "-r"], capture_output=True, text=True,
-                                     env=env, check=True).stdout)
-
-    def search(node):
-        if node.get("pid") and node.get("visible"):
-            return node["rect"]["x"], node["rect"]["y"]
-        for child in node.get("nodes", []) + node.get("floating_nodes", []):
-            hit = search(child)
-            if hit:
-                return hit
-        return None
-
-    return search(tree) or (0, 0)
-
-
 def cmd_click(session: Session, args) -> None:
     state = session.state()
     env = session.env(state)
@@ -597,13 +562,7 @@ def cmd_click(session: Session, args) -> None:
             ox += (window.width - dialog.width) // 2
             oy += (window.height - dialog.height) // 2
         x, y = ox + extents.x + extents.width // 2, oy + extents.y + extents.height // 2
-    button = {"left": "button1", "right": "button3"}[args.button]
-    swaymsg = ["swaymsg", "seat", "-", "cursor"]
-    subprocess.run(swaymsg + ["set", str(x), str(y)], check=True, env=env, capture_output=True)
-    for _ in range(2 if args.double else 1):
-        subprocess.run(swaymsg + ["press", button], check=True, env=env, capture_output=True)
-        subprocess.run(swaymsg + ["release", button], check=True, env=env, capture_output=True)
-        time.sleep(0.05)
+    click_at(env, x, y, args.button, 2 if args.double else 1)
     time.sleep(args.settle)
     print(f"clicked {args.button} at {x},{y}")
 
