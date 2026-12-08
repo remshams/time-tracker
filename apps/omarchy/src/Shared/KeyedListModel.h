@@ -29,13 +29,21 @@ public:
     const QList<Row> &rows() const { return rows_; }
 
     void setRows(const QList<Row> &next) {
-        // Remove from the back, so the rows still to check keep their indexes.
-        for (int row = static_cast<int>(rows_.size()) - 1; row >= 0; --row) {
-            if (indexOf(next, rows_.at(row).key(), 0) < 0) {
-                beginRemoveRows(QModelIndex(), row, row);
-                rows_.removeAt(row);
-                endRemoveRows();
+        // Remove from the back, so the rows still to check keep their indexes. Each run of
+        // neighbouring rows goes in one remove: a ListView sent one remove per row of a run at
+        // the end of the list kept one of their delegates on screen (Qt 6.12).
+        for (int last = static_cast<int>(rows_.size()) - 1; last >= 0; --last) {
+            if (indexOf(next, rows_.at(last).key(), 0) >= 0) {
+                continue;
             }
+            int first = last;
+            while (first > 0 && indexOf(next, rows_.at(first - 1).key(), 0) < 0) {
+                --first;
+            }
+            beginRemoveRows(QModelIndex(), first, last);
+            rows_.remove(first, last - first + 1);
+            endRemoveRows();
+            last = first;
         }
         // Rows before `row` already match `next`, so a kept row is found at `row` or later.
         for (int row = 0; row < next.size(); ++row) {
