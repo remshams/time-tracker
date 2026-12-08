@@ -715,6 +715,23 @@ private slots:
         QCOMPARE(f.store.error(), QStringLiteral("The worklog overlaps another one"));
     }
 
+    void aRankingThatMovesTheChosenDestinationKeepsTheError() {
+        SplitFixture f;
+        f.openWithDestinations();
+        f.store.destination()->select(1);
+        f.store.split();
+        // The user filters while the split runs, and the refusal arrives before the search answer.
+        f.store.destination()->setQuery("g");
+        f.gateway.respond("splitWorklog", BridgeReply::failure("The worklog overlaps another one", "worklog_overlap"));
+
+        const QJsonObject gamma{{QStringLiteral("id"), QStringLiteral("task-c")},
+                                {QStringLiteral("name"), QStringLiteral("Gamma")}};
+        QVERIFY(f.gateway.respond("moveCandidates", BridgeReply::success(QJsonArray{gamma})));
+
+        QCOMPARE(f.store.destination()->currentIndex(), 0);
+        QCOMPARE(f.store.error(), QStringLiteral("The worklog overlaps another one"));
+    }
+
     void anUncertainSplitSaysItCouldNotBeConfirmed() {
         SplitFixture f;
         QVERIFY(f.store.begin("w1"));

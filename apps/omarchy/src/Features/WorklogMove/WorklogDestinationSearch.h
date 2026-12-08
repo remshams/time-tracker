@@ -18,7 +18,7 @@ class WorklogDestinationSearch : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
     Q_PROPERTY(DestinationCandidateModel *candidates READ candidates CONSTANT)
-    Q_PROPERTY(int currentIndex READ currentIndex NOTIFY selectionChanged)
+    Q_PROPERTY(int currentIndex READ currentIndex NOTIFY currentIndexChanged)
     Q_PROPERTY(bool searching READ searching NOTIFY searchStateChanged)
     // Whether the shown candidates answer the current query.
     Q_PROPERTY(bool fresh READ fresh NOTIFY searchStateChanged)
@@ -50,7 +50,10 @@ public:
 
 signals:
     void queryChanged();
+    // The chosen task changed.
     void selectionChanged();
+    // The chosen task's row changed, either with the choice or because the ranking moved it.
+    void currentIndexChanged();
     void searchStateChanged();
     void errorChanged();
 

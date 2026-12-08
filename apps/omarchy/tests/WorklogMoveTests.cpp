@@ -500,13 +500,15 @@ private slots:
         QCOMPARE(destination->currentIndex(), 0);
         ModelSpy spy(destination->candidates());
         QSignalSpy selection(destination, &WorklogDestinationSearch::selectionChanged);
+        QSignalSpy index(destination, &WorklogDestinationSearch::currentIndexChanged);
         destination->setQuery("g");
         QVERIFY(f.gateway.respond("moveCandidates", candidates({{"task-c", "Gamma"}, {"task-b", "Beta"}})));
         QCOMPARE(spy.moved.count(), 1);
         QVERIFY(spy.inserted.isEmpty());
         QCOMPARE(destination->selectedTaskId(), QStringLiteral("task-b"));
         QCOMPARE(destination->currentIndex(), 1);
-        QCOMPARE(selection.count(), 1);
+        QCOMPARE(index.count(), 1);
+        QVERIFY(selection.isEmpty());
     }
 
     void theCandidatesModelExposesItsRoles() {
