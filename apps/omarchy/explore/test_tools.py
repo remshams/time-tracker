@@ -159,7 +159,7 @@ def imported_modules(folder: Path) -> set[str]:
 
 
 def own_modules(folder: Path) -> set[str]:
-    return {path.stem for path in folder.glob("*.py")}
+    return {path.stem for path in folder.rglob("*.py")}
 
 
 class FolderDependencyTests(unittest.TestCase):
