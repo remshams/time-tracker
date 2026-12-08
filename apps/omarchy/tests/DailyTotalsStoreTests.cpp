@@ -190,6 +190,16 @@ private slots:
         QCOMPARE(f.totals.secondsFor("a"), 13 * 3600);
     }
 
+    void theRunningTaskAgreesWithTheTrackingTimer() {
+        Fixture f;
+        // The report's cutoff falls inside a second: 2.7 s counted, 0.5 s more until now.
+        f.run("w1", "a", "2026-11-10T11:00:00.000Z");
+        f.totals.accept(report("2026-11-10T11:00:02.700Z", {{"a", 2700000}}));
+        f.test.set("2026-11-10T11:00:03.200Z");
+        QCOMPARE(f.tracking.elapsedSeconds(), 3);
+        QCOMPARE(f.totals.secondsFor("a"), 3);
+    }
+
     void aClockBehindTheCutoffAddsNothing() {
         Fixture f;
         f.run("w1", "a", "2026-11-10T09:00:00.000Z");

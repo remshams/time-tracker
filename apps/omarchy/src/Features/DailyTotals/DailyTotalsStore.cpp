@@ -60,13 +60,14 @@ QHash<QString, qint64> DailyTotalsStore::seconds() const {
     for (auto it = report_->microseconds.cbegin(); it != report_->microseconds.cend(); ++it) {
         result.insert(it.key(), it.value() / 1000000);
     }
-    // The report counted the running worklog up to its cutoff; add the time since then.
+    // The report counted the running worklog up to its cutoff; add the time since then. The
+    // sum rounds down once, like the tracking timer, so the two show the same second.
     if (const std::optional<WorklogItem> &running = tracking_->runningWorklog()) {
         const QDateTime from = std::max(report_->cutoff, running->start);
         const QDateTime dayStart = clock_->dayStart();
         const QDateTime counted = std::max(from, dayStart);
-        const qint64 extra = qMax<qint64>(0, counted.secsTo(clock_->now()));
-        result[running->taskId] += extra;
+        const qint64 extra = qMax<qint64>(0, counted.msecsTo(clock_->now()));
+        result[running->taskId] = (report_->microseconds.value(running->taskId) / 1000 + extra) / 1000;
     }
     return result;
 }
