@@ -284,4 +284,54 @@ final class WorklogDaysTests: XCTestCase {
         XCTAssertEqual(shown.failure, "Invalid time zone")
         XCTAssertEqual(shown.days, [])
     }
+
+    @MainActor
+    func testAnotherTasksRunningWorklogDoesNotShowAnEmptyDailyTotal() async throws {
+        let fixture = Fixture(reports: true, calendar: utc())
+        defer { fixture.cleanup() }
+        fixture.sync.setWindowVisible(true)
+        // The first task runs. The report has no time for the second task, although its history has a worklog today.
+        try await fixture.start(
+            TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog),
+            rows: [TaskReportTotal(taskId: secondTask.id, durationMicroseconds: 0)])
+        let features = fixture.features
+        fixture.rules.daysAnswer = FakeWorklogRules.answer(
+            WorklogDayGrouping(
+                days: [day("2025-01-01", daysAgo: 0, total: 60, [segment("worklog-today", date: "2025-01-01")])],
+                axis: .init(startHour: 0, endHour: 8)))
+        features.worklogHistory.accept(
+            HistoryPage(
+                worklogs: [
+                    WorklogItem(
+                        id: "worklog-today", taskId: secondTask.id, start: "2025-01-01T00:02:00.000Z",
+                        end: "2025-01-01T00:03:00.000Z")
+                ], nextCursor: nil, reset: false), cursor: nil)
+        let shown = WorklogDays(
+            history: features.worklogHistory, tracking: features.tracking, dailyTotals: features.dailyTotals,
+            taskID: secondTask.id)
+        XCTAssertEqual(
+            shown.days.map(\.totalSeconds), [60],
+            "A task that doesn't run and has no time in the report shows the sum of its rows.")
+    }
+
+    @MainActor
+    func testRequestsUseTheKeysTheRustExportsAccept() async throws {
+        func keys(_ value: some Encodable) throws -> Set<String> {
+            let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any]
+            return Set(object?.keys.map { $0 } ?? [])
+        }
+        // The Rust requests deny unknown fields, so a renamed key here fails every call.
+        XCTAssertEqual(
+            try keys(WorklogDaysRequest(worklogs: [], timeZone: "UTC", now: "now", hasOlder: true)),
+            ["worklogs", "timeZone", "now", "hasOlder"])
+        XCTAssertEqual(
+            try keys(WorklogDaysRequest.Worklog(id: "id", start: "start", end: "end")), ["id", "start", "end"])
+        XCTAssertEqual(
+            try keys(
+                WorklogCorrectionPreviewRequest(
+                    originalStart: "a", originalEnd: "b", start: .init(at: "c"), end: .init(at: "d"), timeZone: "UTC",
+                    now: "e")),
+            ["originalStart", "originalEnd", "start", "end", "timeZone", "now"])
+        XCTAssertEqual(try keys(WorklogCorrectionPreviewRequest.Instant(at: "c")), ["at"])
+    }
 }
