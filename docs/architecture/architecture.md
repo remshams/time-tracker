@@ -570,7 +570,9 @@ coverage on Linux, a focused Swift mutation check on pull
 requests, native macOS UI tests, and the `tt-desktop` lint, tests and release
 build in an Arch Linux container
 ([ADR 0015](adr/0015-use-github-hosted-runners-for-ci.md),
-[ADR 0025](adr/0025-fit-native-ci-within-the-macos-runner-limit.md)). Full Rust
+[ADR 0025](adr/0025-fit-native-ci-within-the-macos-runner-limit.md)). The native,
+Swift and Swift mutation jobs run only when a change touches the paths they read
+([ADR 0051](adr/0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)). Full Rust
 and Swift mutation runs are manual.
 
 ## Decisions
