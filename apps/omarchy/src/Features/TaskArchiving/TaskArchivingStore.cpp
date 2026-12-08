@@ -4,11 +4,12 @@
 
 #include "Contracts/TrackerGateway.h"
 #include "Features/TaskCatalog/TaskCatalogStore.h"
+#include "Features/Tracking/TrackingStore.h"
 #include "Shared/DisplayClock.h"
 
-TaskArchivingStore::TaskArchivingStore(TrackerGateway *gateway, TaskCatalogStore *catalog, DisplayClock *clock,
-                                       QObject *parent)
-    : QObject(parent), gateway_(gateway), catalog_(catalog), clock_(clock) {}
+TaskArchivingStore::TaskArchivingStore(TrackerGateway *gateway, TaskCatalogStore *catalog, TrackingStore *tracking,
+                                       DisplayClock *clock, QObject *parent)
+    : QObject(parent), gateway_(gateway), catalog_(catalog), tracking_(tracking), clock_(clock) {}
 
 void TaskArchivingStore::begin(const QString &taskId) {
     const std::optional<TaskItem> item = catalog_->task(taskId);
@@ -18,6 +19,7 @@ void TaskArchivingStore::begin(const QString &taskId) {
     taskId_ = item->id;
     taskName_ = item->name;
     unarchive_ = item->archived;
+    taskRunning_ = tracking_->runningTaskId() == taskId_;
     error_.clear();
     emit stateChanged();
     if (unarchive_) {
@@ -49,7 +51,10 @@ void TaskArchivingStore::submit() {
 
 void TaskArchivingStore::finish(const BridgeReply &reply) {
     pending_ = false;
-    if (!reply.ok) {
+    if (!reply.ok && reply.kind == QStringLiteral("task_active")) {
+        // The core's message names the task by its ID.
+        error_ = tr("Tracking runs on this task. Stop it, then archive the task.");
+    } else if (!reply.ok) {
         error_ =
             reply.userMessage(tr("The change could not be confirmed. Check the reloaded list before trying again."));
     }

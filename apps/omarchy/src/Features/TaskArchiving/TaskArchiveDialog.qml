@@ -47,4 +47,16 @@ TrackerDialog {
         wrapMode: Text.Wrap
         elide: Text.ElideNone
     }
+    Txt {
+        Layout.fillWidth: true
+        Layout.preferredWidth: root.dialogWidth - 2 * Tokens.spacing.xLarge
+        // Said before confirming; the core refuses to archive the running task.
+        visible: !taskArchiving.unarchive && taskArchiving.error.length === 0 && taskArchiving.taskRunning
+        text: qsTr("Tracking runs on this task. Stop it before archiving.")
+        color: theme.danger
+        wrapMode: Text.Wrap
+        elide: Text.ElideNone
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+    }
 }

@@ -47,7 +47,7 @@ uses = []
 uses = ["Features/TaskCatalog", "Features/Tracking"]
 
 [nodes."Features/TaskArchiving"]
-uses = ["Features/TaskCatalog"]
+uses = ["Features/TaskCatalog", "Features/Tracking"]
 
 [nodes."Features/TaskCatalog"]
 uses = []

@@ -31,7 +31,7 @@ AppController::AppController(TrackerGateway *gateway, Theme *theme, QObject *par
       sync_(new TrackerSync(gateway_, clock_, {connection_, catalog_, tracking_, totals_, history_}, 30000, this)),
       taskCreation_(new TaskCreationStore(gateway_, catalog_, clock_, this)),
       taskRename_(new TaskRenameStore(gateway_, catalog_, clock_, this)),
-      taskArchiving_(new TaskArchivingStore(gateway_, catalog_, clock_, this)),
+      taskArchiving_(new TaskArchivingStore(gateway_, catalog_, tracking_, clock_, this)),
       bulkArchiving_(new BulkTaskArchivingStore(gateway_, clock_, this)),
       correction_(new WorklogCorrectionStore(gateway_, history_, clock_, this)),
       move_(new WorklogMoveStore(gateway_, history_, this)),
