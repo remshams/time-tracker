@@ -300,6 +300,48 @@ final class WorklogDaysTests: XCTestCase {
     }
 
     @MainActor
+    func testAGroupingThatRunsUpToMidnightIsAskedForAgainInTheSameMinute() async throws {
+        let fixture = Fixture(calendar: utc())
+        defer { fixture.cleanup() }
+        let history = fixture.features.worklogHistory
+        let midnight = parseTimestamp("2026-11-18T00:00:00.000Z")!
+        // At midnight itself, the running worklog has no part on the new day yet.
+        fixture.rules.daysAnswer = FakeWorklogRules.answer(
+            WorklogDayGrouping(
+                days: [
+                    day(
+                        "2026-11-17", daysAgo: 1, total: 3000,
+                        [
+                            segment(
+                                runningID, date: "2026-11-17", hours: (23 + 10 / 60, 24), seconds: 3000, running: true)
+                        ])
+                ],
+                axis: .init(startHour: 0, endHour: 24)))
+        _ = history.dayGrouping(runningEnd: midnight, timeZone: utc().timeZone)
+        _ = history.dayGrouping(runningEnd: midnight.addingTimeInterval(1), timeZone: utc().timeZone)
+        XCTAssertEqual(
+            fixture.rules.dayRequests.map(\.now), ["2026-11-18T00:00:00.000Z", "2026-11-18T00:00:01.000Z"],
+            "A running part that ends at midnight doesn't carry on into the next day.")
+
+        fixture.rules.daysAnswer = FakeWorklogRules.answer(
+            WorklogDayGrouping(
+                days: [
+                    day(
+                        "2026-11-18", daysAgo: 0, total: 2,
+                        [segment(runningID, date: "2026-11-18", hours: (0, 2 / 3600), seconds: 2, running: true)]),
+                    day(
+                        "2026-11-17", daysAgo: 1, total: 3000,
+                        [segment(runningID, date: "2026-11-17", hours: (23 + 10 / 60, 24), seconds: 3000)]),
+                ],
+                axis: .init(startHour: 0, endHour: 24)))
+        _ = history.dayGrouping(runningEnd: midnight.addingTimeInterval(2), timeZone: utc().timeZone)
+        _ = history.dayGrouping(runningEnd: midnight.addingTimeInterval(3), timeZone: utc().timeZone)
+        XCTAssertEqual(
+            fixture.rules.dayRequests.count, 3,
+            "A running part before midnight reuses the grouping, even next to a finished part that ends at midnight.")
+    }
+
+    @MainActor
     func testFailedGroupingShowsTheBridgeError() async throws {
         let fixture = Fixture(calendar: utc())
         defer { fixture.cleanup() }
