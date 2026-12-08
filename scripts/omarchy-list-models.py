@@ -23,12 +23,25 @@ CHECKED = ("Features", "App")
 LIST_PROPERTY = re.compile(r"Q_PROPERTY\(\s*(?P<type>QVariantList|QList\s*<\s*QVariantMap\s*>)\s+(?P<name>\w+)")
 
 
-LINE_COMMENT = re.compile(r"//[^\n]*")
+# Comments, string and character literals, read left to right so that a "//" inside a string
+# or a quote inside a comment starts nothing.
+NOT_CODE = re.compile(
+    r"//[^\n]*"
+    r"|/\*.*?\*/"
+    r'|"(?:\\.|[^"\\\n])*"'
+    r"|'(?:\\.|[^'\\\n])*'",
+    re.DOTALL,
+)
+
+
+def code_only(text: str) -> str:
+    """Blanks comments and literals but keeps their newlines, so line numbers stay."""
+    return NOT_CODE.sub(lambda match: "\n" * match.group().count("\n") or " ", text)
 
 
 def violations(path: Path, text: str) -> list[str]:
     # The whole text is matched, so a declaration may span several lines.
-    code = LINE_COMMENT.sub("", text)
+    code = code_only(text)
     found: list[str] = []
     for match in LIST_PROPERTY.finditer(code):
         line_number = code.count("\n", 0, match.start()) + 1

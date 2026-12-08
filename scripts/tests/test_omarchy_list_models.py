@@ -52,6 +52,24 @@ class ViolationTests(unittest.TestCase):
 
     def test_comments_are_ignored(self):
         self.assertEqual(messages("// Q_PROPERTY(QVariantList rows READ rows)"), [])
+        self.assertEqual(messages("/* Q_PROPERTY(QVariantList rows READ rows) */"), [])
+        self.assertEqual(messages("/*\n * Q_PROPERTY(QVariantList rows READ rows)\n */"), [])
+
+    def test_string_literals_are_ignored(self):
+        self.assertEqual(messages('const char *hint = "Q_PROPERTY(QVariantList rows READ rows)";'), [])
+
+    def test_a_quote_character_starts_no_string(self):
+        found = messages("QChar quote = '\"'; Q_PROPERTY(QVariantList rows READ rows)")
+        self.assertEqual(len(found), 1)
+
+    def test_a_line_after_a_block_comment_keeps_its_number(self):
+        found = messages("/* one\ntwo */ Q_PROPERTY(QVariantList rows READ rows)")
+        self.assertEqual(len(found), 1)
+        self.assertIn("Store.h:2:", found[0])
+
+    def test_a_comment_marker_inside_a_string_hides_nothing(self):
+        found = messages('const char *url = "http://example.com"; Q_PROPERTY(QVariantList rows READ rows)')
+        self.assertEqual(len(found), 1)
 
 
 class CheckTests(unittest.TestCase):
