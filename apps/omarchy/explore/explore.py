@@ -36,6 +36,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+# The headless session setup lives in apps/omarchy/headless, shared with the E2E harness.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "headless"))
 from headless import (APP_BINARY, APP_ENV, ATSPI_BUS, ATSPI_REGISTRY, CLI_BINARY, KEY_DELAY_MS, SERVER_BINARY,
                       SWAY_ENV, sway_config)
 

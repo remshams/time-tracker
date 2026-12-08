@@ -7,10 +7,10 @@ this file and must not edit it.
 
 ## A run
 
-1. Build, then run `apps/omarchy/e2e/explore.py selftest`. It replays `selftest/*.replay` and checks
+1. Build, then run `apps/omarchy/explore/explore.py selftest`. It replays `selftest/*.replay` and checks
    the tool itself: seeds, the tree, keys, clicks in dialogs and menus, `tt-cli`, the local server and
    the network fence. Fix the tool before an exploratory session if it fails.
-2. Run `apps/omarchy/e2e/sweep.py --out <folder>`, about 4 minutes. It checks what needs no judgement:
+2. Run `apps/omarchy/explore/sweep.py --out <folder>`, about 4 minutes. It checks what needs no judgement:
    that the keyboard works after each dialog and menu closes, that dialogs fit at 640x420, 800x500 and
    1280x800, and that each footer hint's key does something. Confirm its faults before reporting them,
    and look at the screenshots it lists.
@@ -39,10 +39,11 @@ Besides what `bin/e2e` needs (sway, wtype, at-spi2-core, python-gobject), the to
 unprivileged user namespaces, `ip` from iproute2, curl for the selftest, grim for screenshots, and
 `wayland-scanner`, a C compiler and libwayland-client to build `pointer/` into `build/` on the first
 `up`. That build is outside qmake and `bin/lint`. `--faketime` needs libfaketime.
-`tools_test.py` holds the tools' unit tests; `bin/test` runs them.
+`test_tools.py` holds the tools' unit tests; `bin/test` runs them. The tools share the headless
+session setup in `apps/omarchy/headless` with the E2E harness.
 
 ```sh
-E=apps/omarchy/e2e/explore.py
+E=apps/omarchy/explore/explore.py
 $E --session a up --seed workday          # local database; or add --server for a local tt-server
 $E --session a tree                       # what the window shows: role, name, [focused, disabled, selected]
 $E --session a tree --grep worklog
