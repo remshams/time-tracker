@@ -78,6 +78,8 @@ public:
 
     QHash<int, QByteArray> roleNames() const override;
     QStringList entryKeys() const { return entryKeys_; }
+    // The list index of the row with `key`, or -1, so the view can scroll to the selected row.
+    Q_INVOKABLE int indexOf(const QString &key) const { return indexOfKey(key); }
 
     void setDays(const QList<TimelineDay> &days);
 

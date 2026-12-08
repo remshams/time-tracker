@@ -64,6 +64,12 @@ Item {
         // The store updates the rows in place, so a minute of running or a reload keeps
         // the other rows, their menus and the scroll position.
         model: history.timeline
+        // Reading the keys too re-runs this after the rows change, which keeps the selected row in view.
+        currentIndex: {
+            history.timeline.entryKeys
+            return history.timeline.indexOf(root.selectedKey)
+        }
+        highlightFollowsCurrentItem: false
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
         topMargin: Tokens.spacing.medium
@@ -73,6 +79,7 @@ Item {
         Accessible.name: qsTr("Worklogs")
 
         onAtYEndChanged: if (atYEnd && history.hasMore && !history.loading) history.loadMore()
+        onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
 
         delegate: DelegateChooser {
             role: "kind"
