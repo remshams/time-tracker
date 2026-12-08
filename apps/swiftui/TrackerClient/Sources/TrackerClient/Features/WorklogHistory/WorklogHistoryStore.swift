@@ -47,13 +47,14 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     /// The loaded worklogs grouped into local days of `timeZone` by the Rust core. A running worklog ends at
     /// `runningEnd`, or now while its elapsed time is unknown. The store asks the core again only when the worklogs,
     /// whether older ones exist, the time zone or the minute changed; between two groupings the running row ticks on
-    /// its own (ADR 0049).
+    /// its own (ADR 0049). A grouping at midnight itself is asked for again, because its running part ends there and
+    /// the next second belongs to a part on the new day.
     func dayGrouping(runningEnd: Date?, timeZone: TimeZone) -> Result<WorklogDayGrouping, any Error> {
         let now = runningEnd ?? clock.now
         let key = GroupingKey(
             worklogs: worklogs, hasOlder: hasMore, timeZone: timeZone,
             minute: Int((now.timeIntervalSince1970 / 60).rounded(.down)))
-        if let grouped, grouped.key == key { return grouped.result }
+        if let grouped, grouped.key == key, !grouped.result.runsUntilMidnight { return grouped.result }
         let result = Result {
             try WorklogDayGrouping.group(worklogs, hasOlder: hasMore, timeZone: timeZone, now: now, rules: rules)
         }
@@ -155,5 +156,12 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     private func setCursor(_ cursor: String?) {
         nextCursor = cursor
         set(\.hasMore, cursor != nil)
+    }
+}
+
+extension Result<WorklogDayGrouping, any Error> {
+    /// Whether the running worklog's part ends at the next midnight, so the grouping can't tick past it.
+    fileprivate var runsUntilMidnight: Bool {
+        (try? get())?.days.contains { $0.segments.contains { $0.running && $0.endHour >= 24 } } ?? false
     }
 }
