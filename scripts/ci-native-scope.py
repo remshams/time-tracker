@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decide whether a CI run needs the native macOS jobs."""
+"""Decide which platform-specific CI jobs a change needs: native macOS, Swift on Linux, and Swift mutations."""
 
 from __future__ import annotations
 
@@ -10,30 +10,66 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# Paths that no native build, test, or macOS Rust check reads. Every other path runs the native jobs.
-NON_NATIVE_DIRECTORIES = ("docs/", ".githooks/", "scripts/tests/", "apps/omarchy/")
-NON_NATIVE_FILES = {
-    ".cargo-crap.toml",
-    ".cargo/mutants.toml",
-    ".coderabbit.yaml",
-    ".github/actions/setup-muter/action.yml",
-    ".github/workflows/dependencies.yml",
-    ".github/workflows/mutations.yml",
+# Each check lists the paths its jobs build, test, or run. Any other path skips those jobs.
+SHARED_CI_FILES = {".github/workflows/ci.yml", "scripts/ci-native-scope.py"}
+# The macOS app links every crate through tracker-bridge, and its UI tests launch tt-cli and tt-server.
+NATIVE_DIRECTORIES = ("apps/swiftui/", "apps/cli/", "apps/server/", "crates/", ".github/actions/setup-rust/")
+NATIVE_FILES = SHARED_CI_FILES | {
+    "Cargo.lock",
+    "Cargo.toml",
+    ".cargo/config.toml",
+    "scripts/run-native-ui.py",
+    "scripts/swift_muter_tools.py",
+}
+# The Linux Swift job runs these tests, and Rust tests never reach the app.
+NATIVE_TEST_DIRECTORIES = ("apps/swiftui/TrackerClient/Tests/",)
+SWIFT_DIRECTORIES = (".github/actions/setup-swift/",)
+SWIFT_FILES = SHARED_CI_FILES | {
     ".swift-format",
     ".swiftlint.yml",
-    "scripts/audit-omarchy-themes.py",
-    "scripts/benchmark-native-ui.py",
-    "scripts/deploy-server.py",
-    "scripts/install-omarchy-app.py",
-    "scripts/install-swift-muter.py",
+    "apps/swiftui/feature-dependencies.toml",
+    "scripts/feature-dependencies.py",
     "scripts/install-swift-style-tools.py",
-    "scripts/omarchy-qml-style.py",
     "scripts/swift-coverage.py",
+    "scripts/swift-style-tools.resolved",
+    "scripts/swift-style.py",
+}
+# Muter mutates only the portable package, and the scope script picks files from its sources and tests.
+SWIFT_MUTATION_DIRECTORIES = ("apps/swiftui/TrackerClient/", ".github/actions/setup-muter/")
+SWIFT_MUTATION_FILES = SHARED_CI_FILES | {
+    "scripts/install-swift-muter.py",
     "scripts/swift-muter-regressions.py",
     "scripts/swift-mutation-scope.py",
     "scripts/swift-mutations.py",
-    "scripts/swift-style-tools.resolved",
-    "scripts/swift-style.py",
+    "scripts/swift_muter_tools.py",
+}
+
+
+def rust_test(path: str) -> bool:
+    """Match Rust files that only `#[cfg(test)]` modules or integration test targets compile."""
+    return path.endswith(".rs") and ("/tests/" in path or path.endswith(("/tests.rs", "_tests.rs")))
+
+
+def affects_native(path: str) -> bool:
+    if path.startswith(NATIVE_TEST_DIRECTORIES) or rust_test(path):
+        return False
+    return path.startswith(NATIVE_DIRECTORIES) or path in NATIVE_FILES
+
+
+def affects_swift(path: str) -> bool:
+    return (path.startswith("apps/swiftui/") and path.endswith(".swift")) or path.startswith(SWIFT_DIRECTORIES) \
+        or path in SWIFT_FILES
+
+
+def affects_swift_mutations(path: str) -> bool:
+    return path.startswith(SWIFT_MUTATION_DIRECTORIES) or path in SWIFT_MUTATION_FILES
+
+
+# Output name, the name in log messages, and the paths that require the check.
+CHECKS = {
+    "native": ("native", affects_native),
+    "swift": ("Swift", affects_swift),
+    "swift_mutations": ("Swift mutation", affects_swift_mutations),
 }
 NO_BASE = {"", "0" * 40}
 
@@ -42,8 +78,8 @@ class ScopeError(Exception):
     pass
 
 
-def affects_native(path: str) -> bool:
-    return not (path.endswith(".md") or path.startswith(NON_NATIVE_DIRECTORIES) or path in NON_NATIVE_FILES)
+def affects(check: str, path: str) -> bool:
+    return not path.endswith(".md") and CHECKS[check][1](path)
 
 
 def changed_paths(root: Path, base: str, head: str, *, merge_base: bool) -> list[str]:
@@ -56,7 +92,7 @@ def changed_paths(root: Path, base: str, head: str, *, merge_base: bool) -> list
     return [path for path in result.stdout.decode("utf-8", errors="surrogateescape").split("\0") if path]
 
 
-def native_scope(root: Path, event: str, base: str, head: str) -> tuple[bool, str]:
+def check_scope(root: Path, check: str, event: str, base: str, head: str) -> tuple[bool, str]:
     if event not in ("pull_request", "push"):
         return True, f"{event} runs every check"
     if base in NO_BASE:
@@ -67,10 +103,11 @@ def native_scope(root: Path, event: str, base: str, head: str) -> tuple[bool, st
         return True, f"could not compare the changes: {error}"
     if not paths:
         return True, "no changed files found"
-    native = [path for path in paths if affects_native(path)]
-    if native:
-        return True, f"{len(native)} of {len(paths)} changed files can affect native checks, including {native[0]}"
-    return False, f"none of the {len(paths)} changed files affect native checks"
+    label = CHECKS[check][0]
+    matching = [path for path in paths if affects(check, path)]
+    if matching:
+        return True, f"{len(matching)} of {len(paths)} changed files can affect {label} checks, including {matching[0]}"
+    return False, f"none of the {len(paths)} changed files affect {label} checks"
 
 
 def main() -> int:
@@ -78,12 +115,14 @@ def main() -> int:
     parser.add_argument("--event", required=True, help="GitHub event name")
     parser.add_argument("--base", default="", help="Pull request base or previous pushed commit")
     parser.add_argument("--head", required=True, help="Pull request head or pushed commit")
-    parser.add_argument("--github-output", type=Path, required=True, help="File that receives the native output")
+    parser.add_argument("--github-output", type=Path, required=True, help="File that receives one output per check")
     arguments = parser.parse_args()
-    native, reason = native_scope(ROOT, arguments.event, arguments.base, arguments.head)
-    with arguments.github_output.open("a", encoding="utf-8") as output:
-        output.write(f"native={'true' if native else 'false'}\n")
-    print(f"Native checks {'required' if native else 'skipped'}: {reason}")
+    for check in CHECKS:
+        required, reason = check_scope(ROOT, check, arguments.event, arguments.base, arguments.head)
+        with arguments.github_output.open("a", encoding="utf-8") as output:
+            output.write(f"{check}={'true' if required else 'false'}\n")
+        label = CHECKS[check][0]
+        print(f"{label[0].upper()}{label[1:]} checks {'required' if required else 'skipped'}: {reason}")
     return 0
 
 

@@ -1,8 +1,9 @@
-"""Check which committed changes require the native macOS CI jobs."""
+"""Check which committed changes require the native macOS and Swift package CI jobs."""
 
 from __future__ import annotations
 
 import importlib.util
+import re
 import subprocess
 import sys
 import tempfile
@@ -10,7 +11,8 @@ import unittest
 from pathlib import Path
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "ci-native-scope.py"
+REPOSITORY = Path(__file__).resolve().parents[2]
+SCRIPT = REPOSITORY / "scripts/ci-native-scope.py"
 SPEC = importlib.util.spec_from_file_location("ci_native_scope", SCRIPT)
 scope = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(scope)
@@ -43,8 +45,8 @@ class NativeScopeTests(unittest.TestCase):
         self.git("commit", "-m", message)
         return self.git("rev-parse", "HEAD")
 
-    def scope(self, event="pull_request", base=None):
-        return scope.native_scope(self.root, event, self.base if base is None else base, "HEAD")
+    def scope(self, event="pull_request", base=None, check="native"):
+        return scope.check_scope(self.root, check, event, self.base if base is None else base, "HEAD")
 
     def test_documentation_only_changes_skip_native_checks(self):
         self.write("README.md", "Updated documentation\n")
@@ -64,29 +66,118 @@ class NativeScopeTests(unittest.TestCase):
             self.assertFalse(native, reason)
             self.assertEqual(reason, "none of the 11 changed files affect native checks")
 
-    def test_omarchy_app_changes_skip_native_checks(self):
+    def test_omarchy_app_changes_skip_every_platform_check(self):
         self.write("apps/omarchy/src/main.cpp", "int main() {}\n")
         self.write("apps/omarchy/bin/build", "#!/bin/sh\n")
         self.write("scripts/install-omarchy-app.py", "pass\n")
+        self.write("scripts/omarchy-list-models.py", "pass\n")
         self.commit("Change the Omarchy app")
+        for check, label in (("native", "native"), ("swift", "Swift"), ("swift_mutations", "Swift mutation")):
+            required, reason = self.scope(check=check)
+            self.assertFalse(required, reason)
+            self.assertEqual(reason, f"none of the 4 changed files affect {label} checks")
+
+    def test_terminal_app_and_unlisted_paths_skip_native_checks(self):
+        self.write("apps/tui/src/main.rs", "fn main() {}\n")
+        self.write("scripts/new-linux-tool.py", "pass\n")
+        self.write(".gitignore", "target/\n")
+        self.commit("Change the terminal app and Linux tooling")
         native, reason = self.scope()
         self.assertFalse(native, reason)
         self.assertEqual(reason, "none of the 3 changed files affect native checks")
 
-    def test_any_other_change_requires_native_checks(self):
-        for name in ("apps/swiftui/App.swift", "crates/tracker-domain/src/lib.rs", "Cargo.lock",
-                     "apps/server/src/main.rs", "apps/server/Cargo.toml", ".github/workflows/ci.yml",
-                     ".github/actions/setup-rust/action.yml",
-                     "scripts/run-native-ui.py", "scripts/swift_muter_tools.py", "scripts/ci-native-scope.py",
-                     ".cargo/config.toml"):
-            with self.subTest(name=name):
+    def test_rust_and_portable_swift_test_changes_skip_native_checks(self):
+        self.write("crates/tracker-bridge/src/archive_tests.rs", "// test\n")
+        self.write("crates/tracker-bridge/src/inactive/tests.rs", "// test\n")
+        self.write("crates/tracker-storage/src/sqlite/tests/history.rs", "// test\n")
+        self.write("crates/tracker-server/tests/http.rs", "// test\n")
+        self.write("apps/swiftui/TrackerClient/Tests/TrackerClientTests/StoreTests.swift", "// test\n")
+        self.commit("Change tests")
+        native, reason = self.scope()
+        self.assertFalse(native, reason)
+        self.assertEqual(reason, "none of the 5 changed files affect native checks")
+
+    def test_rust_tests_match_only_test_files(self):
+        for name in ("crates/tracker-bridge/src/archive_tests.rs", "crates/tracker-bridge/src/inactive/tests.rs",
+                     "crates/tracker-storage/src/sqlite/tests/history.rs", "crates/tracker-server/tests/http.rs"):
+            self.assertTrue(scope.rust_test(name), name)
+        for name in ("crates/tracker-bridge/src/contests.rs", "crates/tracker-bridge/src/tests_support.rs",
+                     "crates/tracker-server/tests/fixture.json", "apps/swiftui/Tests/UITests/Support/App.swift"):
+            self.assertFalse(scope.rust_test(name), name)
+
+    def test_repository_declares_every_rust_test_module_behind_cfg_test(self):
+        # The native scope skips Rust test files, which is only safe while no release build compiles them.
+        declaration = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
+        ungated = []
+        for directory in ("crates", "apps/cli", "apps/server"):
+            for path in sorted((REPOSITORY / directory).rglob("*.rs")):
+                previous = ""
+                for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+                    match = declaration.match(line)
+                    if match and scope.rust_test(f"src/{match.group(1)}.rs") and "#[cfg(test)]" not in previous:
+                        ungated.append(f"{path.relative_to(REPOSITORY)}:{number}")
+                    if line.strip():
+                        previous = line
+        self.assertEqual(ungated, [])
+
+    def assert_each_change_requires(self, check, names):
+        for name in names:
+            with self.subTest(check=check, name=name):
                 self.write("README.md", f"Changed with {name}\n")
                 self.write(name, f"// {name}\n")
                 self.commit(f"Change {name}")
-                native, reason = self.scope()
-                self.assertTrue(native, reason)
+                required, reason = self.scope(check=check)
+                self.assertTrue(required, reason)
                 self.assertIn(name, reason)
                 self.base = self.git("rev-parse", "HEAD")
+
+    def test_listed_paths_require_native_checks(self):
+        self.assert_each_change_requires("native", (
+            "apps/swiftui/App.swift", "apps/swiftui/Tests/UITests/Features/TrackingUITests.swift",
+            "apps/swiftui/TrackerClient/Sources/TrackerClient/Store.swift", "apps/swiftui/build-rust.sh",
+            "crates/tracker-domain/src/lib.rs", "Cargo.lock", "Cargo.toml", "apps/server/src/main.rs",
+            "apps/server/Cargo.toml", "apps/cli/src/main.rs", ".github/workflows/ci.yml",
+            ".github/actions/setup-rust/action.yml", "scripts/run-native-ui.py", "scripts/swift_muter_tools.py",
+            "scripts/ci-native-scope.py", ".cargo/config.toml"))
+
+    def test_listed_paths_require_swift_checks(self):
+        self.assert_each_change_requires("swift", (
+            "apps/swiftui/App.swift", "apps/swiftui/TrackerClient/Tests/TrackerClientTests/StoreTests.swift",
+            "apps/swiftui/TrackerClient/Package.swift", "apps/swiftui/feature-dependencies.toml",
+            ".swift-format", ".swiftlint.yml", ".github/actions/setup-swift/action.yml", ".github/workflows/ci.yml",
+            "scripts/ci-native-scope.py", "scripts/feature-dependencies.py", "scripts/install-swift-style-tools.py",
+            "scripts/swift-coverage.py", "scripts/swift-style-tools.resolved", "scripts/swift-style.py"))
+
+    def test_listed_paths_require_swift_mutation_checks(self):
+        self.assert_each_change_requires("swift_mutations", (
+            "apps/swiftui/TrackerClient/Sources/TrackerClient/Store.swift",
+            "apps/swiftui/TrackerClient/Tests/TrackerClientTests/StoreTests.swift",
+            "apps/swiftui/TrackerClient/Package.swift", ".github/actions/setup-muter/action.yml",
+            ".github/workflows/ci.yml", "scripts/ci-native-scope.py", "scripts/install-swift-muter.py",
+            "scripts/swift-muter-regressions.py", "scripts/swift-mutation-scope.py", "scripts/swift-mutations.py",
+            "scripts/swift_muter_tools.py"))
+
+    def test_rust_and_native_tooling_changes_skip_swift_checks(self):
+        self.write("crates/tracker-domain/src/lib.rs", "pub fn changed() {}\n")
+        self.write("apps/server/src/main.rs", "fn main() {}\n")
+        self.write("Cargo.lock", "# changed\n")
+        self.write("scripts/run-native-ui.py", "pass\n")
+        self.commit("Change Rust code")
+        self.assertTrue(self.scope()[0])
+        for check, label in (("swift", "Swift"), ("swift_mutations", "Swift mutation")):
+            required, reason = self.scope(check=check)
+            self.assertFalse(required, reason)
+            self.assertEqual(reason, f"none of the 4 changed files affect {label} checks")
+
+    def test_app_changes_outside_the_package_skip_swift_mutation_checks(self):
+        self.write("apps/swiftui/App.swift", "struct App { let changed = true }\n")
+        self.write("apps/swiftui/Tests/UITests/Features/TrackingUITests.swift", "// test\n")
+        self.write("apps/swiftui/TrackerClient/README.md", "Package notes\n")
+        self.commit("Change the app target")
+        self.assertTrue(self.scope(check="swift")[0])
+        required, reason = self.scope(check="swift_mutations")
+        self.assertFalse(required, reason)
+        self.assertEqual(reason, "none of the 3 changed files affect Swift mutation checks")
 
     def test_moving_a_native_file_into_documentation_requires_native_checks(self):
         self.git("mv", "apps/swiftui/App.swift", "docs/App.swift")
@@ -133,9 +224,17 @@ class NativeScopeTests(unittest.TestCase):
                                     capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 0, result.stderr)
             messages.append(result.stdout)
-        self.assertEqual(output.read_text(), "previous=value\nnative=false\nnative=true\n")
-        self.assertEqual(messages, ["Native checks skipped: none of the 1 changed files affect native checks\n",
-                                    "Native checks required: workflow_dispatch runs every check\n"])
+        self.assertEqual(output.read_text(), "previous=value\n"
+                         "native=false\nswift=false\nswift_mutations=false\n"
+                         "native=true\nswift=true\nswift_mutations=true\n")
+        self.assertEqual(messages, [
+            "Native checks skipped: none of the 1 changed files affect native checks\n"
+            "Swift checks skipped: none of the 1 changed files affect Swift checks\n"
+            "Swift mutation checks skipped: none of the 1 changed files affect Swift mutation checks\n",
+            "Native checks required: workflow_dispatch runs every check\n"
+            "Swift checks required: workflow_dispatch runs every check\n"
+            "Swift mutation checks required: workflow_dispatch runs every check\n",
+        ])
 
 
 if __name__ == "__main__":
