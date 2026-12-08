@@ -25,7 +25,8 @@ from gi.repository import Atspi  # noqa: E402
 
 # The headless session setup lives in apps/omarchy/headless, shared with the exploratory tools.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "headless"))
-from headless import APP_BINARY, APP_ENV, ATSPI_BUS, ATSPI_REGISTRY, CLI_BINARY, KEY_DELAY_MS, SWAY_ENV, sway_config
+from headless import (APP_BINARY, APP_ENV, ATSPI_BUS, ATSPI_REGISTRY, CLI_BINARY, KEY_DELAY_MS,
+                      POINTER_BINARY, SWAY_ENV, build_pointer, click_at, sway_config, window_origin)
 
 TIMEOUT = float(os.environ.get("TT_E2E_TIMEOUT", "10"))
 
@@ -52,6 +53,9 @@ class Desktop:
         os.environ["WAYLAND_DISPLAY"] = socket.name
         os.environ["SWAYSOCK"] = str(wait_for(lambda: next(iter(self.runtime.glob("sway-ipc.*.sock")), None),
                                               "sway's IPC socket"))
+        # Without a pointer device the headless seat can't click.
+        build_pointer()
+        self.processes.append(subprocess.Popen([str(POINTER_BINARY)], stdout=log, stderr=log))
 
     def stop(self) -> None:
         for process in reversed(self.processes):
@@ -213,6 +217,17 @@ class TrackerApp:
 
         return wait_for(enabled, f"{button!r} to be enabled")
 
+    def wait_selected(self, role: str | None = None, name: str | None = None, contains: str | None = None) -> Node:
+        """Waits until a matching node is the selected one, for example a list row."""
+
+        def selected():
+            node = self.find(role, name, contains)
+            if node is not None and node.accessible.get_state_set().contains(Atspi.StateType.SELECTED):
+                return node
+            return None
+
+        return wait_for(selected, f"{role} {name or contains!r} to be selected")
+
     def wait_gone(self, role: str | None = None, name: str | None = None, contains: str | None = None) -> None:
         wait_for(lambda: self.find(role, name, contains) is None, f"{role} {name or contains!r} to go away")
 
@@ -222,6 +237,13 @@ class TrackerApp:
     def key(self, *keys: str) -> None:
         for key in keys:
             subprocess.run(["wtype", "-s", KEY_DELAY_MS, "-k", key], check=True)
+
+    def click(self, node: Node, button: str = "left") -> None:
+        """Clicks the middle of `node` with the seat's pointer, as a person would with the mouse."""
+        extents = node.accessible.get_extents(Atspi.CoordType.WINDOW)
+        origin_x, origin_y = window_origin(dict(os.environ))
+        x, y = origin_x + extents.x + extents.width // 2, origin_y + extents.y + extents.height // 2
+        click_at(dict(os.environ), x, y, button)
 
     def shifted(self, letter: str) -> None:
         # wtype's own keymap sends "A" as a plain key, so Shift goes along explicitly.
