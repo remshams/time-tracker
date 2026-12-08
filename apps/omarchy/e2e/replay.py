@@ -16,7 +16,7 @@ Besides the explore.py commands, a line can be:
     let NAME = <command>     keeps the command's output as $NAME for later lines
     expect <find options>    waits for a node, like `find`
     expect-gone <options>    waits until no node matches, like `find --gone`
-    expect-fail <command>    passes when the command fails
+    expect-fail <command>    passes when the command fails, but not on a usage error
     equal <a> <b>            compares two words after the $ names are filled in
 
 $SESSION_DIR is the session's folder, and $WORKDAY_RUNNING and $WORKDAY_SECOND name the workday seed's running task and the one below it.
@@ -36,6 +36,10 @@ import sys
 from pathlib import Path
 
 from explore import SESSIONS, WORKDAY_RUNNING, WORKDAY_SECOND, invoke
+
+
+# What argparse exits with, so a misspelt command can't pass as an expected failure.
+USAGE_ERROR = 2
 
 
 class Failure(Exception):
@@ -65,6 +69,8 @@ def run_line(session: str, words: list[str], names: dict[str, str]) -> None:
         result = invoke(session, rest)
         if result.returncode == 0:
             raise Failure(f"expected a failure, got: {result.stdout.strip()}")
+        if result.returncode == USAGE_ERROR:
+            raise Failure(f"not a valid command: {result.stderr.strip()}")
     else:
         command = {"expect": ["find"], "expect-gone": ["find", "--gone"]}.get(head, [head])
         succeed(session, command + rest)
@@ -79,14 +85,17 @@ def replay(path: Path, keep: bool) -> bool:
     }
     lines = [(number, line.strip()) for number, line in enumerate(path.read_text().splitlines(), 1)
              if line.strip() and not line.strip().startswith("#")]
-    if not lines or not lines[0][1].startswith("up"):
+    if not lines or lines[0][1].split()[0] != "up":
         print(f"FAIL {path}: the first command must be `up`")
         return False
     try:
         for number, line in lines:
-            words = [string.Template(word).safe_substitute(names) for word in shlex.split(line)]
             try:
+                words = [string.Template(word).safe_substitute(names) for word in shlex.split(line)]
                 run_line(session, words, names)
+            except ValueError as error:  # From shlex, such as an unclosed quote.
+                print(f"FAIL {path}:{number}: {line}\n     {error}")
+                return False
             except Failure as failure:
                 print(f"FAIL {path}:{number}: {line}\n     {failure}")
                 return False

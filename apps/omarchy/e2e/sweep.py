@@ -7,7 +7,7 @@
   Saves a screenshot of each dialog, and lists the dialogs that fill the whole window: text without
   an accessible role, such as the help overlay's key list, is cut off only in the screenshot.
 - hints: in several states, press the key of each footer hint and check that the window or the
-  stored data changed. Catches hints for keys that do nothing there.
+  stored data changed. Catches hints for keys that do nothing there. Each state gets its own session.
 
 Each check runs in its own fenced session on the `workday` seed and takes a few minutes.
 
@@ -199,20 +199,21 @@ def footer_hints(session: ExploreClient) -> list[str]:
     return [] if in_dialog else [n["name"] for n in nodes if n["role"] == "label" and n["name"] in HINT_KEYS]
 
 
-def check_hints(session: ExploreClient) -> list[dict]:
+def check_hints(session: ExploreClient, state: str, keys: list[str]) -> list[dict]:
+    session.fresh(keys)
+    hints = footer_hints(session)
+    if not hints:
+        return [{"check": "hints", "where": state, "fault": "no footer hint found; did the footer change?"}]
     faults = []
-    for state, keys in STATES:
+    # Start and stop change the data, so they go last.
+    for hint in sorted(hints, key=lambda hint: HINT_KEYS[hint] == "space"):
         session.fresh(keys)
-        # Start and stop change the data, so they go last.
-        hints = sorted(footer_hints(session), key=lambda hint: HINT_KEYS[hint] == "space")
-        for hint in hints:
-            session.fresh(keys)
-            before = snapshot(session)
-            session.run("key", HINT_KEYS[hint], "--settle", "1")
-            if snapshot(session) == before:
-                faults.append({"check": "hints", "where": state,
-                               "fault": f"footer offers {HINT_KEYS[hint]} {hint!r}, but the key changed nothing"})
-            print(f"  hints {state}: {hint}", file=sys.stderr)
+        before = snapshot(session)
+        session.run("key", HINT_KEYS[hint], "--settle", "1")
+        if snapshot(session) == before:
+            faults.append({"check": "hints", "where": state,
+                           "fault": f"footer offers {HINT_KEYS[hint]} {hint!r}, but the key changed nothing"})
+        print(f"  hints {state}: {hint}", file=sys.stderr)
     return faults
 
 
@@ -245,7 +246,10 @@ def main() -> None:
             faults += with_session(f"sweep-fit-{size}", ["--size", size],
                                    lambda session, size=size: check_fit(session, size, out))
     if "hints" in checks:
-        faults += with_session("sweep-hints", [], check_hints)
+        # A session per state, since start and stop change the seed's data.
+        for index, (state, keys) in enumerate(STATES):
+            faults += with_session(f"sweep-hints-{index}", [],
+                                   lambda session, state=state, keys=keys: check_hints(session, state, keys))
 
     (out / "report.json").write_text(json.dumps(faults, indent=2))
     looks = [fault for fault in faults if fault.get("look")]
