@@ -156,7 +156,7 @@ class SwiftMutationScopeTests(unittest.TestCase):
         self.assertEqual(result["status"], "focused")
         self.assertIn(scope.SOURCES + "Features/WorklogMove/WorklogMoveStore.swift", result["files"])
         self.assertIn(scope.SOURCES + scope.FEATURES, result["files"])
-        self.assertIn(scope.SOURCES + scope.TIMESTAMP, result["files"])
+        self.assertIn(scope.SOURCES + scope.SPLIT_DURATION, result["files"])
         self.assertNotIn(scope.SOURCES + scope.INDICATOR, result["files"])
 
     def test_shared_production_source_still_selects_its_entire_file(self):
