@@ -100,7 +100,8 @@ def run(command, log, *, idle_timeout=180, timeout=1440, output=None,
 
 def summarize(log):
     text = log.read_text(encoding="utf-8", errors="replace")
-    starts = re.findall(r"Test Case '-\[([^\]]+)\]' started\.", text)
+    # With retries enabled, Xcode adds "(Iteration 1 of 2)" to every start line.
+    starts = re.findall(r"Test Case '-\[([^\]]+)\]' started(?: \(Iteration \d+ of \d+\))?\.", text)
     completions = re.findall(r"Test Case '-\[([^\]]+)\]' (passed|failed) \(([0-9.]+) seconds\)", text)
     completed_names = {name for name, _, _ in completions}
     tests = [{"name": name, "result": result, "seconds": float(seconds)}
