@@ -46,7 +46,11 @@ The settings window's connection test lives in the macOS app target, which can't
 
 ### Qt
 
-The Omarchy client is planned to adopt the rule in a parallel change, with `apps/omarchy/src/Shared/LatestRequest.h`, which will describe its helper in this section. Until then its stores keep their own checks.
+`Shared/LatestRequest.h` in tt-desktop is a template on the reply type, so `Shared` doesn't include `Contracts/BridgeReply.h`. `Contracts/TrackerGateway.h` includes the helper, and a template keeps that dependency one-way. Each instance is one slot. `start(callback)` replaces the slot's state and returns a `Ticket` that holds a weak pointer to it, and `reset()` replaces the state without starting a request. A ticket answers at most once, and only while no newer `start()` or `reset()` replaced its state and the owning store still exists. Only `start()` can create a ticket, and a ticket answers through `answer()` rather than `operator()`, so it can't stand in for a plain callback.
+
+The five `TrackerGateway` reads take a `Ticket`: `testConnection`, `refreshOverview`, `history`, `previewInactiveTasks` and `moveCandidates`. Passing a lambda to one of them doesn't compile, so a store can't read without the check. Writes and `connectTo` keep plain callbacks. `connectTo` switches the bridge's data source, so `ConnectionStore` must see every answer, even after the draft resets. On quit, `RustTrackerGateway` skips every queued ticket read and still runs queued writes.
+
+`ConnectionStore` (connection test), `WorklogHistoryStore` (history pages), `BulkTaskArchivingStore` (previews) and `WorklogDestinationSearch` (move destinations) own one slot each. Before, the last three kept their own generation counter and `ConnectionStore` had no check. `ConnectionStore::resetDraft` resets the test slot, so a test still running when Settings reopens doesn't write into the fresh draft. `TrackerSync` owns the overview slot and resets it on a new connection or a new day, then reads again at once, so a read for the old source or day never reaches the stores. Other refreshes don't reset it: one that arrives while a read runs waits and reads once more afterwards, so polls and writes don't pile reads up on the worker thread. `DailyTotalsStore` keeps its cutoff-date check, because `DisplayClock` emits `dayChanged` on its next tick and a reply can arrive between midnight and that tick.
 
 The TUI is out of scope for this record.
 
