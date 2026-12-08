@@ -236,6 +236,24 @@ private slots:
         QVERIFY(f.connection.statusMessage().isEmpty());
     }
 
+    void aRefreshAfterAFailedHistoryReloadsIt() {
+        Fixture f;
+        f.sync.refresh();
+        f.answer(overview());
+        f.gateway.respond("history", BridgeReply::failure("Tracker server is unavailable"));
+        QCOMPARE(f.history.error(), QStringLiteral("Tracker server is unavailable"));
+        // A plain poll after the server is back reloads the history that failed.
+        f.sync.refresh();
+        f.answer(overview());
+        QCOMPARE(f.gateway.count("history"), 2);
+        f.gateway.respond("history", BridgeReply::success(historyJson({})));
+        QVERIFY(f.history.error().isEmpty());
+        // Once it loaded, plain polls leave it alone again.
+        f.sync.refresh();
+        f.answer(overview());
+        QCOMPARE(f.gateway.count("history"), 2);
+    }
+
     void aQueuedRefreshStillRunsAfterAFailure() {
         Fixture f;
         f.sync.refresh();

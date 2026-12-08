@@ -93,9 +93,11 @@ void TrackerSync::apply(const BridgeReply &reply, bool reloadHistory) {
         stores_.tracking->setStale(false);
         stores_.connection->markReachable();
         // A changed selection loads its own history. Otherwise the history reloads after a
-        // write, or when another client started, stopped or moved work on the selected task.
+        // write, when another client started, stopped or moved work on the selected task, or
+        // when its last load failed, for example during an outage that has now ended.
         const bool historyChanged = historySignature() != historyBefore;
-        if ((reloadHistory || historyChanged) && stores_.catalog->selectedTaskId() == selectedBefore) {
+        const bool historyFailed = !stores_.history->error().isEmpty();
+        if ((reloadHistory || historyChanged || historyFailed) && stores_.catalog->selectedTaskId() == selectedBefore) {
             stores_.history->reload();
         }
     } else {
