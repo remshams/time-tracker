@@ -37,7 +37,7 @@ TrackerDialog {
         }
         Txt {
             Layout.fillWidth: true
-            text: worklogMove.running ? qsTr("%1, %2 to now").arg((catalog.names[worklogMove.sourceTaskId] ?? "")).arg(format.clockTime(worklogMove.start)) : qsTr("%1, %2 to %3").arg((catalog.names[worklogMove.sourceTaskId] ?? "")).arg(format.clockTime(worklogMove.start)).arg(format.clockTime(worklogMove.end))
+            text: qsTr("%1, %2").arg((catalog.names[worklogMove.sourceTaskId] ?? "")).arg(worklogMove.rangeLabel)
             font.bold: true
         }
     }

@@ -4,6 +4,7 @@
 
 #include "Contracts/TrackerGateway.h"
 #include "Shared/DisplayClock.h"
+#include "Shared/Format.h"
 
 namespace {
 // How long a tracking error stays at least.
@@ -12,6 +13,9 @@ constexpr qint64 errorSeconds = 10;
 
 TrackingStore::TrackingStore(TrackerGateway *gateway, DisplayClock *clock, QObject *parent)
     : QObject(parent), gateway_(gateway), clock_(clock) {
+    connect(this, &TrackingStore::stateChanged, this, &TrackingStore::runningSinceLabelChanged);
+    // A timer from today becomes yesterday's at midnight.
+    connect(clock_, &DisplayClock::dayChanged, this, &TrackingStore::runningSinceLabelChanged);
     connect(clock_, &DisplayClock::ticked, this, [this] {
         if (running_) {
             emit elapsedChanged();
@@ -67,6 +71,10 @@ void TrackingStore::reset() {
     if (wasAvailable != available()) {
         emit availabilityChanged();
     }
+}
+
+QString TrackingStore::runningSinceLabel() const {
+    return running_ ? Format::moment(running_->start, clock_->now().toLocalTime().date()) : QString();
 }
 
 qint64 TrackingStore::elapsedSeconds() const {

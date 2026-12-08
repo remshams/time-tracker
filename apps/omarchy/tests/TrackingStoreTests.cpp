@@ -41,7 +41,7 @@ private slots:
         QVERIFY(!store.stale());
         QCOMPARE(store.elapsedSeconds(), 0);
         QVERIFY(store.runningTaskId().isEmpty());
-        QVERIFY(!store.runningSince().isValid());
+        QVERIFY(!store.runningWorklog());
         QVERIFY(store.error().isEmpty());
     }
 
@@ -53,6 +53,18 @@ private slots:
         store.stop();
         store.toggle("t1");
         QVERIFY(gateway.calls.isEmpty());
+    }
+
+    void theRunningSinceLabelAddsTheDayAfterMidnight() {
+        Fixture f;
+        QSignalSpy label(&f.store, &TrackingStore::runningSinceLabelChanged);
+        QVERIFY(f.store.runningSinceLabel().isEmpty());
+        f.store.accept(running("w1", "t1"));
+        QCOMPARE(f.store.runningSinceLabel(), QStringLiteral("12:00"));
+        QCOMPARE(label.count(), 1);
+        f.test.advanceTo("2026-11-11T08:00:00.000Z");
+        QCOMPARE(f.store.runningSinceLabel(), QStringLiteral("Yesterday 12:00"));
+        QCOMPARE(label.count(), 2);
     }
 
     // Accepting the state
@@ -140,7 +152,7 @@ private slots:
         f.store.accept(running("w1", "t1"));
         QVERIFY(f.store.running());
         QCOMPARE(f.store.runningTaskId(), QStringLiteral("t1"));
-        QCOMPARE(f.store.runningSince(), utc("2026-11-10T11:00:00.000Z"));
+        QCOMPARE(f.store.runningWorklog()->start, utc("2026-11-10T11:00:00.000Z"));
         QCOMPARE(f.store.runningWorklog()->id, QStringLiteral("w1"));
         f.store.accept(std::nullopt);
         QVERIFY(!f.store.running());

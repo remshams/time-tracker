@@ -194,7 +194,7 @@ void TaskCatalogStore::rebuild() {
             continue;
         }
         rows.append({item.id, item.name, TaskColor::nameFor(item.id), Format::lastWorked(item.latestStart, today),
-                     item.archived});
+                     item.archived, item.latestStart && item.latestStart->toLocalTime().date() >= today});
     }
     model_.setRows(rows);
     // Keep the selection on a visible task: the same task if it is still in the tab,

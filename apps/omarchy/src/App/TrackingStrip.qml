@@ -111,7 +111,7 @@ Rectangle {
                     if (tracking.notice.length > 0)
                         return tracking.notice
                     if (tracking.running) {
-                        const since = format.clockTime(tracking.runningSince)
+                        const since = tracking.runningSinceLabel
                         // Space acts on the selected task, so the hint follows the selection.
                         if (catalog.selectedTaskId === tracking.runningTaskId)
                             return qsTr("Running since %1. Space stops it.").arg(since)

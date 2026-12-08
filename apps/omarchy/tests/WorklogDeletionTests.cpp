@@ -21,7 +21,8 @@ struct DeletionFixture : WorklogFixture {
         showHistory({WorklogFixture::worklog(w1, startText, endText),
                      WorklogFixture::worklog("running", "2026-11-20T10:00:00.000Z"),
                      WorklogFixture::worklog("yesterday", "2026-11-19T08:00:00.000Z", "2026-11-19T09:00:00.000Z"),
-                     WorklogFixture::worklog("older", "2026-11-02T08:00:00.000Z", "2026-11-02T09:00:00.000Z")});
+                     WorklogFixture::worklog("older", "2026-11-02T08:00:00.000Z", "2026-11-02T09:00:00.000Z"),
+                     WorklogFixture::worklog("overnight", "2026-11-18T22:30:00.000Z", "2026-11-18T23:30:00.000Z")});
     }
 };
 
@@ -61,8 +62,8 @@ private slots:
         QCOMPARE(begun.count(), 1);
         QCOMPARE(f.store.taskId(), QStringLiteral("task-a"));
         QCOMPARE(f.store.dayLabel(), QStringLiteral("Today"));
-        QCOMPARE(f.store.startLabel(), QStringLiteral("09:00"));
-        QCOMPARE(f.store.endLabel(), QStringLiteral("10:30"));
+        QCOMPARE(f.store.timeLabel(), QStringLiteral("09:00 to 10:30"));
+        QVERIFY(!f.store.running());
         QCOMPARE(f.store.durationSeconds(), qint64(5415));
         QVERIFY(f.store.canDelete());
         QCOMPARE(canDeleteChanged.count(), 1);
@@ -80,6 +81,12 @@ private slots:
         QVERIFY(f.store.dayLabel() != QStringLiteral("Today"));
         QVERIFY(f.store.dayLabel() != QStringLiteral("Yesterday"));
         QVERIFY(!f.store.dayLabel().isEmpty());
+    }
+
+    void aWorklogAcrossMidnightNamesBothDays() {
+        DeletionFixture f;
+        QVERIFY(f.store.begin("overnight"));
+        QCOMPARE(f.store.timeLabel(), QStringLiteral("Wed 18 Nov 23:30 to Yesterday 00:30"));
     }
 
     void beginRefusesAWorklogThatIsNotShown() {
@@ -101,7 +108,8 @@ private slots:
         QVERIFY(!f.store.canDelete());
         QVERIFY(f.store.error().contains(QStringLiteral("running")));
         QVERIFY(f.store.error().contains(QStringLiteral("Stop the timer")));
-        QCOMPARE(f.store.endLabel(), QStringLiteral("now"));
+        QVERIFY(f.store.timeLabel().endsWith(QStringLiteral(" to now")));
+        QVERIFY(f.store.running());
         QCOMPARE(f.store.durationSeconds(), qint64(0));
         f.store.confirm();
         QCOMPARE(f.gateway.count("deleteWorklog"), 0);
