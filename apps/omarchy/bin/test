@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds and runs the Qt Test binary offscreen.
+# Builds and runs the Qt Test binary offscreen, then the exploratory tools' unit tests.
 # Usage: bin/test [--coverage] [test arguments]
 # With --coverage the tests build with gcov instrumentation in tests/build-coverage, and gcovr prints a line
 # and branch summary for src/. Install gcovr with `pip install gcovr`.
@@ -25,6 +25,7 @@ cd "$build_dir"
 qmake6 "$app_dir/tests/tt-desktop-tests.pro" "${qmake_flags[@]}"
 make -j"$(nproc)"
 QT_QPA_PLATFORM=offscreen ./tt-desktop-tests "$@"
+python3 -m unittest discover -s "$app_dir/e2e" -p '*_test.py'
 if [ "$coverage" = 1 ]; then
     gcovr --root "$app_dir" --object-directory "$build_dir" --filter "$app_dir/src/" --exclude-throw-branches \
         --print-summary
