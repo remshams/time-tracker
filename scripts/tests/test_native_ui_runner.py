@@ -329,6 +329,17 @@ class NativeUIRunnerTests(unittest.TestCase):
         self.assertEqual(report["completed_tests"], 1)
         self.assertEqual(report["unfinished_tests"], ["TimeTrackerUITests.MenuBarUITests testShortcut"])
 
+    def test_timing_report_keeps_a_retry_that_stalls_after_a_failed_first_run(self):
+        log = self.directory / "native-ui.log"
+        log.write_text(
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testShortcut]' started (Iteration 1 of 2).\n"
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testShortcut]' failed (9.000 seconds).\n"
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testShortcut]' started (Iteration 2 of 2).\n"
+        )
+        report = self.runner.summarize(log)
+        self.assertEqual(report["unfinished_tests"], ["TimeTrackerUITests.MenuBarUITests testShortcut"])
+        self.assertEqual(report["passed_on_retry"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
