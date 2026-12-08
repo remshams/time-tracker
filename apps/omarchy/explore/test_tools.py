@@ -147,9 +147,9 @@ APP_DIR = Path(__file__).resolve().parent.parent
 
 
 def imported_modules(folder: Path) -> set[str]:
-    """The top-level names of every module the Python files in `folder` import."""
+    """The top-level names of every module the Python files in and under `folder` import."""
     names = set()
-    for path in folder.glob("*.py"):
+    for path in folder.rglob("*.py"):
         for statement in ast.walk(ast.parse(path.read_text())):
             if isinstance(statement, ast.Import):
                 names |= {alias.name.split(".")[0] for alias in statement.names}
@@ -163,7 +163,11 @@ def own_modules(folder: Path) -> set[str]:
 
 
 class FolderDependencyTests(unittest.TestCase):
-    """e2e/ (the CI suite) and explore/ (the manual tools) both use headless/, but not each other."""
+    """e2e/ (the CI suite) and explore/ (the manual tools) both use headless/, but not each other.
+
+    The tests read import statements only. Running the other folder's scripts as a subprocess, or
+    importing them through importlib, crosses the boundary too; review has to catch that.
+    """
 
     def test_the_e2e_suite_does_not_import_the_exploratory_tools(self) -> None:
         crossing = imported_modules(APP_DIR / "e2e") & own_modules(APP_DIR / "explore")
