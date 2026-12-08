@@ -124,6 +124,12 @@ def alive(pid: int | None) -> bool:
         return False
 
 
+def invoke(session: str, words: list[str]) -> subprocess.CompletedProcess:
+    """Runs one explore.py command for a session in a new process, as replay.py and sweep.py do."""
+    return subprocess.run([sys.executable, str(Path(__file__).resolve()), "--session", session, *words],
+                          capture_output=True, text=True)
+
+
 def kill(pid: int | None) -> None:
     if not alive(pid):
         return
@@ -291,8 +297,6 @@ def seed(session: Session, state: dict, name: str) -> None:
             work(mail, today + (now - today) / 4, 20)
         cli(session, state, "tracking", "start", review, at=now - timedelta(minutes=25))
         cli(session, state, "tasks", "archive", task("Old project"))
-    if name not in ("empty", "workday", "busy"):
-        sys.exit(f"Unknown seed {name!r}; choose empty, workday or busy.")
 
 
 # --- Accessibility --------------------------------------------------------------------------------
@@ -614,7 +618,6 @@ def cmd_app(session: Session, args) -> None:
         kill(state["pids"].get("app"))
     if args.action in ("start", "restart"):
         start_app(session, state, args.faketime if args.faketime is not None else state.get("faketime"))
-    session.save(state)
     pid = state["pids"].get("app")
     print(f"app {'running, pid ' + str(pid) if alive(pid) else 'stopped'}")
 

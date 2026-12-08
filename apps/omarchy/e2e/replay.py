@@ -19,8 +19,7 @@ Besides the explore.py commands, a line can be:
     expect-fail <command>    passes when the command fails
     equal <a> <b>            compares two words after the $ names are filled in
 
-$TODAY and $YESTERDAY hold local dates as YYYY-MM-DD, and $SESSION_DIR is the session's folder.
-$WORKDAY_RUNNING and $WORKDAY_SECOND name the workday seed's running task and the one below it.
+$SESSION_DIR is the session's folder, and $WORKDAY_RUNNING and $WORKDAY_SECOND name the workday seed's running task and the one below it.
 Write the expectations for the correct behaviour: a replay of an open bug fails, and passes once
 the bug is fixed. Every file gets its own session, which goes down at the end even after a failure.
 
@@ -35,21 +34,13 @@ import shlex
 import string
 import subprocess
 import sys
-from datetime import date, timedelta
 from pathlib import Path
 
-from explore import SESSIONS, WORKDAY_RUNNING, WORKDAY_SECOND
-
-EXPLORE = Path(__file__).resolve().parent / "explore.py"
+from explore import SESSIONS, WORKDAY_RUNNING, WORKDAY_SECOND, invoke
 
 
 class Failure(Exception):
     pass
-
-
-def explore(session: str, words: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(EXPLORE), "--session", session, *words], capture_output=True,
-                          text=True)
 
 
 def run_line(session: str, words: list[str], names: dict[str, str]) -> None:
@@ -57,7 +48,7 @@ def run_line(session: str, words: list[str], names: dict[str, str]) -> None:
     if head == "let":
         if len(rest) < 3 or rest[1] != "=":
             raise Failure("write `let NAME = <command>`")
-        result = explore(session, rest[2:])
+        result = invoke(session, rest[2:])
         if result.returncode != 0:
             raise Failure(output(result))
         names[rest[0]] = result.stdout.strip()
@@ -67,12 +58,12 @@ def run_line(session: str, words: list[str], names: dict[str, str]) -> None:
         if rest[0] != rest[1]:
             raise Failure(f"{rest[0]!r} is not {rest[1]!r}")
     elif head == "expect-fail":
-        result = explore(session, rest)
+        result = invoke(session, rest)
         if result.returncode == 0:
             raise Failure(f"expected a failure, got: {result.stdout.strip()}")
     else:
         command = {"expect": ["find"], "expect-gone": ["find", "--gone"]}.get(head, [head])
-        result = explore(session, command + rest)
+        result = invoke(session, command + rest)
         if result.returncode != 0:
             raise Failure(output(result))
 
@@ -84,8 +75,6 @@ def output(result: subprocess.CompletedProcess) -> str:
 def replay(path: Path, keep: bool) -> bool:
     session = f"replay-{path.stem}"
     names = {
-        "TODAY": date.today().isoformat(),
-        "YESTERDAY": (date.today() - timedelta(days=1)).isoformat(),
         "SESSION_DIR": str(SESSIONS / session),
         "WORKDAY_RUNNING": WORKDAY_RUNNING,
         "WORKDAY_SECOND": WORKDAY_SECOND,
@@ -107,7 +96,7 @@ def replay(path: Path, keep: bool) -> bool:
         return True
     finally:
         if not keep:
-            explore(session, ["down"])
+            invoke(session, ["down"])
 
 
 def main() -> None:
