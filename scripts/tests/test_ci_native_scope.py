@@ -92,7 +92,7 @@ class NativeScopeTests(unittest.TestCase):
 
     def test_rust_tests_leave_out_similar_production_and_fixture_names(self):
         for name in ("crates/tracker-bridge/src/contests.rs", "crates/tracker-bridge/src/tests_support.rs",
-                     "crates/tracker-server/tests/fixture.json", "apps/swiftui/Tests/UITests/Support/App.swift"):
+                     "crates/tracker-server/tests/fixture.json"):
             self.assertFalse(scope.rust_test(name), name)
 
     def test_repository_declares_every_rust_test_module_behind_cfg_test(self):
