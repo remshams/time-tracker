@@ -10,6 +10,14 @@
 // Helpers the test files share.
 namespace TestSupport {
 
+// Worklog IDs in the form the core writes. The day grouping and the correction preview run
+// in the core and parse them, so tests that reach the core can't use short names.
+inline const QString w1 = QStringLiteral("00000000-0000-7000-8000-000000000001");
+inline const QString w2 = QStringLiteral("00000000-0000-7000-8000-000000000002");
+inline const QString w3 = QStringLiteral("00000000-0000-7000-8000-000000000003");
+inline const QString w4 = QStringLiteral("00000000-0000-7000-8000-000000000004");
+inline const QString w9 = QStringLiteral("00000000-0000-7000-8000-000000000009");
+
 // A UTC time from "2026-11-10T12:00:00Z" style text.
 inline QDateTime utc(const QString &iso) {
     return QDateTime::fromString(iso, Qt::ISODateWithMs).toUTC();

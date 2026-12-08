@@ -1,139 +1,35 @@
 #include "Features/WorklogHistory/WorklogHistoryStore.h"
 
-#include <algorithm>
-#include <cmath>
-
 #include "Contracts/TrackerGateway.h"
 #include "Features/TaskCatalog/TaskCatalogStore.h"
 #include "Shared/DisplayClock.h"
-#include "Shared/Format.h"
-
-namespace {
-
-// Minutes since local midnight of `day`, clamped to that day.
-double minuteOfDay(const QDateTime &value, const QDate &day) {
-    const QDateTime local = value.toLocalTime();
-    if (local.date() < day) {
-        return 0;
-    }
-    if (local.date() > day) {
-        return 24 * 60;
-    }
-    return local.time().msecsSinceStartOfDay() / 60000.0;
-}
-
-// The smallest hour span the axis shows, so one short worklog doesn't stretch across the row.
-constexpr int minimumAxisHours = 8;
-
-} // namespace
 
 WorklogHistoryStore::WorklogHistoryStore(TrackerGateway *gateway, TaskCatalogStore *catalog, DisplayClock *clock,
                                          QObject *parent)
     : QObject(parent), gateway_(gateway), catalog_(catalog), clock_(clock) {
-    // The timeline updates its rows in place, so unchanged rows keep their delegates.
-    connect(this, &WorklogHistoryStore::daysChanged, this, [this] { timeline_.setDays(days()); });
     connect(catalog_, &TaskCatalogStore::selectionChanged, this, [this] { selectTask(catalog_->selectedTaskId()); });
     connect(clock_, &DisplayClock::ticked, this, [this] {
         // The running bar grows on the axis once a minute; the running row's time ticks in QML.
         const qint64 minute = clock_->now().toSecsSinceEpoch() / 60;
         if (minute != shownMinute_ && !worklogs_.isEmpty() && worklogs_.first().isRunning()) {
             shownMinute_ = minute;
-            emit daysChanged();
+            regroup();
         }
     });
-    connect(clock_, &DisplayClock::dayChanged, this, &WorklogHistoryStore::daysChanged);
+    connect(clock_, &DisplayClock::dayChanged, this, &WorklogHistoryStore::regroup);
 }
 
-QList<WorklogHistoryStore::DaySegment> WorklogHistoryStore::segments() const {
-    const QDateTime now = clock_->now();
-    QList<DaySegment> result;
-    for (const WorklogItem &worklog : worklogs_) {
-        // Invalid data, an end before the start, shows as an empty worklog on its start day.
-        const QDateTime end = std::max(worklog.start, worklog.end.value_or(now));
-        // A worklog that runs past midnight shows on every local day it touches. The loop
-        // walks back from the end, so the first part it keeps is the last one.
-        bool last = true;
-        for (QDate day = end.toLocalTime().date(); day >= worklog.start.toLocalTime().date(); day = day.addDays(-1)) {
-            const QDateTime from = std::max(worklog.start, day.startOfDay());
-            const QDateTime to = std::min(end, day.addDays(1).startOfDay());
-            if (from < to || worklog.start == end) {
-                result.append({&worklog, day, from, to, last});
-                last = false;
-            }
-        }
+void WorklogHistoryStore::regroup() {
+    QString failure;
+    std::optional<WorklogDays> grouped = WorklogDays::group(worklogs_, clock_->now(), hasMore(), &failure);
+    if (!grouped) {
+        // The rows stay in the list; only the timeline can't show them.
+        setError(failure);
     }
-    // Newest day first; within a day, worklogs keep their newest-first order.
-    std::stable_sort(result.begin(), result.end(),
-                     [](const DaySegment &left, const DaySegment &right) { return left.day > right.day; });
-    return result;
-}
-
-QList<TimelineDay> WorklogHistoryStore::days() const {
-    const QDate today = clock_->now().toLocalTime().date();
-    const QList<DaySegment> parts = segments();
-    const auto [startHour, endHour] = axisHours(parts);
-    const double axisStart = startHour * 60.0;
-    const double axisSpan = (endHour - startHour) * 60.0;
-    QList<TimelineDay> result;
-    for (const DaySegment &part : parts) {
-        if (result.isEmpty() || result.last().date != part.day) {
-            TimelineDay day;
-            day.date = part.day;
-            day.label = Format::dayLabel(part.day, today);
-            result.append(day);
-        }
-        TimelineDay &day = result.last();
-        const qint64 seconds = qMax<qint64>(0, part.from.secsTo(part.to));
-        day.totalSeconds += seconds;
-        const bool running = part.worklog->isRunning() && part.last;
-        const qint64 offset = part.worklog->start.secsTo(part.from);
-        if (running) {
-            day.runningWorklogId = part.worklog->id;
-            day.runningSeconds = seconds;
-            day.runningOffset = offset;
-        }
-        const bool endsAtMidnight = part.to == part.day.addDays(1).startOfDay();
-        const QString endLabel = running          ? tr("now")
-                                 : endsAtMidnight ? QStringLiteral("24:00")
-                                                  : Format::clockTime(part.to);
-        day.entries.append({
-            .worklogId = part.worklog->id,
-            .rowKey = part.worklog->id + QLatin1Char('@') + part.day.toString(Qt::ISODate),
-            .running = running,
-            .worklogRunning = part.worklog->isRunning(),
-            .startLabel = Format::clockTime(part.from),
-            .endLabel = endLabel,
-            .seconds = seconds,
-            .runningOffset = offset,
-            .from = qBound(0.0, (minuteOfDay(part.from, part.day) - axisStart) / axisSpan, 1.0),
-            .to = qBound(0.0, (minuteOfDay(part.to, part.day) - axisStart) / axisSpan, 1.0),
-        });
-    }
-    return result;
-}
-
-std::pair<int, int> WorklogHistoryStore::axisHours(const QList<DaySegment> &parts) {
-    if (parts.isEmpty()) {
-        return {8, 18};
-    }
-    int earliest = 23;
-    int latest = 1;
-    for (const DaySegment &part : parts) {
-        earliest = qMin(earliest, static_cast<int>(minuteOfDay(part.from, part.day)) / 60);
-        latest = qMax(latest, static_cast<int>(std::ceil(minuteOfDay(part.to, part.day) / 60.0)));
-    }
-    // Widen short spans to the minimum, first to later hours, then to earlier ones.
-    const int end = qMin(24, qMax(latest, earliest + minimumAxisHours));
-    const int start = qMax(0, qMin(earliest, end - minimumAxisHours));
-    return {start, end};
-}
-
-int WorklogHistoryStore::axisStartHour() const {
-    return axisHours(segments()).first;
-}
-
-int WorklogHistoryStore::axisEndHour() const {
-    return axisHours(segments()).second;
+    days_ = grouped.value_or(WorklogDays());
+    // The timeline updates its rows in place, so unchanged rows keep their delegates.
+    timeline_.setDays(days_.days);
+    emit daysChanged();
 }
 
 std::optional<WorklogItem> WorklogHistoryStore::worklog(const QString &worklogId) const {
@@ -172,7 +68,7 @@ void WorklogHistoryStore::clear() {
     setLoading(false);
     setError(QString());
     emit rowsChanged();
-    emit daysChanged();
+    regroup();
 }
 
 void WorklogHistoryStore::selectTask(const QString &taskId) {
@@ -203,7 +99,7 @@ void WorklogHistoryStore::request(const QString &cursor) {
         nextCursor_ = page->nextCursor;
         loaded_ = true;
         emit rowsChanged();
-        emit daysChanged();
+        regroup();
     }));
 }
 

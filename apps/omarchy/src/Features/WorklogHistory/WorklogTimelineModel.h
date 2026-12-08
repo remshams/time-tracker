@@ -30,7 +30,8 @@ struct TimelineEntry {
 struct TimelineDay {
     QDate date;
     QString label;
-    qint64 totalSeconds = 0;
+    // Hidden on the oldest day while older worklogs are not loaded, because it would be partial.
+    std::optional<qint64> totalSeconds;
     // The running part of the day, which QML keeps current between updates.
     QString runningWorklogId;
     qint64 runningSeconds = 0;
