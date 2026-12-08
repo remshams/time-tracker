@@ -15,5 +15,8 @@ expect --role "menu item" --name Rename
 key Escape
 expect-gone --role "menu item" --name Rename
 shot $SESSION_DIR/selftest.png
-# The fence: no address outside loopback is reachable.
-expect-fail exec curl --silent --max-time 3 http://1.1.1.1
+# The fence: no address outside loopback is reachable. curl exits with 7 when it can't connect.
+let IPV4 = exec sh -c "curl --silent --max-time 3 http://1.1.1.1; echo $?"
+equal $IPV4 7
+let IPV6 = exec sh -c "curl --silent --max-time 3 http://[2606:4700:4700::1111]; echo $?"
+equal $IPV6 7

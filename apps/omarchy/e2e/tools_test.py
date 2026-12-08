@@ -85,6 +85,47 @@ class ReplayTests(unittest.TestCase):
                 self.assertFalse(replay.replay(path, keep=False))
             self.assertEqual(run.call_args_list[-1], mock.call("replay-fails", ["down"]))
 
+    def test_expect_fail_passes_when_the_command_fails(self) -> None:
+        failed = mock.Mock(returncode=1, stdout="", stderr="Timed out")
+        with mock.patch.object(replay, "invoke", return_value=failed):
+            replay.run_line("s", ["expect-fail", "find", "--name", "Gone"], {})
+
+    def test_expect_fail_does_not_pass_on_a_usage_error(self) -> None:
+        misspelt = mock.Mock(returncode=replay.USAGE_ERROR, stdout="", stderr="invalid choice: 'fnd'")
+        with mock.patch.object(replay, "invoke", return_value=misspelt), self.assertRaises(replay.Failure):
+            replay.run_line("s", ["expect-fail", "fnd", "--name", "Gone"], {})
+
+    def test_an_unclosed_quote_fails_the_file_and_names_the_line(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "quote.replay"
+            path.write_text('up --seed empty\nfind --name "Code review\n')
+            out = io.StringIO()
+            done = mock.Mock(returncode=0, stdout="", stderr="")
+            with mock.patch.object(replay, "invoke", return_value=done), contextlib.redirect_stdout(out):
+                self.assertFalse(replay.replay(path, keep=False))
+            self.assertIn(f"FAIL {path}:2", out.getvalue())
+
+    def test_a_first_command_that_only_starts_with_up_is_not_up(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "update.replay"
+            path.write_text("update --seed empty\n")
+            with mock.patch.object(replay, "invoke") as run, contextlib.redirect_stdout(io.StringIO()):
+                self.assertFalse(replay.replay(path, keep=False))
+            run.assert_not_called()
+
+
+class SweepTests(unittest.TestCase):
+    def test_digits_are_masked_so_a_ticking_timer_compares_equal(self) -> None:
+        self.assertEqual(sweep.without_digits("Code review 0:25:13"), sweep.without_digits("Code review 0:25:14"))
+        self.assertNotEqual(sweep.without_digits("Code review"), sweep.without_digits("Support inbox"))
+
+    def test_a_state_without_footer_hints_is_a_fault(self) -> None:
+        session = mock.Mock()
+        session.nodes.return_value = [node(0, "frame"), node(1, "label", "Today")]
+        faults = sweep.check_hints(session, "task list", [])
+        self.assertEqual([fault["where"] for fault in faults], ["task list"])
+        self.assertIn("no footer hint", faults[0]["fault"])
+
 
 if __name__ == "__main__":
     unittest.main()

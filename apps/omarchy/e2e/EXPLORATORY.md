@@ -52,8 +52,8 @@ $E --session a find --role text --name "Task name" --field text            # pri
 $E --session a tree --json --all          # one JSON object per node, hidden ones too, with extents
 $E --session a click --role "list item" --contains "Code review" --button right   # or --double
 $E --session a shot /path/to/shot.png     # look at it with your image reader
-$E --session a cli tasks list             # tt-cli against the same data; `cli worklogs list --task <id>`
-$E --session a cli --field data.id tasks create "Spike"   # print one field of the JSON; fails if tt-cli does
+$E --session a cli tasks list             # tt-cli against the same data; fails when tt-cli does
+$E --session a cli --field data.id tasks create "Spike"   # print one field of the JSON
 $E --session a cli tracking start <task-id> --at 2026-12-08T09:00:00Z   # act as another client; --at goes after the subcommand
 $E --session a server stop|start          # only in --server sessions: an outage
 $E --session a app restart                # tt-desktop again with the same data and settings
@@ -62,7 +62,7 @@ $E --session a down
 ```
 
 Seeds: `empty`; `workday` (4 active tasks, one archived, worklogs yesterday and today, one across
-midnight, Code review running for 25 minutes); `busy` (workday plus 40 long-named tasks, a Unicode name,
+the midnight before yesterday, Code review running for 25 minutes); `busy` (workday plus 40 long-named tasks, a Unicode name,
 and a task with 42 worklogs over 14 days). Key names follow xkb: `space`, `Return`, `Escape`, `Tab`,
 `BackSpace`, `Delete`, `slash`, `comma`, `question`, `Up`, `Down`.
 

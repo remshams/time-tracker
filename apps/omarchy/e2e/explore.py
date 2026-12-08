@@ -24,6 +24,7 @@ Run `explore.py --help` for every command. Build first: `apps/omarchy/bin/build`
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -51,7 +52,7 @@ WORKDAY_SECOND = "Support inbox"
 # Variables from the user's desktop that must never reach the session.
 LEAKY = ("WAYLAND_DISPLAY", "DISPLAY", "HYPRLAND_INSTANCE_SIGNATURE", "SWAYSOCK", "DBUS_SESSION_BUS_ADDRESS",
          "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "AT_SPI_BUS_ADDRESS", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-         "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR")
+         "XDG_STATE_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "WAYLAND_SOCKET", "NIRI_SOCKET", "SSH_AUTH_SOCK")
 
 
 class Session:
@@ -134,12 +135,13 @@ def invoke(session: str, words: list[str]) -> subprocess.CompletedProcess:
 def kill(pid: int | None) -> None:
     if not alive(pid):
         return
-    os.kill(pid, signal.SIGTERM)
-    for _ in range(50):
-        if not alive(pid):
-            return
-        time.sleep(0.1)
-    os.kill(pid, signal.SIGKILL)
+    with contextlib.suppress(ProcessLookupError):  # It may exit between the check and the signal.
+        os.kill(pid, signal.SIGTERM)
+        for _ in range(50):
+            if not alive(pid):
+                return
+            time.sleep(0.1)
+        os.kill(pid, signal.SIGKILL)
 
 
 # --- Inside the namespace -------------------------------------------------------------------------
@@ -293,10 +295,11 @@ def seed(session: Session, state: dict, name: str) -> None:
         review, mail, migration, idea = (task(n) for n in (WORKDAY_RUNNING, WORKDAY_SECOND,
                                                            "Database migration", "Forgotten idea"))
         yesterday = today - timedelta(days=1)
+        # Across midnight, so one worklog belongs to two days. It ends yesterday, so the running
+        # worklog can't overlap it shortly after midnight.
+        work(migration, (yesterday - timedelta(days=1)).replace(hour=23, minute=30), 60)
         work(migration, yesterday.replace(hour=9), 90)
         work(review, yesterday.replace(hour=13), 45)
-        # Across midnight, so one worklog belongs to two days.
-        work(migration, yesterday.replace(hour=23, minute=30), 60)
         if now - today > timedelta(hours=2):
             work(mail, today + (now - today) / 4, 20)
         cli(session, state, "tracking", "start", review, at=now - timedelta(minutes=25))
@@ -416,17 +419,23 @@ def cmd_up(session: Session, args) -> None:
     # Saved before the waits, so `down` can stop the holder when one of them times out.
     state["holder"] = holder.pid
     session.save(state)
-    wait_for(lambda: (session.runtime / "bus").exists(), "the session bus")
-    # The holder is `sh` until it execs; wait for the inner dbus-daemon to own the pid.
-    wait_for(lambda: Path(f"/proc/{holder.pid}/comm").read_text().strip() == "dbus-daemon", "the namespace")
-    argv = ["--session", session.root.name, "_boot"] + (["--seed", args.seed] if args.seed else [])
-    if args.faketime:
-        argv += ["--faketime", args.faketime]
-    booted = subprocess.run(inside_command(holder.pid, argv), env=dict(os.environ, TT_EXPLORE_INSIDE="1"))
-    if booted.returncode != 0:
-        args.keep = True
-        cmd_down(session, args)
-        sys.exit(f"The session failed to start; logs stay in {session.logs}.")
+    try:
+        wait_for(lambda: (session.runtime / "bus").exists(), "the session bus")
+        # The holder is `sh` until it execs; wait for the inner dbus-daemon to own the pid.
+        wait_for(lambda: Path(f"/proc/{holder.pid}/comm").read_text().strip() == "dbus-daemon", "the namespace")
+    except SystemExit as error:
+        failed = str(error)
+    else:
+        argv = ["--session", session.root.name, "_boot"] + (["--seed", args.seed] if args.seed else [])
+        if args.faketime:
+            argv += ["--faketime", args.faketime]
+        booted = subprocess.run(inside_command(holder.pid, argv), env=dict(os.environ, TT_EXPLORE_INSIDE="1"))
+        if booted.returncode == 0:
+            return
+        failed = "The session failed to start"
+    args.keep = True
+    cmd_down(session, args)
+    sys.exit(f"{failed}; logs stay in {session.logs}.")
 
 
 def cmd_boot(session: Session, args) -> None:
@@ -590,7 +599,7 @@ def cmd_shot(session: Session, args) -> None:
 
 def cmd_cli(session: Session, args) -> None:
     payload = cli(session, session.state(), *args.args, check=False)
-    if args.field is not None and not payload.get("ok"):
+    if not payload.get("ok"):
         sys.exit(f"tt-cli {' '.join(args.args)} failed: {json.dumps(payload)}")
     print_field(payload, args.field)
 
@@ -618,11 +627,16 @@ def cmd_app(session: Session, args) -> None:
 
 
 def cmd_log(session: Session, args) -> None:
-    lines = (session.logs / f"{args.which}.log").read_text(errors="replace").splitlines()
+    log = session.logs / f"{args.which}.log"
+    if not log.exists():
+        sys.exit(f"This session has no {args.which} log.")
+    lines = log.read_text(errors="replace").splitlines()
     print("\n".join(lines[-args.lines:]))
 
 
 def cmd_exec(session: Session, args) -> None:
+    if not args.argv:
+        sys.exit("exec needs a command.")
     sys.exit(subprocess.run(args.argv, env=session.env()).returncode)
 
 
