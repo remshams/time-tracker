@@ -11,7 +11,7 @@
 
 namespace {
 
-using TestSupport::utc;
+using namespace TestSupport;
 
 // The test binary runs one hour ahead of UTC, so these are 09:00:30 and 10:30:45 local.
 const QString startText = QStringLiteral("2026-11-20T08:00:30.250Z");
@@ -28,13 +28,13 @@ struct SplitFixture : WorklogFixture {
     WorklogSplitStore store{&gateway, &history, &clock};
 
     SplitFixture()
-        : SplitFixture(QList<QJsonObject>{WorklogFixture::worklog("w1", startText, endText),
-                                          WorklogFixture::worklog("w2", startText)}) {}
+        : SplitFixture(QList<QJsonObject>{WorklogFixture::worklog(w1, startText, endText),
+                                          WorklogFixture::worklog(w2, startText)}) {}
 
     explicit SplitFixture(const QList<QJsonObject> &worklogs) { showHistory(worklogs); }
 
     // Opens a worklog, turns the move on and answers the destination search.
-    void openWithDestinations(const QString &worklogId = QStringLiteral("w1")) {
+    void openWithDestinations(const QString &worklogId = w1) {
         QVERIFY(store.begin(worklogId));
         store.setMoving(true);
         QVERIFY(gateway.respond("moveCandidates", betaAndGamma()));
@@ -43,7 +43,7 @@ struct SplitFixture : WorklogFixture {
 
 // A fixture whose only worklog is `w1`; an empty `end` is a running one.
 QList<QJsonObject> only(const QString &start, const QString &end = QString()) {
-    return {WorklogFixture::worklog("w1", start, end)};
+    return {WorklogFixture::worklog(w1, start, end)};
 }
 
 } // namespace
@@ -56,7 +56,7 @@ private slots:
         SplitFixture f;
         QSignalSpy begun(&f.store, &WorklogSplitStore::begun);
 
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         QCOMPARE(begun.count(), 1);
         QCOMPARE(f.store.sourceTaskId(), QStringLiteral("task-a"));
@@ -81,7 +81,7 @@ private slots:
 
     void theDestinationSearchStartsWhenTheMoveTurnsOn() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         QCOMPARE(f.gateway.count("moveCandidates"), 0);
         QVERIFY(!f.store.destination()->searching());
 
@@ -98,7 +98,7 @@ private slots:
 
     void turningTheMoveOffDropsTheSearch() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         f.store.setMoving(true);
 
         f.store.setMoving(false);
@@ -114,7 +114,7 @@ private slots:
 
     void aDialogWithoutAMoveNeverAsksTheCore() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         f.store.setSplitTime("09:30");
         f.store.setMovedHalf("earlier");
         f.store.split();
@@ -147,7 +147,7 @@ private slots:
 
     void thePreviewShowsBothHalvesWithTheirDurations() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         QCOMPARE(f.store.earlierRange(), QStringLiteral("09:00 to 09:46"));
         QCOMPARE(f.store.laterRange(), QStringLiteral("09:46 to 10:30"));
@@ -193,7 +193,7 @@ private slots:
         QFETCH(bool, splittable);
         SplitFixture f(only(start, end));
 
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         QCOMPARE(f.store.splitAt(), utc(offered));
         QCOMPARE(f.store.valid(), splittable);
@@ -221,7 +221,7 @@ private slots:
         QFETCH(bool, inside);
         // 09:00 to 10:00 local.
         SplitFixture f(only("2026-11-20T08:00:00.000Z", "2026-11-20T09:00:00.000Z"));
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         f.store.setSplitTime(time);
 
@@ -236,7 +236,7 @@ private slots:
 
     void secondsOfTheWorklogCountAtTheBoundaries() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         // The worklog starts at 09:00:30, so 09:00 is before it and 10:30 is inside it.
         f.store.setSplitTime("09:00");
@@ -250,7 +250,7 @@ private slots:
 
     void unreadableTimesBlockTheSplitAndExplain() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         const QStringList badTimes = {"", "9", "9:61", "24:00", "0930"};
         for (const QString &time : badTimes) {
@@ -275,7 +275,7 @@ private slots:
     void aWorklogAcrossMidnightAsksForTheDate() {
         // 23:00 on the 19th to 02:00 on the 20th, local.
         SplitFixture f(only("2026-11-19T22:00:00.000Z", "2026-11-20T01:00:00.000Z"));
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         QVERIFY(f.store.needsDate());
         QCOMPARE(f.store.splitDate(), QStringLiteral("2026-11-20"));
@@ -301,7 +301,7 @@ private slots:
     void aWorklogThatEndsAtMidnightNeedsNoDate() {
         // 23:00 to 24:00 on the 19th, local.
         SplitFixture f(only("2026-11-19T22:00:00.000Z", "2026-11-19T23:00:00.000Z"));
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         QVERIFY(!f.store.needsDate());
         QCOMPARE(f.store.splitDate(), QStringLiteral("2026-11-19"));
@@ -320,7 +320,7 @@ private slots:
         // Both times are in the second 02:00 hour of the night the clocks go back.
         SplitFixture f(only("2026-10-25T01:10:00.000Z", "2026-10-25T01:50:00.000Z"));
 
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         QCOMPARE(f.store.splitTime(), QStringLiteral("02:30"));
         QCOMPARE(f.store.splitAt(), utc("2026-10-25T01:30:00.000Z"));
@@ -340,7 +340,7 @@ private slots:
         });
         // 01:00 to 05:00 local on the night the clocks jump from 02:00 to 03:00.
         SplitFixture f(only("2026-03-29T00:00:00.000Z", "2026-03-29T03:00:00.000Z"));
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         QVERIFY(!f.store.needsDate());
 
         f.store.setSplitTime("02:30");
@@ -361,7 +361,7 @@ private slots:
         SplitFixture f;
         f.now = utc("2026-11-20T12:00:20.000Z");
 
-        QVERIFY(f.store.begin("w2"));
+        QVERIFY(f.store.begin(w2));
 
         QVERIFY(f.store.running());
         QVERIFY(!f.store.end().isValid());
@@ -378,7 +378,7 @@ private slots:
     void atAnExactMinuteTheRunningWorklogOffersTheOneBefore() {
         SplitFixture f; // Now is 12:00:00 UTC.
 
-        QVERIFY(f.store.begin("w2"));
+        QVERIFY(f.store.begin(w2));
 
         QCOMPARE(f.store.splitTime(), QStringLiteral("12:59"));
         QVERIFY(f.store.valid());
@@ -387,7 +387,7 @@ private slots:
     void aRunningWorklogThatJustStartedOffersTheFirstMinuteAfterTheStart() {
         SplitFixture f(only("2026-11-20T11:59:30.000Z"));
         f.now = utc("2026-11-20T11:59:40.000Z");
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         QCOMPARE(f.store.splitTime(), QStringLiteral("13:00"));
         QVERIFY(!f.store.valid());
@@ -414,7 +414,7 @@ private slots:
     void aRunningPreviewFollowsTheClockAndACompletedOneDoesNot() {
         SplitFixture f;
         f.now = utc("2026-11-20T12:00:20.000Z");
-        QVERIFY(f.store.begin("w2"));
+        QVERIFY(f.store.begin(w2));
         f.store.setSplitTime("13:01");
         QVERIFY(!f.store.canSplit());
         QSignalSpy preview(&f.store, &WorklogSplitStore::previewChanged);
@@ -433,7 +433,7 @@ private slots:
         f.clock.tick();
         QCOMPARE(preview.count(), 0);
 
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         preview.clear();
         f.clock.tick();
         QCOMPARE(preview.count(), 0);
@@ -441,7 +441,7 @@ private slots:
 
     void theChosenHalfMovesToTheDestination() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         QSignalSpy moveChanged(&f.store, &WorklogSplitStore::moveChanged);
 
         f.store.setMoving(true);
@@ -473,7 +473,7 @@ private slots:
 
     void aMovingSplitWaitsForADestination() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         QSignalSpy canSplitChanged(&f.store, &WorklogSplitStore::canSplitChanged);
 
         f.store.setMoving(true);
@@ -502,7 +502,7 @@ private slots:
 
     void aFailedSearchBlocksOnlyAMovingSplit() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         f.store.setMoving(true);
 
         f.gateway.respond("moveCandidates", BridgeReply::failure("The tracker is unavailable"));
@@ -518,7 +518,7 @@ private slots:
 
     void aNewSearchClearsTheOldSearchError() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         f.store.setMoving(true);
         f.gateway.respond("moveCandidates", BridgeReply::failure("The tracker is unavailable"));
         QCOMPARE(f.store.error(), QStringLiteral("The tracker is unavailable"));
@@ -533,7 +533,7 @@ private slots:
 
     void splitSendsTheReviewedWorklogAndTheTimeAndSucceeds() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         QSignalSpy completed(&f.store, &WorklogSplitStore::splitCompleted);
         QSignalSpy refresh(&f.store, &WorklogSplitStore::refreshRequested);
         QSignalSpy pendingChanged(&f.store, &WorklogSplitStore::pendingChanged);
@@ -541,7 +541,7 @@ private slots:
         f.store.split();
 
         QCOMPARE(f.gateway.lastArgs("splitWorklog"),
-                 (QStringList{"w1", "task-a", startText, endText, "2026-11-20T08:46:00.000Z", QString(), QString(),
+                 (QStringList{w1, "task-a", startText, endText, "2026-11-20T08:46:00.000Z", QString(), QString(),
                               "2026-11-20T12:00:00.000Z"}));
         QVERIFY(f.store.pending());
         QVERIFY(!f.store.canSplit());
@@ -561,7 +561,7 @@ private slots:
 
     void aTypedTimeIsSent() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         f.store.setSplitTime("09:30");
         f.store.split();
@@ -602,12 +602,12 @@ private slots:
     void aRunningWorklogSplitsWithAnEmptyExpectedEnd() {
         SplitFixture f;
         f.now = utc("2026-11-20T12:00:20.000Z");
-        QVERIFY(f.store.begin("w2"));
+        QVERIFY(f.store.begin(w2));
 
         f.store.split();
 
         QCOMPARE(f.gateway.lastArgs("splitWorklog"),
-                 (QStringList{"w2", "task-a", startText, QString(), "2026-11-20T12:00:00.000Z", QString(), QString(),
+                 (QStringList{w2, "task-a", startText, QString(), "2026-11-20T12:00:00.000Z", QString(), QString(),
                               "2026-11-20T12:00:20.000Z"}));
     }
 
@@ -653,7 +653,7 @@ private slots:
         f.store.split();
         QVERIFY(f.store.error().isEmpty());
         QCOMPARE(f.gateway.count("splitWorklog"), 2);
-        QCOMPARE(f.gateway.lastArgs("splitWorklog").mid(0, 4), (QStringList{"w1", "task-a", startText, endText}));
+        QCOMPARE(f.gateway.lastArgs("splitWorklog").mid(0, 4), (QStringList{w1, "task-a", startText, endText}));
     }
 
     void everyEditOfTheDraftClearsTheOldError_data() {
@@ -734,7 +734,7 @@ private slots:
 
     void anUncertainSplitSaysItCouldNotBeConfirmed() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         QSignalSpy refresh(&f.store, &WorklogSplitStore::refreshRequested);
 
         f.store.split();
@@ -748,7 +748,7 @@ private slots:
 
     void cancellingDropsTheSearchAndSendsNothing() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         f.store.cancel();
         f.gateway.respond("moveCandidates", betaAndGamma());
@@ -761,7 +761,7 @@ private slots:
 
     void cancellingAnOpenSplitOnlyRefreshes() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         QSignalSpy completed(&f.store, &WorklogSplitStore::splitCompleted);
         QSignalSpy refresh(&f.store, &WorklogSplitStore::refreshRequested);
         f.store.split();
@@ -776,11 +776,11 @@ private slots:
 
     void aNewDialogIgnoresTheAnswerOfAnOlderSplit() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         f.store.split();
         QVERIFY(f.store.pending());
 
-        QVERIFY(f.store.begin("w2"));
+        QVERIFY(f.store.begin(w2));
 
         QVERIFY(!f.store.pending());
         QSignalSpy completed(&f.store, &WorklogSplitStore::splitCompleted);
@@ -803,7 +803,7 @@ private slots:
         f.gateway.respond("splitWorklog", BridgeReply::failure("Conflict"));
         QVERIFY(!f.store.error().isEmpty());
 
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         QVERIFY(f.store.error().isEmpty());
         QCOMPARE(f.store.splitTime(), QStringLiteral("09:46"));
@@ -816,7 +816,7 @@ private slots:
 
     void settingTheShownValuesEmitsNothing() {
         SplitFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         QSignalSpy fields(&f.store, &WorklogSplitStore::fieldsChanged);
         QSignalSpy moveChanged(&f.store, &WorklogSplitStore::moveChanged);
 
@@ -834,7 +834,7 @@ private slots:
     void answersAfterTheStoreIsGoneAreDropped() {
         SplitFixture f;
         auto *store = new WorklogSplitStore(&f.gateway, &f.history, &f.clock);
-        QVERIFY(store->begin("w1"));
+        QVERIFY(store->begin(w1));
         store->setMoving(true);
         f.gateway.respond("moveCandidates", betaAndGamma());
         store->split();

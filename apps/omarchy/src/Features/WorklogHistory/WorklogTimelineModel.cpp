@@ -51,7 +51,7 @@ QVariant WorklogTimelineModel::value(const TimelineRow &row, int role) const {
         case LabelRole:
             return row.day.label;
         case TotalSecondsRole:
-            return row.day.totalSeconds;
+            return row.day.totalSeconds ? QVariant(*row.day.totalSeconds) : QVariant();
         case RunningWorklogIdRole:
             return row.day.runningWorklogId;
         case RunningSecondsRole:

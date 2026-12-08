@@ -5,6 +5,7 @@
 
 #include "Contracts/BridgeReply.h"
 #include "Contracts/Models.h"
+#include "Features/WorklogHistory/WorklogDays.h"
 #include "Features/WorklogHistory/WorklogTimelineModel.h"
 #include "Shared/LatestRequest.h"
 
@@ -13,8 +14,8 @@ class TaskCatalogStore;
 class TrackerGateway;
 
 // The selected task's worklogs, newest first, loaded one page of up to 50 at a time and
-// grouped by local day for the timeline. A task change drops the previous task's rows;
-// a reload of the same task keeps the shown rows until the new page arrives.
+// grouped by local day for the timeline. The Rust core does the grouping (ADR 0049). A task change drops the previous
+// task's rows; a reload of the same task keeps the shown rows until the new page arrives.
 class WorklogHistoryStore : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
@@ -36,10 +37,10 @@ public:
     bool hasMore() const { return !nextCursor_.isEmpty(); }
     int count() const { return static_cast<int>(worklogs_.size()); }
     // The worklogs grouped by local day, newest first. The timeline model shows them.
-    QList<TimelineDay> days() const;
+    QList<TimelineDay> days() const { return days_.days; }
     WorklogTimelineModel *timeline() { return &timeline_; }
-    int axisStartHour() const;
-    int axisEndHour() const;
+    int axisStartHour() const { return days_.axisStartHour; }
+    int axisEndHour() const { return days_.axisEndHour; }
 
     const QList<WorklogItem> &worklogs() const { return worklogs_; }
     std::optional<WorklogItem> worklog(const QString &worklogId) const;
@@ -56,17 +57,8 @@ signals:
     void daysChanged();
 
 private:
-    // The part of one worklog that falls on one local day.
-    struct DaySegment {
-        const WorklogItem *worklog;
-        QDate day;
-        QDateTime from;
-        QDateTime to;
-        bool last; // The part on the day the worklog ends, or runs now.
-    };
-    QList<DaySegment> segments() const;
-    static std::pair<int, int> axisHours(const QList<DaySegment> &parts);
-
+    // Groups the worklogs again and announces the new days.
+    void regroup();
     void selectTask(const QString &taskId);
     void request(const QString &cursor);
     void setLoading(bool loading);
@@ -84,5 +76,6 @@ private:
     // A new page request or a clear drops the answer to the previous one.
     LatestRequest<BridgeReply> page_;
     qint64 shownMinute_ = -1;
+    WorklogDays days_;
     WorklogTimelineModel timeline_;
 };

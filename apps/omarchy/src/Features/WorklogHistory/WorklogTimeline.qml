@@ -104,6 +104,8 @@ Item {
                         }
                         Duration {
                             Layout.rightMargin: Tokens.spacing.xLarge
+                            // The oldest day has no total while older worklogs are not loaded.
+                            visible: dayHeader.totalSeconds !== undefined
                             seconds: {
                                 // Only the day that holds the running worklog ticks, and only while it still runs.
                                 if (dayHeader.runningWorklogId.length === 0 || dayHeader.runningWorklogId !== tracking.runningWorklogId)

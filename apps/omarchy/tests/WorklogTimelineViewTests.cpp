@@ -13,6 +13,8 @@
 #include "TestRegistry.h"
 #include "WorklogFixture.h"
 
+using namespace TestSupport;
+
 namespace {
 
 // The delegate item whose `rowKey` is `key`, searched through the visual tree.
@@ -52,8 +54,8 @@ private slots:
         Format format;
         QTemporaryDir state;
         Theme theme(state.path(), 4);
-        f.showHistory({WorklogFixture::worklog("w2", "2026-11-20T11:00:00.000Z"),
-                       WorklogFixture::worklog("w1", "2026-11-20T08:00:00.000Z", "2026-11-20T09:00:00.000Z")});
+        f.showHistory({WorklogFixture::worklog(w2, "2026-11-20T11:00:00.000Z"),
+                       WorklogFixture::worklog(w1, "2026-11-20T08:00:00.000Z", "2026-11-20T09:00:00.000Z")});
 
         QQmlEngine engine;
         engine.rootContext()->setContextProperty(QStringLiteral("theme"), &theme);
@@ -72,9 +74,9 @@ private slots:
         timeline->setSize(QSizeF(800, 600));
         window.show();
 
-        QTRY_VERIFY(rowItem(timeline, QStringLiteral("w1@2026-11-20")));
-        const QPointer<QQuickItem> closed = rowItem(timeline, QStringLiteral("w1@2026-11-20"));
-        const QPointer<QQuickItem> running = rowItem(timeline, QStringLiteral("w2@2026-11-20"));
+        QTRY_VERIFY(rowItem(timeline, w1 + QStringLiteral("@2026-11-20")));
+        const QPointer<QQuickItem> closed = rowItem(timeline, w1 + QStringLiteral("@2026-11-20"));
+        const QPointer<QQuickItem> running = rowItem(timeline, w2 + QStringLiteral("@2026-11-20"));
         QVERIFY(running);
         const QPointer<QObject> menu = menuOf(closed);
         QVERIFY(menu);
@@ -91,7 +93,7 @@ private slots:
         QVERIFY(closed);
         QVERIFY(menu);
         QVERIFY(menu->property("opened").toBool());
-        QCOMPARE(rowItem(timeline, QStringLiteral("w1@2026-11-20")), closed.data());
+        QCOMPARE(rowItem(timeline, w1 + QStringLiteral("@2026-11-20")), closed.data());
         // The running row is the same delegate with the new end.
         QVERIFY(running);
         QVERIFY(running->property("to").toDouble() > runningEnd);

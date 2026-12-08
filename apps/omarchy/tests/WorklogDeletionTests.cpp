@@ -7,6 +7,8 @@
 #include "TestRegistry.h"
 #include "WorklogFixture.h"
 
+using namespace TestSupport;
+
 namespace {
 
 const QString startText = QStringLiteral("2026-11-20T08:00:30.250Z"); // 09:00 in Berlin
@@ -16,7 +18,7 @@ struct DeletionFixture : WorklogFixture {
     WorklogDeletionStore store{&gateway, &history, &clock};
 
     DeletionFixture() {
-        showHistory({WorklogFixture::worklog("w1", startText, endText),
+        showHistory({WorklogFixture::worklog(w1, startText, endText),
                      WorklogFixture::worklog("running", "2026-11-20T10:00:00.000Z"),
                      WorklogFixture::worklog("yesterday", "2026-11-19T08:00:00.000Z", "2026-11-19T09:00:00.000Z"),
                      WorklogFixture::worklog("older", "2026-11-02T08:00:00.000Z", "2026-11-02T09:00:00.000Z")});
@@ -54,7 +56,7 @@ private slots:
         QSignalSpy begun(&f.store, &WorklogDeletionStore::begun);
         QSignalSpy canDeleteChanged(&f.store, &WorklogDeletionStore::canDeleteChanged);
 
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         QCOMPARE(begun.count(), 1);
         QCOMPARE(f.store.taskId(), QStringLiteral("task-a"));
@@ -107,7 +109,7 @@ private slots:
 
     void confirmSendsTheOriginalTaskAndTimestampsAndSucceeds() {
         DeletionFixture f;
-        f.store.begin("w1");
+        f.store.begin(w1);
         QSignalSpy deleted(&f.store, &WorklogDeletionStore::deleted);
         QSignalSpy refresh(&f.store, &WorklogDeletionStore::refreshRequested);
         QSignalSpy pendingChanged(&f.store, &WorklogDeletionStore::pendingChanged);
@@ -115,7 +117,7 @@ private slots:
 
         f.store.confirm();
 
-        QCOMPARE(f.gateway.lastArgs("deleteWorklog"), (QStringList{"w1", "task-a", startText, endText}));
+        QCOMPARE(f.gateway.lastArgs("deleteWorklog"), (QStringList{w1, "task-a", startText, endText}));
         QVERIFY(f.store.pending());
         QVERIFY(!f.store.canDelete());
         QCOMPARE(pendingChanged.count(), 1);
@@ -135,7 +137,7 @@ private slots:
 
     void aRefusedDeletionShowsTheServersMessageAndMayBeRepeated() {
         DeletionFixture f;
-        f.store.begin("w1");
+        f.store.begin(w1);
         QSignalSpy deleted(&f.store, &WorklogDeletionStore::deleted);
         QSignalSpy refresh(&f.store, &WorklogDeletionStore::refreshRequested);
 
@@ -155,7 +157,7 @@ private slots:
 
     void anUncertainDeletionSaysItCouldNotBeConfirmed() {
         DeletionFixture f;
-        f.store.begin("w1");
+        f.store.begin(w1);
         QSignalSpy refresh(&f.store, &WorklogDeletionStore::refreshRequested);
 
         f.store.confirm();
@@ -169,7 +171,7 @@ private slots:
 
     void cancellingBlocksTheDeletion() {
         DeletionFixture f;
-        f.store.begin("w1");
+        f.store.begin(w1);
 
         f.store.cancel();
 
@@ -180,7 +182,7 @@ private slots:
 
     void cancellingAnOpenDeletionOnlyRefreshes() {
         DeletionFixture f;
-        f.store.begin("w1");
+        f.store.begin(w1);
         QSignalSpy deleted(&f.store, &WorklogDeletionStore::deleted);
         QSignalSpy refresh(&f.store, &WorklogDeletionStore::refreshRequested);
         f.store.confirm();
@@ -194,7 +196,7 @@ private slots:
 
     void aNewDialogIgnoresTheAnswerOfAnOlderDeletion() {
         DeletionFixture f;
-        f.store.begin("w1");
+        f.store.begin(w1);
         f.store.confirm();
         QVERIFY(f.store.pending());
 
@@ -212,12 +214,12 @@ private slots:
 
     void aNewDialogClearsTheOldError() {
         DeletionFixture f;
-        f.store.begin("w1");
+        f.store.begin(w1);
         f.store.confirm();
         f.gateway.respond("deleteWorklog", BridgeReply::failure("Conflict"));
         QVERIFY(!f.store.error().isEmpty());
 
-        f.store.begin("w1");
+        f.store.begin(w1);
 
         QVERIFY(f.store.error().isEmpty());
     }
@@ -225,7 +227,7 @@ private slots:
     void anAnswerAfterTheStoreIsGoneIsDropped() {
         DeletionFixture f;
         auto *store = new WorklogDeletionStore(&f.gateway, &f.history, &f.clock);
-        store->begin("w1");
+        store->begin(w1);
         store->confirm();
 
         delete store;

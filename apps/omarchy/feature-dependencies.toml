@@ -65,8 +65,9 @@ uses = ["Features/TaskCatalog", "Features/WorklogHistory"]
 [nodes."Features/WorklogDeletion"]
 uses = ["Features/TaskCatalog", "Features/WorklogHistory"]
 
+# Groups the worklogs into days with the core's grouping in Bridge/WorklogRules (ADR 0049).
 [nodes."Features/WorklogHistory"]
-uses = ["Features/DailyTotals", "Features/TaskCatalog", "Features/Tracking"]
+uses = ["Bridge", "Features/DailyTotals", "Features/TaskCatalog", "Features/Tracking"]
 
 [nodes."Features/WorklogMove"]
 uses = ["Features/TaskCatalog", "Features/WorklogHistory"]

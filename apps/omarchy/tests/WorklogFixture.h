@@ -8,6 +8,7 @@
 #include "Features/TaskCatalog/TaskCatalogStore.h"
 #include "Features/WorklogHistory/WorklogHistoryStore.h"
 #include "Shared/DisplayClock.h"
+#include "TestSupport.h"
 
 // A catalog with two tasks and a history for `task-a`, built the way the app builds them,
 // so the worklog dialogs' stores read real worklogs from the history store.

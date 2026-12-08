@@ -6,6 +6,8 @@
 #include "TestRegistry.h"
 #include "WorklogFixture.h"
 
+using namespace TestSupport;
+
 namespace {
 
 const QString startText = QStringLiteral("2026-11-20T08:00:30.250Z");
@@ -29,7 +31,7 @@ struct MoveFixture : WorklogFixture {
     WorklogMoveStore store{&gateway, &history};
 
     MoveFixture() {
-        showHistory({WorklogFixture::worklog("w1", startText, endText), WorklogFixture::worklog("w2", startText)});
+        showHistory({WorklogFixture::worklog(w1, startText, endText), WorklogFixture::worklog(w2, startText)});
     }
 
     // The `n`th search the store sent, counted from zero. The history call comes first in `calls`.
@@ -44,7 +46,7 @@ struct MoveFixture : WorklogFixture {
     }
 
     // Opens `w1` and answers the first search.
-    void openWithResults(const QString &worklogId = QStringLiteral("w1")) {
+    void openWithResults(const QString &worklogId = w1) {
         QVERIFY(store.begin(worklogId));
         QVERIFY(gateway.respond("moveCandidates", betaAndGamma()));
     }
@@ -60,7 +62,7 @@ private slots:
         MoveFixture f;
         QSignalSpy begun(&f.store, &WorklogMoveStore::begun);
 
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         QCOMPARE(begun.count(), 1);
         QCOMPARE(f.store.sourceTaskId(), QStringLiteral("task-a"));
@@ -101,7 +103,7 @@ private slots:
     void aRunningWorklogHasNoEnd() {
         MoveFixture f;
 
-        QVERIFY(f.store.begin("w2"));
+        QVERIFY(f.store.begin(w2));
 
         QVERIFY(f.store.running());
         QVERIFY(!f.store.end().isValid());
@@ -125,7 +127,7 @@ private slots:
 
     void answersForAnOlderQueryAreDropped() {
         MoveFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         f.store.destination()->setQuery("b");
         f.store.destination()->setQuery("be");
         QCOMPARE(f.gateway.count("moveCandidates"), 3);
@@ -144,7 +146,7 @@ private slots:
 
     void aFailureForAnOlderQueryDoesNotShowAnError() {
         MoveFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         f.store.destination()->setQuery("be");
 
         f.search(0).done(BridgeReply::failure("offline"));
@@ -225,7 +227,7 @@ private slots:
 
     void selectionDoesNothingWithoutCandidates() {
         MoveFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
         QSignalSpy selection(f.store.destination(), &WorklogDestinationSearch::selectionChanged);
 
         f.store.destination()->moveSelection(1);
@@ -256,7 +258,7 @@ private slots:
 
         f.store.move();
 
-        QCOMPARE(f.gateway.lastArgs("moveWorklog"), (QStringList{"w1", "task-a", startText, endText, "task-c"}));
+        QCOMPARE(f.gateway.lastArgs("moveWorklog"), (QStringList{w1, "task-a", startText, endText, "task-c"}));
         QVERIFY(f.store.pending());
         QVERIFY(!f.store.canMove());
         QCOMPARE(pendingChanged.count(), 1);
@@ -276,11 +278,11 @@ private slots:
 
     void aRunningWorklogMovesWithAnEmptyExpectedEnd() {
         MoveFixture f;
-        f.openWithResults("w2");
+        f.openWithResults(w2);
 
         f.store.move();
 
-        QCOMPARE(f.gateway.lastArgs("moveWorklog"), (QStringList{"w2", "task-a", startText, QString(), "task-b"}));
+        QCOMPARE(f.gateway.lastArgs("moveWorklog"), (QStringList{w2, "task-a", startText, QString(), "task-b"}));
     }
 
     void aRefusedMoveKeepsTheSearchAndTheSelection() {
@@ -371,7 +373,7 @@ private slots:
 
     void anUnreadableSearchAnswerIsAnError() {
         MoveFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         f.gateway.respond("moveCandidates", BridgeReply::success(QJsonObject()));
 
@@ -382,7 +384,7 @@ private slots:
 
     void candidatesWithoutAnIdAreSkipped() {
         MoveFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         f.gateway.respond("moveCandidates", candidates({{"", "Nameless"}, {"task-b", "Beta"}}));
 
@@ -392,7 +394,7 @@ private slots:
 
     void cancellingDropsTheSearchAndSendsNothingMore() {
         MoveFixture f;
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         f.store.cancel();
         f.gateway.respond("moveCandidates", betaAndGamma());
@@ -426,7 +428,7 @@ private slots:
         f.store.move();
         QVERIFY(f.store.pending());
 
-        QVERIFY(f.store.begin("w2"));
+        QVERIFY(f.store.begin(w2));
 
         QVERIFY(!f.store.pending());
         QSignalSpy moved(&f.store, &WorklogMoveStore::moved);
@@ -446,7 +448,7 @@ private slots:
         f.gateway.respond("moveWorklog", BridgeReply::failure("Conflict"));
         QVERIFY(!f.store.error().isEmpty());
 
-        QVERIFY(f.store.begin("w1"));
+        QVERIFY(f.store.begin(w1));
 
         QVERIFY(f.store.error().isEmpty());
         QVERIFY(f.store.destination()->query().isEmpty());
@@ -459,7 +461,7 @@ private slots:
     void answersAfterTheStoreIsGoneAreDropped() {
         MoveFixture f;
         auto *store = new WorklogMoveStore(&f.gateway, &f.history);
-        QVERIFY(store->begin("w1"));
+        QVERIFY(store->begin(w1));
         f.gateway.respond("moveCandidates", betaAndGamma());
         store->move();
         store->destination()->setQuery("b");
