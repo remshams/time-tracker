@@ -25,7 +25,7 @@ Self-hosted runners and a macOS virtual machine on a local Mac were ruled out, s
 - The Linux Swift job runs for `apps/swiftui/TrackerClient/`, Swift files under `apps/swiftui/Sources/`, the Swift feature dependency configuration, and the Swift style, coverage, and feature dependency tooling. It doesn't read the native UI tests.
 - The Swift mutation job runs for `apps/swiftui/TrackerClient/` and the Muter tooling.
 - The native UI tests retry a failed test once with `-retry-tests-on-failure -test-iterations 2`. The timing report lists every test that passed only on its retry. Pagination benchmarks don't retry, so their timings stay comparable.
-- Group runs stop after 38 minutes instead of 30, the UI step after 40 minutes instead of 32, and the native job after 63 minutes instead of 55. The longest group takes about 28 minutes, and the extra time fits one retry of a test that runs up to the 360-second per-test limit. A silent hang still stops the run after three minutes without a retry. The per-test limit and the three-minute silence limit don't change.
+- Group runs stop after 38 minutes instead of 30, the UI step after 40 minutes instead of 32, and the native job after 63 minutes instead of 55. The longest group takes about 28 minutes, and the extra time fits one retry of a test that runs up to the 360-second per-test limit. The per-test limit and the three-minute silence limit don't change, so a silent hang still stops the run without a retry.
 
 ## Consequences
 
