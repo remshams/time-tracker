@@ -1,0 +1,19 @@
+# The tool on the local database: seeding, the tree, keys, text fields, dialog clicks, menus and tt-cli.
+up --seed busy
+expect --role "list item" --contains "Many worklogs"
+expect --role "list item" --contains "Task 00"
+let STATE = cli --field data.state tracking status
+equal $STATE running
+key e
+expect --role heading --name "Rename task"
+let NAME = find --role text --name "Task name" --field text
+equal $NAME "Code review"
+click --role button --name Cancel
+expect-gone --role heading --name "Rename task"
+click --role "list item" --contains "Support inbox" --button right
+expect --role "menu item" --name Rename
+key Escape
+expect-gone --role "menu item" --name Rename
+shot $SESSION_DIR/selftest.png
+# The fence: no address outside loopback is reachable.
+expect-fail exec curl --silent --max-time 3 http://1.1.1.1

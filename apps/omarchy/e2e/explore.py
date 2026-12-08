@@ -360,18 +360,20 @@ def text_of(accessible) -> str | None:
         return None
 
 
-def matches(role, name, args) -> bool:
+def matches(role, name, flags, args) -> bool:
     if args.role and role != args.role:
         return False
     if args.name is not None and name != args.name:
         return False
     if args.contains is not None and args.contains not in name:
         return False
+    if args.flag is not None and args.flag not in flags:
+        return False
     return True
 
 
 def find(state: dict, args):
-    found = [node for node in walk(state, False) if matches(node[2], node[3], args)]
+    found = [node for node in walk(state, False) if matches(node[2], node[3], node[4], args)]
     return found[args.nth] if len(found) > args.nth else None
 
 
@@ -471,7 +473,28 @@ def cmd_tree(session: Session, args) -> None:
             line += f" [{', '.join(flags)}]"
         if args.grep and args.grep.lower() not in line.lower():
             continue
-        print(line)
+        if args.json:
+            # Raw extents from Qt: a dialog's controls are relative to the dialog, the dialog sits at 0,0.
+            box = accessible.get_extents(atspi().CoordType.WINDOW)
+            print(json.dumps({"depth": depth, "role": role, "name": name, "flags": flags,
+                              "text": text_of(accessible) if "editable" in flags else None,
+                              "extents": [box.x, box.y, box.width, box.height]}))
+        else:
+            print(line)
+
+
+def print_field(payload, path: str | None) -> None:
+    """Prints the whole JSON payload, or only the value at a dotted path such as `data.tasks.0.task.id`."""
+    if path is None:
+        print(json.dumps(payload, indent=2))
+        return
+    value = payload
+    for part in path.split("."):
+        try:
+            value = value[int(part)] if isinstance(value, list) else value[part]
+        except (KeyError, IndexError, ValueError, TypeError):
+            sys.exit(f"No field {path!r} in {json.dumps(payload)}")
+    print(value if isinstance(value, str) else json.dumps(value))
 
 
 def cmd_find(session: Session, args) -> None:
@@ -482,7 +505,7 @@ def cmd_find(session: Session, args) -> None:
         return
     node = wait_for(lambda: find(state, args), "the node", args.timeout)
     _, accessible, role, name, flags = node
-    print(json.dumps({"role": role, "name": name, "flags": flags, "text": text_of(accessible)}))
+    print_field({"role": role, "name": name, "flags": flags, "text": text_of(accessible)}, args.field)
 
 
 def cmd_key(session: Session, args) -> None:
@@ -559,8 +582,10 @@ def cmd_shot(session: Session, args) -> None:
 
 
 def cmd_cli(session: Session, args) -> None:
-    state = session.state()
-    print(json.dumps(cli(session, state, *args.args, check=False), indent=2))
+    payload = cli(session, session.state(), *args.args, check=False)
+    if args.field is not None and not payload.get("ok"):
+        sys.exit(f"tt-cli {' '.join(args.args)} failed: {json.dumps(payload)}")
+    print_field(payload, args.field)
 
 
 def cmd_seed(session: Session, args) -> None:
@@ -599,6 +624,11 @@ def cmd_exec(session: Session, args) -> None:
     sys.exit(subprocess.run(args.argv, env=session.env()).returncode)
 
 
+def cmd_selftest(session: Session, args) -> None:
+    files = sorted(str(path) for path in (HERE / "selftest").glob("*.replay"))
+    sys.exit(subprocess.run([sys.executable, str(HERE / "replay.py"), *files]).returncode)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--session", default=os.environ.get("TT_EXPLORE_SESSION", "default"),
@@ -618,21 +648,25 @@ def main() -> None:
     down = commands.add_parser("down", help="stop everything and delete the session")
     down.add_argument("--keep", action="store_true", help="keep the session directory and logs")
     commands.add_parser("status", help="which processes run")
+    commands.add_parser("selftest", help="check the tool itself by replaying selftest/*.replay")
 
     tree = commands.add_parser("tree", help="print the window's accessibility tree")
     tree.add_argument("--all", action="store_true", help="include hidden and unnamed containers")
     tree.add_argument("--grep", help="only lines containing this text")
+    tree.add_argument("--json", action="store_true", help="one JSON object per node, with its extents")
 
     for name, text in (("find", "wait for a node and print it"), ("click", "click a node or a point")):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("--role")
         sub.add_argument("--name")
         sub.add_argument("--contains")
+        sub.add_argument("--flag", help="only nodes with this state: focused, selected, checked or disabled")
         sub.add_argument("--nth", type=int, default=0, help="which match, from 0")
         sub.add_argument("--timeout", type=float, default=TIMEOUT)
         sub.add_argument("--settle", type=float, default=0.3)
         if name == "find":
             sub.add_argument("--gone", action="store_true", help="wait until no node matches")
+            sub.add_argument("--field", help="print only this field: role, name, flags or text")
         else:
             sub.add_argument("--button", choices=("left", "right", "middle"), default="left")
             sub.add_argument("--double", action="store_true")
@@ -648,6 +682,7 @@ def main() -> None:
     shot = commands.add_parser("shot", help="screenshot the output to a PNG")
     shot.add_argument("path")
     cli_ = commands.add_parser("cli", help="run tt-cli against the session's data, e.g. cli tasks list")
+    cli_.add_argument("--field", help="print only this dotted path of the JSON, e.g. data.id; fails if tt-cli does")
     cli_.add_argument("args", nargs=argparse.REMAINDER)
     seed_ = commands.add_parser("seed", help="add seed data to a running session")
     seed_.add_argument("name", choices=("empty", "workday", "busy"))
@@ -669,7 +704,7 @@ def main() -> None:
         scrubbed = dict(session.env(), TT_EXPLORE_INSIDE="1")
         os.environ.clear()
         os.environ.update(scrubbed)
-    if args.command in ("up", "down", "status") or inside():
+    if args.command in ("up", "down", "status", "selftest") or inside():
         globals()["cmd_" + args.command.lstrip("_")](session, args)
     else:
         reenter(session, sys.argv[1:])
