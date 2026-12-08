@@ -32,15 +32,31 @@ Item {
         height: Tokens.size.axisHeight
         visible: history.count > 0
 
+        readonly property int span: Math.max(1, history.axisEndHour - history.axisStartHour)
+        // The smallest hour step whose labels, with a gap, fit between two neighbours.
+        readonly property int labelStep: {
+            const pitch = hourMetrics.width + Tokens.spacing.small
+            for (const step of [1, 2, 3, 4, 6, 12]) {
+                if (width * step / span >= pitch)
+                    return step
+            }
+            return 12
+        }
+
+        TextMetrics {
+            id: hourMetrics
+            font.family: theme.fontFamily
+            font.pixelSize: Tokens.text.caption
+            text: "00"
+        }
+
         Repeater {
             model: Math.max(0, history.axisEndHour - history.axisStartHour + 1)
             Txt {
                 required property int index
                 readonly property int hour: history.axisStartHour + index
-                readonly property int span: Math.max(1, history.axisEndHour - history.axisStartHour)
-                // Label every hour while there is room, otherwise every second one.
-                visible: span <= 10 || hour % 2 === 0
-                x: axis.width * index / span - width / 2
+                visible: hour % axis.labelStep === 0
+                x: axis.width * index / axis.span - width / 2
                 anchors.verticalCenter: parent.verticalCenter
                 text: String(hour).padStart(2, "0")
                 font.pixelSize: Tokens.text.caption
