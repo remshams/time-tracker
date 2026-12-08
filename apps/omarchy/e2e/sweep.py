@@ -24,15 +24,12 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-from explore import WORKDAY_RUNNING, WORKDAY_SECOND
-
-EXPLORE = Path(__file__).resolve().parent / "explore.py"
+from explore import WORKDAY_RUNNING, WORKDAY_SECOND, invoke
 
 # Name, keys from the task list with the running task selected, and the dialog's heading.
 DIALOGS = [
@@ -71,15 +68,13 @@ class ExploreClient:
         self.name = name
 
     def run(self, *words: str, check: bool = True) -> str:
-        result = subprocess.run([sys.executable, str(EXPLORE), "--session", self.name, *words],
-                                capture_output=True, text=True)
+        result = invoke(self.name, list(words))
         if check and result.returncode != 0:
             raise RuntimeError(f"explore.py {' '.join(words)}: {(result.stdout + result.stderr).strip()[-800:]}")
         return result.stdout
 
     def ok(self, *words: str) -> bool:
-        return subprocess.run([sys.executable, str(EXPLORE), "--session", self.name, *words],
-                              capture_output=True).returncode == 0
+        return invoke(self.name, list(words)).returncode == 0
 
     def nodes(self, hidden: bool = False) -> list[dict]:
         words = ["tree", "--json"] + (["--all"] if hidden else [])
@@ -94,11 +89,11 @@ class ExploreClient:
         for key in keys:
             self.run("key", key)
 
-    def fresh(self, keys: list[str] = ()) -> None:
+    def fresh(self, keys: list[str]) -> None:
         """Restarts the app on the session's data, so one check can't leave state for the next."""
         self.run("app", "restart")
         self.run("find", "--role", "list item", "--contains", WORKDAY_RUNNING)
-        self.keys(list(keys))
+        self.keys(keys)
 
 
 def wait_until(probe, timeout: float = 3.0) -> bool:

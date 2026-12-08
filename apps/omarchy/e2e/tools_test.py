@@ -58,7 +58,7 @@ class ReplayTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "broken.replay"
             path.write_text("# no session\nkey j\n")
-            with mock.patch.object(replay, "explore") as run, contextlib.redirect_stdout(io.StringIO()):
+            with mock.patch.object(replay, "invoke") as run, contextlib.redirect_stdout(io.StringIO()):
                 self.assertFalse(replay.replay(path, keep=False))
             run.assert_not_called()
 
@@ -70,7 +70,7 @@ class ReplayTests(unittest.TestCase):
     def test_let_keeps_the_output_under_its_name(self) -> None:
         names: dict[str, str] = {}
         done = mock.Mock(returncode=0, stdout="abc\n", stderr="")
-        with mock.patch.object(replay, "explore", return_value=done) as run:
+        with mock.patch.object(replay, "invoke", return_value=done) as run:
             replay.run_line("s", ["let", "ID", "=", "cli", "--field", "data.id", "tasks", "list"], names)
         run.assert_called_once_with("s", ["cli", "--field", "data.id", "tasks", "list"])
         self.assertEqual(names, {"ID": "abc"})
@@ -80,7 +80,7 @@ class ReplayTests(unittest.TestCase):
             path = Path(folder) / "fails.replay"
             path.write_text("up --seed empty\nequal a b\n")
             done = mock.Mock(returncode=0, stdout="", stderr="")
-            with mock.patch.object(replay, "explore", return_value=done) as run, \
+            with mock.patch.object(replay, "invoke", return_value=done) as run, \
                     contextlib.redirect_stdout(io.StringIO()):
                 self.assertFalse(replay.replay(path, keep=False))
             self.assertEqual(run.call_args_list[-1], mock.call("replay-fails", ["down"]))
