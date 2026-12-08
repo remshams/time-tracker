@@ -145,6 +145,21 @@ final class WorklogDaysTests: XCTestCase {
     }
 
     @MainActor
+    func testOlderDaysReadTheRustDatesAsGregorianInAnotherCalendar() async {
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let grouping = WorklogDayGrouping(
+            days: [day("2026-11-16", daysAgo: 2), day("2025-12-31", daysAgo: 322)],
+            axis: .init(startHour: 9, endHour: 17))
+        let shown = WorklogDays(
+            grouping: grouping, worklogs: [], runningWorklogID: nil, elapsedSeconds: nil, todaySeconds: nil,
+            today: parseTimestamp("2026-11-18T20:00:00.000Z")!, calendar: buddhist, locale: locale)
+        XCTAssertEqual(
+            shown.days.map(\.title), ["Mon 16 Nov", "Wed, 31 Dec 2568 BE"],
+            "The Rust dates are Gregorian; the headings and the year comparison use the user's calendar.")
+    }
+
+    @MainActor
     func testRowsSkipWorklogsTheyCannotShowAndShowABackwardsWorklogAsAMoment() async {
         let grouping = WorklogDayGrouping(
             days: [

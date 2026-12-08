@@ -159,19 +159,22 @@ struct WorklogDayFormat {
         self.locale = locale
     }
 
-    /// "Today", "Yesterday", or the weekday and date of `date`, a local date such as "2026-11-18", with the year when it
-    /// isn't the current one.
+    /// "Today", "Yesterday", or the weekday and date of `date`, a Gregorian local date such as "2026-11-18", in the
+    /// user's calendar, with the year when it isn't the current one.
     func title(date: String, daysAgo: Int) -> String {
         switch daysAgo {
         case 0: return "Today"
         case 1: return "Yesterday"
         default:
+            // The Rust core's dates are Gregorian, whatever calendar the user picked.
+            var gregorian = Calendar(identifier: .gregorian)
+            gregorian.timeZone = calendar.timeZone
             let parts = date.split(separator: "-").compactMap { Int($0) }
             guard parts.count == 3,
-                let day = calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+                let day = gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
             else { return date }
             var style = self.style.weekday(.abbreviated).day().month(.abbreviated)
-            if parts[0] != calendar.component(.year, from: today) {
+            if calendar.component(.year, from: day) != calendar.component(.year, from: today) {
                 style = style.year()
             }
             return day.formatted(style)
