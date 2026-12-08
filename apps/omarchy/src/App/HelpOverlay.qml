@@ -51,6 +51,8 @@ Popup {
             text: qsTr("Keys")
             font.pixelSize: Tokens.text.title
             font.bold: true
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
         }
         GridLayout {
             columns: 2
