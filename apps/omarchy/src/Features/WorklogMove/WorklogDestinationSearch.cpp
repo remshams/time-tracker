@@ -91,8 +91,8 @@ void WorklogDestinationSearch::acceptCandidates(const BridgeReply &reply) {
     if (currentIndex() < 0) {
         setSelectedTaskId(next.isEmpty() ? QString() : next.first().id);
     } else if (currentIndex() != shownIndex) {
-        // The chosen task kept its row but moved in the ranking.
-        emit selectionChanged();
+        // The chosen task is still chosen, but the ranking moved its row.
+        emit currentIndexChanged();
     }
     setSearchState(false, true);
 }
@@ -101,6 +101,7 @@ void WorklogDestinationSearch::setSelectedTaskId(const QString &taskId) {
     if (selectedId_ != taskId) {
         selectedId_ = taskId;
         emit selectionChanged();
+        emit currentIndexChanged();
     }
 }
 
