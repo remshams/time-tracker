@@ -244,12 +244,14 @@ the paths it reads; a change outside them skips the jobs. Markdown files never c
   Cargo manifests, and the CI files these jobs run. Rust test files (`tests/`,
   `tests.rs`, `*_tests.rs`) and the portable Swift package tests are left out,
   because Linux CI runs them and the app never compiles them.
-- Swift on Linux: Swift files under `apps/swiftui/` and the Swift style, coverage,
-  and feature-dependency tooling.
+- Swift on Linux: `apps/swiftui/TrackerClient/`, Swift files under
+  `apps/swiftui/Sources/`, and the Swift style, coverage, and feature-dependency
+  tooling.
 - Swift mutations: `apps/swiftui/TrackerClient/` and the Muter tooling.
 
 Manual runs, pushes without a previous commit, failed comparisons, and changes
-to the workflow or the scope script run every set.
+to the workflow or the scope script run every set. Swift mutations still run only
+on pull requests.
 
 Native jobs have a 63-minute limit. Their UI step has a 40-minute limit, with
 per-test XCTest limits and a process watchdog that fails on prolonged silence.
