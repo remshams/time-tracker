@@ -1,4 +1,5 @@
-"""What the E2E harness and explore.py share to run tt-desktop in a headless sway session."""
+"""What the E2E harness (e2e/) and the exploratory tools (explore/) share to run tt-desktop in a headless
+sway session."""
 
 from __future__ import annotations
 
