@@ -51,11 +51,12 @@ unchanged while the architecture-docs standard is piloted; don't update it.
 
 ## CodeRabbit
 
-- CodeRabbit does not review pull requests automatically. Each PR gets one initial CodeRabbit review.
-- Request it only when the PR is finished: your own review rounds are done, CI passes, and the branch is rebased onto its base. For a stack, wait until every layer is finished, then request one review per layer. Use `gh pr comment <number> --body "@coderabbitai review"`.
+- CodeRabbit does not review pull requests automatically. The free plan reviews about one PR per hour, so reviews of several PRs queue for hours.
+- A PR gets one initial CodeRabbit review when it changes production behavior and `git diff --shortstat origin/<base>...HEAD -- . ':!docs' ':!*.md' ':!Cargo.lock'` shows at least 300 insertions plus deletions. Docs-only PRs, refactors that don't change behavior and smaller PRs skip it; write "CodeRabbit review skipped: <reason>" in the PR description. Request it anyway when the user asks. In a stack, decide for each layer on its diff against its own base.
+- Request the review only when the PR is finished: your own review rounds are done, CI passes, and the branch is rebased onto its base. For a stack, wait until every layer is finished, then request one review for each layer that qualifies. Use `gh pr comment <number> --body "@coderabbitai review"`.
 - Fix all actionable findings in one push and add a regression test for every fix that changes behavior. Reply on each thread with the commit that fixes it, or the reason for declining.
 - Before replying, review the fix commits against the commit CodeRabbit reviewed, and check that each "Fixed in <sha>" reply points to a commit that addresses that finding.
-- Do not request another review, except when a fix changes production behavior for a Major or Critical finding. Then request one incremental review with `@coderabbitai review`.
+- After the initial review, do not request another one, except when a fix changes production behavior for a Major or Critical finding. Then request one incremental review with `@coderabbitai review`.
 - When several agents work on PRs in parallel, the orchestrating agent requests the reviews, one PR at a time. Sub-agents do not post `@coderabbitai` commands.
 - If CodeRabbit replies that the rate limit is exceeded, wait the stated time, then trigger the request again. Count from when its message was posted; the number in it does not count down.
 
