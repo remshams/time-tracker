@@ -20,10 +20,16 @@ ApplicationWindow {
 
     property bool historyFocused: false
 
-    // Gives the keyboard back to the window after a dialog or the filter closes.
+    // Gives the keyboard back to the window after a dialog, a context menu or the filter closes.
     function refocus() {
         keys.forceActiveFocus()
     }
+    // A menu closes after its action ran, so a dialog the action opened keeps the keyboard.
+    function menuClosed() {
+        if (!dialogs.some(dialog => dialog.visible))
+            refocus()
+    }
+    readonly property var dialogs: [help, settingsDialog, createDialog, renameDialog, archiveDialog, bulkArchiveDialog, correctionDialog, moveDialog, splitDialog, deletionDialog]
     function rename(taskId) {
         if (taskId.length > 0)
             renameDialog.openFor(taskId)
@@ -174,6 +180,7 @@ ApplicationWindow {
             TrackingStrip {
                 Layout.fillWidth: true
                 onShowTask: taskId => catalog.select(taskId)
+                onMenuClosed: window.menuClosed()
             }
             DayShareBar {
                 Layout.fillWidth: true
@@ -193,6 +200,7 @@ ApplicationWindow {
                     onArchiveRequested: taskId => window.archive(taskId)
                     onCreateRequested: createDialog.openNew()
                     onBulkArchiveRequested: bulkArchiveDialog.openPreview()
+                    onMenuClosed: window.menuClosed()
                     onFilterDone: {
                         // The scope would hand the keyboard straight back to the field it last focused.
                         sidebar.filterField.focus = false
@@ -216,6 +224,7 @@ ApplicationWindow {
                     onMoveRequested: id => moveDialog.openFor(id)
                     onSplitRequested: id => splitDialog.openFor(id)
                     onDeleteRequested: id => deletionDialog.openFor(id)
+                    onMenuClosed: window.menuClosed()
                 }
             }
 

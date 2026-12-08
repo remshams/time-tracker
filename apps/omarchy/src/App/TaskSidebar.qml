@@ -15,6 +15,8 @@ Rectangle {
     signal archiveRequested(string taskId)
     signal createRequested
     signal bulkArchiveRequested
+    // A row's context menu closed; the window takes the keyboard back.
+    signal menuClosed
     // The filter field let go of the keyboard.
     signal filterDone
 
@@ -139,6 +141,7 @@ Rectangle {
                 focusedList: root.focused
                 onRenameRequested: id => root.renameRequested(id)
                 onArchiveRequested: id => root.archiveRequested(id)
+                onMenuClosed: root.menuClosed()
             }
 
             Column {
