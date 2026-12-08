@@ -89,8 +89,24 @@ private slots:
         ModelSpy spy(&model);
         model.setRows({});
         QVERIFY(model.rows().isEmpty());
-        QCOMPARE(spy.removed.count(), 2);
+        QCOMPARE(spy.removed.count(), 1);
+        QCOMPARE(spy.removed.first().at(1).toInt(), 0);
+        QCOMPARE(spy.removed.first().at(2).toInt(), 1);
         QVERIFY(spy.reset.isEmpty());
+    }
+
+    // A view sent one remove per row of a run at the end of the list kept a delegate on screen.
+    void neighbouringRowsGoInOneRemove() {
+        ItemModel model;
+        model.setRows({{"a", "A"}, {"b", "B"}, {"c", "C"}, {"d", "D"}, {"e", "E"}});
+        ModelSpy spy(&model);
+        model.setRows({{"a", "A"}, {"c", "C"}});
+        QCOMPARE(keys(model), (QStringList{"a=A", "c=C"}));
+        QCOMPARE(spy.removed.count(), 2);
+        QCOMPARE(spy.removed.at(0).at(1).toInt(), 3);
+        QCOMPARE(spy.removed.at(0).at(2).toInt(), 4);
+        QCOMPARE(spy.removed.at(1).at(1).toInt(), 1);
+        QCOMPARE(spy.removed.at(1).at(2).toInt(), 1);
     }
 };
 

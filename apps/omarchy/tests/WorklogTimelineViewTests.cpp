@@ -1,3 +1,5 @@
+#include <QDebug>
+#include <QJsonArray>
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQmlContext>
@@ -41,6 +43,45 @@ QObject *menuOf(QQuickItem *row) {
     return nullptr;
 }
 
+// A history page with `worklogs` and no older page.
+BridgeReply page(const QJsonArray &worklogs) {
+    return BridgeReply::success(
+        QJsonObject{{QStringLiteral("worklogs"), worklogs}, {QStringLiteral("nextCursor"), QJsonValue::Null}});
+}
+
+// The real WorklogTimeline.qml with the real stores in a shown window.
+struct TimelineView {
+    WorklogFixture &f;
+    TrackingStore tracking{&f.gateway, &f.clock};
+    Format format;
+    QTemporaryDir state;
+    Theme theme{state.path(), 4};
+    QQmlEngine engine;
+    std::unique_ptr<QObject> created;
+    QQuickWindow window;
+    QQuickItem *timeline = nullptr;
+
+    explicit TimelineView(WorklogFixture &fixture) : f(fixture) {
+        engine.rootContext()->setContextProperty(QStringLiteral("theme"), &theme);
+        engine.rootContext()->setContextProperty(QStringLiteral("format"), &format);
+        engine.rootContext()->setContextProperty(QStringLiteral("catalog"), &f.catalog);
+        engine.rootContext()->setContextProperty(QStringLiteral("history"), &f.history);
+        engine.rootContext()->setContextProperty(QStringLiteral("tracking"), &tracking);
+        QQmlComponent component(
+            &engine, QUrl::fromLocalFile(QStringLiteral(TT_SOURCE_DIR "/Features/WorklogHistory/WorklogTimeline.qml")));
+        created.reset(component.create());
+        if (!created) {
+            qWarning() << component.errorString();
+            return;
+        }
+        window.resize(800, 600);
+        timeline = qobject_cast<QQuickItem *>(created.get());
+        timeline->setParentItem(window.contentItem());
+        timeline->setSize(QSizeF(800, 600));
+        window.show();
+    }
+};
+
 } // namespace
 
 // Loads the real WorklogTimeline.qml with the real stores, so the test sees what the view
@@ -50,29 +91,11 @@ class WorklogTimelineViewTests : public QObject {
 private slots:
     void anOpenRowMenuStaysOpenWhileTheRunningWorklogGrows() {
         WorklogFixture f;
-        TrackingStore tracking(&f.gateway, &f.clock);
-        Format format;
-        QTemporaryDir state;
-        Theme theme(state.path(), 4);
         f.showHistory({WorklogFixture::worklog(w2, "2026-11-20T11:00:00.000Z"),
                        WorklogFixture::worklog(w1, "2026-11-20T08:00:00.000Z", "2026-11-20T09:00:00.000Z")});
-
-        QQmlEngine engine;
-        engine.rootContext()->setContextProperty(QStringLiteral("theme"), &theme);
-        engine.rootContext()->setContextProperty(QStringLiteral("format"), &format);
-        engine.rootContext()->setContextProperty(QStringLiteral("catalog"), &f.catalog);
-        engine.rootContext()->setContextProperty(QStringLiteral("history"), &f.history);
-        engine.rootContext()->setContextProperty(QStringLiteral("tracking"), &tracking);
-        QQmlComponent component(
-            &engine, QUrl::fromLocalFile(QStringLiteral(TT_SOURCE_DIR "/Features/WorklogHistory/WorklogTimeline.qml")));
-        std::unique_ptr<QObject> created(component.create());
-        QVERIFY2(created, qPrintable(component.errorString()));
-        QQuickWindow window;
-        window.resize(800, 600);
-        auto *timeline = qobject_cast<QQuickItem *>(created.get());
-        timeline->setParentItem(window.contentItem());
-        timeline->setSize(QSizeF(800, 600));
-        window.show();
+        TimelineView view(f);
+        QVERIFY(view.timeline);
+        QQuickItem *timeline = view.timeline;
 
         QTRY_VERIFY(rowItem(timeline, w1 + QStringLiteral("@2026-11-20")));
         const QPointer<QQuickItem> closed = rowItem(timeline, w1 + QStringLiteral("@2026-11-20"));
@@ -97,6 +120,35 @@ private slots:
         // The running row is the same delegate with the new end.
         QVERIFY(running);
         QVERIFY(running->property("to").toDouble() > runningEnd);
+    }
+
+    void anotherTaskShowsNoRowOfThePreviousTask() {
+        WorklogFixture f;
+        const QJsonObject older = WorklogFixture::worklog(w1, "2026-10-02T09:00:00.000Z", "2026-10-02T10:00:00.000Z");
+        f.showHistory({older});
+        TimelineView view(f);
+        QVERIFY(view.timeline);
+        const QString olderKey = w1 + QStringLiteral("@2026-10-02");
+        QTRY_VERIFY(rowItem(view.timeline, olderKey));
+
+        // A start today puts a new day and its row above the older worklog, and the stop updates it.
+        f.history.reload();
+        f.gateway.respond(QStringLiteral("history"),
+                          page({WorklogFixture::worklog(w2, "2026-11-20T11:59:00.000Z"), older}));
+        QTRY_VERIFY(rowItem(view.timeline, w2 + QStringLiteral("@2026-11-20")));
+        f.history.reload();
+        f.gateway.respond(
+            QStringLiteral("history"),
+            page({WorklogFixture::worklog(w2, "2026-11-20T11:59:00.000Z", "2026-11-20T11:59:30.000Z"), older}));
+        QTest::qWait(50);
+
+        // The other task has no worklogs, so none of the rows above may stay.
+        f.catalog.select(QStringLiteral("task-b"));
+        f.gateway.respond(QStringLiteral("history"), page({}));
+        QTest::qWait(50);
+
+        QCOMPARE(rowItem(view.timeline, olderKey), nullptr);
+        QCOMPARE(rowItem(view.timeline, w2 + QStringLiteral("@2026-11-20")), nullptr);
     }
 };
 
