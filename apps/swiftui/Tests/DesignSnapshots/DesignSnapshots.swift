@@ -29,20 +29,25 @@ private let fixtureTasks: [TaskItem] = [
     TaskItem(id: "t8", name: "Old landing page", archived: true, latestStart: stamp(-40 * day)),
 ]
 
-private let fixtureActive = WorklogItem(id: "w-run", taskId: "t1", start: stamp(-1.2 * hour), end: nil)
+/// A fixture worklog's ID. The Rust core's worklog days need real worklog UUIDs.
+private func worklogID(_ number: Int) -> String {
+    "00000000-0000-4000-8000-\(String(format: "%012d", number))"
+}
+
+private let fixtureActive = WorklogItem(id: worklogID(1), taskId: "t1", start: stamp(-1.2 * hour), end: nil)
 
 private let fixtureHistory: [WorklogItem] = [
     fixtureActive,
-    WorklogItem(id: "w2", taskId: "t1", start: stamp(-4.1 * hour), end: stamp(-2.9 * hour)),
-    WorklogItem(id: "w3", taskId: "t1", start: stamp(-6.5 * hour), end: stamp(-5.25 * hour)),
-    WorklogItem(id: "w4", taskId: "t1", start: stamp(-1 * day - 2 * hour), end: stamp(-1 * day + 0.5 * hour)),
-    WorklogItem(id: "w5", taskId: "t1", start: stamp(-1 * day - 5 * hour), end: stamp(-1 * day - 3 * hour)),
-    WorklogItem(id: "w6", taskId: "t1", start: stamp(-2 * day - 1 * hour), end: stamp(-2 * day + 1.75 * hour)),
-    WorklogItem(id: "w7", taskId: "t1", start: stamp(-4 * day - 3 * hour), end: stamp(-4 * day - 2.5 * hour)),
-    WorklogItem(id: "w8", taskId: "t1", start: stamp(-5 * day - 6 * hour), end: stamp(-5 * day - 1 * hour)),
+    WorklogItem(id: worklogID(2), taskId: "t1", start: stamp(-4.1 * hour), end: stamp(-2.9 * hour)),
+    WorklogItem(id: worklogID(3), taskId: "t1", start: stamp(-6.5 * hour), end: stamp(-5.25 * hour)),
+    WorklogItem(id: worklogID(4), taskId: "t1", start: stamp(-1 * day - 2 * hour), end: stamp(-1 * day + 0.5 * hour)),
+    WorklogItem(id: worklogID(5), taskId: "t1", start: stamp(-1 * day - 5 * hour), end: stamp(-1 * day - 3 * hour)),
+    WorklogItem(id: worklogID(6), taskId: "t1", start: stamp(-2 * day - 1 * hour), end: stamp(-2 * day + 1.75 * hour)),
+    WorklogItem(id: worklogID(7), taskId: "t1", start: stamp(-4 * day - 3 * hour), end: stamp(-4 * day - 2.5 * hour)),
+    WorklogItem(id: worklogID(8), taskId: "t1", start: stamp(-5 * day - 6 * hour), end: stamp(-5 * day - 1 * hour)),
     // 22:42 to 01:42 UTC, for the dialogs' overnight span. Its scenario opens it in UTC, so it crosses midnight in
     // every host time zone.
-    WorklogItem(id: "w9", taskId: "t3", start: stamp(-1 * day + 7 * hour), end: stamp(-1 * day + 10 * hour)),
+    WorklogItem(id: worklogID(9), taskId: "t3", start: stamp(-1 * day + 7 * hour), end: stamp(-1 * day + 10 * hour)),
 ]
 
 private let fixtureTotals: [TaskReportTotal] = [
@@ -105,44 +110,44 @@ private let scenarios: [Scenario] = [
         }),
     Scenario(
         name: "sheet-worklog-edit", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogCorrection.open(worklogID: "w2") }),
+        sheet: { $0.worklogCorrection.open(worklogID: worklogID(2)) }),
     Scenario(
         name: "sheet-worklog-edit-running", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogCorrection.open(worklogID: "w-run") }),
+        sheet: { $0.worklogCorrection.open(worklogID: fixtureActive.id) }),
     Scenario(
         name: "sheet-worklog-edit-overnight", tasks: fixtureTasks, active: fixtureActive, select: "t3",
-        sheet: { $0.worklogCorrection.open(worklogID: "w9", timezone: TimeZone(identifier: "UTC")!) }),
+        sheet: { $0.worklogCorrection.open(worklogID: worklogID(9), timezone: TimeZone(identifier: "UTC")!) }),
     Scenario(
         name: "sheet-worklog-delete", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogDeletion.open(worklogID: "w2") }),
+        sheet: { $0.worklogDeletion.open(worklogID: worklogID(2)) }),
     Scenario(
         name: "sheet-worklog-move", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.worklogMove.open(worklogID: "w2")
+            features.worklogMove.open(worklogID: worklogID(2))
             features.worklogMove.select(taskID: "t2")
         }),
     Scenario(
         name: "sheet-worklog-move-running", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogMove.open(worklogID: "w-run") }),
+        sheet: { $0.worklogMove.open(worklogID: fixtureActive.id) }),
     Scenario(
         name: "sheet-worklog-split", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogSplit.open(worklogID: "w2") }, mustFitUITestWindow: true),
+        sheet: { $0.worklogSplit.open(worklogID: worklogID(2)) }, mustFitUITestWindow: true),
     Scenario(
         name: "sheet-worklog-split-move", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.worklogSplit.open(worklogID: "w2")
+            features.worklogSplit.open(worklogID: worklogID(2))
             features.worklogSplit.setMovesHalf(true)
             features.worklogSplit.setMovedHalf(.later)
             features.worklogSplit.select(taskID: "t2")
         }, mustFitUITestWindow: true),
     Scenario(
         name: "sheet-worklog-split-running", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogSplit.open(worklogID: "w-run") }, mustFitUITestWindow: true),
+        sheet: { $0.worklogSplit.open(worklogID: fixtureActive.id) }, mustFitUITestWindow: true),
     // The tallest states: a running worklog with the destination list and the note about the running timer.
     Scenario(
         name: "sheet-worklog-split-running-move", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.worklogSplit.open(worklogID: "w-run")
+            features.worklogSplit.open(worklogID: fixtureActive.id)
             features.worklogSplit.setMovesHalf(true)
             features.worklogSplit.setMovedHalf(.later)
             features.worklogSplit.select(taskID: "t2")
@@ -151,7 +156,7 @@ private let scenarios: [Scenario] = [
     Scenario(
         name: "sheet-worklog-split-running-move-error", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.worklogSplit.open(worklogID: "w-run")
+            features.worklogSplit.open(worklogID: fixtureActive.id)
             features.worklogSplit.setMovesHalf(true)
             features.worklogSplit.setMovedHalf(.later)
             // The search selects its first result once it has loaded, and a split needs that selection.
@@ -163,7 +168,7 @@ private let scenarios: [Scenario] = [
     Scenario(
         name: "sheet-worklog-split-running-move-invalid", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.worklogSplit.open(worklogID: "w-run")
+            features.worklogSplit.open(worklogID: fixtureActive.id)
             features.worklogSplit.setMovesHalf(true)
             features.worklogSplit.setSplitAt(Date().addingTimeInterval(-3 * hour))
         }, mustFitUITestWindow: true),
@@ -286,8 +291,8 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
 {
     let client = FixtureClient(tasks: scenario.tasks, active: scenario.active)
     let features = TrackerFeatures(
-        client: client, clock: FixedClock(), scheduler: RunLoopTrackerScheduler(), settings: MemorySettings(),
-        trackingPreferences: MemoryPreferences(), reports: client, calendar: Calendar(identifier: .gregorian))
+        client: client, rules: RustWorklogRules(), clock: FixedClock(), scheduler: RunLoopTrackerScheduler(),
+        settings: MemorySettings(), trackingPreferences: MemoryPreferences(), reports: client, calendar: Calendar(identifier: .gregorian))
     let runtime = TrackerAppRuntime(features: features)
     features.sync.start()
     features.sync.setWindowVisible(true)
@@ -408,8 +413,8 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
 {
     let client = FixtureClient(tasks: fixtureTasks, active: scenario.active)
     let features = TrackerFeatures(
-        client: client, clock: FixedClock(), scheduler: RunLoopTrackerScheduler(), settings: MemorySettings(),
-        trackingPreferences: MemoryPreferences(), reports: client, calendar: Calendar(identifier: .gregorian))
+        client: client, rules: RustWorklogRules(), clock: FixedClock(), scheduler: RunLoopTrackerScheduler(),
+        settings: MemorySettings(), trackingPreferences: MemoryPreferences(), reports: client, calendar: Calendar(identifier: .gregorian))
     features.sync.start()
     spinRunLoop(0.5)
     features.quickTrack.open()
