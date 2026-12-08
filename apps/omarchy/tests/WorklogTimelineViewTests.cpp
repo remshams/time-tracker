@@ -150,6 +150,33 @@ private slots:
         QCOMPARE(rowItem(view.timeline, olderKey), nullptr);
         QCOMPARE(rowItem(view.timeline, w2 + QStringLiteral("@2026-11-20")), nullptr);
     }
+
+    void theSelectedRowScrollsIntoView() {
+        WorklogFixture f;
+        // One worklog an hour, newest first, over two days: far more rows than the view shows.
+        QList<QJsonObject> worklogs;
+        QString lastKey;
+        for (int hour = 0; hour < 40; ++hour) {
+            const QDateTime start = f.now.addSecs(-3600LL * (hour + 1));
+            const QString id = QStringLiteral("00000000-0000-7000-8000-%1").arg(hour + 100, 12, 10, QLatin1Char('0'));
+            worklogs.append(WorklogFixture::worklog(id, start.toString(Qt::ISODateWithMs),
+                                                    start.addSecs(1800).toString(Qt::ISODateWithMs)));
+            lastKey = id + QLatin1Char('@') + start.toTimeZone(QTimeZone::LocalTime).date().toString(Qt::ISODate);
+        }
+        f.showHistory(worklogs);
+        TimelineView view(f);
+        QVERIFY(view.timeline);
+        QTRY_VERIFY(f.history.timeline()->entryKeys().contains(lastKey));
+        QCOMPARE(rowItem(view.timeline, lastKey), nullptr);
+
+        view.timeline->setProperty("selectedKey", lastKey);
+
+        QTRY_VERIFY(rowItem(view.timeline, lastKey));
+        QQuickItem *row = rowItem(view.timeline, lastKey);
+        const QPointF top = row->mapToItem(view.timeline, QPointF(0, 0));
+        QVERIFY(top.y() >= 0);
+        QVERIFY(top.y() + row->height() <= view.timeline->height());
+    }
 };
 
 REGISTER_TEST(WorklogTimelineViewTests)

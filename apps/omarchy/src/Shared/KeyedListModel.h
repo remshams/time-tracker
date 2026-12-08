@@ -28,6 +28,9 @@ public:
 
     const QList<Row> &rows() const { return rows_; }
 
+    // The index of the row with `key`, or -1.
+    int indexOfKey(const QString &key) const { return indexOf(rows_, key, 0); }
+
     void setRows(const QList<Row> &next) {
         // Remove from the back, so the rows still to check keep their indexes. Each run of
         // neighbouring rows goes in one remove: a ListView sent one remove per row of a run at
