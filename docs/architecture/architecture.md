@@ -250,13 +250,14 @@ such as `Features/WorklogCorrection` in both targets.
 - [tracker-bridge](../../crates/tracker-bridge/src/backend.rs): the
   [C interface](../../crates/tracker-bridge/include/TrackerBridge.h)
   of the Rust static library that both desktop apps link. Rename, archive,
-  tracking and worklog writes carry the reviewed values, and so do daily note saves
+  stop, switch and worklog writes carry the reviewed values, and so do daily note saves
   (`tt_bridge_save_daily_note_at`); `tt_bridge_daily_notes` reads one day's notes. Create (`tt_bridge_create_task_at`), restore
-  (`tt_bridge_unarchive_task_at`) and bulk archive
+  (`tt_bridge_unarchive_task_at`), resume (`tt_bridge_resume_tracking_at`,
+  which starts only while nothing runs) and bulk archive
   (`tt_bridge_archive_inactive_tasks_at`) carry none. The bridge sends every
   write to the backend and keeps no write gate. The server refuses a stale
-  write only when it carries reviewed values; create, restore and bulk archive
-  can apply to state that changed since the last read
+  write only when it carries reviewed values; create, restore, resume and bulk
+  archive can apply to state that changed since the last read
   ([ADR 0048](adr/0048-let-the-server-refuse-stale-writes.md)).
   `tt_bridge_worklog_days` and `tt_bridge_preview_worklog_correction` take a
   JSON request and need no open bridge.
