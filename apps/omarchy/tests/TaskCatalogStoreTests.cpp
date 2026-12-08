@@ -239,15 +239,24 @@ private slots:
         QCOMPARE(selection.count(), 0);
     }
 
-    void acceptFallsBackToTheFirstRowWhenTheSelectionDisappears() {
+    void aVanishedSelectionMovesToTheRowThatTookItsPlace() {
         TestClock test;
         TaskCatalogStore store(test.clock());
-        store.accept({item("a", "Alpha"), item("b", "Beta")});
+        store.accept({item("a", "Alpha"), item("b", "Beta"), item("c", "Gamma")});
         store.select("b");
         QSignalSpy selection(&store, &TaskCatalogStore::selectionChanged);
-        store.accept({item("a", "Alpha"), item("c", "Gamma")});
-        QCOMPARE(store.selectedTaskId(), QStringLiteral("a"));
+        store.accept({item("a", "Alpha"), item("b", "Beta", true), item("c", "Gamma")});
+        QCOMPARE(store.selectedTaskId(), QStringLiteral("c"));
         QCOMPARE(selection.count(), 1);
+    }
+
+    void aVanishedLastRowSelectsTheNewLastRow() {
+        TestClock test;
+        TaskCatalogStore store(test.clock());
+        store.accept({item("a", "Alpha"), item("b", "Beta"), item("c", "Gamma")});
+        store.select("c");
+        store.accept({item("a", "Alpha"), item("b", "Beta")});
+        QCOMPARE(store.selectedTaskId(), QStringLiteral("b"));
     }
 
     void acceptWithNoTasksClearsTheSelection() {

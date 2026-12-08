@@ -77,7 +77,7 @@ signals:
 private:
     QString selectedId() const { return archivedTab_ ? archivedSelection_ : activeSelection_; }
     void setSelectedId(const QString &taskId);
-    void rebuild();
+    void rebuild(int fallbackIndex = 0);
 
     DisplayClock *clock_;
     QList<TaskItem> tasks_;
