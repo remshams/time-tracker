@@ -35,7 +35,12 @@ SWIFT_FILES = SHARED_CI_FILES | {
     "scripts/swift-style.py",
 }
 # Muter mutates only the portable package, and the scope script picks files from its sources and tests.
-SWIFT_MUTATION_DIRECTORIES = ("apps/swiftui/TrackerClient/", ".github/actions/setup-muter/")
+SWIFT_MUTATION_DIRECTORIES = (
+    "apps/swiftui/TrackerClient/",
+    ".github/actions/setup-muter/",
+    # setup-muter installs Swift through this action.
+    ".github/actions/setup-swift/",
+)
 SWIFT_MUTATION_FILES = SHARED_CI_FILES | {
     "scripts/install-swift-muter.py",
     "scripts/swift-muter-regressions.py",
