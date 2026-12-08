@@ -1,6 +1,8 @@
 #include <QDebug>
 #include <QJsonArray>
 #include <QPointer>
+#include <QRegularExpression>
+#include <algorithm>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -61,7 +63,7 @@ struct TimelineView {
     QQuickWindow window;
     QQuickItem *timeline = nullptr;
 
-    explicit TimelineView(WorklogFixture &fixture) : f(fixture) {
+    explicit TimelineView(WorklogFixture &fixture, int width = 800) : f(fixture) {
         engine.rootContext()->setContextProperty(QStringLiteral("theme"), &theme);
         engine.rootContext()->setContextProperty(QStringLiteral("format"), &format);
         engine.rootContext()->setContextProperty(QStringLiteral("catalog"), &f.catalog);
@@ -74,13 +76,32 @@ struct TimelineView {
             qWarning() << component.errorString();
             return;
         }
-        window.resize(800, 600);
+        window.resize(width, 600);
         timeline = qobject_cast<QQuickItem *>(created.get());
         timeline->setParentItem(window.contentItem());
-        timeline->setSize(QSizeF(800, 600));
+        timeline->setSize(QSizeF(width, 600));
         window.show();
     }
 };
+
+// The hour labels of the axis that are shown, left to right, as scene rectangles.
+void collectHourLabels(QQuickItem *item, QQuickItem *root, QList<QRectF> &labels) {
+    static const QRegularExpression hour(QStringLiteral("^\\d\\d$"));
+    if (item->isVisible() && item->inherits("QQuickText") && hour.match(item->property("text").toString()).hasMatch()) {
+        labels.append(QRectF(item->mapToItem(root, QPointF(0, 0)), QSizeF(item->property("contentWidth").toDouble(),
+                                                                          item->property("contentHeight").toDouble())));
+    }
+    for (QQuickItem *child : item->childItems()) {
+        collectHourLabels(child, root, labels);
+    }
+}
+
+QList<QRectF> hourLabels(QQuickItem *timeline) {
+    QList<QRectF> labels;
+    collectHourLabels(timeline, timeline, labels);
+    std::sort(labels.begin(), labels.end(), [](const QRectF &a, const QRectF &b) { return a.x() < b.x(); });
+    return labels;
+}
 
 } // namespace
 
@@ -149,6 +170,35 @@ private slots:
 
         QCOMPARE(rowItem(view.timeline, olderKey), nullptr);
         QCOMPARE(rowItem(view.timeline, w2 + QStringLiteral("@2026-11-20")), nullptr);
+    }
+
+    void hourLabelsOfALongDayDoNotOverlapInANarrowWindow() {
+        WorklogFixture f;
+        f.showHistory({WorklogFixture::worklog(w2, "2026-11-20T15:00:00.000Z", "2026-11-20T16:00:00.000Z"),
+                       WorklogFixture::worklog(w1, "2026-11-20T06:00:00.000Z", "2026-11-20T07:00:00.000Z")});
+        // The smallest window is 640 px wide and gives the timeline about 400 px.
+        TimelineView view(f, 400);
+        QVERIFY(view.timeline);
+        QTRY_VERIFY(rowItem(view.timeline, w1 + QStringLiteral("@2026-11-20")));
+
+        const QList<QRectF> labels = hourLabels(view.timeline);
+        QVERIFY(labels.size() >= 2);
+        for (int i = 1; i < labels.size(); ++i) {
+            QVERIFY2(labels[i - 1].right() < labels[i].left(),
+                     qPrintable(QStringLiteral("label %1 overlaps label %2").arg(i - 1).arg(i)));
+        }
+    }
+
+    void everyHourIsLabelledWhenThereIsRoom() {
+        WorklogFixture f;
+        f.showHistory({WorklogFixture::worklog(w2, "2026-11-20T15:00:00.000Z", "2026-11-20T16:00:00.000Z"),
+                       WorklogFixture::worklog(w1, "2026-11-20T06:00:00.000Z", "2026-11-20T07:00:00.000Z")});
+        TimelineView view(f, 1600);
+        QVERIFY(view.timeline);
+        QTRY_VERIFY(rowItem(view.timeline, w1 + QStringLiteral("@2026-11-20")));
+
+        const int span = f.history.axisEndHour() - f.history.axisStartHour();
+        QCOMPARE(hourLabels(view.timeline).size(), span + 1);
     }
 
     void theSelectedRowScrollsIntoView() {
