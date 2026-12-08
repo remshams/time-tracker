@@ -53,6 +53,11 @@ private struct WorklogDayList: View {
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
+                    if let failure = shown.failure {
+                        Label(failure, systemImage: "exclamationmark.triangle.fill")
+                            .accessibilityIdentifier("worklog-history.days-error")
+                            .padding(.top, Spacing.medium)
+                    }
                     ForEach(shown.days) { day in
                         WorklogDayGroup(day: day, axis: shown.axis, color: color)
                     }

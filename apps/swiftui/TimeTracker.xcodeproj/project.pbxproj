@@ -47,6 +47,7 @@
 		99855A0370850FBEBEE64BE3 /* MacLifecycleObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 804BDC861428BC8E9824862D /* MacLifecycleObserver.swift */; };
 		E724446CA77190001E61A002 /* UserDefaultsPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EECD295169E48244028EE41 /* UserDefaultsPreferences.swift */; };
 		5F1D759FC3D354345CBF0671 /* TrackerWorker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0597366B0A0E2028788E2696 /* TrackerWorker.swift */; };
+		E49A000000000000000000B1 /* RustWorklogRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = E49A000000000000000000A1 /* RustWorklogRules.swift */; };
 		7E768477586D21659FFEC5F7 /* TrackerClient in Frameworks */ = {isa = PBXBuildFile; productRef = C8DF62E0CBC32AE617C1EA99 /* TrackerClient */; };
 		D2317EF3D3102BB20A00689F /* TaskCreationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20F8E9711E94B95EA2CFCD6 /* TaskCreationView.swift */; };
 		571C4049FF3FE8699EB2B9C6 /* TaskNameSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2E5632984C1A5E1F29AED39 /* TaskNameSheet.swift */; };
@@ -170,6 +171,7 @@
 		804BDC861428BC8E9824862D /* MacLifecycleObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLifecycleObserver.swift; sourceTree = "<group>"; };
 		7EECD295169E48244028EE41 /* UserDefaultsPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDefaultsPreferences.swift; sourceTree = "<group>"; };
 		0597366B0A0E2028788E2696 /* TrackerWorker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerWorker.swift; sourceTree = "<group>"; };
+		E49A000000000000000000A1 /* RustWorklogRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RustWorklogRules.swift; sourceTree = "<group>"; };
 		E20F8E9711E94B95EA2CFCD6 /* TaskCreationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskCreationView.swift; sourceTree = "<group>"; };
 		A2E5632984C1A5E1F29AED39 /* TaskNameSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskNameSheet.swift; sourceTree = "<group>"; };
 		88F132EDD634FB7ABFF70386 /* TaskRenameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskRenameView.swift; sourceTree = "<group>"; };
@@ -517,6 +519,7 @@
 		FCEB2C08258D17442B301359 /* RustBridge */ = {
 			isa = PBXGroup;
 			children = (
+				E49A000000000000000000A1 /* RustWorklogRules.swift */,
 				0597366B0A0E2028788E2696 /* TrackerWorker.swift */,
 			);
 			path = RustBridge;
@@ -1008,6 +1011,7 @@
 				99855A0370850FBEBEE64BE3 /* MacLifecycleObserver.swift in Sources */,
 				E724446CA77190001E61A002 /* UserDefaultsPreferences.swift in Sources */,
 				5F1D759FC3D354345CBF0671 /* TrackerWorker.swift in Sources */,
+				E49A000000000000000000B1 /* RustWorklogRules.swift in Sources */,
 				8F47CEF34016B75C457130B1 /* ConnectionDraftStore.swift in Sources */,
 				C4A122BD963E40B822BDBE80 /* ConnectionSettingsSection.swift in Sources */,
 				8BE6CE736C624EFAB0D710CC /* ConnectionActionsSection.swift in Sources */,
