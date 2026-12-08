@@ -101,13 +101,18 @@ class NativeScopeTests(unittest.TestCase):
         ungated = []
         for directory in ("crates", "apps/cli", "apps/server"):
             for path in sorted((REPOSITORY / directory).rglob("*.rs")):
-                previous = ""
+                # Attributes and comments between `#[cfg(test)]` and the declaration still gate it.
+                attributes = []
                 for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+                    stripped = line.strip()
                     match = declaration.match(line)
-                    if match and scope.rust_test(f"src/{match.group(1)}.rs") and "#[cfg(test)]" not in previous:
+                    if match and scope.rust_test(f"src/{match.group(1)}.rs") \
+                            and not any("cfg(test)" in attribute for attribute in attributes):
                         ungated.append(f"{path.relative_to(REPOSITORY)}:{number}")
-                    if line.strip():
-                        previous = line
+                    if stripped.startswith(("#[", "//")):
+                        attributes.append(stripped)
+                    elif stripped:
+                        attributes = []
         self.assertEqual(ungated, [])
 
     def assert_each_change_requires(self, check, names):
@@ -143,7 +148,7 @@ class NativeScopeTests(unittest.TestCase):
             "apps/swiftui/TrackerClient/Sources/TrackerClient/Store.swift",
             "apps/swiftui/TrackerClient/Tests/TrackerClientTests/StoreTests.swift",
             "apps/swiftui/TrackerClient/Package.swift", ".github/actions/setup-muter/action.yml",
-            ".github/workflows/ci.yml", "scripts/ci-native-scope.py", "scripts/install-swift-muter.py",
+            ".github/actions/setup-swift/action.yml", ".github/workflows/ci.yml", "scripts/ci-native-scope.py", "scripts/install-swift-muter.py",
             "scripts/swift-muter-regressions.py", "scripts/swift-mutation-scope.py", "scripts/swift-mutations.py",
             "scripts/swift_muter_tools.py"))
 
