@@ -237,13 +237,24 @@ account five concurrent macOS jobs.
 Native UI E2E and layout checks require a desktop session. The [native coverage map](apps/swiftui/e2e-coverage.md) records automated cases and dedicated-Mac acceptance checks.
 
 The `native-scope` job runs `scripts/ci-native-scope.py` against the pull request
-or push diff. Changes limited to Markdown files, `docs/`, `.githooks/`,
-`scripts/tests/`, and a short list of Linux-only tooling files skip the native jobs.
-Manual runs, pushes without a previous commit, failed comparisons, and any other
-changed path run them.
+or push diff and decides which of three job sets the change needs. Each set lists
+the paths it reads; a change outside them skips the jobs. Markdown files never count.
 
-Native jobs have a 40-minute limit. Their UI step has a 32-minute limit, with
+- Native macOS jobs: `apps/swiftui/`, `crates/`, `apps/cli/`, `apps/server/`, the
+  Cargo manifests, and the CI files these jobs run. Rust test files (`tests/`,
+  `tests.rs`, `*_tests.rs`) and the portable Swift package tests are left out,
+  because Linux CI runs them and the app never compiles them.
+- Swift on Linux: Swift files under `apps/swiftui/` and the Swift style, coverage,
+  and feature-dependency tooling.
+- Swift mutations: `apps/swiftui/TrackerClient/` and the Muter tooling.
+
+Manual runs, pushes without a previous commit, failed comparisons, and changes
+to the workflow or the scope script run every set.
+
+Native jobs have a 63-minute limit. Their UI step has a 40-minute limit, with
 per-test XCTest limits and a process watchdog that fails on prolonged silence.
+A failed UI test runs once more before the job fails, and the timing report lists
+every test that passed only on that retry. Pagination benchmarks run without retries.
 Native diagnostics include per-test timings and stack samples from stalled
 processes. These limits keep an unresponsive accessibility query from consuming
 an hour of CI.
