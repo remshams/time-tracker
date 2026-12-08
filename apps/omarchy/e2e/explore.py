@@ -153,6 +153,8 @@ def inside() -> bool:
 
 def in_holder_network(session: Session) -> bool:
     """Whether this process shares the network namespace of the session's holder."""
+    if not session.state_file.exists():
+        return False
     try:
         holder = session.state()["holder"]
         return os.readlink("/proc/self/ns/net") == os.readlink(f"/proc/{holder}/ns/net")
