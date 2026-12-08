@@ -26,10 +26,5 @@ QHash<int, QByteArray> TaskListModel::roleNames() const {
 }
 
 int TaskListModel::indexOf(const QString &taskId) const {
-    for (int row = 0; row < rows().size(); ++row) {
-        if (rows().at(row).id == taskId) {
-            return row;
-        }
-    }
-    return -1;
+    return indexOfKey(taskId);
 }

@@ -10,7 +10,12 @@ Rectangle {
     property bool focused: false
     // The selected row. A worklog past midnight has one row per day, so the key names the day too.
     property string selectedKey
-    readonly property string selectedWorklogId: selectedKey.split("@")[0]
+    readonly property string selectedWorklogId: worklogIdOf(selectedKey)
+
+    // The worklog a row key names; the key ends with "@day" for the rows past midnight.
+    function worklogIdOf(key) {
+        return key.split("@")[0]
+    }
 
     signal renameRequested(string taskId)
     signal archiveRequested(string taskId)
@@ -42,8 +47,26 @@ Rectangle {
         return totals.secondsFor(taskId)
     }
 
+    // The keys before the latest change, to find where a vanished row was.
+    property var shownKeys: []
+
     onTaskIdChanged: selectedKey = ""
-    onRowKeysChanged: if (selectedKey.length > 0 && rowKeys.indexOf(selectedKey) < 0) selectedKey = ""
+    // A selected row that goes away keeps the selection close: on the same worklog when an
+    // edit moved it to another day, otherwise on the row that took its place.
+    onRowKeysChanged: {
+        if (selectedKey.length > 0 && rowKeys.indexOf(selectedKey) < 0) {
+            const worklogId = selectedWorklogId
+            const moved = rowKeys.find(key => worklogIdOf(key) === worklogId)
+            const index = shownKeys.indexOf(selectedKey)
+            if (moved !== undefined)
+                selectedKey = moved
+            else if (index >= 0 && rowKeys.length > 0)
+                selectedKey = rowKeys[Math.min(index, rowKeys.length - 1)]
+            else
+                selectedKey = ""
+        }
+        shownKeys = rowKeys
+    }
 
     color: theme.background
 

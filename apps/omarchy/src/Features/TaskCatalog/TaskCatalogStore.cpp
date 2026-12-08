@@ -8,16 +8,19 @@
 
 TaskCatalogStore::TaskCatalogStore(DisplayClock *clock, QObject *parent) : QObject(parent), clock_(clock) {
     // "Today 13:12" becomes "Yesterday" at midnight.
-    connect(clock_, &DisplayClock::dayChanged, this, &TaskCatalogStore::rebuild);
+    connect(clock_, &DisplayClock::dayChanged, this, [this] { rebuild(); });
 }
 
 void TaskCatalogStore::accept(const QList<TaskItem> &tasks) {
     const QString before = selectedId();
     const QString nameBefore = selectedName();
     const bool archivedBefore = selectedArchived();
+    // A selected task that leaves the tab, for example when it was archived, hands the
+    // selection to the row that takes its place.
+    const int indexBefore = std::max(0, model_.indexOf(before));
     tasks_ = ordered(tasks);
     loaded_ = true;
-    rebuild();
+    rebuild(indexBefore);
     emit tasksChanged();
     if (selectedId() == before && (selectedName() != nameBefore || selectedArchived() != archivedBefore)) {
         emit selectionChanged();
@@ -186,7 +189,7 @@ void TaskCatalogStore::setSelectedId(const QString &taskId) {
     emit selectionChanged();
 }
 
-void TaskCatalogStore::rebuild() {
+void TaskCatalogStore::rebuild(int fallbackIndex) {
     const QDate today = clock_->now().toLocalTime().date();
     QList<TaskRow> rows;
     for (const TaskItem &item : tasks_) {
@@ -198,8 +201,9 @@ void TaskCatalogStore::rebuild() {
     }
     model_.setRows(rows);
     // Keep the selection on a visible task: the same task if it is still in the tab,
-    // otherwise the first row.
+    // otherwise the row at `fallbackIndex`, or the last row when the list got shorter.
     if (model_.indexOf(selectedId()) < 0) {
-        setSelectedId(rows.isEmpty() ? QString() : rows.first().id);
+        const int index = std::min(fallbackIndex, static_cast<int>(rows.size()) - 1);
+        setSelectedId(rows.isEmpty() ? QString() : rows.at(index).id);
     }
 }
