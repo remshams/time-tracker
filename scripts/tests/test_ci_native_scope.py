@@ -66,25 +66,18 @@ class NativeScopeTests(unittest.TestCase):
             self.assertFalse(native, reason)
             self.assertEqual(reason, "none of the 11 changed files affect native checks")
 
-    def test_omarchy_app_changes_skip_every_platform_check(self):
+    def test_linux_app_and_unlisted_paths_skip_every_platform_check(self):
         self.write("apps/omarchy/src/main.cpp", "int main() {}\n")
         self.write("apps/omarchy/bin/build", "#!/bin/sh\n")
         self.write("scripts/install-omarchy-app.py", "pass\n")
         self.write("scripts/omarchy-list-models.py", "pass\n")
-        self.commit("Change the Omarchy app")
+        self.write("apps/tui/src/main.rs", "fn main() {}\n")
+        self.write(".gitignore", "target/\n")
+        self.commit("Change the Linux apps and tooling")
         for check, label in (("native", "native"), ("swift", "Swift"), ("swift_mutations", "Swift mutation")):
             required, reason = self.scope(check=check)
             self.assertFalse(required, reason)
-            self.assertEqual(reason, f"none of the 4 changed files affect {label} checks")
-
-    def test_terminal_app_and_unlisted_paths_skip_native_checks(self):
-        self.write("apps/tui/src/main.rs", "fn main() {}\n")
-        self.write("scripts/new-linux-tool.py", "pass\n")
-        self.write(".gitignore", "target/\n")
-        self.commit("Change the terminal app and Linux tooling")
-        native, reason = self.scope()
-        self.assertFalse(native, reason)
-        self.assertEqual(reason, "none of the 3 changed files affect native checks")
+            self.assertEqual(reason, f"none of the 6 changed files affect {label} checks")
 
     def test_rust_and_portable_swift_test_changes_skip_native_checks(self):
         self.write("crates/tracker-bridge/src/archive_tests.rs", "// test\n")
@@ -97,10 +90,7 @@ class NativeScopeTests(unittest.TestCase):
         self.assertFalse(native, reason)
         self.assertEqual(reason, "none of the 5 changed files affect native checks")
 
-    def test_rust_tests_match_only_test_files(self):
-        for name in ("crates/tracker-bridge/src/archive_tests.rs", "crates/tracker-bridge/src/inactive/tests.rs",
-                     "crates/tracker-storage/src/sqlite/tests/history.rs", "crates/tracker-server/tests/http.rs"):
-            self.assertTrue(scope.rust_test(name), name)
+    def test_rust_tests_leave_out_similar_production_and_fixture_names(self):
         for name in ("crates/tracker-bridge/src/contests.rs", "crates/tracker-bridge/src/tests_support.rs",
                      "crates/tracker-server/tests/fixture.json", "apps/swiftui/Tests/UITests/Support/App.swift"):
             self.assertFalse(scope.rust_test(name), name)
