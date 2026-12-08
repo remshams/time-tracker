@@ -13,7 +13,7 @@ You need Omarchy (or Arch Linux with Hyprland), Rust 1.88 or newer, and Qt 6 (`q
 ```sh
 apps/omarchy/bin/build           # debug build into apps/omarchy/build/tt-desktop
 apps/omarchy/bin/build release   # release build
-apps/omarchy/bin/test            # Qt Test unit tests, offscreen
+apps/omarchy/bin/test            # Qt Test unit tests offscreen, then the exploratory tools' unit tests
 ```
 
 For exploratory testing, `e2e/explore.py` starts the app in a headless session with its own data and no network access beyond loopback, and keeps it running between commands. `e2e/sweep.py` runs the checks that need no judgement, and `e2e/replay.py` reruns recorded findings. [e2e/EXPLORATORY.md](e2e/EXPLORATORY.md) has the recipe and the test charters.
