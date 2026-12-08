@@ -101,22 +101,18 @@ TrackerDialog {
         elide: Text.ElideNone
     }
 
+    // The duration of a draft the core accepts; otherwise the message below says why not.
     RowLayout {
         Layout.fillWidth: true
+        visible: worklogCorrection.validationMessage.length === 0
         spacing: Tokens.spacing.small
         Txt {
             text: worklogCorrection.running ? qsTr("Running for") : qsTr("Duration")
             level: 1
         }
         Duration {
-            visible: worklogCorrection.validationMessage.length === 0 && worklogCorrection.durationSeconds >= 0
             seconds: worklogCorrection.durationSeconds
             bold: true
-        }
-        Txt {
-            visible: worklogCorrection.validationMessage.length === 0 && worklogCorrection.durationSeconds < 0
-            text: qsTr("The end is before the start")
-            level: 1
         }
         Item {
             Layout.fillWidth: true
@@ -127,6 +123,8 @@ TrackerDialog {
         Layout.fillWidth: true
         visible: worklogCorrection.validationMessage.length > 0
         text: worklogCorrection.validationMessage
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
         level: 1
         wrapMode: Text.Wrap
         elide: Text.ElideNone

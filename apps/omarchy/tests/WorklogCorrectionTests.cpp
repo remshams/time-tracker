@@ -7,10 +7,15 @@
 #include "TestRegistry.h"
 #include "WorklogFixture.h"
 
+using namespace TestSupport;
+
 namespace {
 
 const QString startText = QStringLiteral("2026-11-20T08:00:30.250Z"); // 09:00:30 in Berlin
 const QString endText = QStringLiteral("2026-11-20T09:30:45.500Z");   // 10:30:45 in Berlin
+// The same instants as the core writes them, which a save sends as the replacement.
+const QString canonicalStart = QStringLiteral("2026-11-20T08:00:30.250000Z");
+const QString canonicalEnd = QStringLiteral("2026-11-20T09:30:45.500000Z");
 
 } // namespace
 
@@ -42,11 +47,11 @@ private slots:
 
     void beginShowsLocalFieldsAndTheZone() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
         QSignalSpy begun(&store, &WorklogCorrectionStore::begun);
 
-        QVERIFY(store.begin("w1"));
+        QVERIFY(store.begin(w1));
 
         QCOMPARE(begun.count(), 1);
         QCOMPARE(store.taskId(), QStringLiteral("task-a"));
@@ -79,11 +84,11 @@ private slots:
         QCOMPARE(fixture.gateway.count("correctWorklog"), 0);
     }
 
-    void aChangedEndKeepsTheOriginalStartText() {
+    void aChangedEndKeepsTheOriginalStart() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
         QSignalSpy canSaveChanged(&store, &WorklogCorrectionStore::canSaveChanged);
 
         store.setEndTime("11:00");
@@ -93,29 +98,29 @@ private slots:
         QCOMPARE(canSaveChanged.count(), 1);
         QCOMPARE(store.durationSeconds(), qint64(7169)); // 08:00:30.250 to 10:00:00 UTC, truncated to whole seconds
         store.save();
-        QCOMPARE(
-            fixture.gateway.lastArgs("correctWorklog"),
-            (QStringList{"w1", startText, endText, startText, "2026-11-20T10:00:00.000Z", "2026-11-20T12:00:00.000Z"}));
+        QCOMPARE(fixture.gateway.lastArgs("correctWorklog"),
+                 (QStringList{w1, startText, endText, canonicalStart, "2026-11-20T10:00:00.000000Z",
+                              "2026-11-20T12:00:00.000Z"}));
     }
 
-    void aChangedStartKeepsTheOriginalEndTextAndDropsSeconds() {
+    void aChangedStartKeepsTheOriginalEndAndDropsSeconds() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
 
         store.setStartTime("09:15");
         store.save();
 
         QCOMPARE(fixture.gateway.lastArgs("correctWorklog").mid(0, 5),
-                 (QStringList{"w1", startText, endText, "2026-11-20T08:15:00.000Z", endText}));
+                 (QStringList{w1, startText, endText, "2026-11-20T08:15:00.000000Z", canonicalEnd}));
     }
 
     void bothFieldsChangeWithADateAndATime() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
 
         store.setStartDate("2026-11-19");
         store.setEndDate("2026-11-20");
@@ -123,14 +128,14 @@ private slots:
         store.save();
 
         QCOMPARE(fixture.gateway.lastArgs("correctWorklog").mid(3, 2),
-                 (QStringList{"2026-11-19T08:00:00.000Z", "2026-11-20T08:45:00.000Z"}));
+                 (QStringList{"2026-11-19T08:00:00.000000Z", "2026-11-20T08:45:00.000000Z"}));
     }
 
     void typingTheOriginalTextBackIsNoChange() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
 
         store.setStartTime("09:15");
         QVERIFY(store.canSave());
@@ -144,9 +149,9 @@ private slots:
 
     void aChangeOfTheEndAloneCountsEvenWithTheStartUntouched() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
 
         store.setEndDate("2026-11-21");
 
@@ -157,9 +162,9 @@ private slots:
 
     void whitespaceAroundTheFieldsIsIgnored() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
 
         store.setStartDate(" 2026-11-20 ");
         store.setStartTime(" 09:00 ");
@@ -167,14 +172,14 @@ private slots:
         store.setStartTime(" 09:20 ");
         store.save();
 
-        QCOMPARE(fixture.gateway.lastArgs("correctWorklog").at(3), QStringLiteral("2026-11-20T08:20:00.000Z"));
+        QCOMPARE(fixture.gateway.lastArgs("correctWorklog").at(3), QStringLiteral("2026-11-20T08:20:00.000000Z"));
     }
 
     void unreadableFieldsBlockSavingAndExplain() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
 
         const QList<QPair<QString, QString>> badInputs = {
             {"2026-11-20", "9:61"},  {"2026-11-20", "24:00"}, {"2026-11-20", "0930"}, {"2026-11-20", ""},
@@ -197,24 +202,70 @@ private slots:
         QVERIFY(!store.canSave());
     }
 
-    void anEndBeforeTheStartShowsANegativeDurationAndTheCoreDecides() {
+    void anEndBeforeTheStartBlocksSavingAndExplains() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
 
         store.setEndTime("08:00");
 
         QCOMPARE(store.durationSeconds(), qint64(-3630)); // 08:00:30.250 to 07:00:00 UTC, truncated to whole seconds
-        QVERIFY(store.validationMessage().isEmpty());
-        QVERIFY(store.canSave());
+        QCOMPARE(store.validationMessage(), QStringLiteral("End must be after Start."));
+        QVERIFY(!store.canSave());
+        store.save();
+        QCOMPARE(fixture.gateway.count("correctWorklog"), 0);
+    }
+
+    void aStartInTheFutureBlocksSaving() {
+        WorklogFixture fixture;
+        fixture.showHistory({WorklogFixture::worklog(w1, startText)});
+        WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
+        store.begin(w1);
+
+        // The clock shows 13:00 in Berlin.
+        store.setStartTime("13:30");
+
+        QCOMPARE(store.validationMessage(), QStringLiteral("Start must not be in the future."));
+        QVERIFY(!store.canSave());
+    }
+
+    void aTimeTheClocksSkipCannotBeRead() {
+        WorklogFixture fixture;
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
+        WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
+        store.begin(w1);
+
+        // Berlin jumps from 02:00 to 03:00 on 29 March 2026.
+        store.setStartDate("2026-03-29");
+        store.setStartTime("02:30");
+
+        QCOMPARE(store.validationMessage(),
+                 QStringLiteral("This time doesn't exist on this day because the clocks change."));
+        QCOMPARE(store.durationSeconds(), qint64(0));
+        QVERIFY(!store.canSave());
+    }
+
+    void aRepeatedTimeKeepsTheOffsetOfTheTimeItReplaces() {
+        WorklogFixture fixture;
+        // Berlin shows 02:00 to 03:00 twice on 25 October 2026. This worklog runs from 02:30
+        // to 02:50 in the second of them, after the clocks went back.
+        fixture.showHistory({WorklogFixture::worklog(w1, QStringLiteral("2026-10-25T01:30:00Z"),
+                                                     QStringLiteral("2026-10-25T01:50:00Z"))});
+        WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
+        store.begin(w1);
+
+        store.setStartTime("02:40");
+        store.save();
+
+        QCOMPARE(fixture.gateway.lastArgs("correctWorklog").at(3), QStringLiteral("2026-10-25T01:40:00.000000Z"));
     }
 
     void aRunningWorklogEditsOnlyItsStartAndKeepsRunning() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
 
         QVERIFY(store.running());
         QVERIFY(store.endDate().isEmpty());
@@ -229,30 +280,29 @@ private slots:
         store.save();
 
         QCOMPARE(fixture.gateway.lastArgs("correctWorklog"),
-                 (QStringList{"w1", startText, QString(), "2026-11-20T08:30:00.000Z", QString(),
+                 (QStringList{w1, startText, QString(), "2026-11-20T08:30:00.000000Z", QString(),
                               "2026-11-20T12:00:00.000Z"}));
     }
 
     void aRunningPreviewGrowsWithTheClockAndACompletedOneDoesNot() {
         WorklogFixture fixture;
-        fixture.showHistory(
-            {WorklogFixture::worklog("w1", startText), WorklogFixture::worklog("w2", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText), WorklogFixture::worklog(w2, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
         QSignalSpy preview(&store, &WorklogCorrectionStore::previewChanged);
 
-        store.begin("w1");
+        store.begin(w1);
         preview.clear();
         fixture.now = fixture.now.addSecs(60);
         fixture.clock.tick();
         QCOMPARE(preview.count(), 1);
         QCOMPARE(store.durationSeconds(), qint64(14429));
 
-        store.begin("w2");
+        store.begin(w2);
         preview.clear();
         fixture.clock.tick();
         QCOMPARE(preview.count(), 0);
 
-        store.begin("w1");
+        store.begin(w1);
         store.cancel();
         preview.clear();
         fixture.clock.tick();
@@ -261,9 +311,9 @@ private slots:
 
     void aSavePendsUntilTheAnswerAndSucceeds() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
         store.setEndTime("11:00");
         QSignalSpy saved(&store, &WorklogCorrectionStore::saved);
         QSignalSpy refresh(&store, &WorklogCorrectionStore::refreshRequested);
@@ -291,9 +341,9 @@ private slots:
 
     void aRefusedSaveKeepsTheDraftAndShowsTheServersMessage() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
         store.setEndTime("11:00");
         QSignalSpy saved(&store, &WorklogCorrectionStore::saved);
         QSignalSpy refresh(&store, &WorklogCorrectionStore::refreshRequested);
@@ -314,14 +364,14 @@ private slots:
         store.save();
         QVERIFY(store.error().isEmpty());
         QCOMPARE(fixture.gateway.count("correctWorklog"), 2);
-        QCOMPARE(fixture.gateway.lastArgs("correctWorklog").mid(0, 3), (QStringList{"w1", startText, endText}));
+        QCOMPARE(fixture.gateway.lastArgs("correctWorklog").mid(0, 3), (QStringList{w1, startText, endText}));
     }
 
     void anUncertainSaveSaysTheChangeCouldNotBeConfirmed() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
         store.setEndTime("11:00");
         QSignalSpy refresh(&store, &WorklogCorrectionStore::refreshRequested);
 
@@ -336,9 +386,9 @@ private slots:
 
     void cancellingAnOpenSaveOnlyRefreshes() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
         store.setEndTime("11:00");
         QSignalSpy saved(&store, &WorklogCorrectionStore::saved);
         QSignalSpy refresh(&store, &WorklogCorrectionStore::refreshRequested);
@@ -355,14 +405,14 @@ private slots:
     void aNewDraftIgnoresTheAnswerOfAnOlderSave() {
         WorklogFixture fixture;
         fixture.showHistory(
-            {WorklogFixture::worklog("w1", startText, endText), WorklogFixture::worklog("w2", startText, endText)});
+            {WorklogFixture::worklog(w1, startText, endText), WorklogFixture::worklog(w2, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
         store.setEndTime("11:00");
         store.save();
         QVERIFY(store.pending());
 
-        store.begin("w2");
+        store.begin(w2);
 
         QVERIFY(!store.pending());
         QSignalSpy saved(&store, &WorklogCorrectionStore::saved);
@@ -375,15 +425,15 @@ private slots:
 
     void aNewDraftClearsTheOldError() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
         store.setEndTime("11:00");
         store.save();
         fixture.gateway.respond("correctWorklog", conflict());
         QVERIFY(!store.error().isEmpty());
 
-        store.begin("w1");
+        store.begin(w1);
 
         QVERIFY(store.error().isEmpty());
         QCOMPARE(store.endTime(), QStringLiteral("10:30"));
@@ -391,9 +441,9 @@ private slots:
 
     void anAnswerAfterTheStoreIsGoneIsDropped() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         auto *store = new WorklogCorrectionStore(&fixture.gateway, &fixture.history, &fixture.clock);
-        store->begin("w1");
+        store->begin(w1);
         store->setEndTime("11:00");
         store->save();
 
@@ -404,9 +454,9 @@ private slots:
 
     void settingAFieldToItsCurrentTextEmitsNothing() {
         WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog("w1", startText, endText)});
+        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
         WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin("w1");
+        store.begin(w1);
         QSignalSpy fields(&store, &WorklogCorrectionStore::fieldsChanged);
 
         store.setStartDate("2026-11-20");

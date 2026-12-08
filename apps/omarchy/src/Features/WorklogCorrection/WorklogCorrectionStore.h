@@ -14,7 +14,8 @@ class WorklogHistoryStore;
 // The draft behind the "Edit times" dialog. It captures the worklog and its original
 // timestamp texts when the dialog opens, shows them as local date and time fields, and
 // sends the originals alongside the replacements so the core can reject a stale edit.
-// The core owns the rules: overlap, future time and end before start.
+// The core owns the rules: it reads the fields, checks the times on every edit with the
+// rules the write applies (ADR 0049), and rejects an overlap or a stale edit on save.
 class WorklogCorrectionStore : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString taskId READ taskId NOTIFY begun)
@@ -24,10 +25,10 @@ class WorklogCorrectionStore : public QObject {
     Q_PROPERTY(QString endDate READ endDate WRITE setEndDate NOTIFY fieldsChanged)
     Q_PROPERTY(QString endTime READ endTime WRITE setEndTime NOTIFY fieldsChanged)
     Q_PROPERTY(QString timeZone READ timeZone NOTIFY begun)
-    // The draft's duration in seconds, or 0 while a field cannot be read. It is negative
-    // when the end is before the start; the core rejects that on save.
+    // The draft's duration in seconds, or 0 while a field cannot be read.
     Q_PROPERTY(qint64 durationSeconds READ durationSeconds NOTIFY previewChanged)
-    Q_PROPERTY(QString validationMessage READ validationMessage NOTIFY fieldsChanged)
+    // Why the draft can't be saved, or empty when the core accepts its times.
+    Q_PROPERTY(QString validationMessage READ validationMessage NOTIFY previewChanged)
     Q_PROPERTY(bool canSave READ canSave NOTIFY canSaveChanged)
     Q_PROPERTY(bool pending READ pending NOTIFY pendingChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -46,8 +47,8 @@ public:
     void setEndDate(const QString &text);
     void setEndTime(const QString &text);
     QString timeZone() const { return timeZone_; }
-    qint64 durationSeconds() const;
-    QString validationMessage() const;
+    qint64 durationSeconds() const { return preview_.durationSeconds; }
+    QString validationMessage() const { return preview_.message; }
     bool changed() const;
     bool canSave() const;
     bool pending() const { return pending_; }
@@ -72,17 +73,18 @@ signals:
     void refreshRequested();
 
 private:
-    // The timestamps the draft would send, and the same instants for the preview.
-    struct Replacement {
+    // The core's check of the draft: the timestamps a save sends, or why it can't.
+    struct Preview {
         QString startText;
         QString endText; // Empty for a running worklog.
-        QDateTime start;
-        std::optional<QDateTime> end;
+        qint64 durationSeconds = 0;
+        QString message;
     };
 
     bool startChanged() const;
     bool endChanged() const;
-    std::optional<Replacement> replacement() const;
+    // Asks the core to check the fields and announces the result.
+    void refreshPreview();
     void fieldEdited(QString &field, const QString &text);
     void refreshState();
     void refreshCanSave();
@@ -103,6 +105,7 @@ private:
     QString endDate_;
     QString endTime_;
     QString timeZone_;
+    Preview preview_;
     bool pending_ = false;
     bool canSave_ = false;
     QString error_;
