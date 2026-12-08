@@ -211,8 +211,10 @@ class NativeUIRunnerTests(unittest.TestCase):
                            "ServerLifecycleUITests")])
         for flag, value in [("-test-timeouts-enabled", "YES"),
                             ("-default-test-execution-time-allowance", "360"),
-                            ("-maximum-test-execution-time-allowance", "360")]:
+                            ("-maximum-test-execution-time-allowance", "360"),
+                            ("-test-iterations", "2")]:
             self.assertEqual(arguments[arguments.index(flag) + 1], value)
+        self.assertIn("-retry-tests-on-failure", arguments)
         self.assertEqual(arguments[arguments.index("-derivedDataPath") + 1], ".build/native-debug")
         self.assertEqual(arguments[arguments.index("-resultBundlePath") + 1],
                          str(output_directory / "native-ui.xcresult"))
@@ -221,13 +223,14 @@ class NativeUIRunnerTests(unittest.TestCase):
                                                  "TEST_RUNNER_TT_UI_HISTORY_BINDING": "accessibility"})
         report = json.loads((output_directory / "native-ui-timings.json").read_text())
         self.assertEqual(report["exit_status"], 7)
-        self.assertEqual(report["timeout_seconds"], 1800)
+        self.assertEqual(report["timeout_seconds"], 2280)
         result = subprocess.run(["bash", str(application / "check-native-ui.sh")],
                                 env={**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"]},
                                 capture_output=True, text=True, timeout=5)
         self.assertEqual(result.returncode, 7, result.stderr)
         arguments = json.loads(result.stdout.splitlines()[0])
         self.assertIn("-only-testing:TimeTrackerUITests", arguments)
+        self.assertIn("-retry-tests-on-failure", arguments)
         report = json.loads((repository / ".build/native-ui-timings.json").read_text())
         self.assertEqual(report["timeout_seconds"], 7200)
 
@@ -246,6 +249,8 @@ class NativeUIRunnerTests(unittest.TestCase):
         ])
         self.assertEqual(arguments[arguments.index("-resultBundlePath") + 1],
                          str(pagination_output / "native-ui.xcresult"))
+        self.assertNotIn("-retry-tests-on-failure", arguments)
+        self.assertNotIn("-test-iterations", arguments)
         for flag, value in [("-default-test-execution-time-allowance", "360"),
                             ("-maximum-test-execution-time-allowance", "360")]:
             self.assertEqual(arguments[arguments.index(flag) + 1], value)
