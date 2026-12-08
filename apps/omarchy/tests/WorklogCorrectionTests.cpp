@@ -1,4 +1,3 @@
-#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <cstdlib>
@@ -321,26 +320,6 @@ private slots:
         QVERIFY(store.validationMessage().isEmpty());
         QVERIFY(store.canSave());
         QCOMPARE(canSave.count(), 1);
-    }
-
-    void aPreviewTheCoreRefusesBlocksSavingWithItsMessage() {
-        const QByteArray zone = qgetenv("TZ");
-        const auto restore = qScopeGuard([&] {
-            qputenv("TZ", zone);
-            tzset();
-        });
-        WorklogFixture fixture;
-        fixture.showHistory({WorklogFixture::worklog(w1, startText, endText)});
-        WorklogCorrectionStore store(&fixture.gateway, &fixture.history, &fixture.clock);
-        store.begin(w1);
-        // A POSIX zone rule instead of an IANA name.
-        qputenv("TZ", "CET-1");
-        tzset();
-
-        store.setStartTime("09:15");
-
-        QCOMPARE(store.validationMessage(), QStringLiteral("Invalid time zone"));
-        QVERIFY(!store.canSave());
     }
 
     void aSavePendsUntilTheAnswerAndSucceeds() {

@@ -453,22 +453,30 @@ private slots:
         QVERIFY(!model->data(model->index(2), WorklogTimelineModel::TotalSecondsRole).isValid());
     }
 
-    void aZoneTheCoreDoesNotKnowShowsItsMessage() {
+    void aGroupingTheCoreRefusesShowsItsMessage() {
+        Fixture f;
+        // The core reads worklog IDs as UUIDs.
+        f.load({log("w-short", "2026-11-10T08:00:00.000Z", "2026-11-10T09:00:00.000Z")});
+        QCOMPARE(f.history.error(), QStringLiteral("Invalid worklog ID"));
+        QCOMPARE(f.history.count(), 1);
+        QVERIFY(f.history.days().isEmpty());
+        QCOMPARE(f.history.axisStartHour(), 9);
+        QCOMPARE(f.history.axisEndHour(), 17);
+    }
+
+    void aZoneWithoutAnIanaNameGroupsWithItsCurrentOffset() {
         const QByteArray zone = qgetenv("TZ");
         const auto restore = qScopeGuard([&] {
             qputenv("TZ", zone);
             tzset();
         });
-        // A POSIX zone rule instead of an IANA name.
-        qputenv("TZ", "CET-1");
+        // A POSIX zone rule three hours east of UTC.
+        qputenv("TZ", "XYZ-3");
         tzset();
         Fixture f;
         f.load({log(w1, "2026-11-10T08:00:00.000Z", "2026-11-10T09:00:00.000Z")});
-        QCOMPARE(f.history.error(), QStringLiteral("Invalid time zone"));
-        QCOMPARE(f.history.count(), 1);
-        QVERIFY(f.history.days().isEmpty());
-        QCOMPARE(f.history.axisStartHour(), 9);
-        QCOMPARE(f.history.axisEndHour(), 17);
+        QVERIFY(f.history.error().isEmpty());
+        QCOMPARE(f.history.days().first().entries.first().startLabel, QStringLiteral("11:00"));
     }
 
     void aWorklogThatEndsBeforeItStartsHasNoLengthAndStaysOnTheAxis() {
