@@ -403,5 +403,34 @@ class WorklogTests(DesktopTestCase):
         app.wait_selected("list item", contains="10:00 to 11:00")
 
 
+class WorklogSelectionTests(DesktopTestCase):
+    def test_an_edit_that_moves_the_selected_row_to_another_day_keeps_the_worklog_selected(self) -> None:
+        task = self.data.create_task("Database migration", at=self.now - timedelta(days=5))
+        # Oldest first, because a worklog may not start before a later one. A worklog across
+        # midnight has a row on each day.
+        self.data.work(task, (self.now - timedelta(days=4)).replace(hour=8, minute=0), 20)
+        late = (self.now - timedelta(days=3)).replace(hour=23, minute=30)
+        self.data.work(task, late, 60)
+        self.data.work(task, (self.now - timedelta(days=1)).replace(hour=10, minute=0), 60)
+        app = self.launch()
+        app.wait_for("list item", contains="08:00 to 08:20")
+
+        # The rows: yesterday's 10:00, then the late worklog's two days, then the 08:00 one.
+        app.key("l", "j", "j")
+        app.wait_selected("list item", contains="23:30")
+        app.key("t")
+        app.wait_focused("Start date")
+        # The new start lies past midnight, so the selected row's day goes away.
+        app.key("End", *["BackSpace"] * 10)
+        app.type(f"{late + timedelta(days=1):%Y-%m-%d}")
+        app.key("Tab")
+        app.type("00:05")
+        app.wait_enabled("Save")
+        app.key("Return")
+
+        app.wait_gone("heading", name="Edit times")
+        app.wait_selected("list item", contains="00:05 to 00:30")
+
+
 if __name__ == "__main__":
     unittest.main()
