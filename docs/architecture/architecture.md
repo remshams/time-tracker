@@ -561,15 +561,16 @@ Swift feature dependency check. Changes to `tt-desktop` or `tracker-bridge` also
 run `apps/omarchy/bin/lint` (clang-format, the QML design tokens, the list
 model check, the feature dependency check and clang-tidy)
 and `apps/omarchy/bin/test --coverage` (Qt Test, then the unit tests of the
-exploratory test tools in `apps/omarchy/explore`). Mutation checks with
+exploratory test tools in `apps/omarchy/explore` and a check that they and the
+E2E suite in `apps/omarchy/e2e` don't import each other). Mutation checks with
 cargo-mutants and `scripts/swift-mutations.py` cover the files a task changed
 ([ADR 0014](adr/0014-scope-mutation-checks-to-task-changes.md)).
 
 CI runs formatting, lint, the crate graph check and Python tests, Rust tests with
 coverage and CRAP, the Swift feature dependency check, Swift style, tests and
 coverage on Linux, a focused Swift mutation check on pull
-requests, native macOS UI tests, and the `tt-desktop` lint, tests and release
-build in an Arch Linux container
+requests, native macOS UI tests, and the `tt-desktop` lint, tests, release
+build and E2E tests in an Arch Linux container
 ([ADR 0015](adr/0015-use-github-hosted-runners-for-ci.md),
 [ADR 0025](adr/0025-fit-native-ci-within-the-macos-runner-limit.md)). The native,
 Swift and Swift mutation jobs run only when a change touches the paths they read
