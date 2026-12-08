@@ -19,6 +19,22 @@ Time Tracker shares a Rust core across a terminal UI, an automation CLI, a nativ
 - In the Swift app and package, the rule covers every folder in a target, and `App/` counts as an ordinary folder. Check each target separately. The package can't see the app, so same-named feature folders in the two targets are separate nodes ([ADR 0034](docs/architecture/adr/0034-allow-no-cycles-between-folders-in-a-target.md)). `Shared/` holds helpers that no feature owns, and `Contracts/` holds protocols and wire models ([ADR 0030](docs/architecture/adr/0030-replace-the-session-with-feature-stores.md)).
 - Keep the crate boundaries described in `docs/architecture/architecture.md`. This rule covers the code inside each crate and app, not the crate split. `scripts/crate-dependencies.py` checks that the crate diagram and table there match the Cargo manifests.
 
+## Rules and what enforces them
+
+Each rule here has a check that fails when the rule is broken. Rules that need judgment, such as the project context above, stay in prose.
+
+| Rule | Enforced by |
+|---|---|
+| The bridge and the Rust clients don't refuse a write because an earlier request failed ([ADR 0048](docs/architecture/adr/0048-let-the-server-refuse-stale-writes.md)). | `after_an_unreachable_server_the_server_refuses_stale_writes_instead_of_the_bridge` in `crates/tracker-bridge/tests/remote_bridge.rs`; `a_stale_local_save_reports_a_changed_note` in `crates/tracker-bridge/src/daily_note_tests.rs` compares the whole error JSON. |
+| Worklog days and correction checks come from the Rust core, through `tt_bridge_worklog_days` and `tt_bridge_preview_worklog_correction` ([ADR 0049](docs/architecture/adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)). | Partly: the tests in `crates/tracker-application/src/worklog_days.rs` and `worklog_correction.rs` pin the rule, and the correction write runs the same check. tt-desktop's store tests run the real rules through `Bridge/WorklogRules`. Nothing fails on a new copy in a client; review catches that. |
+| Background reads drop superseded replies through `LatestRequest` ([ADR 0050](docs/architecture/adr/0050-drop-superseded-replies-through-one-helper-per-client.md)). | Swift: `scripts/swift-style.py` rejects `var generation` and `var revision` in the package. Qt: the compiler, because every `TrackerGateway` read takes a `LatestRequest` ticket. |
+| tt-desktop lists that views show are keyed `QAbstractListModel`s, not `QVariantList` properties ([ADR 0039](docs/architecture/adr/0039-let-the-stores-keep-their-own-values-current.md)). | `scripts/omarchy-list-models.py`, run by `apps/omarchy/bin/lint`. |
+| Folders in the Omarchy and Swift apps depend on each other only as `feature-dependencies.toml` lists, without cycles ([ADR 0045](docs/architecture/adr/0045-enforce-feature-dependencies-with-a-checked-graph.md)). | `scripts/feature-dependencies.py`, run by `apps/omarchy/bin/lint` and the CI Swift job. |
+| The crate diagram and table in the architecture document match the Cargo manifests. | `scripts/crate-dependencies.py`, run in CI. |
+| Spacing, type and opacity values come from design tokens ([ADR 0040](docs/architecture/adr/0040-use-design-tokens-for-spacing-type-and-color-in-the-macos-app.md), [ADR 0043](docs/architecture/adr/0043-use-design-tokens-for-spacing-type-and-opacity-in-the-omarchy-app.md)). | `scripts/swift-style.py` for the macOS app's views; `scripts/omarchy-qml-style.py`, run by `apps/omarchy/bin/lint`, for tt-desktop's QML. |
+
+When the operator corrects an agent, fix the mistake and add the rule to this table. If the rule was already written down and nothing enforced it, add the enforcement in the same change, at the highest level that works: a type the compiler checks, then a test, then a lint script.
+
 ## General
 
 - Always apply the `unslop` skill when writing or editing any text (responses, code comments, docs, commit messages, etc.)
