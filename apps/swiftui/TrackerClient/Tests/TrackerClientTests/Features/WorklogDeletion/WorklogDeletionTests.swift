@@ -471,7 +471,8 @@ final class WorklogDeletionTests: XCTestCase {
         let client = FakeClient()
         let connection = ConnectionStore(settings: .local)
         let catalog = TaskCatalogStore()
-        let history = WorklogHistoryStore(client: client, catalog: catalog, connection: connection)
+        let history = WorklogHistoryStore(
+            client: client, rules: FakeWorklogRules(), clock: FakeClock(), catalog: catalog, connection: connection)
         history.accept(HistoryPage(worklogs: [oldWorklog], nextCursor: nil, reset: false), cursor: nil)
         let deletion = WorklogDeletionStore(
             client: client, connection: connection, catalog: catalog, history: history, gate: PresentationGate(),

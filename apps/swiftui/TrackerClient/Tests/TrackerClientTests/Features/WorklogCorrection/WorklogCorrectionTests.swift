@@ -53,10 +53,12 @@ final class WorklogCorrectionTests: XCTestCase {
         tracking.acceptTaskList(active: activeWorklog)
         let connection = ConnectionStore(settings: .local)
         let catalog = TaskCatalogStore()
+        let rules = FakeWorklogRules()
+        let history = WorklogHistoryStore(
+            client: client, rules: rules, clock: clock, catalog: catalog, connection: connection)
         let correction = WorklogCorrectionStore(
-            client: client, clock: clock, connection: connection, catalog: catalog,
-            history: WorklogHistoryStore(client: client, catalog: catalog, connection: connection), tracking: tracking,
-            gate: PresentationGate(), reloadAfterWrite: {})
+            client: client, rules: rules, clock: clock, connection: connection, catalog: catalog, history: history,
+            tracking: tracking, gate: PresentationGate(), reloadAfterWrite: {})
         XCTAssertFalse(correction.canOpen)
         correction.open(worklogID: activeWorklog.id)
         XCTAssertFalse(correction.isPresented)
@@ -67,6 +69,7 @@ final class WorklogCorrectionTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let log = try await openCompleted(fixture)
+        fixture.rules.previewAnswer = problem("endBeforeStart", "End must be after Start.")
         let draft = try XCTUnwrap(parseTimestamp("2024-12-30T11:00:00.000Z"))
         fixture.worklogCorrection.setStart(draft)
         fixture.worklogCorrection.submit()
@@ -217,86 +220,132 @@ final class WorklogCorrectionTests: XCTestCase {
         XCTAssertFalse(fixture.worklogCorrection.isPresented)
     }
 
+    /// A preview answer that reports `problem` with `message`, as the Rust core does.
     @MainActor
-    func testInvalidIntervalsStayOpenWithDraftAndMakeNoRequest() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        _ = try await openCompleted(fixture)
-        let operations = fixture.client.operations.count
-        fixture.worklogCorrection.setStart(fixture.clock.now.addingTimeInterval(60))
-        fixture.worklogCorrection.submit()
-        XCTAssertEqual(fixture.worklogCorrection.error, "Start must not be in the future.")
-        fixture.worklogCorrection.setStart(parseTimestamp("2024-12-30T11:00:00.000Z")!)
-        XCTAssertNil(fixture.worklogCorrection.error)
-        fixture.worklogCorrection.submit()
-        XCTAssertEqual(fixture.worklogCorrection.error, "End must be after Start.")
-        fixture.worklogCorrection.setEnd(fixture.clock.now.addingTimeInterval(60))
-        XCTAssertNil(fixture.worklogCorrection.error)
-        fixture.worklogCorrection.submit()
-        XCTAssertEqual(fixture.worklogCorrection.error, "End must not be in the future.")
-        XCTAssertTrue(fixture.worklogCorrection.isPresented)
-        XCTAssertFalse(fixture.worklogCorrection.isSubmitting)
-        XCTAssertEqual(fixture.client.operations.count, operations)
-    }
-
-    @MainActor
-    func testCompletedDurationUsesStoredMicrosecondsAcrossOffsets() {
-        let start = "2024-12-30T10:00:00.123456000Z"
-        XCTAssertTrue(hasPositiveWorklogDuration(start: start, end: "2024-12-30T11:00:00.123457000+01:00"))
-        XCTAssertFalse(hasPositiveWorklogDuration(start: start, end: "2024-12-30T11:00:00.123456999+01:00"))
-        XCTAssertFalse(hasPositiveWorklogDuration(start: start, end: "2024-12-30T10:00:00.123455999Z"))
-        XCTAssertTrue(hasPositiveWorklogDuration(start: start, end: "2024-12-30T10:00:01.000000Z"))
-        XCTAssertFalse(hasPositiveWorklogDuration(start: start, end: "2024-12-30T09:59:59.999999Z"))
-        XCTAssertFalse(hasPositiveWorklogDuration(start: "invalid", end: start))
-        XCTAssertFalse(hasPositiveWorklogDuration(start: start, end: "invalid"))
-    }
-
-    @MainActor
-    func testZeroDurationDraftsStayOpenWithoutSendingRequests() async throws {
-        for end in ["2024-12-30T10:00:00.000000000Z", "2024-12-30T10:00:00.000000999Z"] {
-            let fixture = Fixture()
-            defer { fixture.cleanup() }
-            let original = WorklogItem(
-                id: "precise-log", taskId: firstTask.id,
-                start: "2024-12-30T09:00:00.000000Z", end: end)
-            _ = try await openCompleted(fixture, worklog: original)
-            let operations = fixture.client.operations.count
-            let start = try XCTUnwrap(parseTimestamp("2024-12-30T10:00:00.000000Z"))
-            fixture.worklogCorrection.setStart(start)
-
-            fixture.worklogCorrection.submit()
-            try await fixture.settled()
-
-            XCTAssertEqual(fixture.worklogCorrection.error, "End must be after Start.")
-            XCTAssertTrue(fixture.worklogCorrection.isPresented)
-            XCTAssertTrue(fixture.worklogCorrection.canEdit)
-            XCTAssertFalse(fixture.worklogCorrection.isSubmitting)
-            XCTAssertEqual(fixture.worklogCorrection.original, original)
-            XCTAssertEqual(fixture.worklogCorrection.start, start)
-            XCTAssertEqual(fixture.worklogCorrection.end, parseTimestamp(end))
-            XCTAssertEqual(fixture.client.operations.count, operations)
+    private func problem(_ problem: String, _ message: String) -> @MainActor (WorklogCorrectionPreviewRequest) -> String
+    {
+        { request in
+            FakeWorklogRules.answer(
+                WorklogCorrectionPreview(
+                    start: request.start?.at ?? request.originalStart, end: request.end?.at ?? request.originalEnd,
+                    durationSeconds: 0, problem: problem, message: message))
         }
     }
 
     @MainActor
-    func testCorrectionAllowsOneMicrosecondOfDuration() async throws {
+    func testPreviewProblemsStayOpenWithDraftAndMakeNoRequest() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        let original = WorklogItem(
-            id: "precise-log", taskId: firstTask.id,
-            start: "2024-12-30T09:00:00.000000Z", end: "2024-12-30T10:00:00.000001Z")
-        _ = try await openCompleted(fixture, worklog: original)
-        fixture.worklogCorrection.setStart(try XCTUnwrap(parseTimestamp("2024-12-30T10:00:00.000000Z")))
-
+        let log = try await openCompleted(fixture)
+        let operations = fixture.client.operations.count
+        fixture.rules.previewAnswer = problem("endBeforeStart", "End must be after Start.")
+        let draft = try XCTUnwrap(parseTimestamp("2024-12-30T11:00:00.000Z"))
+        fixture.worklogCorrection.setStart(draft)
         fixture.worklogCorrection.submit()
+        XCTAssertEqual(fixture.worklogCorrection.error, "End must be after Start.")
+        XCTAssertTrue(fixture.worklogCorrection.isPresented)
+        XCTAssertTrue(fixture.worklogCorrection.canEdit)
+        XCTAssertFalse(fixture.worklogCorrection.isSubmitting)
+        XCTAssertEqual(fixture.worklogCorrection.original, log)
+        XCTAssertEqual(fixture.worklogCorrection.start, draft)
+        XCTAssertEqual(fixture.client.operations.count, operations)
+        fixture.worklogCorrection.setStart(try XCTUnwrap(parseTimestamp("2024-12-30T08:00:00.000Z")))
+        XCTAssertNil(fixture.worklogCorrection.error, "An edit clears the problem until the next save.")
+    }
 
+    @MainActor
+    func testPreviewChecksChangedMinutesAtSaveTimeAndKeepsUnchangedTimes() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let log = try await openCompleted(fixture, timezone: TimeZone(identifier: "Europe/Berlin")!)
+        fixture.worklogCorrection.setStart(try XCTUnwrap(parseTimestamp("2024-12-30T08:45:59.999Z")))
+        fixture.advanceClock(by: 30)
+        fixture.worklogCorrection.submit()
+        _ = try await fixture.client.next()
+        XCTAssertEqual(
+            fixture.rules.previewRequests.last,
+            WorklogCorrectionPreviewRequest(
+                originalStart: log.start, originalEnd: log.end, start: .init(at: "2024-12-30T08:45:00.000Z"),
+                end: nil, timeZone: "Europe/Berlin", now: "2025-01-01T00:00:30.000Z"))
+    }
+
+    @MainActor
+    func testSaveSendsTheCanonicalTimesFromThePreview() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let log = try await openCompleted(fixture)
+        fixture.rules.previewAnswer = { _ in
+            FakeWorklogRules.answer(
+                WorklogCorrectionPreview(
+                    start: "2024-12-30T08:45:00.000000Z", end: "2024-12-30T10:00:45.654321Z", durationSeconds: 4545,
+                    problem: nil, message: nil))
+        }
+        fixture.worklogCorrection.setStart(try XCTUnwrap(parseTimestamp("2024-12-30T08:45:00.000Z")))
+        fixture.worklogCorrection.submit()
         let command = try await fixture.client.next()
         XCTAssertEqual(
             command.operation,
             .correct(
-                expected: original, start: "2024-12-30T10:00:00.000Z",
-                end: original.end, at: "2025-01-01T00:00:00.000Z"))
-        XCTAssertNil(fixture.worklogCorrection.error)
+                expected: log, start: "2024-12-30T08:45:00.000000Z", end: "2024-12-30T10:00:45.654321Z",
+                at: "2025-01-01T00:00:00.000Z"))
+    }
+
+    @MainActor
+    func testUnreadablePreviewShowsTheBridgeErrorAndMakesNoRequest() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        _ = try await openCompleted(fixture)
+        let operations = fixture.client.operations.count
+        fixture.worklogCorrection.setStart(try XCTUnwrap(parseTimestamp("2024-12-30T08:00:00.000Z")))
+        fixture.rules.previewAnswer = { _ in #"{"error":"Invalid time zone","kind":"general"}"# }
+        fixture.worklogCorrection.submit()
+        XCTAssertEqual(fixture.worklogCorrection.error, "Invalid time zone")
+        fixture.rules.previewAnswer = { _ in "not json" }
+        fixture.worklogCorrection.submit()
+        XCTAssertTrue(
+            fixture.worklogCorrection.error?.hasPrefix("The tracker bridge returned an invalid result:") == true)
+        fixture.rules.previewAnswer = { _ in #"{"data":null}"# }
+        fixture.worklogCorrection.submit()
+        XCTAssertEqual(fixture.worklogCorrection.error, "The tracker bridge returned an empty result.")
+        fixture.rules.previewAnswer = { _ in
+            FakeWorklogRules.answer(
+                WorklogCorrectionPreview(start: nil, end: nil, durationSeconds: nil, problem: nil, message: nil))
+        }
+        fixture.worklogCorrection.submit()
+        XCTAssertEqual(fixture.worklogCorrection.error, "The times can't be read.")
+        XCTAssertTrue(fixture.worklogCorrection.isPresented)
+        XCTAssertEqual(fixture.client.operations.count, operations)
+    }
+
+    @MainActor
+    func testDurationComesFromThePreviewOfTheDraft() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        _ = try await openCompleted(fixture)
+        XCTAssertEqual(fixture.worklogCorrection.durationSeconds, 3633, "The fake answers the whole seconds sent.")
+        fixture.rules.previewAnswer = { request in
+            FakeWorklogRules.answer(
+                WorklogCorrectionPreview(
+                    start: request.start?.at, end: request.originalEnd, durationSeconds: 4500, problem: nil,
+                    message: nil))
+        }
+        fixture.worklogCorrection.setStart(try XCTUnwrap(parseTimestamp("2024-12-30T08:45:00.000Z")))
+        XCTAssertEqual(fixture.worklogCorrection.durationSeconds, 4500)
+        fixture.rules.previewAnswer = problem("zeroDuration", "End must be after Start.")
+        fixture.worklogCorrection.setEnd(try XCTUnwrap(parseTimestamp("2024-12-30T08:45:00.000Z")))
+        XCTAssertNil(fixture.worklogCorrection.durationSeconds, "A draft without a positive duration has none.")
+        XCTAssertNil(fixture.worklogCorrection.error, "The problem shows only when the user saves.")
+    }
+
+    @MainActor
+    func testRunningWorklogHasNoPreviewDuration() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask], active: activeWorklog))
+        fixture.worklogCorrection.open(worklogID: activeWorklog.id)
+        XCTAssertTrue(fixture.worklogCorrection.isPresented)
+        XCTAssertNil(fixture.worklogCorrection.durationSeconds, "The sheet ticks a running worklog on its own.")
+        XCTAssertEqual(fixture.rules.previewRequests, [])
     }
 
     @MainActor
@@ -494,6 +543,7 @@ final class WorklogCorrectionTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         _ = try await openCompleted(fixture)
+        fixture.rules.previewAnswer = problem("startInFuture", "Start must not be in the future.")
         fixture.worklogCorrection.setStart(fixture.clock.now.addingTimeInterval(60))
         let sheet = ObservationProbe { ViewReads.worklogCorrection(fixture.features) }
         let requests = fixture.client.operations.count

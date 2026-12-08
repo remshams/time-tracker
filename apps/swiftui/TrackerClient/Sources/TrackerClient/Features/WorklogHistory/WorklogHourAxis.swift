@@ -1,29 +1,28 @@
 import Foundation
 
-/// The hours that every row's bar spans, so that bars line up from one day to the next.
+/// The hours that every bar spans, so that bars line up from one day to the next, with the hairlines and labels the
+/// window draws on it.
 ///
-/// The axis fits the loaded rows, rounded out to whole hours, and is at least `minimumSpan` hours wide. Without rows it
-/// shows 9 to 17.
+/// The history takes its axis from the Rust core's worklog days (ADR 0049). The worklog dialogs fit their own axis
+/// around one worklog with the same rule, which the core doesn't export yet: it fits the spans, rounded out to whole
+/// hours, and is at least `minimumSpan` hours wide. Without spans it shows 9 to 17.
 public struct WorklogHourAxis: Equatable, Sendable {
     static let minimumSpan = 8
 
     public let startHour: Int
     public let endHour: Int
 
-    init(rows: [WorklogDayRow]) {
-        self.init(ranges: rows.map { ($0.startHour, $0.endHour) })
+    init(startHour: Int, endHour: Int) {
+        self.startHour = startHour
+        self.endHour = endHour
     }
 
     /// An axis that fits every span, for a dialog that shows one worklog. Passing the span the dialog opened with
     /// next to the edited one keeps the scale still, so an edit moves the bar instead.
     public init(covering spans: [WorklogSpan]) {
-        self.init(ranges: spans.map { ($0.startHour, $0.endHour) })
-    }
-
-    private init(ranges: [(start: Double, end: Double)]) {
         var low = 9
         var high = 17
-        if let first = ranges.map(\.start).min(), let last = ranges.map(\.end).max() {
+        if let first = spans.map(\.startHour).min(), let last = spans.map(\.endHour).max() {
             low = Int(first.rounded(.down))
             high = max(low, Int(last.rounded(.up)))
         }
@@ -32,8 +31,7 @@ public struct WorklogHourAxis: Equatable, Sendable {
         let earlier = min(low, (missing + 1) / 2)
         high = min(24, high + missing - earlier)
         low = min(low - earlier, high - Self.minimumSpan)
-        startHour = low
-        endHour = high
+        self.init(startHour: low, endHour: high)
     }
 
     /// Where `hours` sits on the axis, from 0 at its start to 1 at its end.

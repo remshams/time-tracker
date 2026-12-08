@@ -3,213 +3,204 @@ import XCTest
 @testable import TrackerClient
 
 private let locale = Locale(identifier: "en_GB")
+private let runningID = "6f9619ff-8b86-4d01-b42d-00cf4fc964ff"
+private let finishedID = "7a1c2d3e-4f50-4617-8899-aabbccddeeff"
 
-private func calendar(_ zone: String = "UTC") -> Calendar {
+private func utc() -> Calendar {
     var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: zone)!
+    calendar.timeZone = TimeZone(identifier: "UTC")!
     return calendar
 }
 
-@MainActor
-private func date(_ value: String) -> Date { parseTimestamp(value)! }
+/// `tt_bridge_worklog_days`'s answer for these worklogs in UTC at 2026-11-18T00:05:30Z with older worklogs unloaded,
+/// copied from the Rust export. The running worklog started at 23:10 the day before.
+private let rustAnswer = """
+    {"data":{"axis":{"endHour":24,"startHour":0},"days":[{"date":"2026-11-18","daysAgo":0,"segments":[\
+    {"continuesAfter":false,"continuesBefore":true,"end":"2026-11-18T00:05:30.000000Z",\
+    "endHour":0.09166666666666666,"key":"\(runningID)@2026-11-18","offsetSeconds":3000,"running":true,\
+    "seconds":330,"start":"2026-11-18T00:00:00.000000Z","startHour":0.0,"worklogId":"\(runningID)"}],\
+    "totalSeconds":330},{"date":"2026-11-17","daysAgo":1,"segments":[{"continuesAfter":true,\
+    "continuesBefore":false,"end":"2026-11-18T00:00:00.000000Z","endHour":24.0,\
+    "key":"\(runningID)@2026-11-17","offsetSeconds":0,"running":false,"seconds":3000,\
+    "start":"2026-11-17T23:10:00.000000Z","startHour":23.166666666666668,"worklogId":"\(runningID)"},\
+    {"continuesAfter":false,"continuesBefore":false,"end":"2026-11-17T09:30:00.000000Z","endHour":9.5,\
+    "key":"\(finishedID)@2026-11-17","offsetSeconds":0,"running":false,"seconds":1800,\
+    "start":"2026-11-17T09:00:00.000000Z","startHour":9.0,"worklogId":"\(finishedID)"}],"totalSeconds":null}]}}
+    """
 
-private func worklog(_ id: String, _ start: String, _ end: String?) -> WorklogItem {
-    WorklogItem(id: id, taskId: "task", start: start, end: end)
+private let worklogs = [
+    WorklogItem(id: runningID, taskId: "task", start: "2026-11-17T23:10:00.000Z", end: nil),
+    WorklogItem(id: finishedID, taskId: "task", start: "2026-11-17T09:00:00.000Z", end: "2026-11-17T09:30:00.000Z"),
+]
+
+@MainActor
+private func grouping(_ answer: String = rustAnswer) throws -> WorklogDayGrouping {
+    try askWorklogRules({ _ in answer }, ["unused": true])
+}
+
+private func day(_ date: String, daysAgo: Int, total: Int? = 0, _ segments: [WorklogDayGrouping.Segment] = [])
+    -> WorklogDayGrouping.Day
+{
+    WorklogDayGrouping.Day(date: date, daysAgo: daysAgo, totalSeconds: total, segments: segments)
+}
+
+private func segment(
+    _ id: String, date: String, hours: (Double, Double) = (9, 10), seconds: Int = 3600, offset: Int = 0,
+    continuesBefore: Bool = false, running: Bool = false
+) -> WorklogDayGrouping.Segment {
+    WorklogDayGrouping.Segment(
+        worklogId: id, key: "\(id)@\(date)", startHour: hours.0, endHour: hours.1, seconds: seconds,
+        offsetSeconds: offset, continuesBefore: continuesBefore, running: running)
 }
 
 final class WorklogDaysTests: XCTestCase {
     @MainActor
     private func days(
-        _ worklogs: [WorklogItem], runningEnd: String? = nil, hasOlder: Bool = false,
-        today: String = "2026-11-18T12:00:00.000Z", todaySeconds: Int? = nil, zone: String = "UTC"
+        _ grouping: WorklogDayGrouping, worklogs: [WorklogItem] = worklogs, elapsed: Int? = 3330,
+        todaySeconds: Int? = nil, today: String = "2026-11-18T00:05:30.000Z"
     ) -> WorklogDays {
         WorklogDays(
-            worklogs: worklogs, runningEnd: runningEnd.map(date), hasOlder: hasOlder, today: date(today),
-            todaySeconds: todaySeconds, calendar: calendar(zone), locale: locale)
+            grouping: grouping, worklogs: worklogs, elapsedSeconds: elapsed, todaySeconds: todaySeconds,
+            today: parseTimestamp(today)!, calendar: utc(), locale: locale)
     }
 
     @MainActor
-    func testGroupsByLocalDayNewestFirstWithNewestRowsFirst() async {
-        let result = days([
-            worklog("late", "2026-11-18T10:00:00.000Z", "2026-11-18T11:00:00.000Z"),
-            worklog("early", "2026-11-18T08:00:00.000Z", "2026-11-18T08:30:00.000Z"),
-            worklog("before", "2026-11-17T22:30:00.000Z", "2026-11-17T22:45:00.000Z"),
-        ])
+    func testRustAnswerBecomesNamedDaysAndRows() async throws {
+        let result = days(try grouping())
+        XCTAssertNil(result.failure)
+        XCTAssertEqual(result.axis, WorklogHourAxis(startHour: 0, endHour: 24))
+        XCTAssertEqual(result.days.map(\.id), ["2026-11-18", "2026-11-17"])
         XCTAssertEqual(result.days.map(\.title), ["Today", "Yesterday"])
-        XCTAssertEqual(result.days.map { $0.rows.map(\.id) }, [["late", "early"], ["before"]])
-        XCTAssertEqual(result.days.map(\.totalSeconds), [5400, 900], "A day's total adds its rows.")
-        XCTAssertEqual(result.days[0].id, date("2026-11-18T00:00:00.000Z"))
         XCTAssertEqual(
-            days([worklog("late", "2026-11-17T23:30:00.000Z", "2026-11-17T23:45:00.000Z")], zone: "Europe/Berlin")
-                .days.map(\.title),
-            ["Today"], "Days follow the calendar's time zone: 23:30 UTC on the 17th is 00:30 on the 18th in Berlin.")
+            result.days.map { $0.rows.map(\.id) }, [["\(runningID)@2026-11-18"], [runningID, finishedID]],
+            "A row has the worklog's ID where the worklog starts and the segment's key on later days.")
+        XCTAssertEqual(result.days.map(\.totalSeconds), [330, nil])
+        let today = result.days[0].rows[0]
+        let yesterday = result.days[1].rows
+        XCTAssertEqual(
+            [today.range, yesterday[0].range, yesterday[1].range], ["23:10 – now", "23:10 – now", "9:00 – 9:30"])
+        XCTAssertEqual([today.seconds, yesterday[0].seconds, yesterday[1].seconds], [330, 3000, 1800])
+        XCTAssertEqual([today.isRunning, yesterday[0].isRunning], [true, false])
+        XCTAssertEqual(today.startHour, 0)
+        XCTAssertEqual(today.endHour, 5.5 / 60, accuracy: 1e-9)
+        XCTAssertEqual([yesterday[0].startHour, yesterday[0].endHour], [23 + 10 / 60, 24])
+        XCTAssertEqual(today.worklog, worklogs[0])
     }
 
     @MainActor
-    func testRowsWithTheSameStartKeepTheHistoryOrder() async {
-        let result = days([
-            worklog("first", "2026-11-18T09:00:00.000Z", "2026-11-18T09:10:00.000Z"),
-            worklog("second", "2026-11-18T09:00:00.000Z", "2026-11-18T09:20:00.000Z"),
-        ])
-        XCTAssertEqual(result.days[0].rows.map(\.id), ["first", "second"])
+    func testRunningRowTicksWithTheElapsedSecondsMinusItsOffset() async throws {
+        let later = days(try grouping(), elapsed: 3390)
+        let row = later.days[0].rows[0]
+        XCTAssertEqual(row.seconds, 390, "The worklog's 3390 seconds minus the 3000 before midnight.")
+        XCTAssertEqual(row.endHour, 6.5 / 60, accuracy: 1e-9)
+        XCTAssertEqual(later.days.map(\.totalSeconds), [390, nil], "Only the running day's total grows.")
+        XCTAssertEqual(later.days[1].rows.map(\.seconds), [3000, 1800])
+        XCTAssertEqual(row.duration, DurationText(seconds: 390))
+        XCTAssertEqual(row.accessibilityLabel, "23:10 to now, 6 minutes, running")
+
+        let unknown = days(try grouping(), elapsed: nil)
+        XCTAssertNil(unknown.days[0].rows[0].seconds)
+        XCTAssertNil(unknown.days[0].rows[0].duration)
+        XCTAssertEqual(unknown.days[0].rows[0].endHour, 0, "A running row of unknown length is a moment.")
+        XCTAssertEqual(unknown.days[0].totalSeconds, 0)
+        XCTAssertEqual(unknown.days[0].rows[0].accessibilityLabel, "23:10 to now, running")
+
+        XCTAssertEqual(days(try grouping(), elapsed: 2000).days[0].rows[0].seconds, 0)
+        XCTAssertEqual(days(try grouping(), elapsed: 200_000).days[0].rows[0].endHour, 24, "A bar ends at midnight.")
+    }
+
+    @MainActor
+    func testTodaysTotalComesFromTheDailyTotals() async throws {
+        let result = days(try grouping(), todaySeconds: 1000)
+        XCTAssertEqual(result.days.map(\.totalSeconds), [1000, nil])
+        XCTAssertEqual(result.days[0].total, DurationText(seconds: 1000))
+        let older = WorklogDayGrouping(
+            days: [day("2026-11-17", daysAgo: 1, total: 1800)], axis: .init(startHour: 9, endHour: 17))
+        XCTAssertEqual(days(older, todaySeconds: 1000).days.map(\.totalSeconds), [1800])
     }
 
     @MainActor
     func testOlderDaysShowTheWeekdayAndDateAndTheYearOnlyWhenItDiffers() async {
-        let result = days([
-            worklog("this-year", "2026-11-16T09:00:00.000Z", "2026-11-16T10:00:00.000Z"),
-            worklog("last-year", "2025-12-31T09:00:00.000Z", "2025-12-31T10:00:00.000Z"),
-            worklog("future", "2026-11-20T09:00:00.000Z", "2026-11-20T10:00:00.000Z"),
-        ])
-        XCTAssertEqual(result.days.map(\.title), ["Fri 20 Nov", "Mon 16 Nov", "Wed, 31 Dec 2025"])
-    }
-
-    @MainActor
-    func testTodaysTotalComesFromTheDailyTotalsAndFallsBackToItsRows() async {
-        let logs = [
-            worklog("today", "2026-11-18T09:00:00.000Z", "2026-11-18T10:00:00.000Z"),
-            worklog("yesterday", "2026-11-17T09:00:00.000Z", "2026-11-17T09:30:00.000Z"),
-        ]
-        XCTAssertEqual(days(logs, todaySeconds: 3725).days.map(\.totalSeconds), [3725, 1800])
-        XCTAssertEqual(days(logs).days.map(\.totalSeconds), [3600, 1800])
-    }
-
-    @MainActor
-    func testOldestDayHidesItsPartialTotalWhileOlderWorklogsAreUnloaded() async {
-        let logs = [
-            worklog("today", "2026-11-18T09:00:00.000Z", "2026-11-18T10:00:00.000Z"),
-            worklog("yesterday", "2026-11-17T09:00:00.000Z", "2026-11-17T09:30:00.000Z"),
-        ]
-        XCTAssertEqual(days(logs, hasOlder: true).days.map(\.totalSeconds), [3600, nil])
-        XCTAssertEqual(days(logs, hasOlder: false).days.map(\.totalSeconds), [3600, 1800])
-        let onlyToday = [logs[0]]
+        let grouping = WorklogDayGrouping(
+            days: [
+                day("2026-11-20", daysAgo: -2), day("2026-11-16", daysAgo: 2), day("2025-12-31", daysAgo: 322),
+                day("not a date", daysAgo: 400),
+            ],
+            axis: .init(startHour: 9, endHour: 17))
         XCTAssertEqual(
-            days(onlyToday, hasOlder: true, todaySeconds: 4000).days.map(\.totalSeconds), [4000],
-            "The daily totals cover all of today, even when today is the oldest loaded day.")
-        XCTAssertEqual(days(onlyToday, hasOlder: true).days.map(\.totalSeconds), [nil])
-        XCTAssertEqual(days(onlyToday, hasOlder: true).days[0].total, nil)
-        XCTAssertEqual(days(onlyToday).days[0].total, DurationText(seconds: 3600))
+            days(grouping, today: "2026-11-18T12:00:00.000Z").days.map(\.title),
+            ["Fri 20 Nov", "Mon 16 Nov", "Wed, 31 Dec 2025", "not a date"])
     }
 
     @MainActor
-    func testWorklogAcrossMidnightIsSplitIntoOneRowPerDay() async {
-        let result = days([worklog("night", "2026-11-17T23:10:00.000Z", "2026-11-18T00:40:00.000Z")])
-        XCTAssertEqual(result.days.map(\.title), ["Today", "Yesterday"])
-        let today = result.days[0].rows[0]
-        let yesterday = result.days[1].rows[0]
-        XCTAssertEqual(yesterday.id, "night")
-        XCTAssertEqual(today.id, "night.2026-11-18")
-        XCTAssertEqual(today.worklog, yesterday.worklog)
-        XCTAssertEqual([today.range, yesterday.range], ["23:10 – 0:40", "23:10 – 0:40"])
-        XCTAssertEqual([today.seconds, yesterday.seconds], [2400, 3000])
-        XCTAssertEqual([today.startHour, today.endHour], [0, 40.0 / 60])
-        XCTAssertEqual([yesterday.startHour, yesterday.endHour], [23 + 10.0 / 60, 24])
-        XCTAssertEqual(result.days.map(\.totalSeconds), [2400, 3000])
-    }
-
-    @MainActor
-    func testWorklogOverSeveralDaysGetsARowOnEachDay() async {
-        let result = days(
-            [worklog("weekend", "2026-11-16T22:00:00.000Z", "2026-11-18T02:00:00.000Z")])
-        XCTAssertEqual(
-            result.days.map { $0.rows.map(\.id) },
-            [
-                ["weekend.2026-11-18"], ["weekend.2026-11-17"], ["weekend"],
+    func testRowsSkipWorklogsTheyCannotShowAndShowABackwardsWorklogAsAMoment() async {
+        let grouping = WorklogDayGrouping(
+            days: [
+                day(
+                    "2026-11-18", daysAgo: 0, total: 0,
+                    [
+                        segment("missing", date: "2026-11-18"), segment("no-start", date: "2026-11-18"),
+                        segment("backwards", date: "2026-11-18", hours: (8, 8), seconds: 0),
+                    ])
+            ],
+            axis: .init(startHour: 4, endHour: 12))
+        let shown = days(
+            grouping,
+            worklogs: [
+                WorklogItem(id: "no-start", taskId: "task", start: "yesterday", end: nil),
+                WorklogItem(
+                    id: "backwards", taskId: "task", start: "2026-11-18T08:00:00.000Z",
+                    end: "2026-11-18T07:00:00.000Z"),
             ])
-        XCTAssertEqual(result.days.map(\.totalSeconds), [7200, 86_400, 7200])
-    }
-
-    @MainActor
-    func testWorklogEndingAtMidnightStaysOnItsDay() async {
-        let result = days([worklog("evening", "2026-11-17T22:00:00.000Z", "2026-11-18T00:00:00.000Z")])
-        XCTAssertEqual(result.days.map(\.title), ["Yesterday"])
-        XCTAssertEqual(result.days[0].rows[0].endHour, 24)
-    }
-
-    @MainActor
-    func testMomentAtMidnightStaysOnItsDay() async {
-        let result = days([worklog("moment", "2026-11-18T00:00:00.000Z", "2026-11-18T00:00:00.000Z")])
-        XCTAssertEqual(result.days.map(\.title), ["Today"])
-        XCTAssertEqual(result.days[0].rows.map(\.seconds), [0])
-    }
-
-    @MainActor
-    func testRunningWorklogEndsNowAndOnlyItsLastPartRuns() async {
-        let result = days(
-            [worklog("running", "2026-11-17T23:10:00.000Z", nil)], runningEnd: "2026-11-18T00:05:30.000Z")
-        let today = result.days[0].rows[0]
-        let yesterday = result.days[1].rows[0]
-        XCTAssertEqual([today.range, yesterday.range], ["23:10 – now", "23:10 – now"])
-        XCTAssertEqual([today.isRunning, yesterday.isRunning], [true, false])
-        XCTAssertEqual([today.seconds, yesterday.seconds], [330, 3000])
-        XCTAssertEqual(today.duration, DurationText(seconds: 330))
-        XCTAssertEqual(today.endHour, 5.5 / 60, accuracy: 1e-9)
-        XCTAssertEqual(today.accessibilityLabel, "23:10 to now, 5 minutes, running")
-        XCTAssertEqual(yesterday.accessibilityLabel, "23:10 to now, 50 minutes")
-    }
-
-    @MainActor
-    func testRunningWorklogWithUnknownElapsedTimeHasNoDuration() async {
-        let result = days([worklog("running", "2026-11-18T09:00:00.000Z", nil)])
-        let row = result.days[0].rows[0]
-        XCTAssertNil(row.seconds)
-        XCTAssertNil(row.duration)
-        XCTAssertTrue(row.isRunning)
-        XCTAssertEqual([row.startHour, row.endHour], [9, 9])
-        XCTAssertEqual(row.accessibilityLabel, "9:00 to now, running")
-        XCTAssertEqual(result.days[0].totalSeconds, 0)
-        XCTAssertEqual(
-            days([worklog("running", "2026-11-18T09:00:00.000Z", nil)], runningEnd: "2026-11-18T08:00:00.000Z")
-                .days[0].rows[0].seconds,
-            0, "A running end before the start is the start.")
-    }
-
-    @MainActor
-    func testUnreadableWorklogsAreSkippedOrShownAsAMoment() async {
-        let result = days([
-            worklog("no-start", "yesterday", "2026-11-18T10:00:00.000Z"),
-            worklog("no-end", "2026-11-18T09:00:00.000Z", "later"),
-            worklog("backwards", "2026-11-18T08:00:00.000Z", "2026-11-18T07:00:00.000Z"),
-        ])
-        XCTAssertEqual(result.days[0].rows.map(\.id), ["no-end", "backwards"])
-        XCTAssertEqual(result.days[0].rows.map(\.seconds), [0, 0])
-        XCTAssertEqual(result.days[0].rows.map(\.isRunning), [false, false])
-        XCTAssertEqual(result.days[0].rows.map(\.range), ["9:00 – 9:00", "8:00 – 8:00"])
-    }
-
-    @MainActor
-    func testRowsSitAtTheirWallClockTimesOnDaylightSavingDays() async {
-        // Berlin moved its clocks back from 03:00 to 02:00 on 25 October 2026, so that day had 25 hours.
-        let result = days(
-            [worklog("after-change", "2026-10-25T09:00:00.000Z", "2026-10-25T10:30:00.000Z")],
-            today: "2026-10-25T12:00:00.000Z", zone: "Europe/Berlin")
-        let row = result.days[0].rows[0]
-        XCTAssertEqual([row.startHour, row.endHour], [10, 11.5], "09:00 UTC is 10:00 in Berlin after the change.")
-        XCTAssertEqual(row.seconds, 5400)
+        XCTAssertEqual(shown.days[0].rows.map(\.id), ["backwards"])
+        XCTAssertEqual(shown.days[0].rows.map(\.range), ["8:00 – 8:00"])
+        XCTAssertEqual(shown.axis, WorklogHourAxis(startHour: 4, endHour: 12))
     }
 
     @MainActor
     func testDayAndRowLabelsForVoiceOver() async {
-        let result = days(
-            [worklog("work", "2026-11-18T09:12:00.000Z", "2026-11-18T10:40:00.000Z")], hasOlder: false)
-        XCTAssertEqual(result.days[0].accessibilityLabel, "Today, 1 hour, 28 minutes")
-        XCTAssertEqual(result.days[0].rows[0].accessibilityLabel, "9:12 to 10:40, 1 hour, 28 minutes")
-        XCTAssertEqual(
-            days([worklog("work", "2026-11-18T09:12:00.000Z", "2026-11-18T10:40:00.000Z")], hasOlder: true)
-                .days[0].accessibilityLabel,
-            "Today", "A hidden total isn't read either.")
+        let grouping = WorklogDayGrouping(
+            days: [
+                day(
+                    "2026-11-18", daysAgo: 0, total: 5280,
+                    [segment(finishedID, date: "2026-11-18", hours: (9.2, 10.67), seconds: 5280)]),
+                day("2026-11-17", daysAgo: 1, total: nil),
+            ],
+            axis: .init(startHour: 6, endHour: 14))
+        let shown = days(
+            grouping,
+            worklogs: [
+                WorklogItem(
+                    id: finishedID, taskId: "task", start: "2026-11-18T09:12:00.000Z", end: "2026-11-18T10:40:00.000Z")
+            ])
+        XCTAssertEqual(shown.days[0].accessibilityLabel, "Today, 1 hour, 28 minutes")
+        XCTAssertEqual(shown.days[0].rows[0].accessibilityLabel, "9:12 to 10:40, 1 hour, 28 minutes")
+        XCTAssertEqual(shown.days[1].accessibilityLabel, "Yesterday", "A hidden total isn't read either.")
     }
 
     @MainActor
-    func testNoWorklogsHaveNoDays() async {
-        let result = days([])
-        XCTAssertEqual(result.days, [])
-        XCTAssertEqual(result.axis, WorklogHourAxis(rows: []))
+    func testUnreadableAnswersBecomeAFailure() async throws {
+        XCTAssertThrowsError(try grouping(#"{"error":"Invalid time zone","kind":"general"}"#)) {
+            XCTAssertEqual($0.localizedDescription, "Invalid time zone")
+        }
+        XCTAssertThrowsError(try grouping(#"{"data":null}"#)) {
+            XCTAssertEqual($0.localizedDescription, "The tracker bridge returned an empty result.")
+        }
+        XCTAssertThrowsError(try grouping("{}")) {
+            XCTAssertEqual($0.localizedDescription, "The tracker bridge returned an empty result.")
+        }
+        XCTAssertThrowsError(try grouping(#"{"data":{"days":[]}}"#)) {
+            XCTAssertTrue($0.localizedDescription.hasPrefix("The tracker bridge returned an invalid result:"))
+        }
+        let failed = WorklogDays(failure: "Invalid time zone")
+        XCTAssertEqual(failed.failure, "Invalid time zone")
+        XCTAssertEqual(failed.days, [])
+        XCTAssertEqual(failed.axis, WorklogHourAxis(startHour: 9, endHour: 17))
     }
 
     @MainActor
-    func testStoresProvideTheRunningEndTodayAndTodaysTotal() async throws {
-        let fixture = Fixture(reports: true, calendar: calendar())
+    func testStoresSendTheLoadedWorklogsAndAskAgainOnlyWhenTheInputsChange() async throws {
+        let fixture = Fixture(reports: true, calendar: utc())
         defer { fixture.cleanup() }
         fixture.sync.setWindowVisible(true)
         // The clock starts at midnight on 1 January 2025; the running worklog started 30 seconds earlier.
@@ -219,50 +210,78 @@ final class WorklogDaysTests: XCTestCase {
         let features = fixture.features
         features.worklogHistory.accept(
             HistoryPage(worklogs: [activeWorklog, oldWorklog], nextCursor: nil, reset: false), cursor: nil)
-        fixture.advanceClock(by: 90)
+        fixture.advanceClock(by: 20)
         fixture.scheduler.display?.fire()
-        let shown = WorklogDays(
-            history: features.worklogHistory, tracking: features.tracking, dailyTotals: features.dailyTotals,
-            taskID: firstTask.id)
-        // The older day's title follows the user's locale here.
-        XCTAssertEqual(shown.days.prefix(2).map(\.title), ["Today", "Yesterday"])
-        XCTAssertEqual(shown.days.count, 3)
-        XCTAssertEqual(shown.days[0].rows.map(\.seconds), [90])
-        XCTAssertEqual(shown.days[0].rows.map(\.isRunning), [true])
+        fixture.rules.daysAnswer = FakeWorklogRules.answer(
+            WorklogDayGrouping(
+                days: [
+                    day(
+                        "2025-01-01", daysAgo: 0, total: 20,
+                        [
+                            segment(
+                                activeWorklog.id, date: "2025-01-01", hours: (0, 20 / 3600), seconds: 20, offset: 30,
+                                continuesBefore: true, running: true)
+                        ])
+                ],
+                axis: .init(startHour: 0, endHour: 8)))
+        func shown(_ taskID: String = firstTask.id) -> WorklogDays {
+            WorklogDays(
+                history: features.worklogHistory, tracking: features.tracking, dailyTotals: features.dailyTotals,
+                taskID: taskID)
+        }
+
+        let first = shown()
         XCTAssertEqual(
-            shown.days.map(\.totalSeconds), [100, 30, 3600],
-            "Today's total is the report's 10 seconds plus the 90 running seconds since midnight.")
+            fixture.rules.dayRequests,
+            [
+                WorklogDaysRequest(
+                    worklogs: [
+                        .init(id: activeWorklog.id, start: activeWorklog.start, end: nil),
+                        .init(id: oldWorklog.id, start: oldWorklog.start, end: oldWorklog.end),
+                    ],
+                    timeZone: utc().timeZone.identifier, now: "2025-01-01T00:00:20.000Z", hasOlder: false)
+            ], "A running worklog ends where the tracking clock has reached.")
+        XCTAssertEqual(first.days[0].rows.map(\.seconds), [20])
+        XCTAssertEqual(
+            first.days.map(\.totalSeconds), [30], "Today's total is the report's 10 seconds plus 20 running.")
+        XCTAssertEqual(shown(secondTask.id).days.map(\.totalSeconds), [20], "Without a daily total, the day's own.")
+
+        fixture.advanceClock(by: 30)
+        fixture.scheduler.display?.fire()
+        XCTAssertEqual(shown().days[0].rows.map(\.seconds), [50], "The row ticks between two groupings.")
+        XCTAssertEqual(fixture.rules.dayRequests.count, 1, "The same minute reuses the grouping.")
+
+        fixture.advanceClock(by: 10)
+        fixture.scheduler.display?.fire()
+        _ = shown()
+        XCTAssertEqual(
+            fixture.rules.dayRequests.map(\.now).last, "2025-01-01T00:01:00.000Z", "A new minute asks again.")
         features.worklogHistory.accept(
             HistoryPage(worklogs: [activeWorklog, oldWorklog], nextCursor: "older", reset: false), cursor: nil)
-        let partial = WorklogDays(
-            history: features.worklogHistory, tracking: features.tracking, dailyTotals: features.dailyTotals,
-            taskID: secondTask.id)
-        XCTAssertEqual(
-            partial.days.map(\.totalSeconds), [90, 30, nil],
-            "Without a daily total for the task, today adds its rows, and the oldest day hides its partial total.")
+        _ = shown()
+        XCTAssertEqual(fixture.rules.dayRequests.map(\.hasOlder), [false, false, true])
+        features.worklogHistory.accept(
+            HistoryPage(worklogs: [activeWorklog], nextCursor: "older", reset: false), cursor: nil)
+        _ = shown()
+        XCTAssertEqual(fixture.rules.dayRequests.last?.worklogs.map(\.id), [activeWorklog.id])
+        XCTAssertEqual(fixture.rules.dayRequests.count, 4)
+        var berlin = utc()
+        berlin.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        _ = features.worklogHistory.dayGrouping(runningEnd: nil, timeZone: berlin.timeZone)
+        XCTAssertEqual(fixture.rules.dayRequests.last?.timeZone, "Europe/Berlin")
+        XCTAssertEqual(fixture.rules.dayRequests.last?.now, "2025-01-01T00:01:00.000Z", "Without a running end, now.")
     }
 
     @MainActor
-    func testAnotherTasksRunningWorklogDoesNotShowAnEmptyDailyTotal() async throws {
-        let fixture = Fixture(reports: true, calendar: calendar())
+    func testFailedGroupingShowsTheBridgeError() async throws {
+        let fixture = Fixture(calendar: utc())
         defer { fixture.cleanup() }
-        fixture.sync.setWindowVisible(true)
-        // The first task runs. The report has no time for the second task, although its history has a worklog today.
-        try await fixture.start(
-            TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog),
-            rows: [TaskReportTotal(taskId: secondTask.id, durationMicroseconds: 0)])
         let features = fixture.features
-        fixture.advanceClock(by: 600)
-        fixture.scheduler.display?.fire()
-        let today = WorklogItem(
-            id: "worklog-today", taskId: secondTask.id, start: "2025-01-01T00:02:00.000Z",
-            end: "2025-01-01T00:03:00.000Z")
-        features.worklogHistory.accept(HistoryPage(worklogs: [today], nextCursor: nil, reset: false), cursor: nil)
+        fixture.rules.daysAnswer = #"{"error":"Invalid time zone","kind":"general"}"#
         let shown = WorklogDays(
             history: features.worklogHistory, tracking: features.tracking, dailyTotals: features.dailyTotals,
-            taskID: secondTask.id)
-        XCTAssertEqual(
-            shown.days.map(\.totalSeconds), [60],
-            "A task that doesn't run and has no time in the report shows the sum of its rows.")
+            taskID: firstTask.id)
+        XCTAssertEqual(shown.failure, "Invalid time zone")
+        XCTAssertEqual(shown.days, [])
     }
 }
