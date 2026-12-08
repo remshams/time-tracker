@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import io
 import tempfile
@@ -140,6 +141,46 @@ class SweepTests(unittest.TestCase):
         faults = sweep.check_hints(session, "task list", [])
         self.assertEqual([fault["where"] for fault in faults], ["task list"])
         self.assertIn("no footer hint", faults[0]["fault"])
+
+
+APP_DIR = Path(__file__).resolve().parent.parent
+
+
+def imported_modules(folder: Path) -> set[str]:
+    """The top-level names of every module the Python files in `folder` import."""
+    names = set()
+    for path in folder.glob("*.py"):
+        for statement in ast.walk(ast.parse(path.read_text())):
+            if isinstance(statement, ast.Import):
+                names |= {alias.name.split(".")[0] for alias in statement.names}
+            elif isinstance(statement, ast.ImportFrom) and statement.module and statement.level == 0:
+                names.add(statement.module.split(".")[0])
+    return names
+
+
+def own_modules(folder: Path) -> set[str]:
+    return {path.stem for path in folder.glob("*.py")}
+
+
+class FolderDependencyTests(unittest.TestCase):
+    """e2e/ (the CI suite) and explore/ (the manual tools) both use headless/, but not each other."""
+
+    def test_the_e2e_suite_does_not_import_the_exploratory_tools(self) -> None:
+        crossing = imported_modules(APP_DIR / "e2e") & own_modules(APP_DIR / "explore")
+        self.assertEqual(crossing, set())
+
+    def test_the_exploratory_tools_do_not_import_the_e2e_suite(self) -> None:
+        crossing = imported_modules(APP_DIR / "explore") & own_modules(APP_DIR / "e2e")
+        self.assertEqual(crossing, set())
+
+    def test_the_headless_setup_imports_neither(self) -> None:
+        users = own_modules(APP_DIR / "e2e") | own_modules(APP_DIR / "explore")
+        crossing = imported_modules(APP_DIR / "headless") & users
+        self.assertEqual(crossing, set())
+
+    def test_both_sides_use_the_headless_setup(self) -> None:
+        self.assertIn("headless", imported_modules(APP_DIR / "e2e"))
+        self.assertIn("headless", imported_modules(APP_DIR / "explore"))
 
 
 if __name__ == "__main__":
