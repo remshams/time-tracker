@@ -123,7 +123,8 @@ jobs:
           retention-days: 7
 
   swift-quality:
-    if: ${{ !inputs.native_benchmark }}
+    needs: native-scope
+    if: ${{ !inputs.native_benchmark && needs.native-scope.outputs.swift == 'true' }}
     name: Swift style, tests, and coverage on Linux
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -178,7 +179,8 @@ jobs:
 
   swift-mutations:
     name: Focused Swift mutation tests
-    if: github.event_name == 'pull_request'
+    needs: native-scope
+    if: ${{ github.event_name == 'pull_request' && needs.native-scope.outputs.swift_mutations == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -284,17 +286,19 @@ jobs:
 
   native-scope:
     if: ${{ !inputs.native_benchmark }}
-    name: Native check scope
+    name: Platform check scope
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       native: ${{ steps.scope.outputs.native }}
+      swift: ${{ steps.scope.outputs.swift }}
+      swift_mutations: ${{ steps.scope.outputs.swift_mutations }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Decide whether the changes need native checks
+      - name: Decide which native and Swift checks the changes need
         id: scope
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -314,8 +318,8 @@ jobs:
         # Four groups leave a macOS runner free under GitHub's five-job concurrency limit.
         group: [core, editing, server, mac]
     runs-on: xcode-27
-    # The UI tests alone take 27-29 minutes; a Rust dependency change adds a cold Rust build on top.
-    timeout-minutes: 55
+    # The UI tests alone take 27-29 minutes, plus room for one retry; a Rust dependency change adds a cold Rust build.
+    timeout-minutes: 63
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
     steps:
@@ -359,7 +363,7 @@ jobs:
             -derivedDataPath .build/native-debug -resultBundlePath .build/native-debug.xcresult \
             CODE_SIGNING_ALLOWED=NO build | tee .build/native-debug.log
       - name: Test SwiftUI workflows through the native macOS UI
-        timeout-minutes: 32
+        timeout-minutes: 40
         run: apps/swiftui/check-native-ui.sh --group "${{ matrix.group }}"
       - name: Build the arm64 Release app and Rust bridge
         if: matrix.group == 'mac'
@@ -457,6 +461,8 @@ jobs:
           JOB_RESULTS: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
           NATIVE_REQUIRED: ${{ needs.native-scope.outputs.native }}
+          SWIFT_REQUIRED: ${{ needs.native-scope.outputs.swift }}
+          SWIFT_MUTATIONS_REQUIRED: ${{ needs.native-scope.outputs.swift_mutations }}
         run: |
           python3 - <<'PY'
           import json
@@ -468,7 +474,10 @@ jobs:
               name for name, job in jobs.items()
               if job['result'] != 'success'
               and not (name == 'swift-mutations' and job['result'] == 'skipped'
-                       and os.environ['EVENT_NAME'] != 'pull_request')
+                       and (os.environ['EVENT_NAME'] != 'pull_request'
+                            or os.environ['SWIFT_MUTATIONS_REQUIRED'] == 'false'))
+              and not (name == 'swift-quality' and job['result'] == 'skipped'
+                       and os.environ['SWIFT_REQUIRED'] == 'false')
               and not (name == 'native-macos' and job['result'] == 'skipped'
                        and os.environ['NATIVE_REQUIRED'] == 'false')
           ]
