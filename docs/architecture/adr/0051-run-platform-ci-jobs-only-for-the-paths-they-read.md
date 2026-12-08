@@ -20,12 +20,12 @@ Self-hosted runners and a macOS virtual machine on a local Mac were ruled out, s
 
 ## Decision
 
-- `scripts/ci-native-scope.py` decides three job sets from the pull request or push diff. Each set lists the paths it reads, and any other path skips it. Markdown files never count. Manual runs, pushes without a previous commit, failed comparisons, and changes to the CI workflow or the scope script run every set.
+- `scripts/ci-native-scope.py` decides three job sets from the pull request or push diff. Each set lists the paths it reads, and any other path skips it. Markdown files never count. Manual runs, pushes without a previous commit, failed comparisons, and changes to the CI workflow or the scope script run every set. The Swift mutation job still runs only on pull requests.
 - The native macOS jobs run for `apps/swiftui/`, `crates/`, `apps/cli/`, `apps/server/`, the Cargo manifests and config, and the scripts and actions these jobs use. Rust files under `tests/`, `tests.rs`, and `*_tests.rs` don't count, because only `#[cfg(test)]` modules and integration test targets compile them and Linux CI runs them. A Python test checks that every `tests` and `*_tests` module declaration stays behind `#[cfg(test)]`. The portable Swift package tests under `apps/swiftui/TrackerClient/Tests/` don't count either, because the Linux Swift job runs them.
-- The Linux Swift job runs for Swift files under `apps/swiftui/`, the Swift feature dependency configuration, and the Swift style, coverage, and feature dependency tooling.
+- The Linux Swift job runs for `apps/swiftui/TrackerClient/`, Swift files under `apps/swiftui/Sources/`, the Swift feature dependency configuration, and the Swift style, coverage, and feature dependency tooling. It doesn't read the native UI tests.
 - The Swift mutation job runs for `apps/swiftui/TrackerClient/` and the Muter tooling.
 - The native UI tests retry a failed test once with `-retry-tests-on-failure -test-iterations 2`. The timing report lists every test that passed only on its retry. Pagination benchmarks don't retry, so their timings stay comparable.
-- Group runs stop after 38 minutes instead of 30, the UI step after 40 minutes instead of 32, and the native job after 63 minutes instead of 55. The longest group takes about 28 minutes, and the extra time fits one retry at the 360-second per-test limit. The per-test limit and the three-minute silence limit don't change.
+- Group runs stop after 38 minutes instead of 30, the UI step after 40 minutes instead of 32, and the native job after 63 minutes instead of 55. The longest group takes about 28 minutes, and the extra time fits one retry of a test that runs up to the 360-second per-test limit. A silent hang still stops the run after three minutes without a retry. The per-test limit and the three-minute silence limit don't change.
 
 ## Consequences
 
