@@ -16,13 +16,15 @@ apps/omarchy/bin/build release   # release build
 apps/omarchy/bin/test            # Qt Test unit tests, offscreen
 ```
 
+For exploratory testing, `e2e/explore.py` starts the app in a headless session with its own data and no network access beyond loopback, and keeps it running between commands. [e2e/EXPLORATORY.md](e2e/EXPLORATORY.md) has the recipe and the test charters.
+
 To install the current checkout as an Arch package, so it shows up in the app launcher, run `python3 scripts/install-omarchy-app.py` from the repository root.
 
 ## Data source
 
 By default the app opens the local database that the terminal client uses too. In Settings (`,`), choose Server and enter the full HTTP or HTTPS origin with its port, for example `http://<server-tailscale-ip>:<port>`. Test connection checks it, and Connect switches to it and saves the choice. A failed connection keeps the previous source. A server never falls back to the local database, and switching never copies data.
 
-The settings live in `~/.config/tt-desktop/tt-desktop.conf`.
+The settings live in `~/.config/tt-desktop/tt-desktop.ini`.
 
 ## Keys
 
