@@ -408,6 +408,8 @@ such as `Features/WorklogCorrection` in both targets.
   its draft with `tt_bridge_preview_worklog_correction`. The app keeps only the
   labels and axis positions, and its tests run the real Rust rules
   ([ADR 0049](adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)).
+  `Bridge/WorklogRules` is the only part of `Bridge` that features include;
+  every call that needs an open bridge goes through `TrackerGateway`.
   Lists that views show, such as the sidebar tasks, the history timeline, today's
   shares and the dialogs' task lists, are `QAbstractListModel` subclasses of
   `Shared/KeyedListModel`. They update rows in place by a stable key, so a poll or
