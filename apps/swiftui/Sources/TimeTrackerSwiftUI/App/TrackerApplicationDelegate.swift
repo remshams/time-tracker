@@ -61,7 +61,7 @@ final class TrackerAppRuntime {
         let worker = TrackerWorker(localDatabasePath: launch.localDatabasePath)
         client = worker
         features = TrackerFeatures(
-            client: worker, clock: SystemTrackerClock(),
+            client: worker, rules: RustWorklogRules(), clock: SystemTrackerClock(),
             scheduler: RunLoopTrackerScheduler(),
             settings: UserDefaultsConnectionSettings(defaults: launch.defaults),
             trackingPreferences: UserDefaultsTrackingPreferences(defaults: launch.defaults),

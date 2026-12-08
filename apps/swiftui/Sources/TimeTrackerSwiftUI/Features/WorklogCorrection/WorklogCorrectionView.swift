@@ -15,7 +15,7 @@ struct WorklogCorrectionSheet: View {
                 DialogSection {
                     WorklogSpanPanel(
                         start: correction.start, end: correction.end, taskID: taskID,
-                        durationIdentifier: "worklog-correction.duration")
+                        durationIdentifier: "worklog-correction.duration", previewSeconds: correction.durationSeconds)
                 }
             }
 

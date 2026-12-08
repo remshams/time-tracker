@@ -14,6 +14,9 @@ struct WorklogSpanPanel: View {
     let end: Date?
     let taskID: String
     var durationIdentifier = ""
+    /// A finished worklog's whole seconds from the correction preview, or `nil` inside when it has no positive
+    /// duration. Without it, the panel measures the time between the start and the end.
+    var previewSeconds: Int?? = nil
     @Environment(TrackingStore.self) private var tracking
     @Environment(\.timeZone) private var timeZone
     @State private var opened: WorklogSpan?
@@ -57,13 +60,22 @@ struct WorklogSpanPanel: View {
 
     @ViewBuilder
     private func duration(until end: Date) -> some View {
-        if end > start {
+        if let duration = durationText(until: end) {
             // No accessibility label: the UI tests read the shown duration as the element's value.
-            DurationLabel(duration: DurationText(duration: end.timeIntervalSince(start)))
+            DurationLabel(duration: duration)
                 .accessibilityIdentifier(durationIdentifier)
         } else {
             Text("–").foregroundStyle(.secondary)
         }
+    }
+
+    /// The previewed seconds of a finished worklog, otherwise the time from the start to `end`. `nil` without a
+    /// positive duration.
+    private func durationText(until end: Date) -> DurationText? {
+        if self.end != nil, let previewSeconds {
+            return previewSeconds.map(DurationText.init(seconds:))
+        }
+        return end > start ? DurationText(duration: end.timeIntervalSince(start)) : nil
     }
 
     private var calendar: Calendar {
