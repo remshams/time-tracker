@@ -280,8 +280,6 @@ def seed(session: Session, state: dict, name: str) -> None:
         end = start + timedelta(minutes=minutes)
         cli(session, state, "tracking", "stop", "--expected-active", worklog["id"], at=end)
 
-    if name == "empty":
-        return
     # Past work goes in before the running worklog: a start in the past would stop it before it began.
     if name == "busy":
         for index in range(40):

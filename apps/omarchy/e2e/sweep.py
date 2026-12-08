@@ -89,15 +89,12 @@ class ExploreClient:
         return [without_digits(n["name"]) for n in self.nodes()
                 if n["role"] == "list item" and "selected" in n["flags"]]
 
-    def keys(self, keys: list[str]) -> None:
-        for key in keys:
-            self.run("key", key)
-
     def fresh(self, keys: list[str]) -> None:
         """Restarts the app on the session's data, so one check can't leave state for the next."""
         self.run("app", "restart")
         self.run("find", "--role", "list item", "--contains", WORKDAY_RUNNING)
-        self.keys(keys)
+        for key in keys:
+            self.run("key", key)
 
 
 def wait_until(probe, timeout: float = 3.0) -> bool:
