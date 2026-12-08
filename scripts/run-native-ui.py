@@ -135,8 +135,11 @@ def summarize(log):
         aggregate["max_seconds"] = max(aggregate["max_seconds"], event["seconds"])
     for aggregate in phase_aggregates.values():
         aggregate["mean_seconds"] = aggregate["total_seconds"] / aggregate["count"]
+    failed_names = {test["name"] for test in tests if test["result"] == "failed"}
+    passed_names = {test["name"] for test in tests if test["result"] == "passed"}
     return {"completed_tests": len(tests), "test_seconds": sum(test["seconds"] for test in tests),
             "tests": tests,
+            "passed_on_retry": sorted(failed_names & passed_names),
             "unfinished_tests": [name for name in starts if name not in completed_names],
             "slowest_tests": sorted(tests, key=lambda test: test["seconds"], reverse=True)[:10],
             "phase_events": phase_events, "phase_aggregates": list(phase_aggregates.values()),
@@ -166,6 +169,8 @@ def main():
     print(f"Native UI timing: {report['completed_tests']} tests in {report['wall_seconds']:.1f}s")
     for test in report["slowest_tests"]:
         print(f"  {test['seconds']:.1f}s {test['name']}")
+    for name in report["passed_on_retry"]:
+        print(f"Native UI test passed only on retry: {name}")
     return status if status >= 0 else 128 - status
 
 

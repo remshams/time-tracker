@@ -293,6 +293,25 @@ class NativeUIRunnerTests(unittest.TestCase):
             "total_seconds": 3.25, "max_seconds": 2, "mean_seconds": 1.625,
         }])
         self.assertEqual(report["malformed_phase_events"], 6)
+        self.assertEqual(report["passed_on_retry"], [])
+
+    def test_timing_report_lists_tests_that_passed_only_on_retry(self):
+        log = self.directory / "native-ui.log"
+        log.write_text(
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testFlaky]' started.\n"
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testFlaky]' failed (8.000 seconds).\n"
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testBroken]' started.\n"
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testBroken]' failed (4.000 seconds).\n"
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testStable]' started.\n"
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testStable]' passed (2.000 seconds).\n"
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testFlaky]' started.\n"
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testFlaky]' passed (7.000 seconds).\n"
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testBroken]' started.\n"
+            "Test Case '-[TimeTrackerUITests.MenuBarUITests testBroken]' failed (4.000 seconds).\n"
+        )
+        report = self.runner.summarize(log)
+        self.assertEqual(report["passed_on_retry"], ["TimeTrackerUITests.MenuBarUITests testFlaky"])
+        self.assertEqual(report["unfinished_tests"], [])
 
 
 if __name__ == "__main__":
