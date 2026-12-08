@@ -20,6 +20,7 @@ Besides the explore.py commands, a line can be:
     equal <a> <b>            compares two words after the $ names are filled in
 
 $TODAY and $YESTERDAY hold local dates as YYYY-MM-DD, and $SESSION_DIR is the session's folder.
+$WORKDAY_RUNNING and $WORKDAY_SECOND name the workday seed's running task and the one below it.
 Write the expectations for the correct behaviour: a replay of an open bug fails, and passes once
 the bug is fixed. Every file gets its own session, which goes down at the end even after a failure.
 
@@ -37,7 +38,7 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
-from explore import SESSIONS
+from explore import SESSIONS, WORKDAY_RUNNING, WORKDAY_SECOND
 
 EXPLORE = Path(__file__).resolve().parent / "explore.py"
 
@@ -86,6 +87,8 @@ def replay(path: Path, keep: bool) -> bool:
         "TODAY": date.today().isoformat(),
         "YESTERDAY": (date.today() - timedelta(days=1)).isoformat(),
         "SESSION_DIR": str(SESSIONS / session),
+        "WORKDAY_RUNNING": WORKDAY_RUNNING,
+        "WORKDAY_SECOND": WORKDAY_SECOND,
     }
     lines = [(number, line.strip()) for number, line in enumerate(path.read_text().splitlines(), 1)]
     lines = [(number, line) for number, line in lines if line and not line.startswith("#")]
