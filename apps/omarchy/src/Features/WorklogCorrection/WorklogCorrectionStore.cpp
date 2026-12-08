@@ -1,7 +1,10 @@
 #include "Features/WorklogCorrection/WorklogCorrectionStore.h"
 
+#include <QJsonObject>
 #include <QPointer>
+#include <utility>
 
+#include "Bridge/WorklogRules.h"
 #include "Contracts/TrackerGateway.h"
 #include "Features/WorklogHistory/WorklogHistoryStore.h"
 #include "Shared/DisplayClock.h"
@@ -13,7 +16,7 @@ WorklogCorrectionStore::WorklogCorrectionStore(TrackerGateway *gateway, WorklogH
     connect(clock_, &DisplayClock::ticked, this, [this] {
         // A running worklog's end is the current time, so its duration preview grows.
         if (active_ && running()) {
-            emit previewChanged();
+            refreshPreview();
         }
     });
 }
@@ -46,57 +49,44 @@ bool WorklogCorrectionStore::changed() const {
     return startChanged() || (!running() && endChanged());
 }
 
-std::optional<WorklogCorrectionStore::Replacement> WorklogCorrectionStore::replacement() const {
-    if (!original_) {
-        return std::nullopt;
+namespace {
+
+// Local fields the user changed, or null to keep the original value.
+QJsonValue fields(bool changed, const QString &date, const QString &time) {
+    if (!changed) {
+        return QJsonValue::Null;
     }
-    Replacement result;
-    // A field the user did not touch keeps the stored text, with its seconds and fraction.
-    if (startChanged()) {
-        const std::optional<QDateTime> start = LocalFields::parse(startDate_.trimmed(), startTime_.trimmed());
-        if (!start) {
-            return std::nullopt;
-        }
-        result.start = start->toUTC();
-        result.startText = Timestamps::format(result.start);
-    } else {
-        result.start = original_->start;
-        result.startText = original_->startText;
-    }
-    if (original_->isRunning()) {
-        return result;
-    }
-    if (endChanged()) {
-        const std::optional<QDateTime> end = LocalFields::parse(endDate_.trimmed(), endTime_.trimmed());
-        if (!end) {
-            return std::nullopt;
-        }
-        result.end = end->toUTC();
-        result.endText = Timestamps::format(*result.end);
-    } else {
-        result.end = original_->end;
-        result.endText = original_->endText;
-    }
-    return result;
+    return QJsonObject{{QStringLiteral("date"), date.trimmed()}, {QStringLiteral("time"), time.trimmed()}};
 }
 
-qint64 WorklogCorrectionStore::durationSeconds() const {
-    const std::optional<Replacement> draft = replacement();
-    if (!draft) {
-        return 0;
-    }
-    return draft->start.secsTo(draft->end.value_or(clock_->now()));
-}
+} // namespace
 
-QString WorklogCorrectionStore::validationMessage() const {
-    if (!original_ || replacement()) {
-        return QString();
+void WorklogCorrectionStore::refreshPreview() {
+    Preview next;
+    if (original_) {
+        const BridgeReply reply = WorklogRules::previewCorrection({
+            {QStringLiteral("originalStart"), original_->startText},
+            {QStringLiteral("originalEnd"),
+             original_->isRunning() ? QJsonValue(QJsonValue::Null) : QJsonValue(original_->endText)},
+            {QStringLiteral("start"), fields(startChanged(), startDate_, startTime_)},
+            // A running worklog has no end fields; it keeps running.
+            {QStringLiteral("end"), fields(!original_->isRunning() && endChanged(), endDate_, endTime_)},
+            {QStringLiteral("timeZone"), WorklogRules::localTimeZone()},
+            {QStringLiteral("now"), Timestamps::format(clock_->now())},
+        });
+        const QJsonObject preview = reply.data.toObject();
+        next.startText = preview.value(QStringLiteral("start")).toString();
+        next.endText = preview.value(QStringLiteral("end")).toString();
+        next.durationSeconds = preview.value(QStringLiteral("durationSeconds")).toInteger();
+        next.message = reply.ok ? preview.value(QStringLiteral("message")).toString() : reply.error;
     }
-    return tr("Enter the date as YYYY-MM-DD and the time as HH:MM, for example 2026-11-20 and 09:30.");
+    preview_ = std::move(next);
+    emit previewChanged();
+    refreshCanSave();
 }
 
 bool WorklogCorrectionStore::canSave() const {
-    return active_ && !pending_ && changed() && replacement().has_value();
+    return active_ && !pending_ && changed() && preview_.message.isEmpty();
 }
 
 bool WorklogCorrectionStore::begin(const QString &worklogId) {
@@ -128,16 +118,13 @@ void WorklogCorrectionStore::cancel() {
 }
 
 void WorklogCorrectionStore::save() {
-    if (!canSave()) {
+    // A draft that can be saved has an original; the second check is for the analyzer.
+    if (!canSave() || !original_) {
         return;
     }
-    const std::optional<Replacement> draft = replacement();
-    if (!original_ || !draft) {
-        return;
-    }
-    // A copy of the original, because the setters below may change the member the analyzer would check.
+    // Copies, because the setters below may change the members the analyzer would check.
     const WorklogItem original = *original_;
-    const Replacement &values = *draft;
+    const Preview values = preview_;
     setError(QString());
     setPending(true);
     refreshCanSave();
@@ -165,8 +152,7 @@ void WorklogCorrectionStore::fieldEdited(QString &field, const QString &text) {
 
 void WorklogCorrectionStore::refreshState() {
     emit fieldsChanged();
-    emit previewChanged();
-    refreshCanSave();
+    refreshPreview();
 }
 
 void WorklogCorrectionStore::refreshCanSave() {

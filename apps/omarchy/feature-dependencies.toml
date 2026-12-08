@@ -59,8 +59,9 @@ uses = ["Features/TaskCatalog"]
 [nodes."Features/Tracking"]
 uses = []
 
+# Checks the draft with the core's correction preview in Bridge/WorklogRules (ADR 0049).
 [nodes."Features/WorklogCorrection"]
-uses = ["Features/TaskCatalog", "Features/WorklogHistory"]
+uses = ["Bridge", "Features/TaskCatalog", "Features/WorklogHistory"]
 
 [nodes."Features/WorklogDeletion"]
 uses = ["Features/TaskCatalog", "Features/WorklogHistory"]
