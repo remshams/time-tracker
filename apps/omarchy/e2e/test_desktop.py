@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta
 
-from harness import Atspi, Desktop, Node, Workspace
+from harness import Atspi, Desktop, Node, Workspace, wait_for
 
 desktop: Desktop | None = None
 
@@ -36,6 +36,15 @@ def descendant_names(node: Node) -> list[str]:
 
     walk(node.accessible, 0)
     return names
+
+
+def footer_hints(app) -> set[str]:
+    """The actions of the key hints now shown. A hidden hint stays in the tree, without the showing state."""
+    return {
+        node.name
+        for node in app.nodes()
+        if node.role == "label" and node.accessible.get_state_set().contains(Atspi.StateType.SHOWING)
+    }
 
 
 class DesktopTestCase(unittest.TestCase):
@@ -238,6 +247,54 @@ class TaskTests(DesktopTestCase):
         app.key("slash")
         app.key("Escape")
         app.wait_for("list item", contains="Bug triage")
+
+
+class FooterHintTests(DesktopTestCase):
+    def test_archived_task_offers_unarchive_but_not_start(self) -> None:
+        task = self.data.create_task("Old project")
+        self.data.run("tasks", "archive", task)
+        app = self.launch()
+        app.key("Tab")
+        app.wait_for("list item", contains="Old project")
+
+        hints = footer_hints(app)
+        self.assertIn("unarchive", hints)
+        # Rename works on archived tasks too.
+        self.assertIn("rename", hints)
+        self.assertNotIn("start", hints)
+
+    def test_empty_worklog_pane_offers_no_worklog_keys(self) -> None:
+        self.data.create_task("Fresh task")
+        app = self.launch()
+        app.wait_for("heading", name="Fresh task")
+        self.assertIn("start", footer_hints(app))
+
+        app.key("l")
+        wait_for(lambda: "rename" not in footer_hints(app), "the task keys to leave the footer")
+        hints = footer_hints(app)
+        for hint in ("edit times", "move", "split", "delete"):
+            self.assertNotIn(hint, hints)
+
+    def test_worklog_keys_appear_with_a_selected_worklog(self) -> None:
+        task = self.data.create_task("Busy task", at=self.now - timedelta(days=3))
+        self.data.work(task, (self.now - timedelta(days=1)).replace(hour=10, minute=0), 60)
+        app = self.launch()
+        app.wait_for("list item", contains="10:00 to 11:00")
+
+        app.key("l")
+        wait_for(lambda: "delete" in footer_hints(app), "the worklog keys in the footer")
+        self.assertLessEqual({"edit times", "move", "split", "delete"}, footer_hints(app))
+
+    def test_no_selected_task_hides_start_and_rename(self) -> None:
+        task = self.data.create_task("Only task")
+        self.data.run("tasks", "archive", task)
+        app = self.launch()
+        app.wait_for(contains="No active tasks")
+
+        hints = footer_hints(app)
+        self.assertIn("new", hints)
+        self.assertNotIn("start", hints)
+        self.assertNotIn("rename", hints)
 
 
 class WorklogTests(DesktopTestCase):
