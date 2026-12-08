@@ -1,0 +1,10 @@
+# The tool with a local tt-server: the app connects to it, and an outage shows.
+up --server --seed workday
+expect --contains "http://127.0.0.1:"
+expect --role "list item" --contains "Code review"
+server stop
+key r
+expect --contains "unavailable"
+server start
+key r
+expect-gone --contains "unavailable"
