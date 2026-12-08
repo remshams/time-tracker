@@ -68,6 +68,20 @@ private slots:
                  QStringList({"1", "2"}));
     }
 
+    void ordersNamesWithoutRegardToCase() {
+        const QString same = QStringLiteral("2026-11-01T09:00:00.000Z");
+        QCOMPARE(ids(TaskCatalogStore::ordered({item("b", "Beta", false, same), item("c", "charlie", false, same),
+                                                item("a", "alpha", false, same), item("z", "Zulu", false, same)})),
+                 QStringList({"a", "b", "c", "z"}));
+        QCOMPARE(ids(TaskCatalogStore::ordered({item("3", "charlie"), item("2", "Beta"), item("1", "alpha")})),
+                 QStringList({"1", "2", "3"}));
+    }
+
+    void ordersNamesThatDifferOnlyInCaseById() {
+        QCOMPARE(ids(TaskCatalogStore::ordered({item("2", "alpha"), item("1", "Alpha")})), QStringList({"1", "2"}));
+        QCOMPARE(ids(TaskCatalogStore::ordered({item("1", "alpha"), item("2", "Alpha")})), QStringList({"1", "2"}));
+    }
+
     void ordersUntrackedTasksByNameThenId() {
         QCOMPARE(ids(TaskCatalogStore::ordered({item("3", "Beta"), item("2", "Alpha"), item("1", "Alpha")})),
                  QStringList({"1", "2", "3"}));

@@ -1,5 +1,7 @@
 #include "Features/TaskCatalog/TaskCatalogStore.h"
 
+#include <QCollator>
+
 #include <algorithm>
 
 #include "Shared/DisplayClock.h"
@@ -151,15 +153,19 @@ void TaskCatalogStore::moveSelection(int step) {
 }
 
 QList<TaskItem> TaskCatalogStore::ordered(QList<TaskItem> tasks) {
-    std::stable_sort(tasks.begin(), tasks.end(), [](const TaskItem &left, const TaskItem &right) {
+    // Names sort in locale order without regard to case, so "code review" comes before "Zebra".
+    QCollator collator;
+    collator.setCaseSensitivity(Qt::CaseInsensitive);
+    std::stable_sort(tasks.begin(), tasks.end(), [&collator](const TaskItem &left, const TaskItem &right) {
         if (left.latestStart && right.latestStart && *left.latestStart != *right.latestStart) {
             return *left.latestStart > *right.latestStart;
         }
         if (left.latestStart.has_value() != right.latestStart.has_value()) {
             return left.latestStart.has_value();
         }
-        if (left.name != right.name) {
-            return left.name < right.name;
+        const int byName = collator.compare(left.name, right.name);
+        if (byName != 0) {
+            return byName < 0;
         }
         return left.id < right.id;
     });
