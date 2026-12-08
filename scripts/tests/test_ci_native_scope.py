@@ -150,7 +150,8 @@ class NativeScopeTests(unittest.TestCase):
             "apps/swiftui/TrackerClient/Package.swift", ".github/actions/setup-muter/action.yml",
             ".github/actions/setup-swift/action.yml", ".github/workflows/ci.yml", "scripts/ci-native-scope.py", "scripts/install-swift-muter.py",
             "scripts/swift-muter-regressions.py", "scripts/swift-mutation-scope.py", "scripts/swift-mutations.py",
-            "scripts/swift_muter_tools.py"))
+            "scripts/swift_muter_tools.py", "scripts/tests/test_install_swift_muter.py",
+            "scripts/tests/test_swift_muter_ternary.py"))
 
     def test_rust_and_native_tooling_changes_skip_swift_checks(self):
         self.write("crates/tracker-domain/src/lib.rs", "pub fn changed() {}\n")

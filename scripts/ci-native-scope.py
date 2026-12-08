@@ -47,6 +47,9 @@ SWIFT_MUTATION_FILES = SHARED_CI_FILES | {
     "scripts/swift-mutation-scope.py",
     "scripts/swift-mutations.py",
     "scripts/swift_muter_tools.py",
+    # swift-muter-regressions.py runs these against the real Muter binary.
+    "scripts/tests/test_install_swift_muter.py",
+    "scripts/tests/test_swift_muter_ternary.py",
 }
 
 
