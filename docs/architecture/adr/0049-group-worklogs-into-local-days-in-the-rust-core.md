@@ -38,3 +38,10 @@ The correction dialogs repeated the correction rules for their previews. Swift r
 A fix to the day rules or the correction preview lands once and reaches both desktop clients. The rules get Rust's mutation checks instead of a separate Swift and Qt run.
 
 A redraw now crosses the C bridge with the loaded history as JSON. Histories are loaded 50 worklogs at a time, so the request stays small, but clients should call the export when the history, the minute or the day changes, not on every animation frame.
+
+## Follow-up
+
+- The macOS app uses both exports. The package's `WorklogRules` contract carries the JSON, so the package tests check the requests it sends and how it shows the answers; the rules themselves are tested in Rust. The history asks for the days again when the loaded worklogs, the time zone or the minute changes, and ticks the running row between two answers. The correction sheet checks the draft on save and shows the previewed duration. `WorklogDays`' midnight split, the history's axis widening and the correction sheet's duration check are gone from Swift.
+- The date pickers resolve local times to instants, so the sheet sends `{"at": ...}` and the repeated-hour rule doesn't apply to it.
+- The macOS app now follows the rules above where it differed: a row after midnight is keyed `<worklog id>@<local date>` instead of `<worklog id>.<local date>`, and the history shows the bridge's error instead of skipping a worklog it can't read.
+- Still in Swift: the worklog dialogs' one-worklog axis (`WorklogHourAxis(covering:)` and `WorklogSpan`) and the split dialog's positive-duration check (`hasPositiveWorklogDuration` in `WorklogSplit`). Both wait for exports of their own.

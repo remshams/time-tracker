@@ -379,6 +379,12 @@ such as `Features/WorklogCorrection` in both targets.
   serial
   [`TrackerWorker`](../../apps/swiftui/Sources/TimeTrackerSwiftUI/Infrastructure/RustBridge/TrackerWorker.swift)
   keeps bridge calls and decoding off the UI thread and runs them in order.
+  The history and the correction sheet take worklog days and the correction
+  check from the Rust core through the package's `WorklogRules` contract;
+  [`RustWorklogRules`](../../apps/swiftui/Sources/TimeTrackerSwiftUI/Infrastructure/RustBridge/RustWorklogRules.swift)
+  passes the JSON to the two bridge exports on the calling thread, because
+  they need no connection
+  ([ADR 0049](adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)).
   The views take spacing, radii, fonts, opacities, colors, icon sizes, border
   widths and animations from the design
   tokens in `Shared/DesignTokens`, and `scripts/swift-style.py` rejects number
