@@ -26,7 +26,7 @@ public struct WorklogDays: Equatable, Sendable {
             let rows = day.segments.compactMap { segment in
                 byID[segment.worklogId].flatMap {
                     WorklogDayRow(
-                        segment: segment, worklog: $0, isTracked: $0.id == runningWorklogID,
+                        segment: segment, date: day.date, worklog: $0, isTracked: $0.id == runningWorklogID,
                         elapsedSeconds: elapsedSeconds, format: format)
                 }
             }
@@ -95,7 +95,7 @@ public struct WorklogDay: Identifiable, Equatable, Sendable {
 /// One worklog's part on one day.
 public struct WorklogDayRow: Identifiable, Equatable, Sendable {
     /// The worklog's ID on the part where it starts, so that UI tests find a worklog by its ID. Later parts of a
-    /// worklog that crosses midnight use the part's key, such as "w1@2026-11-18", so that every row has its own ID.
+    /// worklog that crosses midnight add their local date, such as "w1.2026-11-18", so that every row has its own ID.
     public let id: String
     public let worklog: WorklogItem
     /// The worklog's whole range, such as "09:12 – 10:40" or "23:10 – now", on every part of the worklog.
@@ -113,15 +113,15 @@ public struct WorklogDayRow: Identifiable, Equatable, Sendable {
     /// The part's duration as the window shows it, or `nil` while it is unknown.
     public var duration: DurationText? { seconds.map(DurationText.init(seconds:)) }
 
-    /// A row for `segment`, or `nil` when the worklog's start can't be read. The running part lasts `elapsedSeconds`
-    /// minus its offset, and its bar grows by the seconds it gained since the grouping. A running part of a worklog
-    /// that tracking no longer runs, `isTracked` false, keeps its grouped length.
+    /// A row for `segment` on the local date `date`, or `nil` when the worklog's start can't be read. The running part
+    /// lasts `elapsedSeconds` minus its offset, and its bar grows by the seconds it gained since the grouping. A running
+    /// part of a worklog that tracking no longer runs, `isTracked` false, keeps its grouped length.
     fileprivate init?(
-        segment: WorklogDayGrouping.Segment, worklog: WorklogItem, isTracked: Bool, elapsedSeconds: Int?,
-        format: WorklogDayFormat
+        segment: WorklogDayGrouping.Segment, date: String, worklog: WorklogItem, isTracked: Bool,
+        elapsedSeconds: Int?, format: WorklogDayFormat
     ) {
         guard let worklogStart = parseTimestamp(worklog.start) else { return nil }
-        id = segment.continuesBefore ? segment.key : worklog.id
+        id = segment.continuesBefore ? "\(worklog.id).\(date)" : worklog.id
         self.worklog = worklog
         let start = format.time(worklogStart)
         // An end before the start is a moment at the start, as the grouping shows it.

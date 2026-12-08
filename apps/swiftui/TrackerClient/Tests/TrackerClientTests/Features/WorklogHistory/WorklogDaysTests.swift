@@ -45,11 +45,11 @@ private func day(_ date: String, daysAgo: Int, total: Int? = 0, _ segments: [Wor
 }
 
 private func segment(
-    _ id: String, date: String, hours: (Double, Double) = (9, 10), seconds: Int = 3600, offset: Int = 0,
+    _ id: String, hours: (Double, Double) = (9, 10), seconds: Int = 3600, offset: Int = 0,
     continuesBefore: Bool = false, running: Bool = false
 ) -> WorklogDayGrouping.Segment {
     WorklogDayGrouping.Segment(
-        worklogId: id, key: "\(id)@\(date)", startHour: hours.0, endHour: hours.1, seconds: seconds,
+        worklogId: id, startHour: hours.0, endHour: hours.1, seconds: seconds,
         offsetSeconds: offset, continuesBefore: continuesBefore, running: running)
 }
 
@@ -72,8 +72,8 @@ final class WorklogDaysTests: XCTestCase {
         XCTAssertEqual(result.days.map(\.id), ["2026-11-18", "2026-11-17"])
         XCTAssertEqual(result.days.map(\.title), ["Today", "Yesterday"])
         XCTAssertEqual(
-            result.days.map { $0.rows.map(\.id) }, [["\(runningID)@2026-11-18"], [runningID, finishedID]],
-            "A row has the worklog's ID where the worklog starts and the segment's key on later days.")
+            result.days.map { $0.rows.map(\.id) }, [["\(runningID).2026-11-18"], [runningID, finishedID]],
+            "A row has the worklog's ID where the worklog starts and the ID and local date on later days.")
         XCTAssertEqual(result.days.map(\.totalSeconds), [330, nil])
         let today = result.days[0].rows[0]
         let yesterday = result.days[1].rows
@@ -166,8 +166,8 @@ final class WorklogDaysTests: XCTestCase {
                 day(
                     "2026-11-18", daysAgo: 0, total: 0,
                     [
-                        segment("missing", date: "2026-11-18"), segment("no-start", date: "2026-11-18"),
-                        segment("backwards", date: "2026-11-18", hours: (8, 8), seconds: 0),
+                        segment("missing"), segment("no-start"),
+                        segment("backwards", hours: (8, 8), seconds: 0),
                     ])
             ],
             axis: .init(startHour: 4, endHour: 12))
@@ -190,7 +190,7 @@ final class WorklogDaysTests: XCTestCase {
             days: [
                 day(
                     "2026-11-18", daysAgo: 0, total: 5280,
-                    [segment(finishedID, date: "2026-11-18", hours: (9.2, 10.67), seconds: 5280)]),
+                    [segment(finishedID, hours: (9.2, 10.67), seconds: 5280)]),
                 day("2026-11-17", daysAgo: 1, total: nil),
             ],
             axis: .init(startHour: 6, endHour: 14))
@@ -246,7 +246,7 @@ final class WorklogDaysTests: XCTestCase {
                         "2025-01-01", daysAgo: 0, total: 20,
                         [
                             segment(
-                                activeWorklog.id, date: "2025-01-01", hours: (0, 20 / 3600), seconds: 20, offset: 30,
+                                activeWorklog.id, hours: (0, 20 / 3600), seconds: 20, offset: 30,
                                 continuesBefore: true, running: true)
                         ])
                 ],
@@ -313,7 +313,7 @@ final class WorklogDaysTests: XCTestCase {
                         "2026-11-17", daysAgo: 1, total: 3000,
                         [
                             segment(
-                                runningID, date: "2026-11-17", hours: (23 + 10 / 60, 24), seconds: 3000, running: true)
+                                runningID, hours: (23 + 10 / 60, 24), seconds: 3000, running: true)
                         ])
                 ],
                 axis: .init(startHour: 0, endHour: 24)))
@@ -328,10 +328,10 @@ final class WorklogDaysTests: XCTestCase {
                 days: [
                     day(
                         "2026-11-18", daysAgo: 0, total: 2,
-                        [segment(runningID, date: "2026-11-18", hours: (0, 2 / 3600), seconds: 2, running: true)]),
+                        [segment(runningID, hours: (0, 2 / 3600), seconds: 2, running: true)]),
                     day(
                         "2026-11-17", daysAgo: 1, total: 3000,
-                        [segment(runningID, date: "2026-11-17", hours: (23 + 10 / 60, 24), seconds: 3000)]),
+                        [segment(runningID, hours: (23 + 10 / 60, 24), seconds: 3000)]),
                 ],
                 axis: .init(startHour: 0, endHour: 24)))
         _ = history.dayGrouping(runningEnd: midnight.addingTimeInterval(2), timeZone: utc().timeZone)
@@ -366,7 +366,7 @@ final class WorklogDaysTests: XCTestCase {
         let features = fixture.features
         fixture.rules.daysAnswer = FakeWorklogRules.answer(
             WorklogDayGrouping(
-                days: [day("2025-01-01", daysAgo: 0, total: 60, [segment("worklog-today", date: "2025-01-01")])],
+                days: [day("2025-01-01", daysAgo: 0, total: 60, [segment("worklog-today")])],
                 axis: .init(startHour: 0, endHour: 8)))
         features.worklogHistory.accept(
             HistoryPage(

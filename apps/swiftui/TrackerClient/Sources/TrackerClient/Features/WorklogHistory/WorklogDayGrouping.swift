@@ -33,8 +33,6 @@ struct WorklogDayGrouping: Codable, Equatable {
 
     struct Segment: Codable, Equatable {
         let worklogId: String
-        /// "<worklog id>@<local date>", unique within the history.
-        let key: String
         /// Wall-clock hours on the day, 24 at the next midnight.
         let startHour: Double
         let endHour: Double
