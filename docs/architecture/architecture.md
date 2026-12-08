@@ -560,7 +560,8 @@ coverage and `cargo crap`. Swift changes also run `scripts/swift-style.py` and t
 Swift feature dependency check. Changes to `tt-desktop` or `tracker-bridge` also
 run `apps/omarchy/bin/lint` (clang-format, the QML design tokens, the list
 model check, the feature dependency check and clang-tidy)
-and `apps/omarchy/bin/test --coverage` (Qt Test). Mutation checks with
+and `apps/omarchy/bin/test --coverage` (Qt Test, then the unit tests of the
+exploratory test tools in `apps/omarchy/e2e`). Mutation checks with
 cargo-mutants and `scripts/swift-mutations.py` cover the files a task changed
 ([ADR 0014](adr/0014-scope-mutation-checks-to-task-changes.md)).
 
