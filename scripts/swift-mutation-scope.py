@@ -26,8 +26,10 @@ CATALOG = "Features/TaskCatalog/TaskCatalogStore.swift"
 TASK_ORDER = "Features/TaskCatalog/TaskOrder.swift"
 LAST_TRACKED = "Features/TaskCatalog/LastTracked.swift"
 HISTORY = "Features/WorklogHistory/WorklogHistoryStore.swift"
-TIMESTAMP = "Features/WorklogHistory/WorklogTimestamp.swift"
+SPLIT_DURATION = "Features/WorklogSplit/WorklogSplitDuration.swift"
 WORKLOG_DAYS = "Features/WorklogHistory/WorklogDays.swift"
+DAY_GROUPING = "Features/WorklogHistory/WorklogDayGrouping.swift"
+WORKLOG_RULES = "Contracts/WorklogRules.swift"
 HOUR_AXIS = "Features/WorklogHistory/WorklogHourAxis.swift"
 WORKLOG_SPAN = "Features/WorklogHistory/WorklogSpan.swift"
 TOTALS = "Features/DailyTotals/DailyTotalsStore.swift"
@@ -53,6 +55,7 @@ NAME_POLICY = "Features/TaskEditing/TaskNameEditingPolicy.swift"
 ARCHIVING = "Features/TaskArchiving/TaskArchivingStore.swift"
 BULK_ARCHIVING = "Features/BulkTaskArchiving/BulkTaskArchivingStore.swift"
 CORRECTION = "Features/WorklogCorrection/WorklogCorrectionStore.swift"
+CORRECTION_PREVIEW = "Features/WorklogCorrection/WorklogCorrectionPreview.swift"
 MOVE = "Features/WorklogMove/WorklogMoveStore.swift"
 DESTINATION_SEARCH = "Features/WorklogMove/WorklogDestinationSearch.swift"
 SPLIT = "Features/WorklogSplit/WorklogSplitStore.swift"
@@ -169,8 +172,8 @@ TEST_PRODUCTION = {
         CREATION,
     ],
     "Features/WorklogCorrection/WorklogCorrectionTests.swift": [
-        FEATURES, SYNC, TRACKING_AVAILABILITY, CORRECTION, TIMESTAMP, TRACKING, HISTORY, CATALOG, CONNECTION, CREATION,
-        DELETION, MOVE,
+        FEATURES, SYNC, TRACKING_AVAILABILITY, CORRECTION, CORRECTION_PREVIEW, WORKLOG_RULES, TRACKING, HISTORY, CATALOG,
+        CONNECTION, CREATION, DELETION, MOVE,
     ],
     "Features/WorklogHistory/HistoryTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, HISTORY, TRACKING, CATALOG, CONNECTION,
@@ -190,20 +193,21 @@ TEST_PRODUCTION = {
         WRITE_FAILURE, TRACKING, CATALOG, CONNECTION,
     ],
     "Features/WorklogHistory/WorklogDaysTests.swift": [
-        WORKLOG_DAYS, HOUR_AXIS, FEATURES, SYNC, HISTORY, TRACKING, TOTALS, CATALOG, CONNECTION,
+        WORKLOG_DAYS, DAY_GROUPING, WORKLOG_RULES, HOUR_AXIS, FEATURES, SYNC, HISTORY, TRACKING, TOTALS, CATALOG,
+        CONNECTION,
     ],
-    "Features/WorklogHistory/WorklogHourAxisTests.swift": [HOUR_AXIS, WORKLOG_DAYS],
+    "Features/WorklogHistory/WorklogHourAxisTests.swift": [HOUR_AXIS, WORKLOG_SPAN, WORKLOG_DAYS],
     "Features/WorklogHistory/WorklogSpanTests.swift": [WORKLOG_SPAN, HOUR_AXIS, WORKLOG_DAYS],
     "Features/WorklogMove/WorklogMoveTests.swift": [
-        FEATURES, SYNC, TRACKING_AVAILABILITY, MOVE, DESTINATION_SEARCH, TIMESTAMP, HISTORY, TRACKING, CATALOG,
+        FEATURES, SYNC, TRACKING_AVAILABILITY, MOVE, DESTINATION_SEARCH, SPLIT_DURATION, HISTORY, TRACKING, CATALOG,
         CONNECTION, CREATION, CORRECTION, MENU_SOURCES, DELETION,
     ],
     "Features/WorklogSplit/WorklogSplitTests.swift": [
-        FEATURES, SYNC, TRACKING_AVAILABILITY, SPLIT, DESTINATION_SEARCH, TIMESTAMP, HISTORY, TRACKING, CATALOG,
+        FEATURES, SYNC, TRACKING_AVAILABILITY, SPLIT, DESTINATION_SEARCH, SPLIT_DURATION, HISTORY, TRACKING, CATALOG,
         CONNECTION, CREATION, CORRECTION, MOVE, DELETION, MENU_SOURCES,
     ],
     "Features/WorklogDeletion/WorklogDeletionTests.swift": [
-        FEATURES, SYNC, TRACKING_AVAILABILITY, DELETION, TIMESTAMP, HISTORY, TRACKING, CATALOG, CONNECTION, RENAME,
+        FEATURES, SYNC, TRACKING_AVAILABILITY, DELETION, SPLIT_DURATION, HISTORY, TRACKING, CATALOG, CONNECTION, RENAME,
         CORRECTION, ARCHIVING, MOVE,
     ],
     "Shared/DurationLineTextTests.swift": [DURATION_LINE, TIME_FORMATTING],
@@ -264,6 +268,14 @@ SHARED_TEST_SUPPORT = TESTS + "Support/TestSupport.swift"
 # suites, suites whose production files the fixture edits affect). Remove the
 # entry once its PR has merged, since its base snapshot no longer matches main.
 REVIEWED_SUPPORT_ADAPTATIONS: tuple = (
+    (
+        "The fixture passes FakeWorklogRules, which answers the Rust worklog rules with canned JSON",
+        None,
+        ("3c24bca416a048fc9ee89b1339d019a150a30e2b", "661e323b1906f2567529f32467a41265301cab5b"),
+        None,
+        ("Features/WorklogCorrection/WorklogCorrectionTests.swift", "Features/WorklogHistory/WorklogDaysTests.swift"),
+        ("Features/WorklogCorrection/WorklogCorrectionTests.swift", "Features/WorklogHistory/WorklogDaysTests.swift"),
+    ),
     (
         "The shared task order passes a saved order from the fixture to TaskCatalogStore",
         (
