@@ -228,6 +228,8 @@ def start_app(session: Session, state: dict, faketime: str | None = None) -> Non
 
 
 def write_settings(session: Session, state: dict, remote: bool) -> None:
+    # The keys belong to src/Features/Connection/ConnectionStore.cpp. selftest/server.replay fails if
+    # they drift and the app opens the local database instead of the session's server.
     config = session.home / ".config" / "tt-desktop"
     config.mkdir(parents=True, exist_ok=True)
     lines = ["[connection]", f"remote={'true' if remote else 'false'}"]

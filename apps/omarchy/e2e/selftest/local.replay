@@ -7,10 +7,10 @@ equal $STATE running
 key e
 expect --role heading --name "Rename task"
 let NAME = find --role text --name "Task name" --field text
-equal $NAME "Code review"
+equal $NAME "$WORKDAY_RUNNING"
 click --role button --name Cancel
 expect-gone --role heading --name "Rename task"
-click --role "list item" --contains "Support inbox" --button right
+click --role "list item" --contains "$WORKDAY_SECOND" --button right
 expect --role "menu item" --name Rename
 key Escape
 expect-gone --role "menu item" --name Rename
