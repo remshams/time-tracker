@@ -15,8 +15,8 @@ Each check runs in its own fenced session on the `workday` seed and takes a few 
     sweep.py --only fit --sizes 640x420
     sweep.py --out /tmp/sweep      # where the screenshots and report.json go
 
-It exits with 1 when it finds a fault; screenshots to look at don't count. A fault is a lead, not a verdict: confirm it by hand or with a
-replay file before reporting it.
+It exits with 1 when it finds a fault; screenshots to look at don't count. A fault is a lead, not a
+verdict: confirm it by hand or with a replay file before reporting it.
 """
 
 from __future__ import annotations
@@ -61,6 +61,11 @@ STATES = [
 ]
 
 
+def without_digits(text: str) -> str:
+    # Running timers tick inside accessible names, such as a running task's row.
+    return re.sub(r"\d", "#", text)
+
+
 class ExploreClient:
     """One explore.py session, driven through its command line."""
 
@@ -81,8 +86,7 @@ class ExploreClient:
         return [json.loads(line) for line in self.run(*words).splitlines() if line.startswith("{")]
 
     def selection(self) -> list[str]:
-        # Without digits: a running task's row carries the ticking timer in its name.
-        return [re.sub(r"\d", "#", n["name"]) for n in self.nodes()
+        return [without_digits(n["name"]) for n in self.nodes()
                 if n["role"] == "list item" and "selected" in n["flags"]]
 
     def keys(self, keys: list[str]) -> None:
@@ -189,7 +193,7 @@ def snapshot(session: ExploreClient) -> tuple[list[str], str]:
     """What the window shows and the stored tracking state, without the ticking digits."""
     lines = [f"{n['depth']} {n['role']} {n['name']} {n['text']} {n['flags']}" for n in session.nodes()]
     tracking = session.run("cli", "--field", "data.state", "tracking", "status")
-    return [re.sub(r"\d", "#", line) for line in lines], tracking
+    return [without_digits(line) for line in lines], tracking
 
 
 def footer_hints(session: ExploreClient) -> list[str]:
