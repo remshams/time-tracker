@@ -19,6 +19,8 @@ Rectangle {
     signal splitRequested(string worklogId)
     signal deleteRequested(string worklogId)
     signal createRequested
+    // A worklog row's context menu closed; the window takes the keyboard back.
+    signal menuClosed
 
     // Row keys in display order, for keyboard navigation.
     readonly property var rowKeys: history.timeline.entryKeys
@@ -155,6 +157,7 @@ Rectangle {
             onMoveRequested: id => root.moveRequested(id)
             onSplitRequested: id => root.splitRequested(id)
             onDeleteRequested: id => root.deleteRequested(id)
+            onMenuClosed: root.menuClosed()
         }
     }
 }

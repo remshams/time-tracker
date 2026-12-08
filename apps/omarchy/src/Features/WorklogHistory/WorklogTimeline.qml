@@ -20,6 +20,7 @@ Item {
     signal moveRequested(string id)
     signal splitRequested(string id)
     signal deleteRequested(string id)
+    signal menuClosed
 
     // The hour axis above the rows.
     Item {
@@ -133,6 +134,7 @@ Item {
                     onMoveRequested: root.moveRequested(worklogId)
                     onSplitRequested: root.splitRequested(worklogId)
                     onDeleteRequested: root.deleteRequested(worklogId)
+                    onMenuClosed: root.menuClosed()
                 }
             }
         }

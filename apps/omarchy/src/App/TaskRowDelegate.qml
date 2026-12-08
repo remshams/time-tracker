@@ -25,6 +25,7 @@ Item {
 
     signal renameRequested(string id)
     signal archiveRequested(string id)
+    signal menuClosed
 
     implicitHeight: Tokens.size.taskRowHeight
 
@@ -123,6 +124,7 @@ Item {
 
     Menu {
         id: menu
+        onClosed: row.menuClosed()
         MenuItem {
             text: row.running ? qsTr("Stop tracking") : qsTr("Start tracking")
             enabled: tracking.available && !row.archived

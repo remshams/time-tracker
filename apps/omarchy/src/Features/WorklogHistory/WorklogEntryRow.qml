@@ -31,6 +31,7 @@ Item {
     signal moveRequested
     signal splitRequested
     signal deleteRequested
+    signal menuClosed
 
     height: Tokens.size.worklogRowHeight
 
@@ -133,6 +134,7 @@ Item {
 
     Menu {
         id: menu
+        onClosed: row.menuClosed()
         MenuItem {
             text: qsTr("Edit times")
             onTriggered: row.editTimesRequested()

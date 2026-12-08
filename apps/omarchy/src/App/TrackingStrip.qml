@@ -13,6 +13,8 @@ Rectangle {
     readonly property bool canAct: tracking.available && shownTaskId.length > 0
 
     signal showTask(string taskId)
+    // A closed context menu leaves the keyboard on no item, so the window takes it back.
+    signal menuClosed
 
     implicitHeight: Tokens.size.stripHeight
     color: theme.panel
@@ -56,6 +58,7 @@ Rectangle {
 
     Menu {
         id: stripMenu
+        onClosed: root.menuClosed()
         MenuItem {
             text: qsTr("Show task")
             onTriggered: root.showTask(root.shownTaskId)
