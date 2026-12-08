@@ -151,6 +151,15 @@ def inside() -> bool:
     return os.environ.get("TT_EXPLORE_INSIDE") == "1"
 
 
+def in_holder_network(session: Session) -> bool:
+    """Whether this process shares the network namespace of the session's holder."""
+    try:
+        holder = session.state()["holder"]
+        return os.readlink("/proc/self/ns/net") == os.readlink(f"/proc/{holder}/ns/net")
+    except (OSError, KeyError, ValueError):
+        return False
+
+
 def reenter(session: Session, argv: list[str]) -> None:
     """Runs this command again inside the session's user and network namespaces."""
     pid = session.state()["holder"]
@@ -440,10 +449,13 @@ def cmd_up(session: Session, args) -> None:
 
 def cmd_boot(session: Session, args) -> None:
     state = session.state()
-    start_desktop(session, state)
-    if state["server"]:
-        start_server(session, state)
-    session.save(state)
+    try:
+        start_desktop(session, state)
+        if state["server"]:
+            start_server(session, state)
+    finally:
+        # Also when a wait times out, so `down` stops what already started.
+        session.save(state)
     write_settings(session, state)
     session.database().parent.mkdir(parents=True, exist_ok=True)
     if args.seed:
@@ -714,6 +726,9 @@ def main() -> None:
     args = parser.parse_args()
     session = Session(args.session)
     if inside():
+        # The variable alone could leak into an outer shell, for example from `exec env`.
+        if not in_holder_network(session):
+            sys.exit("TT_EXPLORE_INSIDE is set outside the session's network namespace. Unset it.")
         # AT-SPI and every child read the bus and display from here, so only the session's may be left.
         scrubbed = dict(session.env(), TT_EXPLORE_INSIDE="1")
         os.environ.clear()
