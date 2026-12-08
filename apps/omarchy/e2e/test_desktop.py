@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from datetime import datetime, timedelta
 
-from harness import Desktop, Node, Workspace
+from harness import Atspi, Desktop, Node, Workspace
 
 desktop: Desktop | None = None
 
@@ -203,6 +203,24 @@ class WorklogTests(DesktopTestCase):
         start = datetime.fromisoformat(stored["start"].replace("Z", "+00:00")).astimezone()
         self.assertEqual((start.hour, start.minute), (9, 30))
         self.assertEqual(stored["id"], self.worklog)
+
+    def test_t_refuses_a_start_after_the_end(self) -> None:
+        app = self.launch()
+        app.wait_for("list item", contains="10:00 to 11:00")
+
+        app.key("l", "t")
+        app.wait_focused("Start date")
+        app.key("Tab")
+        app.type("11:30")
+        app.wait_for(name="End must be after Start.")
+        save = app.wait_for("button", name="Save")
+        self.assertFalse(save.accessible.get_state_set().contains(Atspi.StateType.SENSITIVE))
+        app.key("Return", "Escape")
+
+        app.wait_gone("heading", name="Edit times")
+        stored = self.data.worklogs(self.task)[0]
+        start = datetime.fromisoformat(stored["start"].replace("Z", "+00:00")).astimezone()
+        self.assertEqual((start.hour, start.minute), (10, 0))
 
     def test_m_moves_the_selected_worklog_to_another_task(self) -> None:
         destination = self.data.create_task("Support inbox", at=self.now - timedelta(days=3))
