@@ -78,10 +78,6 @@ class ScopeError(Exception):
     pass
 
 
-def affects(check: str, path: str) -> bool:
-    return not path.endswith(".md") and CHECKS[check][1](path)
-
-
 def changed_paths(root: Path, base: str, head: str, *, merge_base: bool) -> list[str]:
     revisions = [f"{base}...{head}"] if merge_base else [base, head]
     # Without rename detection, a move lists both its old and new path.
@@ -103,8 +99,8 @@ def check_scope(root: Path, check: str, event: str, base: str, head: str) -> tup
         return True, f"could not compare the changes: {error}"
     if not paths:
         return True, "no changed files found"
-    label = CHECKS[check][0]
-    matching = [path for path in paths if affects(check, path)]
+    label, affects = CHECKS[check]
+    matching = [path for path in paths if not path.endswith(".md") and affects(path)]
     if matching:
         return True, f"{len(matching)} of {len(paths)} changed files can affect {label} checks, including {matching[0]}"
     return False, f"none of the {len(paths)} changed files affect {label} checks"
@@ -117,12 +113,11 @@ def main() -> int:
     parser.add_argument("--head", required=True, help="Pull request head or pushed commit")
     parser.add_argument("--github-output", type=Path, required=True, help="File that receives one output per check")
     arguments = parser.parse_args()
-    for check in CHECKS:
-        required, reason = check_scope(ROOT, check, arguments.event, arguments.base, arguments.head)
-        with arguments.github_output.open("a", encoding="utf-8") as output:
+    with arguments.github_output.open("a", encoding="utf-8") as output:
+        for check, (label, _) in CHECKS.items():
+            required, reason = check_scope(ROOT, check, arguments.event, arguments.base, arguments.head)
             output.write(f"{check}={'true' if required else 'false'}\n")
-        label = CHECKS[check][0]
-        print(f"{label[0].upper()}{label[1:]} checks {'required' if required else 'skipped'}: {reason}")
+            print(f"{label.capitalize()} checks {'required' if required else 'skipped'}: {reason}")
     return 0
 
 
