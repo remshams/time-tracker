@@ -75,7 +75,7 @@ python3 scripts/run-native-ui.py --log "$output_dir/native-ui.log" --timeout "$e
     xcodebuild -project apps/swiftui/TimeTracker.xcodeproj -scheme TimeTracker \
     -configuration Debug -destination "platform=macOS,arch=$(uname -m)" \
     -derivedDataPath .build/native-debug -resultBundlePath "$output_dir/native-ui.xcresult" \
-    -parallel-testing-enabled NO "${test_selection[@]}" "${retry_flags[@]}" \
+    -parallel-testing-enabled NO "${test_selection[@]}" ${retry_flags[@]+"${retry_flags[@]}"} \
     -test-timeouts-enabled YES -default-test-execution-time-allowance 360 \
     -maximum-test-execution-time-allowance 360 \
     CODE_SIGNING_ALLOWED=NO test
