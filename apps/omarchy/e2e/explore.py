@@ -307,19 +307,14 @@ def seed(session: Session, state: dict, name: str) -> None:
 
 # --- Accessibility --------------------------------------------------------------------------------
 
-_atspi = None
-
-
 def atspi():
-    global _atspi
-    if _atspi is None:
-        import gi
+    # Imported on first use, so the tools' unit tests and replay.py run without python-gobject.
+    import gi
 
-        gi.require_version("Atspi", "2.0")
-        from gi.repository import Atspi
+    gi.require_version("Atspi", "2.0")
+    from gi.repository import Atspi
 
-        _atspi = Atspi
-    return _atspi
+    return Atspi
 
 
 def application(state: dict):
@@ -332,13 +327,13 @@ def application(state: dict):
     return None
 
 
-STATE_FLAGS = (("FOCUSED", "focused"), ("SELECTED", "selected"), ("CHECKED", "checked"), ("EDITABLE", "editable"))
+STATE_FLAGS = ("FOCUSED", "SELECTED", "CHECKED", "EDITABLE")
 
 
 def describe(accessible) -> tuple[str, str, list[str]]:
     Atspi = atspi()
     states = accessible.get_state_set()
-    flags = [label for name, label in STATE_FLAGS if states.contains(getattr(Atspi.StateType, name))]
+    flags = [name.lower() for name in STATE_FLAGS if states.contains(getattr(Atspi.StateType, name))]
     if not states.contains(Atspi.StateType.SENSITIVE):
         flags.append("disabled")
     if not states.contains(Atspi.StateType.SHOWING):
@@ -480,8 +475,9 @@ def cmd_tree(session: Session, args) -> None:
         if role in ("filler", "panel") and not name and not flags and not args.all:
             continue
         line = f"{'  ' * depth}{role} {name!r}"
+        text = text_of(accessible) if "editable" in flags else None
         if "editable" in flags:
-            line += f" text={text_of(accessible)!r}"
+            line += f" text={text!r}"
         if flags:
             line += f" [{', '.join(flags)}]"
         if args.grep and args.grep.lower() not in line.lower():
@@ -490,7 +486,7 @@ def cmd_tree(session: Session, args) -> None:
             # Raw extents from Qt: a dialog's controls are relative to the dialog, the dialog sits at 0,0.
             box = accessible.get_extents(atspi().CoordType.WINDOW)
             print(json.dumps({"depth": depth, "role": role, "name": name, "flags": flags,
-                              "text": text_of(accessible) if "editable" in flags else None,
+                              "text": text,
                               "extents": [box.x, box.y, box.width, box.height]}))
         else:
             print(line)
@@ -578,7 +574,7 @@ def cmd_click(session: Session, args) -> None:
             ox += (window.width - dialog.width) // 2
             oy += (window.height - dialog.height) // 2
         x, y = ox + extents.x + extents.width // 2, oy + extents.y + extents.height // 2
-    button = {"left": "button1", "right": "button3", "middle": "button2"}[args.button]
+    button = {"left": "button1", "right": "button3"}[args.button]
     swaymsg = ["swaymsg", "seat", "-", "cursor"]
     subprocess.run(swaymsg + ["set", str(x), str(y)], check=True, env=env, capture_output=True)
     for _ in range(2 if args.double else 1):
@@ -599,10 +595,6 @@ def cmd_cli(session: Session, args) -> None:
     if args.field is not None and not payload.get("ok"):
         sys.exit(f"tt-cli {' '.join(args.args)} failed: {json.dumps(payload)}")
     print_field(payload, args.field)
-
-
-def cmd_seed(session: Session, args) -> None:
-    seed(session, session.state(), args.name)
 
 
 def cmd_server(session: Session, args) -> None:
@@ -675,14 +667,14 @@ def main() -> None:
         sub.add_argument("--flag", help="only nodes with this state: focused, selected, checked or disabled")
         sub.add_argument("--nth", type=int, default=0, help="which match, from 0")
         sub.add_argument("--timeout", type=float, default=TIMEOUT)
-        sub.add_argument("--settle", type=float, default=0.3)
         if name == "find":
             sub.add_argument("--gone", action="store_true", help="wait until no node matches")
             sub.add_argument("--field", help="print only this field: role, name, flags or text")
         else:
-            sub.add_argument("--button", choices=("left", "right", "middle"), default="left")
+            sub.add_argument("--button", choices=("left", "right"), default="left")
+            sub.add_argument("--settle", type=float, default=0.3)
             sub.add_argument("--double", action="store_true")
-            sub.add_argument("--at", help="window point x,y instead of a node")
+            sub.add_argument("--at", help="output point x,y instead of a node")
 
     key = commands.add_parser("key", help="press keys: j Return Escape space Tab shift+a ctrl+q")
     key.add_argument("keys", nargs="+")
@@ -696,8 +688,6 @@ def main() -> None:
     cli_ = commands.add_parser("cli", help="run tt-cli against the session's data, e.g. cli tasks list")
     cli_.add_argument("--field", help="print only this dotted path of the JSON, e.g. data.id; fails if tt-cli does")
     cli_.add_argument("args", nargs=argparse.REMAINDER)
-    seed_ = commands.add_parser("seed", help="add seed data to a running session")
-    seed_.add_argument("name", choices=SEEDS)
     server = commands.add_parser("server", help="stop or start the local tt-server, e.g. to test an outage")
     server.add_argument("action", choices=("stop", "start", "restart"))
     app = commands.add_parser("app", help="stop, start or restart tt-desktop; data and settings stay")
@@ -711,7 +701,7 @@ def main() -> None:
 
     args = parser.parse_args()
     session = Session(args.session)
-    if inside() and session.state_file.exists():
+    if inside():
         # AT-SPI and every child read the bus and display from here, so only the session's may be left.
         scrubbed = dict(session.env(), TT_EXPLORE_INSIDE="1")
         os.environ.clear()
