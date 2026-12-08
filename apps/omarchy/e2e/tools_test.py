@@ -44,11 +44,11 @@ def node(depth: int, role: str, name: str = "") -> dict:
 class FenceTests(unittest.TestCase):
     def test_a_process_shares_the_network_of_a_holder_in_its_own_namespace(self) -> None:
         session = mock.Mock(state=mock.Mock(return_value={"holder": explore.os.getpid()}))
+        session.state_file.exists.return_value = True
         self.assertTrue(explore.in_holder_network(session))
 
     def test_without_a_live_holder_the_process_is_not_inside(self) -> None:
-        gone = mock.Mock(state=mock.Mock(side_effect=FileNotFoundError("state.json")))
-        self.assertFalse(explore.in_holder_network(gone))
+        self.assertFalse(explore.in_holder_network(explore.Session("tools-test-never-up")))
         dead = mock.Mock(state=mock.Mock(return_value={"holder": 2 ** 22 + 1}))
         self.assertFalse(explore.in_holder_network(dead))
 
