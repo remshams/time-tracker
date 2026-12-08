@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QDateTime>
 #include <QObject>
 #include <optional>
 
@@ -9,6 +8,7 @@
 // The destination property needs the complete type.
 #include "Features/WorklogMove/WorklogDestinationSearch.h"
 
+class DisplayClock;
 class TrackerGateway;
 class WorklogHistoryStore;
 
@@ -17,21 +17,18 @@ class WorklogHistoryStore;
 class WorklogMoveStore : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString sourceTaskId READ sourceTaskId NOTIFY begun)
-    Q_PROPERTY(bool running READ running NOTIFY begun)
-    Q_PROPERTY(QDateTime start READ start NOTIFY begun)
-    // Invalid while the worklog runs.
-    Q_PROPERTY(QDateTime end READ end NOTIFY begun)
+    // "13:00 to 13:45", with the days for a worklog across midnight, or "... to now" while it runs.
+    Q_PROPERTY(QString rangeLabel READ rangeLabel NOTIFY begun)
     Q_PROPERTY(WorklogDestinationSearch *destination READ destination CONSTANT)
     Q_PROPERTY(bool canMove READ canMove NOTIFY canMoveChanged)
     Q_PROPERTY(bool pending READ pending NOTIFY pendingChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
 public:
-    WorklogMoveStore(TrackerGateway *gateway, WorklogHistoryStore *history, QObject *parent = nullptr);
+    WorklogMoveStore(TrackerGateway *gateway, WorklogHistoryStore *history, DisplayClock *clock,
+                     QObject *parent = nullptr);
 
     QString sourceTaskId() const { return original_ ? original_->taskId : QString(); }
-    bool running() const { return original_ && original_->isRunning(); }
-    QDateTime start() const { return original_ ? original_->start : QDateTime(); }
-    QDateTime end() const { return original_ && original_->end ? *original_->end : QDateTime(); }
+    QString rangeLabel() const;
     WorklogDestinationSearch *destination() const { return destination_; }
     bool canMove() const;
     bool pending() const { return pending_; }
@@ -62,6 +59,7 @@ private:
 
     TrackerGateway *gateway_;
     WorklogHistoryStore *history_;
+    DisplayClock *clock_;
     std::optional<WorklogItem> original_;
     WorklogDestinationSearch *destination_;
     bool canMove_ = false;

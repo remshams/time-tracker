@@ -34,7 +34,7 @@ AppController::AppController(TrackerGateway *gateway, Theme *theme, QObject *par
       taskArchiving_(new TaskArchivingStore(gateway_, catalog_, tracking_, clock_, this)),
       bulkArchiving_(new BulkTaskArchivingStore(gateway_, clock_, this)),
       correction_(new WorklogCorrectionStore(gateway_, history_, clock_, this)),
-      move_(new WorklogMoveStore(gateway_, history_, this)),
+      move_(new WorklogMoveStore(gateway_, history_, clock_, this)),
       split_(new WorklogSplitStore(gateway_, history_, clock_, this)),
       deletion_(new WorklogDeletionStore(gateway_, history_, clock_, this)) {
     // Every write is followed by a read, whether it worked or not, so the window shows what the core kept.

@@ -4,15 +4,23 @@
 
 #include "Contracts/TrackerGateway.h"
 #include "Features/WorklogHistory/WorklogHistoryStore.h"
+#include "Shared/DisplayClock.h"
+#include "Shared/Format.h"
 
-WorklogMoveStore::WorklogMoveStore(TrackerGateway *gateway, WorklogHistoryStore *history, QObject *parent)
-    : QObject(parent), gateway_(gateway), history_(history), destination_(new WorklogDestinationSearch(gateway, this)) {
+WorklogMoveStore::WorklogMoveStore(TrackerGateway *gateway, WorklogHistoryStore *history, DisplayClock *clock,
+                                   QObject *parent)
+    : QObject(parent), gateway_(gateway), history_(history), clock_(clock),
+      destination_(new WorklogDestinationSearch(gateway, this)) {
     connect(destination_, &WorklogDestinationSearch::searchStateChanged, this, &WorklogMoveStore::refreshCanMove);
     connect(destination_, &WorklogDestinationSearch::selectionChanged, this, &WorklogMoveStore::refreshCanMove);
     // The user is working on the search now, so an old move error is out of date.
     connect(destination_, &WorklogDestinationSearch::queryChanged, this, [this] { setError(QString()); });
     // A failed search shows up in the dialog's one error line.
     connect(destination_, &WorklogDestinationSearch::errorChanged, this, [this] { setError(destination_->error()); });
+}
+
+QString WorklogMoveStore::rangeLabel() const {
+    return original_ ? Format::range(original_->start, original_->end, clock_->now().toLocalTime().date()) : QString();
 }
 
 bool WorklogMoveStore::canMove() const {

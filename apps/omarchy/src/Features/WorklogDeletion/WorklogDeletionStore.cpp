@@ -19,9 +19,9 @@ bool WorklogDeletionStore::begin(const QString &worklogId) {
     ++session_;
     original_ = item;
     active_ = true;
-    dayLabel_ = Format::dayLabel(item->start.toLocalTime().date(), clock_->now().toLocalTime().date());
-    startLabel_ = Format::clockTime(item->start);
-    endLabel_ = item->end ? Format::clockTime(*item->end) : tr("now");
+    const QDate today = clock_->now().toLocalTime().date();
+    dayLabel_ = Format::dayLabel(item->start.toLocalTime().date(), today);
+    timeLabel_ = Format::range(item->start, item->end, today);
     durationSeconds_ = item->end ? qMax<qint64>(0, item->start.secsTo(*item->end)) : 0;
     setPending(false);
     // The core refuses to delete a running worklog, so the dialog says so without asking it.

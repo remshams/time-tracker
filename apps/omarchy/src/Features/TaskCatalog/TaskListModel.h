@@ -8,6 +8,8 @@ struct TaskRow {
     QString colorName;
     QString lastWorked;
     bool archived = false;
+    // The latest start is today. Time today without it comes from a worklog across midnight.
+    bool startedToday = false;
 
     QString key() const { return id; }
     bool operator==(const TaskRow &other) const = default;
@@ -17,7 +19,7 @@ struct TaskRow {
 class TaskListModel : public KeyedListModel<TaskRow> {
     Q_OBJECT
 public:
-    enum Role { IdRole = Qt::UserRole + 1, NameRole, ColorNameRole, LastWorkedRole, ArchivedRole };
+    enum Role { IdRole = Qt::UserRole + 1, NameRole, ColorNameRole, LastWorkedRole, ArchivedRole, StartedTodayRole };
 
     using KeyedListModel::KeyedListModel;
 

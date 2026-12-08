@@ -12,6 +12,7 @@ Item {
     required property string colorName
     required property string lastWorked
     required property bool archived
+    required property bool startedToday
     property bool focusedList: true
 
     readonly property bool selected: catalog.selectedTaskId === taskId
@@ -93,7 +94,8 @@ Item {
             }
             Txt {
                 Layout.fillWidth: true
-                text: row.running ? qsTr("Running since %1").arg(format.clockTime(tracking.runningSince)) : row.lastWorked
+                // Time today from a worklog that started yesterday counts as worked today.
+                text: row.running ? qsTr("Running since %1").arg(tracking.runningSinceLabel) : row.hasTime && !row.startedToday ? qsTr("Today") : row.lastWorked
                 font.pixelSize: Tokens.text.caption
                 color: row.running ? row.taskColor : theme.textFaint
             }

@@ -18,7 +18,8 @@ class TrackingStore : public QObject {
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(QString runningTaskId READ runningTaskId NOTIFY stateChanged)
     Q_PROPERTY(QString runningWorklogId READ runningWorklogId NOTIFY stateChanged)
-    Q_PROPERTY(QDateTime runningSince READ runningSince NOTIFY stateChanged)
+    // When the running worklog started: "09:30", or "Yesterday 23:00" for a timer from an earlier day.
+    Q_PROPERTY(QString runningSinceLabel READ runningSinceLabel NOTIFY runningSinceLabelChanged)
     Q_PROPERTY(qint64 elapsedSeconds READ elapsedSeconds NOTIFY elapsedChanged)
     Q_PROPERTY(bool stale READ stale NOTIFY staleChanged)
     Q_PROPERTY(bool available READ available NOTIFY availabilityChanged)
@@ -41,7 +42,7 @@ public:
     bool running() const { return running_.has_value(); }
     QString runningTaskId() const { return running_ ? running_->taskId : QString(); }
     QString runningWorklogId() const { return running_ ? running_->id : QString(); }
-    QDateTime runningSince() const { return running_ ? running_->start : QDateTime(); }
+    QString runningSinceLabel() const;
     const std::optional<WorklogItem> &runningWorklog() const { return running_; }
     qint64 elapsedSeconds() const;
     bool pending() const { return pending_; }
@@ -59,6 +60,7 @@ public:
 signals:
     void stateChanged();
     void elapsedChanged();
+    void runningSinceLabelChanged();
     void pendingChanged();
     void staleChanged();
     void availabilityChanged();

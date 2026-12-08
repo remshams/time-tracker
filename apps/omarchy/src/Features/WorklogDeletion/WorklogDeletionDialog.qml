@@ -75,7 +75,7 @@ TrackerDialog {
         }
         Txt {
             Layout.fillWidth: true
-            text: qsTr("%1 to %2").arg(worklogDeletion.startLabel).arg(worklogDeletion.endLabel)
+            text: worklogDeletion.timeLabel
         }
 
         Txt {
@@ -83,7 +83,7 @@ TrackerDialog {
             level: 1
         }
         Duration {
-            seconds: worklogDeletion.durationSeconds
+            seconds: worklogDeletion.running ? tracking.elapsedSeconds : worklogDeletion.durationSeconds
             bold: true
         }
     }

@@ -69,6 +69,30 @@ private slots:
         QCOMPARE(Format::dayLabel(QDate(2025, 12, 30), QDate(2026, 11, 10)), QStringLiteral("Tue 30 Dec 2025"));
     }
 
+    void momentAddsTheDayBeforeToday() {
+        const QDate today(2026, 11, 10);
+        QCOMPARE(Format::moment(utc("2026-11-10T14:30:00.000Z"), today), QStringLiteral("15:30"));
+        QCOMPARE(Format::moment(utc("2026-11-09T22:00:00.000Z"), today), QStringLiteral("Yesterday 23:00"));
+        QCOMPARE(Format::moment(utc("2026-11-03T08:00:00.000Z"), today), QStringLiteral("Tue 3 Nov 09:00"));
+    }
+
+    void rangeWithinOneDayShowsTheTimesOnly() {
+        QCOMPARE(Format::range(utc("2026-11-08T12:00:00.000Z"), utc("2026-11-08T12:45:00.000Z"), QDate(2026, 11, 10)),
+                 QStringLiteral("13:00 to 13:45"));
+    }
+
+    void rangeAcrossMidnightNamesBothDays() {
+        QCOMPARE(Format::range(utc("2026-11-09T22:30:00.000Z"), utc("2026-11-09T23:30:00.000Z"), QDate(2026, 11, 10)),
+                 QStringLiteral("Yesterday 23:30 to Today 00:30"));
+    }
+
+    void aRunningRangeEndsNow() {
+        const QDate today(2026, 11, 10);
+        QCOMPARE(Format::range(utc("2026-11-10T08:00:00.000Z"), std::nullopt, today), QStringLiteral("09:00 to now"));
+        QCOMPARE(Format::range(utc("2026-11-09T22:00:00.000Z"), std::nullopt, today),
+                 QStringLiteral("Yesterday 23:00 to now"));
+    }
+
     void lastWorkedSaysNeverWithoutAStart() {
         QCOMPARE(Format::lastWorked(std::nullopt, QDate(2026, 11, 10)), QStringLiteral("Never"));
     }

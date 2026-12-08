@@ -12,17 +12,17 @@ QVariant TaskListModel::value(const TaskRow &row, int role) const {
         return row.lastWorked;
     case ArchivedRole:
         return row.archived;
+    case StartedTodayRole:
+        return row.startedToday;
     default:
         return {};
     }
 }
 
 QHash<int, QByteArray> TaskListModel::roleNames() const {
-    return {{IdRole, "taskId"},
-            {NameRole, "name"},
-            {ColorNameRole, "colorName"},
-            {LastWorkedRole, "lastWorked"},
-            {ArchivedRole, "archived"}};
+    return {{IdRole, "taskId"},           {NameRole, "name"},
+            {ColorNameRole, "colorName"}, {LastWorkedRole, "lastWorked"},
+            {ArchivedRole, "archived"},   {StartedTodayRole, "startedToday"}};
 }
 
 int TaskListModel::indexOf(const QString &taskId) const {

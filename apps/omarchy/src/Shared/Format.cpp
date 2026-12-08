@@ -30,6 +30,28 @@ QString Format::dayLabel(const QDate &day, const QDate &today) {
     return QLocale().toString(day, format);
 }
 
+namespace {
+
+QString dayAndTime(const QDateTime &value, const QDate &today) {
+    return Format::tr("%1 %2").arg(Format::dayLabel(value.toLocalTime().date(), today), Format::clockTime(value));
+}
+
+} // namespace
+
+QString Format::moment(const QDateTime &value, const QDate &today) {
+    return value.toLocalTime().date() == today ? clockTime(value) : dayAndTime(value, today);
+}
+
+QString Format::range(const QDateTime &start, const std::optional<QDateTime> &end, const QDate &today) {
+    if (!end) {
+        return tr("%1 to now").arg(moment(start, today));
+    }
+    if (start.toLocalTime().date() == end->toLocalTime().date()) {
+        return tr("%1 to %2").arg(clockTime(start), clockTime(*end));
+    }
+    return tr("%1 to %2").arg(dayAndTime(start, today), dayAndTime(*end, today));
+}
+
 QString Format::lastWorked(const std::optional<QDateTime> &latestStart, const QDate &today) {
     if (!latestStart) {
         return tr("Never");

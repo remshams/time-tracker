@@ -143,6 +143,8 @@ private slots:
         QCOMPARE(rows.at(0).lastWorked, QStringLiteral("Today 10:12"));
         QCOMPARE(rows.at(1).lastWorked, QStringLiteral("Never"));
         QVERIFY(!rows.at(0).archived);
+        QVERIFY(rows.at(0).startedToday);
+        QVERIFY(!rows.at(1).startedToday);
     }
 
     void aNewDayRewritesRelativeDates() {
@@ -152,6 +154,7 @@ private slots:
         QCOMPARE(store.model()->rows().first().lastWorked, QStringLiteral("Today 10:12"));
         test.advanceTo("2026-11-11T12:00:00.000Z");
         QCOMPARE(store.model()->rows().first().lastWorked, QStringLiteral("Yesterday"));
+        QVERIFY(!store.model()->rows().first().startedToday);
     }
 
     void taskLooksUpByIdAndNameOfFallsBackToEmpty() {

@@ -18,9 +18,10 @@ class WorklogDeletionStore : public QObject {
     Q_PROPERTY(QString taskId READ taskId NOTIFY begun)
     // "Today", "Yesterday" or a date, for the day the worklog started.
     Q_PROPERTY(QString dayLabel READ dayLabel NOTIFY begun)
-    Q_PROPERTY(QString startLabel READ startLabel NOTIFY begun)
-    // "now" while the worklog runs.
-    Q_PROPERTY(QString endLabel READ endLabel NOTIFY begun)
+    // "09:00 to 10:30", with the days for a worklog across midnight, or "... to now" while it runs.
+    Q_PROPERTY(QString timeLabel READ timeLabel NOTIFY begun)
+    Q_PROPERTY(bool running READ running NOTIFY begun)
+    // A running worklog's duration grows with the tracking timer instead.
     Q_PROPERTY(qint64 durationSeconds READ durationSeconds NOTIFY begun)
     Q_PROPERTY(bool canDelete READ canDelete NOTIFY canDeleteChanged)
     Q_PROPERTY(bool pending READ pending NOTIFY pendingChanged)
@@ -31,10 +32,10 @@ public:
 
     QString taskId() const { return original_ ? original_->taskId : QString(); }
     QString dayLabel() const { return dayLabel_; }
-    QString startLabel() const { return startLabel_; }
-    QString endLabel() const { return endLabel_; }
+    QString timeLabel() const { return timeLabel_; }
+    bool running() const { return original_ && original_->isRunning(); }
     qint64 durationSeconds() const { return durationSeconds_; }
-    bool canDelete() const { return active_ && !original_->isRunning() && !pending_; }
+    bool canDelete() const { return active_ && !running() && !pending_; }
     bool pending() const { return pending_; }
     QString error() const { return error_; }
 
@@ -67,8 +68,7 @@ private:
     std::optional<WorklogItem> original_;
     bool active_ = false;
     QString dayLabel_;
-    QString startLabel_;
-    QString endLabel_;
+    QString timeLabel_;
     qint64 durationSeconds_ = 0;
     bool canDelete_ = false;
     bool pending_ = false;

@@ -28,7 +28,7 @@ QString idAt(const WorklogMoveStore &store, int index) {
 
 // A fixture with the two worklogs the tests move: `w1` completed and `w2` running.
 struct MoveFixture : WorklogFixture {
-    WorklogMoveStore store{&gateway, &history};
+    WorklogMoveStore store{&gateway, &history, &clock};
 
     MoveFixture() {
         showHistory({WorklogFixture::worklog(w1, startText, endText), WorklogFixture::worklog(w2, startText)});
@@ -66,9 +66,7 @@ private slots:
 
         QCOMPARE(begun.count(), 1);
         QCOMPARE(f.store.sourceTaskId(), QStringLiteral("task-a"));
-        QVERIFY(!f.store.running());
-        QCOMPARE(f.store.start(), QDateTime::fromString(startText, Qt::ISODateWithMs));
-        QCOMPARE(f.store.end(), QDateTime::fromString(endText, Qt::ISODateWithMs));
+        QCOMPARE(f.store.rangeLabel(), QStringLiteral("09:00 to 10:30"));
         QCOMPARE(f.gateway.count("moveCandidates"), 1);
         QCOMPARE(f.gateway.lastArgs("moveCandidates"), (QStringList{"task-a", QString()}));
         QVERIFY(f.store.destination()->searching());
@@ -95,9 +93,7 @@ private slots:
         QCOMPARE(f.gateway.count("moveCandidates"), 0);
         QVERIFY(!f.store.canMove());
         QVERIFY(f.store.sourceTaskId().isEmpty());
-        QVERIFY(!f.store.running());
-        QVERIFY(!f.store.start().isValid());
-        QVERIFY(!f.store.end().isValid());
+        QVERIFY(f.store.rangeLabel().isEmpty());
     }
 
     void aRunningWorklogHasNoEnd() {
@@ -105,8 +101,7 @@ private slots:
 
         QVERIFY(f.store.begin(w2));
 
-        QVERIFY(f.store.running());
-        QVERIFY(!f.store.end().isValid());
+        QVERIFY(f.store.rangeLabel().endsWith(QStringLiteral(" to now")));
     }
 
     void eachQueryChangeSendsOneSearch() {
@@ -460,7 +455,7 @@ private slots:
 
     void answersAfterTheStoreIsGoneAreDropped() {
         MoveFixture f;
-        auto *store = new WorklogMoveStore(&f.gateway, &f.history);
+        auto *store = new WorklogMoveStore(&f.gateway, &f.history, &f.clock);
         QVERIFY(store->begin(w1));
         f.gateway.respond("moveCandidates", betaAndGamma());
         store->move();
