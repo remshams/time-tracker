@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Partially supersedes ADR 0015's macOS Rust test runner, native time limits, and rule against changed-file filters. All other ADR 0015 decisions remain accepted.
+Accepted, with its skip list and native time limits superseded by ADR 0051. Partially supersedes ADR 0015's macOS Rust test runner, native time limits, and rule against changed-file filters. All other ADR 0015 decisions remain accepted.
 
 ## Date
 
