@@ -1,0 +1,124 @@
+# Exploratory testing of tt-desktop
+
+This is the recipe for an exploratory test session of the Omarchy app. A person or an agent runs it with
+`explore.py`, which starts tt-desktop in a fenced session that stays up between commands. The charters
+below point each session at the areas the automated tests cover least. Agents doing a charter read
+this file and must not edit it.
+
+## Fences
+
+- Every session runs in its own network namespace that has only a loopback interface. Use only
+  `explore.py --session <name> up` to start one. Don't start tt-desktop, tt-server or tt-cli any
+  other way.
+- Never type a URL other than the one `up --server` prints into Settings, except as an invalid input
+  (`http://`, `localhost`, `ftp://x`). The production server is out of bounds.
+- Don't edit repository files. Write notes and screenshots only into the session's own directory or a
+  scratch directory you were given.
+- Use your own session name, so parallel sessions don't collide. Run `down` when you are done.
+
+## The tool
+
+Build once: `apps/omarchy/bin/build` and `cargo build --locked -p tracker-cli -p tracker-server-app`.
+
+```sh
+E=apps/omarchy/e2e/explore.py
+$E --session a up --seed workday          # local database; or add --server for a local tt-server
+$E --session a tree                       # what the window shows: role, name, [focused, disabled, selected]
+$E --session a tree --grep worklog
+$E --session a key l t Tab                # keys: j k l h space Return Escape Tab slash comma question
+$E --session a key shift+a ctrl+q         # modifiers
+$E --session a type "09:30"
+$E --session a find --role heading --name "Edit times"          # waits up to 10 s
+$E --session a find --contains "Edit times" --gone
+$E --session a click --role "list item" --contains "Code review" --button right   # or --double
+$E --session a shot /path/to/shot.png     # look at it with your image reader
+$E --session a cli tasks list             # tt-cli against the same data; `cli worklogs list --task <id>`
+$E --session a cli tracking start <task-id> --at 2026-12-08T09:00:00Z   # act as another client; --at goes after the subcommand
+$E --session a server stop|start          # only in --server sessions: an outage
+$E --session a app restart                # tt-desktop again with the same data and settings
+$E --session a log app                    # the app's stderr
+$E --session a down
+```
+
+Seeds: `empty`; `workday` (4 active tasks, one archived, worklogs yesterday and today, one across
+midnight, Code review running for 25 minutes); `busy` (workday plus 40 long-named tasks, a Unicode name,
+and a task with 42 worklogs over 14 days). Key names follow xkb: `space`, `Return`, `Escape`, `Tab`,
+`BackSpace`, `Delete`, `slash`, `comma`, `question`, `Up`, `Down`.
+
+`tree` reads the accessibility tree. Some things only show on screen, such as colours, eliding,
+overlap and empty space: take a screenshot when the tree can't answer the question.
+
+Known limits of the tool:
+
+- `tree --grep` matches plain text, not a regular expression. Pipe `tree` into `grep -E` for alternatives.
+- `click` finds a dialog's controls by assuming the dialog is centred, because Qt reports the dialog at
+  0,0. Check with a screenshot when a click seems to miss, and use `click --at x,y` then.
+- `ctrl+a` through wtype doesn't reliably select all text. Clear a field with `BackSpace` presses, and
+  send them in separate `key` calls, since a burst can drop one.
+- `type` can't send text that starts with `-`.
+- Several sessions at once share the machine's CPU. If `up` fails while others run, read
+  `/tmp/tt-explore/<name>/logs` and try again.
+
+The app reads tasks, tracking and today's totals every 30 seconds and after each of its own writes.
+A change made through `cli` shows up after the next poll or `r`.
+
+## What the automated tests cover
+
+Qt unit tests (`apps/omarchy/tests`) drive each C++ store with a scripted gateway, so store logic is
+covered well. The E2E tests (`apps/omarchy/e2e/test_desktop.py`) cover one happy path each, all by
+keyboard and all on the local database: Space start/stop, switching tasks, `n` create, `e` rename, `a`
+archive and unarchive, `A` bulk archive, `/` filter, `t` edit the start of a completed worklog, `t`
+refusing a start after the end, `m` move, `x` split a completed worklog, `d` delete.
+
+Nothing automated covers: the QML views and key handling beyond those paths, server mode in the real
+app, outages and recovery, changes from another client, the mouse (context menus, double-click),
+running worklogs in the dialogs, worklogs across midnight, invalid input, focus after dialogs close,
+small windows, long or unusual names, the help overlay, and quitting.
+
+## Charters
+
+Each charter is one session of about 40 minutes. Start from the seed it names, and restart from a
+fresh `up` when the data no longer fits.
+
+1. **Connection and outages** (`--server --seed workday`). Settings (`,`): test and connect with valid,
+   invalid and unreachable URLs, switch to the local database and back, restart the app with the saved
+   choice. Stop the server, then try every write (start, stop, create, rename, archive, edit, move,
+   split, delete) and every dialog. Start the server again and measure how long until the app recovers
+   and what the user has to do. Change data with `cli` while the app shows an older state, then write
+   from the app over it (stop a timer another client already stopped, edit a deleted worklog, rename an
+   archived task). Note how errors read.
+2. **Tracking and the running worklog** (`--seed workday`). Start and stop with Space, Return, `s`, the
+   tracking strip, its context menu and a double-click on a row. Open `t`, `x`, `m`, `d` and the context
+   menu on the running worklog. Rename and archive the running task. Check that the timer, the title,
+   the row, today's total and the day share bar agree, also across a stop and a start.
+3. **Worklog editing edge cases** (`--seed workday`, then `busy`). Edit times with invalid input (25:00,
+   9:5, letters, empty, end before start, a date in the future, a range over midnight), overlap with
+   another worklog, split at the very start or end or outside the range, split a worklog across
+   midnight, move to an archived task or to the same task, delete the last worklog of a day. Watch
+   which worklog is selected afterwards and where the focus goes. Use `j`/`k` through many days in
+   `busy`.
+4. **Tasks and the sidebar** (`--seed busy`). Create and rename with empty, whitespace-only, duplicate,
+   very long, Unicode and emoji names. Archive and unarchive, including the running task. Bulk archive
+   with nothing to archive and with the running task inactive. Filter, then use `n`, `e`, `a`, Space and
+   `l` while the filter is on; filter with no match; switch tabs with a filter. Scroll with `j` past the
+   visible rows. Open `?`, then press other keys. Check selection after each change.
+5. **Mouse, layout and dialogs** (`--seed busy`, also `up --size 800x500` and `--theme`). Right-click
+   every kind of row and the strip and use each menu item. Double-click a worklog. Click outside an open
+   dialog; press keys while a menu is open. Screenshot each dialog and the main view at the small size,
+   and look for clipped text, overlap, unreadable colours and controls you can't reach.
+
+## Reporting
+
+Keep a running log of what you tried, so the gaps are visible as well as the findings. For each
+finding give:
+
+- a title that names the wrong behaviour;
+- the charter, and a severity: `bug` (wrong data, lost work, crash, a stuck state), `ux` (confusing
+  but correct) or `docs`;
+- steps as `explore.py` commands from a fresh `up`, which someone else can paste;
+- what you expected, what happened, and the evidence: tree lines, a screenshot path, `cli` output;
+- whether it reproduced on a second try from a fresh `up`;
+- a suspected cause with `file:line` when you found one, marked as a guess.
+
+Report only what you reproduced. Put one-off or unconfirmed oddities in a separate list. End with the
+paths you covered without finding anything, and the ones you couldn't reach.
