@@ -32,6 +32,10 @@ this file and must not edit it.
 ## The tool
 
 Build once: `apps/omarchy/bin/build` and `cargo build --locked -p tracker-cli -p tracker-server-app`.
+Besides what `bin/e2e` needs (sway, wtype, at-spi2-core, python-gobject), the tool uses grim for
+screenshots, and `wayland-scanner`, a C compiler and libwayland-client to build `pointer/` into
+`build/` on the first `up`. That build is outside qmake and `bin/lint`. `--faketime` needs libfaketime.
+`tools_test.py` holds the tools' unit tests; `bin/test` runs them.
 
 ```sh
 E=apps/omarchy/e2e/explore.py
