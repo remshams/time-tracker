@@ -32,7 +32,6 @@ from __future__ import annotations
 import argparse
 import shlex
 import string
-import subprocess
 import sys
 from pathlib import Path
 
@@ -47,7 +46,7 @@ def succeed(session: str, words: list[str]) -> str:
     """Runs one explore.py command and returns its output, or raises with it when the command fails."""
     result = invoke(session, words)
     if result.returncode != 0:
-        raise Failure(output(result))
+        raise Failure((result.stdout + result.stderr).strip()[-2000:])
     return result.stdout
 
 
@@ -69,10 +68,6 @@ def run_line(session: str, words: list[str], names: dict[str, str]) -> None:
     else:
         command = {"expect": ["find"], "expect-gone": ["find", "--gone"]}.get(head, [head])
         succeed(session, command + rest)
-
-
-def output(result: subprocess.CompletedProcess) -> str:
-    return (result.stdout + result.stderr).strip()[-2000:]
 
 
 def replay(path: Path, keep: bool) -> bool:
