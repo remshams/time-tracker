@@ -12,19 +12,22 @@ public struct WorklogDays: Equatable, Sendable {
     /// Why the worklogs couldn't be grouped, or `nil`.
     public let failure: String?
 
-    /// Names the days and rows of `grouping`. The running row lasts `elapsedSeconds` minus its offset from the
-    /// worklog's start, or has no duration while the elapsed time is unknown. `todaySeconds` is today's total from the
-    /// daily totals, or `nil` while they are unavailable.
+    /// Names the days and rows of `grouping`. The running row of the worklog `runningWorklogID` lasts `elapsedSeconds`
+    /// minus its offset from the worklog's start, or has no duration while the elapsed time is unknown. A running row of
+    /// another worklog, which tracking has left while the history still reloads, keeps its grouped length.
+    /// `todaySeconds` is today's total from the daily totals, or `nil` while they are unavailable.
     init(
-        grouping: WorklogDayGrouping, worklogs: [WorklogItem], elapsedSeconds: Int?, todaySeconds: Int?,
-        today: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent
+        grouping: WorklogDayGrouping, worklogs: [WorklogItem], runningWorklogID: String?, elapsedSeconds: Int?,
+        todaySeconds: Int?, today: Date, calendar: Calendar, locale: Locale = .autoupdatingCurrent
     ) {
         let format = WorklogDayFormat(today: today, calendar: calendar, locale: locale)
         let byID = Dictionary(worklogs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         days = grouping.days.map { day in
             let rows = day.segments.compactMap { segment in
                 byID[segment.worklogId].flatMap {
-                    WorklogDayRow(segment: segment, worklog: $0, elapsedSeconds: elapsedSeconds, format: format)
+                    WorklogDayRow(
+                        segment: segment, worklog: $0, isTracked: $0.id == runningWorklogID,
+                        elapsedSeconds: elapsedSeconds, format: format)
                 }
             }
             // The running row's live seconds replace the seconds it had when the day was grouped.
@@ -60,7 +63,8 @@ extension WorklogDays {
         switch history.dayGrouping(runningEnd: tracking.runningEnd, timeZone: calendar.timeZone) {
         case .success(let grouping):
             self.init(
-                grouping: grouping, worklogs: history.worklogs, elapsedSeconds: tracking.elapsedSeconds,
+                grouping: grouping, worklogs: history.worklogs, runningWorklogID: tracking.active?.id,
+                elapsedSeconds: tracking.elapsedSeconds,
                 todaySeconds: dailyTotals.taskTotal(taskID: taskID).content?.shownSeconds(isRunning: isRunning),
                 today: dailyTotals.today(), calendar: calendar)
         case .failure(let failure):
@@ -110,9 +114,11 @@ public struct WorklogDayRow: Identifiable, Equatable, Sendable {
     public var duration: DurationText? { seconds.map(DurationText.init(seconds:)) }
 
     /// A row for `segment`, or `nil` when the worklog's start can't be read. The running part lasts `elapsedSeconds`
-    /// minus its offset, and its bar grows by the seconds it gained since the grouping.
+    /// minus its offset, and its bar grows by the seconds it gained since the grouping. A running part of a worklog
+    /// that tracking no longer runs, `isTracked` false, keeps its grouped length.
     fileprivate init?(
-        segment: WorklogDayGrouping.Segment, worklog: WorklogItem, elapsedSeconds: Int?, format: WorklogDayFormat
+        segment: WorklogDayGrouping.Segment, worklog: WorklogItem, isTracked: Bool, elapsedSeconds: Int?,
+        format: WorklogDayFormat
     ) {
         guard let worklogStart = parseTimestamp(worklog.start) else { return nil }
         id = segment.continuesBefore ? segment.key : worklog.id
@@ -124,7 +130,7 @@ public struct WorklogDayRow: Identifiable, Equatable, Sendable {
         range = "\(start) – \(end)"
         isRunning = segment.running
         startHour = segment.startHour
-        if isRunning {
+        if isRunning, isTracked {
             let live = elapsedSeconds.map { max(0, $0 - segment.offsetSeconds) }
             seconds = live
             endHour =

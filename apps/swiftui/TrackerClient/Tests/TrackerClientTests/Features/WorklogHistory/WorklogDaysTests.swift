@@ -56,12 +56,12 @@ private func segment(
 final class WorklogDaysTests: XCTestCase {
     @MainActor
     private func days(
-        _ grouping: WorklogDayGrouping, worklogs: [WorklogItem] = worklogs, elapsed: Int? = 3330,
-        todaySeconds: Int? = nil, today: String = "2026-11-18T00:05:30.000Z"
+        _ grouping: WorklogDayGrouping, worklogs: [WorklogItem] = worklogs, running: String? = runningID,
+        elapsed: Int? = 3330, todaySeconds: Int? = nil, today: String = "2026-11-18T00:05:30.000Z"
     ) -> WorklogDays {
         WorklogDays(
-            grouping: grouping, worklogs: worklogs, elapsedSeconds: elapsed, todaySeconds: todaySeconds,
-            today: parseTimestamp(today)!, calendar: utc(), locale: locale)
+            grouping: grouping, worklogs: worklogs, runningWorklogID: running, elapsedSeconds: elapsed,
+            todaySeconds: todaySeconds, today: parseTimestamp(today)!, calendar: utc(), locale: locale)
     }
 
     @MainActor
@@ -107,6 +107,18 @@ final class WorklogDaysTests: XCTestCase {
 
         XCTAssertEqual(days(try grouping(), elapsed: 2000).days[0].rows[0].seconds, 0)
         XCTAssertEqual(days(try grouping(), elapsed: 200_000).days[0].rows[0].endHour, 24, "A bar ends at midnight.")
+    }
+
+    @MainActor
+    func testAnotherWorklogsElapsedSecondsLeaveTheRowAtItsGroupedLength() async throws {
+        // Tracking moved to another worklog while this history still shows the worklog as running.
+        let stale = days(try grouping(), running: "another-worklog", elapsed: 60)
+        let row = stale.days[0].rows[0]
+        XCTAssertTrue(row.isRunning)
+        XCTAssertEqual(row.seconds, 330, "The row keeps the grouping's seconds instead of the other worklog's.")
+        XCTAssertEqual(row.endHour, 5.5 / 60, accuracy: 1e-9)
+        XCTAssertEqual(stale.days.map(\.totalSeconds), [330, nil])
+        XCTAssertEqual(days(try grouping(), running: nil, elapsed: nil).days[0].rows[0].seconds, 330)
     }
 
     @MainActor
