@@ -7,6 +7,11 @@ Rectangle {
     id: root
 
     property bool historyFocused: false
+    // The selected worklog, empty when the worklog pane has no rows.
+    property string selectedWorklogId
+    readonly property bool taskSelected: catalog.selectedTaskId.length > 0
+    readonly property bool worklogSelected: selectedWorklogId.length > 0
+    readonly property bool worklogRunning: tracking.running && tracking.runningWorklogId === selectedWorklogId
 
     implicitHeight: Tokens.size.statusLineHeight
     color: theme.panel
@@ -24,6 +29,8 @@ Rectangle {
         spacing: Tokens.spacing.large
 
         KeyHint {
+            // Space does nothing without a task or on an archived one.
+            visible: root.taskSelected && !catalog.selectedArchived
             keys: "space"
             action: tracking.running && tracking.runningTaskId === catalog.selectedTaskId ? qsTr("stop") : qsTr("start")
             active: tracking.available
@@ -34,9 +41,14 @@ Rectangle {
             action: qsTr("new")
         }
         KeyHint {
-            visible: !root.historyFocused
+            visible: !root.historyFocused && root.taskSelected
             keys: "e"
             action: qsTr("rename")
+        }
+        KeyHint {
+            visible: !root.historyFocused && root.taskSelected
+            keys: "a"
+            action: catalog.selectedArchived ? qsTr("unarchive") : qsTr("archive")
         }
         KeyHint {
             visible: !root.historyFocused
@@ -44,24 +56,26 @@ Rectangle {
             action: qsTr("filter")
         }
         KeyHint {
-            visible: root.historyFocused
+            visible: root.historyFocused && root.worklogSelected
             keys: "t"
             action: qsTr("edit times")
         }
         KeyHint {
-            visible: root.historyFocused
+            visible: root.historyFocused && root.worklogSelected
             keys: "m"
             action: qsTr("move")
         }
         KeyHint {
-            visible: root.historyFocused
+            visible: root.historyFocused && root.worklogSelected
             keys: "x"
             action: qsTr("split")
         }
         KeyHint {
-            visible: root.historyFocused
+            visible: root.historyFocused && root.worklogSelected
             keys: "d"
             action: qsTr("delete")
+            // A running worklog can't be deleted.
+            active: !root.worklogRunning
         }
         KeyHint {
             keys: "?"

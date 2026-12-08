@@ -231,6 +231,7 @@ ApplicationWindow {
             StatusLine {
                 Layout.fillWidth: true
                 historyFocused: window.historyFocused
+                selectedWorklogId: detail.selectedWorklogId
             }
         }
     }
