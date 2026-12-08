@@ -5,6 +5,19 @@ This is the recipe for an exploratory test session of the Omarchy app. A person 
 below point each session at the areas the automated tests cover least. Agents doing a charter read
 this file and must not edit it.
 
+## A run
+
+1. Build, then run `apps/omarchy/e2e/explore.py selftest`. It replays `selftest/*.replay` and checks
+   the tool itself: seeds, the tree, keys, clicks in dialogs and menus, `tt-cli`, the local server and
+   the network fence. Fix the tool before an exploratory session if it fails.
+2. Run `apps/omarchy/e2e/sweep.py --out <folder>`, about 4 minutes. It checks what needs no judgement:
+   that the keyboard works after each dialog and menu closes, that dialogs fit at 640x420, 800x500 and
+   1280x800, and that each footer hint's key does something. Confirm its faults before reporting them,
+   and look at the screenshots it lists.
+3. Run the charters below, one session each, in parallel if you like.
+4. Write each finding as a replay file (see Reporting) and run `replay.py` on all of them from fresh
+   sessions. Only the ones that fail at their last expectation are confirmed.
+
 ## Fences
 
 - Every session runs in its own network namespace that has only a loopback interface. Use only
@@ -30,9 +43,13 @@ $E --session a key shift+a ctrl+q         # modifiers
 $E --session a type "09:30"
 $E --session a find --role heading --name "Edit times"          # waits up to 10 s
 $E --session a find --contains "Edit times" --gone
+$E --session a find --role "list item" --contains "0 to " --flag selected   # flags: selected, focused, checked, disabled
+$E --session a find --role text --name "Task name" --field text            # print one field: role, name, flags, text
+$E --session a tree --json --all          # one JSON object per node, hidden ones too, with extents
 $E --session a click --role "list item" --contains "Code review" --button right   # or --double
 $E --session a shot /path/to/shot.png     # look at it with your image reader
 $E --session a cli tasks list             # tt-cli against the same data; `cli worklogs list --task <id>`
+$E --session a cli --field data.id tasks create "Spike"   # print one field of the JSON; fails if tt-cli does
 $E --session a cli tracking start <task-id> --at 2026-12-08T09:00:00Z   # act as another client; --at goes after the subcommand
 $E --session a server stop|start          # only in --server sessions: an outage
 $E --session a app restart                # tt-desktop again with the same data and settings
@@ -70,10 +87,13 @@ keyboard and all on the local database: Space start/stop, switching tasks, `n` c
 archive and unarchive, `A` bulk archive, `/` filter, `t` edit the start of a completed worklog, `t`
 refusing a start after the end, `m` move, `x` split a completed worklog, `d` delete.
 
+`sweep.py` covers focus after each dialog and context menu closes, dialog fit at three sizes, and
+footer hints against what their keys do. It runs by hand, not in CI.
+
 Nothing automated covers: the QML views and key handling beyond those paths, server mode in the real
-app, outages and recovery, changes from another client, the mouse (context menus, double-click),
-running worklogs in the dialogs, worklogs across midnight, invalid input, focus after dialogs close,
-small windows, long or unusual names, the help overlay, and quitting.
+app, outages and recovery, changes from another client, the mouse beyond opening the context menus,
+running worklogs in the dialogs, worklogs across midnight, invalid input, cut-off text and overlap
+that only a screenshot shows, long or unusual names, and quitting.
 
 ## Charters
 
@@ -102,9 +122,9 @@ fresh `up` when the data no longer fits.
    with nothing to archive and with the running task inactive. Filter, then use `n`, `e`, `a`, Space and
    `l` while the filter is on; filter with no match; switch tabs with a filter. Scroll with `j` past the
    visible rows. Open `?`, then press other keys. Check selection after each change.
-5. **Mouse, layout and dialogs** (`--seed busy`, also `up --size 800x500` and `--theme`). Right-click
-   every kind of row and the strip and use each menu item. Double-click a worklog. Click outside an open
-   dialog; press keys while a menu is open. Screenshot each dialog and the main view at the small size,
+5. **Mouse, layout and dialogs** (`--seed busy`, also `up --size 800x500` and `--theme`). Start from the
+   sweep's screenshots. Use each context menu item, not just Escape. Double-click a worklog. Click
+   outside an open dialog; press keys while a menu is open. Screenshot the main view at the small size,
    and look for clipped text, overlap, unreadable colours and controls you can't reach.
 
 ## Reporting
@@ -115,10 +135,32 @@ finding give:
 - a title that names the wrong behaviour;
 - the charter, and a severity: `bug` (wrong data, lost work, crash, a stuck state), `ux` (confusing
   but correct) or `docs`;
-- steps as `explore.py` commands from a fresh `up`, which someone else can paste;
+- the path of a replay file that shows it (below);
 - what you expected, what happened, and the evidence: tree lines, a screenshot path, `cli` output;
 - whether it reproduced on a second try from a fresh `up`;
 - a suspected cause with `file:line` when you found one, marked as a guess.
 
 Report only what you reproduced. Put one-off or unconfirmed oddities in a separate list. End with the
 paths you covered without finding anything, and the ones you couldn't reach.
+
+A replay file holds the steps of one finding as `explore.py` commands, and expectations for the
+correct behaviour. `replay.py` runs it in a fresh session: it fails while the bug is there and passes
+once it is fixed. The fixed bug's file then becomes a test in `test_desktop.py`. Run
+`replay.py --help` for the format; `selftest/local.replay` is an example. For a finding:
+
+```text
+# The keyboard works again after the tracking strip's menu closes.
+up --seed workday
+key j
+key k
+click --role button --contains "Stop Code review" --button right
+expect --role "menu item" --name "Show task"
+key Escape
+expect-gone --role "menu item" --name "Show task"
+key j
+expect --role "list item" --contains "Support inbox" --flag selected --timeout 3
+```
+
+Put an `expect` before the step that shows the bug, as above, so a failure at the last line means
+the bug and not a broken setup. Some faults need earlier navigation: the context menus only lose the
+keyboard after `j` or `k`.
