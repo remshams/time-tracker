@@ -23,12 +23,16 @@ class TrackingStore : public QObject {
     Q_PROPERTY(bool stale READ stale NOTIFY staleChanged)
     Q_PROPERTY(bool available READ available NOTIFY availabilityChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    // What the strip says is wrong: the last command's error first, because a command sent while
+    // the state is stale fails with the reason the user needs; otherwise that the state is stale.
+    Q_PROPERTY(QString notice READ notice NOTIFY noticeChanged)
 public:
     TrackingStore(TrackerGateway *gateway, DisplayClock *clock, QObject *parent = nullptr);
 
     // Takes in the tracking state from a refresh.
     void accept(const std::optional<WorklogItem> &running);
-    // Marks the shown state as last confirmed while the connection is unavailable.
+    // Marks the shown state as last confirmed while the connection is unavailable. Commands
+    // still go out: the server refuses one whose expected state is out of date (ADR 0048).
     void setStale(bool stale);
     // Forgets the state, for a connection change.
     void reset();
@@ -42,8 +46,9 @@ public:
     qint64 elapsedSeconds() const;
     bool pending() const { return pending_; }
     bool stale() const { return stale_; }
-    bool available() const { return known_ && !stale_ && !pending_; }
+    bool available() const { return known_ && !pending_; }
     QString error() const { return error_; }
+    QString notice() const;
 
     // Starts `taskId`, stopping the running worklog at the same instant.
     Q_INVOKABLE void start(const QString &taskId);
@@ -58,6 +63,7 @@ signals:
     void staleChanged();
     void availabilityChanged();
     void errorChanged();
+    void noticeChanged();
     // A write finished, successfully or not; the task list must reload.
     void refreshRequested();
 

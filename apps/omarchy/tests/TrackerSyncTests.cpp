@@ -216,7 +216,8 @@ private slots:
         f.sync.refresh();
         f.answer(BridgeReply::failure("Server unreachable"));
         QVERIFY(f.tracking.stale());
-        QVERIFY(!f.tracking.available());
+        // A write may still go out; the server refuses it if the shown state is out of date.
+        QVERIFY(f.tracking.available());
         QCOMPARE(f.connection.status(), QStringLiteral("unavailable"));
         QCOMPARE(f.connection.statusMessage(), QStringLiteral("Server unreachable"));
         // The last confirmed state stays visible.

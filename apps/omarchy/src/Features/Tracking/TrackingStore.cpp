@@ -45,12 +45,16 @@ void TrackingStore::setStale(bool stale) {
     if (stale_ == stale) {
         return;
     }
-    const bool wasAvailable = available();
     stale_ = stale;
     emit staleChanged();
-    if (wasAvailable != available()) {
-        emit availabilityChanged();
+    emit noticeChanged();
+}
+
+QString TrackingStore::notice() const {
+    if (!error_.isEmpty()) {
+        return error_;
     }
+    return stale_ ? tr("Last confirmed state. The connection is unavailable.") : QString();
 }
 
 void TrackingStore::reset() {
@@ -126,6 +130,7 @@ void TrackingStore::setError(const QString &error) {
     }
     error_ = error;
     emit errorChanged();
+    emit noticeChanged();
 }
 
 void TrackingStore::finish(const BridgeReply &reply, const QString &unconfirmed) {

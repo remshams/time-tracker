@@ -344,33 +344,36 @@ private slots:
 
     // Stale
 
-    void staleBlocksCommandsUntilFresh() {
+    // A failed read doesn't block a write: the server refuses a stale one (ADR 0048).
+    void staleStateStillSendsCommands() {
         Fixture f;
         QSignalSpy stale(&f.store, &TrackingStore::staleChanged);
         QSignalSpy availability(&f.store, &TrackingStore::availabilityChanged);
         f.store.setStale(true);
         QVERIFY(f.store.stale());
-        QVERIFY(!f.store.available());
+        QVERIFY(f.store.available());
         QCOMPARE(stale.count(), 1);
-        QCOMPARE(availability.count(), 1);
-        f.store.start("t1");
-        QVERIFY(f.gateway.calls.isEmpty());
+        QCOMPARE(availability.count(), 0);
         f.store.setStale(true);
         QCOMPARE(stale.count(), 1);
-        f.store.setStale(false);
-        QVERIFY(f.store.available());
-        QCOMPARE(stale.count(), 2);
-        QCOMPARE(availability.count(), 2);
         f.store.start("t1");
-        QCOMPARE(f.gateway.calls.size(), 1);
+        QCOMPARE(f.gateway.count("startTracking"), 1);
+        f.store.setStale(false);
+        QVERIFY(!f.store.stale());
+        QCOMPARE(stale.count(), 2);
     }
 
-    void staleWhilePendingDoesNotChangeAvailability() {
+    void aCommandThatFailsWhileStaleShowsItsError() {
         Fixture f;
-        f.store.start("t1");
-        QSignalSpy availability(&f.store, &TrackingStore::availabilityChanged);
+        QSignalSpy notice(&f.store, &TrackingStore::noticeChanged);
         f.store.setStale(true);
-        QCOMPARE(availability.count(), 0);
+        QCOMPARE(f.store.notice(), QStringLiteral("Last confirmed state. The connection is unavailable."));
+        f.store.start("t1");
+        f.gateway.respond("startTracking", BridgeReply::failure("The server is unreachable"));
+        QCOMPARE(f.store.notice(), QStringLiteral("The server is unreachable"));
+        QCOMPARE(notice.count(), 2);
+        f.store.setStale(false);
+        QCOMPARE(f.store.notice(), QStringLiteral("The server is unreachable"));
     }
 
     // Reset

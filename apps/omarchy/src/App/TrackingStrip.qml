@@ -108,10 +108,8 @@ Rectangle {
                 font.pixelSize: Tokens.text.caption
                 color: tracking.stale ? theme.danger : theme.textDim
                 text: {
-                    if (tracking.stale)
-                        return qsTr("Last confirmed state. The connection is unavailable.")
-                    if (tracking.error.length > 0)
-                        return tracking.error
+                    if (tracking.notice.length > 0)
+                        return tracking.notice
                     if (tracking.running) {
                         const since = format.clockTime(tracking.runningSince)
                         // Space acts on the selected task, so the hint follows the selection.
