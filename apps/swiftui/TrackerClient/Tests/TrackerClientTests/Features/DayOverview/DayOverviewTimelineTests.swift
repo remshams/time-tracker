@@ -110,25 +110,40 @@ private func segment(_ key: String, _ startHour: Double, _ endHour: Double) -> D
 }
 
 @MainActor
+private func timeline(_ segments: [DayOverviewSegment]) -> DayOverviewTimeline {
+    DayOverviewTimeline(
+        day: DayOverviewDay(
+            date: "2026-12-09", totalSeconds: 0, trackedSeconds: 0, untrackedSeconds: 0, firstStart: nil, lastEnd: nil,
+            axis: DayOverviewAxis(startHour: 8, endHour: 18), segments: segments, gaps: [], taskTotals: []))
+}
+
+@MainActor
 final class DayOverviewTimelineLaneTests: XCTestCase {
     func testOverlappingSegmentsShareTheWidthAndTheOthersKeepIt() {
         let segments = [
             segment("a", 9, 11), segment("b", 9.5, 10), segment("c", 10, 10.5), segment("d", 10.25, 12),
             segment("e", 12, 13), segment("f", 14, 15),
         ]
-        let timeline = DayOverviewTimeline(
-            day: DayOverviewDay(
-                date: "2026-12-09", totalSeconds: 0, trackedSeconds: 0, untrackedSeconds: 0, firstStart: nil,
-                lastEnd: nil, axis: DayOverviewAxis(startHour: 8, endHour: 18), segments: segments, gaps: [],
-                taskTotals: []))
-        let lanes = segments.map { timeline.lane(of: $0) }
+        let lanes = timeline(segments).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 0)
+        let laneList = segments.map { lanes[$0.key] }
 
         // a runs through b, c and d; b ends where c starts, so c takes b's column; d needs a third column.
         XCTAssertEqual(
-            lanes.map(\.index), [0, 1, 1, 2, 0, 0], "e starts where the group ends, so it starts a new one.")
-        XCTAssertEqual(lanes.map(\.count), [3, 3, 3, 3, 1, 1])
-        XCTAssertEqual(
-            timeline.lane(of: segment("missing", 9, 10)), DayOverviewTimeline.Lane(index: 0, count: 1),
-            "A segment the day doesn't hold takes the whole width.")
+            laneList.map { $0?.index }, [0, 1, 1, 2, 0, 0], "e starts where the group ends, so it starts a new one.")
+        XCTAssertEqual(laneList.map { $0?.count }, [3, 3, 3, 3, 1, 1])
+        XCTAssertNil(lanes["missing"])
+        XCTAssertEqual(DayOverviewTimeline.Lane.fullWidth, DayOverviewTimeline.Lane(index: 0, count: 1))
+    }
+
+    func testAShortBlockDrawnTallerThanItsTimeKeepsItsOwnColumn() {
+        // Five minutes at 40 points an hour draw 3.3 points; the minimum height draws 18, into the next worklog.
+        let segments = [segment("short", 9, 9 + 5.0 / 60), segment("next", 9 + 5.0 / 60, 10)]
+        let drawn = timeline(segments).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
+        XCTAssertEqual(segments.map { drawn[$0.key]?.index }, [0, 1])
+        XCTAssertEqual(segments.map { drawn[$0.key]?.count }, [2, 2])
+
+        // At 240 points an hour the short worklog is 20 points tall, so the next one starts below it.
+        let tall = timeline(segments).lanes(hourHeight: 240, foldHeight: 30, minimumHeight: 18)
+        XCTAssertEqual(segments.map { tall[$0.key]?.count }, [1, 1])
     }
 }
