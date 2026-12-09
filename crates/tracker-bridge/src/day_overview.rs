@@ -14,6 +14,7 @@ use tracker_remote::SERVER_UPDATE_REQUIRED;
 use crate::Bridge;
 use crate::backend::BridgeError;
 use crate::ffi::{read_text, timestamp, with_bridge};
+use crate::worklog_days::{AxisJson, SegmentJson, segment_json};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -31,34 +32,18 @@ struct DayJson {
     first_start: Option<String>,
     last_end: Option<String>,
     axis: AxisJson,
-    segments: Vec<SegmentJson>,
+    segments: Vec<OverviewSegmentJson>,
     gaps: Vec<GapJson>,
     task_totals: Vec<TaskTotalJson>,
 }
 
+/// A segment in the `tt_bridge_worklog_days` format plus its task.
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct AxisJson {
-    start_hour: u32,
-    end_hour: u32,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SegmentJson {
-    worklog_id: String,
-    key: String,
+struct OverviewSegmentJson {
+    #[serde(flatten)]
+    segment: SegmentJson,
     #[serde(flatten)]
     task: TaskRefJson,
-    start: String,
-    end: String,
-    start_hour: f64,
-    end_hour: f64,
-    seconds: i64,
-    offset_seconds: i64,
-    continues_before: bool,
-    continues_after: bool,
-    running: bool,
 }
 
 #[derive(Serialize)]
@@ -113,30 +98,19 @@ fn day_json(day: &OverviewDay) -> DayJson {
         untracked_seconds: day.untracked_seconds,
         first_start: day.first_start.map(timestamp),
         last_end: day.last_end.map(timestamp),
-        axis: AxisJson {
-            start_hour: day.axis.start_hour,
-            end_hour: day.axis.end_hour,
-        },
-        segments: day.segments.iter().map(segment_json).collect(),
+        axis: day.axis.into(),
+        segments: day.segments.iter().map(overview_segment_json).collect(),
         gaps: day.gaps.iter().map(gap_json).collect(),
         task_totals: day.task_totals.iter().map(task_total_json).collect(),
     }
 }
 
-fn segment_json(OverviewSegment { task, segment }: &OverviewSegment) -> SegmentJson {
-    SegmentJson {
-        worklog_id: segment.worklog_id.to_string(),
-        key: segment.key(),
+fn overview_segment_json(
+    OverviewSegment { task, segment }: &OverviewSegment,
+) -> OverviewSegmentJson {
+    OverviewSegmentJson {
+        segment: segment_json(segment),
         task: task.into(),
-        start: timestamp(segment.start),
-        end: timestamp(segment.end),
-        start_hour: segment.start_hour,
-        end_hour: segment.end_hour,
-        seconds: segment.seconds,
-        offset_seconds: segment.offset_seconds,
-        continues_before: segment.continues_before,
-        continues_after: segment.continues_after,
-        running: segment.running,
     }
 }
 
