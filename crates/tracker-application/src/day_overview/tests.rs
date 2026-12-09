@@ -574,3 +574,62 @@ fn a_day_without_its_daylight_saving_hour_counts_its_real_length_at_clock_hours(
     );
     assert_eq!(axis(sunday), (1, 18));
 }
+
+#[test]
+fn tracked_time_measures_overlapping_worklogs_at_full_precision() {
+    let alpha = task(1, "alpha");
+    // Four worklogs of 1.1 s each, 0.2 s apart, cover 1.7 s together.
+    let day = today(&[
+        row(
+            1,
+            &alpha,
+            "2026-11-18T09:00:00.0Z",
+            Some("2026-11-18T09:00:01.1Z"),
+        ),
+        row(
+            2,
+            &alpha,
+            "2026-11-18T09:00:00.2Z",
+            Some("2026-11-18T09:00:01.3Z"),
+        ),
+        row(
+            3,
+            &alpha,
+            "2026-11-18T09:00:00.4Z",
+            Some("2026-11-18T09:00:01.5Z"),
+        ),
+        row(
+            4,
+            &alpha,
+            "2026-11-18T09:00:00.6Z",
+            Some("2026-11-18T09:00:01.7Z"),
+        ),
+    ]);
+    assert_eq!(day.total_seconds, 4);
+    assert_eq!(totals(&day), [("alpha", 4)]);
+    assert_eq!((day.tracked_seconds, day.untracked_seconds), (1, 0));
+    assert!(day.gaps.is_empty());
+}
+
+#[test]
+fn untracked_time_is_the_rest_of_the_span_after_rounding_once() {
+    let alpha = task(1, "alpha");
+    // 2.5 s covered and a 0.5 s gap: the span has 3 whole seconds, of
+    // which 2 are tracked, so the untracked half second counts as one.
+    let day = today(&[
+        row(
+            1,
+            &alpha,
+            "2026-11-18T09:00:00.0Z",
+            Some("2026-11-18T09:00:01.5Z"),
+        ),
+        row(
+            2,
+            &alpha,
+            "2026-11-18T09:00:02.0Z",
+            Some("2026-11-18T09:00:03.0Z"),
+        ),
+    ]);
+    assert_eq!((day.tracked_seconds, day.untracked_seconds), (2, 1));
+    assert!(day.gaps.is_empty());
+}
