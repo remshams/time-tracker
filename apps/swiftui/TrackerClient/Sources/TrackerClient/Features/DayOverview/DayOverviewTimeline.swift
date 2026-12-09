@@ -22,6 +22,9 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         public let index: Int
         /// How many columns its group of overlapping segments needs.
         public let count: Int
+
+        /// The lane of a segment that overlaps no other: the whole width.
+        public static let fullWidth = Lane(index: 0, count: 1)
     }
 
     /// Untracked time this long folds, keeping `foldMargin` hours of it to scale on each side.
@@ -31,8 +34,8 @@ public struct DayOverviewTimeline: Equatable, Sendable {
     public let parts: [Part]
     /// The gaps drawn to scale with their length. The folded gaps show in their band instead.
     public let gaps: [DayOverviewGap]
-    /// Each segment's lane by its key.
-    let lanes: [String: Lane]
+    /// The day's segments, earliest first.
+    let segments: [DayOverviewSegment]
 
     public init(day: DayOverviewDay) {
         let start = Double(day.axis.startHour)
@@ -55,12 +58,7 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         if end < 24 { parts.append(.fold(from: end, to: 24, untrackedSeconds: nil)) }
         self.parts = parts
         self.gaps = gaps
-        lanes = Self.lanes(of: day.segments)
-    }
-
-    /// The segment's lane: its column and the number of columns beside it.
-    public func lane(of segment: DayOverviewSegment) -> Lane {
-        lanes[segment.key] ?? Lane(index: 0, count: 1)
+        segments = day.segments
     }
 
     /// The hours drawn to scale, without the folded ones.
@@ -114,28 +112,35 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         return min(maximum, max(minimum, fitted.rounded(.down)))
     }
 
-    /// Puts each segment, earliest first, into the leftmost column that is free at its start. Segments that overlap,
-    /// directly or through others, form a group whose segments all get the group's column count.
-    private static func lanes(of segments: [DayOverviewSegment]) -> [String: Lane] {
+    /// Each segment's lane by its key, for blocks drawn with `hourHeight` points per hour, `foldHeight` points per band
+    /// and at least `minimumHeight` points tall. A short block drawn taller than its time counts as overlapping the
+    /// next one, so the next one doesn't cover it.
+    ///
+    /// Each segment, earliest first, takes the leftmost column that is free at its top. Segments that overlap, directly
+    /// or through others, form a group whose segments all get the group's column count.
+    public func lanes(hourHeight: Double, foldHeight: Double, minimumHeight: Double) -> [String: Lane] {
         var lanes: [String: Lane] = [:]
         var group: [(key: String, index: Int)] = []
-        var columnEnds: [Double] = []
-        var groupEnd = -Double.infinity
+        var columnBottoms: [Double] = []
+        var groupBottom = -Double.infinity
         func closeGroup() {
-            for member in group { lanes[member.key] = Lane(index: member.index, count: columnEnds.count) }
+            for member in group { lanes[member.key] = Lane(index: member.index, count: columnBottoms.count) }
             group = []
-            columnEnds = []
+            columnBottoms = []
         }
         for segment in segments {
-            if segment.startHour >= groupEnd { closeGroup() }
-            let index = columnEnds.firstIndex { $0 <= segment.startHour } ?? columnEnds.count
-            if index == columnEnds.count {
-                columnEnds.append(segment.endHour)
+            let top = offset(ofHour: segment.startHour, hourHeight: hourHeight, foldHeight: foldHeight)
+            let bottom = max(
+                offset(ofHour: segment.endHour, hourHeight: hourHeight, foldHeight: foldHeight), top + minimumHeight)
+            if top >= groupBottom { closeGroup() }
+            let index = columnBottoms.firstIndex { $0 <= top } ?? columnBottoms.count
+            if index == columnBottoms.count {
+                columnBottoms.append(bottom)
             } else {
-                columnEnds[index] = segment.endHour
+                columnBottoms[index] = bottom
             }
             group.append((segment.key, index))
-            groupEnd = max(groupEnd, segment.endHour)
+            groupBottom = max(groupBottom, bottom)
         }
         closeGroup()
         return lanes
