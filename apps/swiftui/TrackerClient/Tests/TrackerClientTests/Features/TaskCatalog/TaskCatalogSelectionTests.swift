@@ -22,7 +22,6 @@ final class TaskCatalogSelectionTests: XCTestCase {
 
         store.selectDayOverview()
         XCTAssertTrue(store.showsDayOverview)
-        XCTAssertTrue(store.showsDayOverview)
         XCTAssertNil(store.selectedTaskID)
         XCTAssertNil(store.selectedTask)
         XCTAssertEqual(calls.history, 1, "The history drops the task it showed.")
@@ -45,7 +44,6 @@ final class TaskCatalogSelectionTests: XCTestCase {
         store.select(secondTask.id)
         XCTAssertFalse(store.showsDayOverview)
         XCTAssertEqual(store.selectedTaskID, secondTask.id)
-        XCTAssertFalse(store.showsDayOverview)
         XCTAssertEqual(calls.overview, 2)
 
         store.selectDayOverview()
