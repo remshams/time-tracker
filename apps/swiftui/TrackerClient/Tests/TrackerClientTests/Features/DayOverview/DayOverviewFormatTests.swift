@@ -222,12 +222,31 @@ final class DayOverviewDurationsTests: XCTestCase {
         let ticking = DayOverviewDurations(runningWorklogID: "w2", elapsedSeconds: 9000)
         let stopped = DayOverviewDurations.atLastRead
 
-        XCTAssertEqual(stopped.worklogSeconds(of: overnight), 7800)
-        XCTAssertEqual(stopped.worklogSeconds(of: finished), 2700)
-        XCTAssertEqual(ticking.worklogSeconds(of: earlierPartOfRunning), 9000)
-        XCTAssertEqual(ticking.worklogSeconds(of: running), 9000)
+        XCTAssertEqual(stopped.worklogSeconds(of: overnight, in: [today]), 7800)
+        XCTAssertEqual(stopped.worklogSeconds(of: finished, in: [today]), 2700)
+        XCTAssertEqual(ticking.worklogSeconds(of: earlierPartOfRunning, in: [today]), 9000)
+        XCTAssertEqual(ticking.worklogSeconds(of: running, in: [today]), 9000)
         XCTAssertEqual(
-            stopped.worklogSeconds(of: running), 700, "A stopped worklog keeps the seconds of the last read.")
+            stopped.worklogSeconds(of: running, in: [today]), 700,
+            "A stopped worklog keeps the seconds of the last read.")
+    }
+
+    func testAnEarlierPartOfARunningWorklogCountsTheWholeWorklogAtTheLastRead() async {
+        // The worklog started the day before; its part on that day ends at midnight, but it ran on into today.
+        let earlierPart = segment(
+            "2026-12-08T22:00:00.000Z", "2026-12-08T23:00:00.000Z", worklogID: "w2", seconds: 3600,
+            continuesAfter: true, worklog: ("2026-12-08T22:00:00.000Z", nil))
+        let earlierDay = day("2026-12-08", segments: [earlierPart])
+        let stopped = DayOverviewDurations.atLastRead
+
+        XCTAssertEqual(stopped.worklogSeconds(of: earlierPart, in: [earlierDay, today]), 700)
+        XCTAssertEqual(
+            stopped.worklogSeconds(of: earlierPart, in: []), 3600,
+            "Without the running part, its own part is all it has.")
+        XCTAssertEqual(
+            DayOverviewFormat(calendar: format.calendar, locale: format.locale, days: [earlierDay, today])
+                .spokenWorklog(earlierPart, on: today),
+            "Code review, Tue 23:00 to now, 11 minutes, running")
     }
 
     func testTheRunningPartNeverGoesBelowZero() async {
