@@ -1,7 +1,8 @@
 use crate::TrackerBackend;
 use chrono::{DateTime, Utc};
 use tracker_application::{
-    ApplicationError, GlobalWorklogCursor, GlobalWorklogPage, WorklogCursor, WorklogPage,
+    ApplicationError, GlobalWorklogCursor, GlobalWorklogPage, TaskWorklog, WorklogCursor,
+    WorklogPage,
 };
 use tracker_domain::{TaskId, Worklog, WorklogId, WorklogSplitMove, WorklogTimes};
 
@@ -24,6 +25,18 @@ impl TrackerBackend {
         match self {
             Self::Local(application) => application.all_worklogs(after),
             Self::Remote(application) => application.all_worklogs(after).await,
+        }
+    }
+
+    /// Every worklog that overlaps `[from, to)`, across all tasks, with its task.
+    pub async fn worklogs_in_range(
+        &mut self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> Result<Vec<TaskWorklog>, ApplicationError> {
+        match self {
+            Self::Local(application) => application.worklogs_in_range(from, to),
+            Self::Remote(application) => application.worklogs_in_range(from, to).await,
         }
     }
 
