@@ -242,6 +242,7 @@ private struct FixtureClient: TrackerClient, ReportClient {
     func history(taskID: String, cursor: String?) async throws -> HistoryPage {
         HistoryPage(worklogs: fixtureHistory.filter { $0.taskId == taskID }, nextCursor: nil, reset: false)
     }
+    func dayOverview(timeZone: String, now: String) async throws -> DayOverview { throw unsupported() }
 }
 
 private struct FixedClock: TrackerClock {
