@@ -4,8 +4,8 @@ use tokio::runtime::{Builder, Runtime};
 use tracker_application::TaskOrdering;
 use tracker_application::{
     ApplicationError, ApplicationFailureCategory, ApplicationFailureSource, ClearActiveTaskOutcome,
-    MoveCandidate, SetActiveTaskOutcome, TaskListItem, TrackerApplication, WorklogCursor,
-    WorklogPage,
+    MoveCandidate, SetActiveTaskOutcome, TaskListItem, TaskWorklog, TrackerApplication,
+    WorklogCursor, WorklogPage,
 };
 use tracker_client::{ClientReport, RefreshError, TrackerBackend};
 use tracker_domain::{
@@ -464,6 +464,16 @@ impl Backend {
         self.runtime
             .block_on(self.application.worklogs_for_task(task_id, cursor))
     }
+    /// Every worklog that overlaps `[from, to)`, across all tasks, with its task.
+    pub fn worklogs_in_range(
+        &mut self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> Result<Vec<TaskWorklog>, ApplicationError> {
+        self.runtime
+            .block_on(self.application.worklogs_in_range(from, to))
+    }
+
     pub fn history_error(&self, error: ApplicationError) -> BridgeError {
         self.operation_error(error, false)
     }
