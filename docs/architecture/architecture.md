@@ -275,8 +275,8 @@ such as `Features/WorklogCorrection` in both targets.
   `tt_bridge_worklog_days` and `tt_bridge_preview_worklog_correction` take a
   JSON request and need no open bridge.
   `tt_bridge_day_overview` reads the last seven local days for a time zone and
-  returns the day overview, with task names on segments and totals; an older
-  server makes it fail with the kind `server_update_required`
+  returns the day overview, with task names on segments and totals and each
+  segment's whole worklog start and end; an older server makes it fail with the kind `server_update_required`
   ([ADR 0052](adr/0052-compute-the-whole-day-overview-in-the-rust-core.md)).
 - [TrackerClient](../../apps/swiftui/TrackerClient/Sources/TrackerClient/App/TrackerFeatures.swift):
   feature state, `TrackerFeatures` and `TrackerSync` behind injected client,
