@@ -533,3 +533,44 @@ fn a_gap_hour_never_falls_below_its_start() {
     assert!((gap.start_hour - start).abs() < 1e-12, "{}", gap.start_hour);
     assert_eq!(gap.end_hour, gap.start_hour);
 }
+
+#[test]
+fn a_day_without_its_daylight_saving_hour_counts_its_real_length_at_clock_hours() {
+    // Berlin moved its clocks forward from 02:00 to 03:00 on 29 March 2026,
+    // so 01:00 to 04:00 on the clock is two hours.
+    let alpha = task(1, "alpha");
+    let result = day_overview(
+        &[
+            row(
+                1,
+                &alpha,
+                "2026-03-29T00:00:00Z",
+                Some("2026-03-29T02:00:00Z"),
+            ),
+            row(
+                2,
+                &alpha,
+                "2026-03-29T03:00:00Z",
+                Some("2026-03-29T04:00:00Z"),
+            ),
+        ],
+        Berlin,
+        at("2026-03-31T12:00:00Z"),
+    )
+    .unwrap();
+    let sunday = &result[4];
+    assert_eq!(sunday.date, date("2026-03-29"));
+    assert_eq!(sunday.total_seconds, 3 * 3600);
+    assert_eq!(sunday.tracked_seconds, 3 * 3600);
+    let first = &sunday.segments[0].segment;
+    assert_eq!((first.start_hour, first.end_hour), (1.0, 4.0));
+    assert_eq!(
+        gap_bounds(sunday),
+        [(at("2026-03-29T02:00:00Z"), at("2026-03-29T03:00:00Z"), 3600)]
+    );
+    assert_eq!(
+        (sunday.gaps[0].start_hour, sunday.gaps[0].end_hour),
+        (4.0, 5.0)
+    );
+    assert_eq!(axis(sunday), (1, 18));
+}
