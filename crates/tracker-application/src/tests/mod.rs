@@ -449,6 +449,34 @@ impl TrackerRepository for MemoryRepository {
         })
     }
 
+    fn worklogs_in_range(
+        &self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> Result<Vec<TaskWorklog>, RepositoryError> {
+        self.read_guard()?;
+        let data = self.0.borrow();
+        let mut worklogs = data
+            .worklogs
+            .iter()
+            .filter(|worklog| {
+                from < to && worklog.start() < to && worklog.end().is_none_or(|end| end > from)
+            })
+            .filter_map(|worklog| {
+                let item = data
+                    .tasks
+                    .iter()
+                    .find(|item| item.task.id() == worklog.task_id())?;
+                Some(TaskWorklog {
+                    task: item.task.clone(),
+                    worklog: worklog.clone(),
+                })
+            })
+            .collect::<Vec<_>>();
+        worklogs.sort_by_key(|row| (row.worklog.start(), row.worklog.id()));
+        Ok(worklogs)
+    }
+
     fn global_worklog_page(
         &self,
         after: Option<&GlobalWorklogCursor>,

@@ -8,7 +8,7 @@ use crate::timestamps::canonical_worklog;
 use crate::worklog_correction::check_worklog_correction;
 use crate::{
     ApplicationError, GlobalWorklogCursor, GlobalWorklogPage, MoveCandidate, RepositoryError,
-    TaskListItem, TaskOrdering, TrackerRepository, WorklogCursor, WorklogPage,
+    TaskListItem, TaskOrdering, TaskWorklog, TrackerRepository, WorklogCursor, WorklogPage,
 };
 
 /// Selects the non-archived tasks whose names match the query, in search rank order.
@@ -87,6 +87,20 @@ impl<R: TrackerRepository> TrackerApplication<R> {
             self.adopt_task_item(item.clone());
         }
         Ok(page)
+    }
+
+    /// Every worklog that overlaps `[from, to)`, across all tasks, with its
+    /// task. Archived tasks and the running worklog are included, ordered by
+    /// start, then worklog ID. The bounds are canonicalized to microseconds.
+    /// The read leaves the cached task catalog and tracking as they are.
+    pub fn worklogs_in_range(
+        &self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> Result<Vec<TaskWorklog>, ApplicationError> {
+        Ok(self
+            .repository
+            .worklogs_in_range(canonical_timestamp(from), canonical_timestamp(to))?)
     }
 
     pub fn worklogs_for_task(

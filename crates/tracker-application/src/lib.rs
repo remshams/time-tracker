@@ -16,7 +16,7 @@ pub use error::{
 };
 pub use model::{
     ClearActiveTaskOutcome, GlobalWorklogCursor, GlobalWorklogPage, MoveCandidate, ReportRow,
-    ReportTotals, SetActiveTaskOutcome, TaskListItem, TaskOrdering, WORKLOG_PAGE_SIZE,
+    ReportTotals, SetActiveTaskOutcome, TaskListItem, TaskOrdering, TaskWorklog, WORKLOG_PAGE_SIZE,
     WorklogCursor, WorklogPage, WorklogPageAdoption,
 };
 pub use repository::{
