@@ -1,16 +1,19 @@
 import SwiftUI
 import TrackerClient
 
-/// The top of the sidebar: today's total across all tasks, one bar that splits it by task, and a readout that names
-/// the hovered or selected task and its share. Clicking a segment shows its task, on the other tab if needed.
+/// The top of the sidebar and the day overview's destination: today's total across all tasks, one bar that splits it
+/// by task, and a readout that names the hovered or selected task and its share. Clicking the summary or pressing ⌘0
+/// shows the day overview; clicking a segment shows its task, on the other tab if needed.
 struct TodaySummary: View {
     @Environment(DailyTotalsStore.self) private var dailyTotals
     @Environment(TaskCatalogStore.self) private var catalog
     @State private var hovered: String?
+    @State private var isHovered = false
 
     var body: some View {
         let shares = dailyTotals.shares
         let selected = catalog.selectedTaskID
+        let isSelected = catalog.showsDayOverview
         // The bar and the readout keep their place without shares, so the list doesn't move when the first time
         // arrives.
         VStack(alignment: .leading, spacing: Spacing.small) {
@@ -19,18 +22,39 @@ struct TodaySummary: View {
             readout(shares.first { $0.id == hovered } ?? shares.first { $0.id == selected })
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Spacing.small)
+        .background {
+            RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous)
+                .fill(.quinary)
+                .opacity(isSelected ? Emphasis.full : isHovered ? Emphasis.disabled : 0)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous))
+        .onHover { isHovered = $0 }
+        .onTapGesture { catalog.selectDayOverview() }
+        .animation(Motion.standard, value: isSelected)
         .help(dailyTotals.totalsExplanation)
         .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(named: "Show the day overview") { catalog.selectDayOverview() }
         .accessibilityIdentifier("today-summary")
     }
 
     private var heading: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+            Image(systemName: "calendar.day.timeline.left")
+                .font(TextRole.heading)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
             Text(dailyTotals.status == .cached ? "Today, cached" : "Today")
                 .font(TextRole.heading)
                 .foregroundStyle(.secondary)
             total
                 .accessibilityIdentifier("today-summary.total")
+            Spacer(minLength: Spacing.xSmall)
+            Text("⌘0")
+                .font(TextRole.duration(.caption))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
         }
     }
 

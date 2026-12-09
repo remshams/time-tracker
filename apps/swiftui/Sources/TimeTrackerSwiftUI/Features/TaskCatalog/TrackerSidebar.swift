@@ -18,10 +18,10 @@ struct TrackerSidebar: View {
     var body: some View {
         VStack(spacing: 0) {
             if !catalog.tasks.isEmpty {
+                // The summary pads its own selection background, so its content lines up with the rows below.
                 TodaySummary()
-                    .padding(.horizontal, Spacing.large)
-                    .padding(.top, Spacing.xSmall)
-                    .padding(.bottom, Spacing.small)
+                    .padding(.horizontal, Spacing.small)
+                    .padding(.bottom, Spacing.xSmall)
             }
 
             Picker("Tasks", selection: tabBinding) {

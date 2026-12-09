@@ -110,6 +110,8 @@ enum Emphasis {
     static let restingBar = 0.82
     /// The fill under the hatching of a running worklog's bar.
     static let runningFill = 0.28
+    /// The tint of a worklog block on the day overview's timeline.
+    static let timelineBlock = 0.16
 }
 
 enum ColorRole {
