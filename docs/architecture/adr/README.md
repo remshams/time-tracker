@@ -64,3 +64,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0049](0049-group-worklogs-into-local-days-in-the-rust-core.md) | Group worklogs into local days in the Rust core | Proposed |
 | [0050](0050-drop-superseded-replies-through-one-helper-per-client.md) | Drop superseded replies through one helper per client | Proposed |
 | [0051](0051-run-platform-ci-jobs-only-for-the-paths-they-read.md) | Run platform CI jobs only for the paths they read | Accepted |
+| [0052](0052-compute-the-whole-day-overview-in-the-rust-core.md) | Compute the whole day overview in the Rust core | Proposed |
