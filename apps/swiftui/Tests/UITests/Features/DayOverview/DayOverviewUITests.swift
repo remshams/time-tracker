@@ -92,6 +92,39 @@ class DayOverviewUITests: TrackerUITestCase {
         XCTAssertEqual(try fixture.worklogs(keptTask), [kept])
     }
 
+    func testEveryTaskTotalIsReachableAtTheMinimumWindowSize() throws {
+        // The fixture, the overview and the test must share one local day.
+        let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: Date()))
+        try XCTSkipIf(
+            Date().timeIntervalSince(day.start) < 3600 || day.end.timeIntervalSince(Date()) < 300,
+            "The test doesn't run within an hour after or 5 minutes before midnight.")
+        // Eight tasks, one after the other, each shorter than the one before, so the last total belongs to the last.
+        var tasks: [FixtureTask] = []
+        var end = Date().addingTimeInterval(-60)
+        for index in 0..<8 {
+            let task = try fixture.create("Overview task with a long name \(index + 1)")
+            let start = end.addingTimeInterval(-Double(8 - index) * 60)
+            _ = try fixture.completed(task, start: start, end: end)
+            tasks.append(task)
+            end = start
+        }
+        launch()
+        resizeWindow(to: CGSize(width: 760, height: 480))
+
+        element("today-summary.total").click()
+        let row = element("day-overview.compact-totals")
+        let last = element("day-overview.task-total.\(try XCTUnwrap(tasks.last).id)")
+        waitUntil("The compact totals show every task") { row.exists && last.exists }
+        // A point of slack for the frames' rounding.
+        func lastIsInView() -> Bool { row.frame.insetBy(dx: -1, dy: -1).contains(last.frame) }
+        XCTAssertFalse(lastIsInView(), "Eight totals don't fit the minimum window.")
+        for _ in 0..<10 where !lastIsInView() {
+            row.scroll(byDeltaX: -300, deltaY: 0)
+        }
+        XCTAssertTrue(lastIsInView(), "Scrolling the totals reaches the last one.")
+        XCTAssertTrue(last.isHittable)
+    }
+
     func testCommandZeroShowsTheOverviewAndATaskLeavesIt() throws {
         let task = try fixture.create("Overview shortcut")
         launch()

@@ -79,17 +79,6 @@ final class AppearanceUITests: TrackerUITestCase {
         XCTAssertTrue(taskRow(task).isHittable)
     }
 
-    private func resizeWindow(to size: CGSize) {
-        DistributedNotificationCenter.default().postNotificationName(
-            Notification.Name("\(fixture.defaultsSuite).resize"), object: nil,
-            userInfo: ["width": size.width, "height": size.height], deliverImmediately: true
-        )
-        let width = min(size.width, NSScreen.main?.visibleFrame.width ?? size.width)
-        waitUntil("The real window reaches the requested layout width") {
-            abs(self.trackerWindow.frame.width - width) <= 2
-        }
-    }
-
     private func assertControlsInsideWindow(file: StaticString = #filePath, line: UInt = #line) {
         let frame = trackerWindow.frame
         for control in [app.buttons["Start tracking"], app.buttons["Edit task name"],
