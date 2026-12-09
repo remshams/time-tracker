@@ -57,10 +57,10 @@ struct TrackerWindow: View {
                     }
                 }
         }
-        // The detail header shows the task name, so the toolbar leaves its room to the tracking pill. The window keeps
-        // the title for the Window menu and VoiceOver.
+        // The detail header shows the task name or the day, so the toolbar leaves its room to the tracking pill. The
+        // window keeps the title for the Window menu and VoiceOver.
         .toolbar(removing: .title)
-        .navigationTitle(catalog.selectedTask?.name ?? "Time Tracker")
+        .navigationTitle(catalog.showsDayOverview ? "Day Overview" : catalog.selectedTask?.name ?? "Time Tracker")
         .frame(minWidth: 760, minHeight: 480)
         .onAppear { runtime.installSceneOpener(openWindow) }
     }

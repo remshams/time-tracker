@@ -113,6 +113,11 @@
 		B1C0DE0000000000000000A2 /* GlobalShortcutEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE0000000000000000B2 /* GlobalShortcutEvent.swift */; };
 		B1C0DE0000000000000000A3 /* GlobalShortcutsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE0000000000000000B3 /* GlobalShortcutsStore.swift */; };
 		B1C0DE0000000000000000A4 /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE0000000000000000B4 /* ShortcutRecorder.swift */; };
+		000000000000000D0A0E001B /* DayOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E001A /* DayOverviewView.swift */; };
+		000000000000000D0A0E002B /* DayStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E002A /* DayStrip.swift */; };
+		000000000000000D0A0E003B /* DayTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E003A /* DayTimeline.swift */; };
+		000000000000000D0A0E004B /* DayTotals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E004A /* DayTotals.swift */; };
+		000000000000000D0A0E005B /* DayOverviewMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E005A /* DayOverviewMetrics.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -237,6 +242,11 @@
 		B1C0DE0000000000000000B2 /* GlobalShortcutEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcutEvent.swift; sourceTree = "<group>"; };
 		B1C0DE0000000000000000B3 /* GlobalShortcutsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcutsStore.swift; sourceTree = "<group>"; };
 		B1C0DE0000000000000000B4 /* ShortcutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorder.swift; sourceTree = "<group>"; };
+		000000000000000D0A0E001A /* DayOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOverviewView.swift; sourceTree = "<group>"; };
+		000000000000000D0A0E002A /* DayStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayStrip.swift; sourceTree = "<group>"; };
+		000000000000000D0A0E003A /* DayTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayTimeline.swift; sourceTree = "<group>"; };
+		000000000000000D0A0E004A /* DayTotals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayTotals.swift; sourceTree = "<group>"; };
+		000000000000000D0A0E005A /* DayOverviewMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOverviewMetrics.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -394,6 +404,7 @@
 		E64DA6756D6CF253E6CA6FFA /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				D0A0E00000000000000000F0 /* DayOverview */,
 				67815C35FE40B6535CB0E7B6 /* MenuBar */,
 				402A9F1B1FD9A87989A87012 /* DailyTotals */,
 				7B61613478C091D18A157689 /* TaskCreation */,
@@ -836,6 +847,18 @@
 			path = GlobalShortcuts;
 			sourceTree = "<group>";
 		};
+		D0A0E00000000000000000F0 /* DayOverview */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000D0A0E001A /* DayOverviewView.swift */,
+				000000000000000D0A0E005A /* DayOverviewMetrics.swift */,
+				000000000000000D0A0E002A /* DayStrip.swift */,
+				000000000000000D0A0E003A /* DayTimeline.swift */,
+				000000000000000D0A0E004A /* DayTotals.swift */,
+			);
+			path = DayOverview;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -955,6 +978,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				000000000000000D0A0E001B /* DayOverviewView.swift in Sources */,
+				000000000000000D0A0E005B /* DayOverviewMetrics.swift in Sources */,
+				000000000000000D0A0E002B /* DayStrip.swift in Sources */,
+				000000000000000D0A0E003B /* DayTimeline.swift in Sources */,
+				000000000000000D0A0E004B /* DayTotals.swift in Sources */,
 				687268B1AB9067BF07B092E5 /* QuickTrackView.swift in Sources */,
 				A1C0DE0000000000000000A1 /* TaskPasteboard.swift in Sources */,
 				B1C0DE0000000000000000A1 /* GlobalShortcutError.swift in Sources */,

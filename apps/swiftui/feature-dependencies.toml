@@ -9,6 +9,7 @@ implicit = ["Shared"]
 [targets.TimeTrackerSwiftUI.nodes."App"]
 uses = [
     "Features/BulkTaskArchiving",
+    "Features/DayOverview",
     "Features/GlobalShortcuts",
     "Features/MenuBar",
     "Features/QuickTrack",
@@ -35,6 +36,9 @@ uses = []
 uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/DailyTotals"]
+uses = []
+
+[targets.TimeTrackerSwiftUI.nodes."Features/DayOverview"]
 uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/GlobalShortcuts"]

@@ -1,0 +1,363 @@
+import SwiftUI
+import TrackerClient
+
+/// The layout values of the timeline that the design tokens don't cover.
+private enum TimelineMetrics {
+    static let maximumHourHeight: Double = 64
+    static let minimumHourHeight: Double = 40
+    static let compactMinimumHourHeight: Double = 30
+    static let foldHeight: Double = 32
+    /// The hour labels' column.
+    static let gutter: CGFloat = 48
+    static let stripe: CGFloat = 3
+    static let minimumBlock: CGFloat = 18
+    static let twoLineBlock: CGFloat = 34
+    /// A gap's mark shows its length from this height up.
+    static let gapLabel: CGFloat = 14
+    /// Worklogs shorter than this many hours show only the task name; the times move to the tooltip.
+    static let shortWorklog = 20.0 / 60
+    static let hourLabelLift: CGFloat = 7
+    /// An hour label closer than this to the needle's time gives way to it.
+    static let needleLabelClearance: CGFloat = 14
+    /// How far the needle reaches past the block on each side.
+    static let needleOverhang: CGFloat = 4
+    static let hatchSpacing: CGFloat = 7
+    static let gapDash: [CGFloat] = [3, 3]
+}
+
+/// The selected day on a vertical hour axis that scrolls when the day is taller than the detail. The hours stretch to
+/// fill the detail and shrink for a long day down to a readable height. Today opens scrolled to its end.
+struct DayTimeline: View {
+    let day: DayOverviewDay
+    let isToday: Bool
+    let compact: Bool
+
+    var body: some View {
+        let timeline = DayOverviewTimeline(day: day)
+        GeometryReader { proxy in
+            let hourHeight = timeline.fittedHourHeight(
+                available: proxy.size.height - 2 * Spacing.medium, foldHeight: TimelineMetrics.foldHeight,
+                minimum: compact ? TimelineMetrics.compactMinimumHourHeight : TimelineMetrics.minimumHourHeight,
+                maximum: TimelineMetrics.maximumHourHeight)
+            ScrollView {
+                DayTimelineCanvas(day: day, timeline: timeline, hourHeight: hourHeight, isToday: isToday)
+                    .padding(.leading, Spacing.small)
+                    .padding(.trailing, compact ? Spacing.large : Spacing.xLarge)
+                    .padding(.vertical, Spacing.medium)
+            }
+            .defaultScrollAnchor(isToday ? .bottom : .top, for: .initialOffset)
+            .defaultScrollAnchor(.top, for: .alignment)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("day-overview.timeline")
+    }
+}
+
+private struct DayTimelineCanvas: View {
+    let day: DayOverviewDay
+    let timeline: DayOverviewTimeline
+    let hourHeight: Double
+    let isToday: Bool
+    @Environment(DayOverviewStore.self) private var store
+
+    private func y(_ hour: Double) -> CGFloat {
+        timeline.offset(ofHour: hour, hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight)
+    }
+
+    var body: some View {
+        let format = DayOverviewFormat(store: store)
+        let running = isToday ? day.segments.first(where: \.running) : nil
+        let needleY = running.map { y($0.endHour) }
+        ZStack(alignment: .topLeading) {
+            hourGrid(format, needleY: needleY)
+            bands(format)
+            ForEach(timeline.gaps) { gap in
+                GapMark(gap: gap, format: format)
+                    .frame(height: max(0, y(gap.endHour) - y(gap.startHour) - Spacing.xSmall))
+                    .padding(.leading, TimelineMetrics.gutter)
+                    .offset(y: y(gap.startHour) + Spacing.xxSmall)
+            }
+            ForEach(day.segments) { segment in
+                let top = y(segment.startHour)
+                let height = max(TimelineMetrics.minimumBlock, y(segment.endHour) - top)
+                WorklogBlock(segment: segment, day: day, height: height, format: format)
+                    .padding(.leading, TimelineMetrics.gutter)
+                    .offset(y: top)
+            }
+            if let running, let needleY {
+                RunningNeedle(segment: running, format: format)
+                    .offset(y: needleY - Spacing.small)
+            }
+        }
+        .frame(
+            maxWidth: .infinity,
+            minHeight: timeline.height(hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight),
+            alignment: .topLeading)
+    }
+
+    private func hourGrid(_ format: DayOverviewFormat, needleY: CGFloat?) -> some View {
+        ForEach(timeline.labeledHours, id: \.self) { hour in
+            let lineY = y(Double(hour))
+            ZStack(alignment: .topLeading) {
+                Rectangle()
+                    .fill(.quaternary)
+                    .frame(height: BorderWidth.hairline)
+                    .padding(.leading, TimelineMetrics.gutter - Spacing.xSmall)
+                    .offset(y: lineY)
+                if needleY.map({ abs($0 - lineY) >= TimelineMetrics.needleLabelClearance }) ?? true {
+                    Text(format.hour(hour))
+                        .font(TextRole.duration(.caption))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: TimelineMetrics.gutter - Spacing.small, alignment: .trailing)
+                        .offset(y: lineY - TimelineMetrics.hourLabelLift)
+                }
+            }
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func bands(_ format: DayOverviewFormat) -> some View {
+        ForEach(Array(timeline.parts.enumerated()), id: \.offset) { index, part in
+            if case .fold(let from, let to, let untrackedSeconds) = part {
+                FoldBand(from: from, to: to, untrackedSeconds: untrackedSeconds, format: format)
+                    .frame(height: TimelineMetrics.foldHeight - Spacing.small)
+                    .padding(.leading, TimelineMetrics.gutter)
+                    .offset(
+                        y: timeline.top(ofPart: index, hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight)
+                            + Spacing.xSmall)
+            }
+        }
+    }
+}
+
+/// Folded hours: the quiet hours outside the axis with their range, or long untracked time with its length.
+private struct FoldBand: View {
+    let from: Double
+    let to: Double
+    let untrackedSeconds: Int?
+    let format: DayOverviewFormat
+
+    var body: some View {
+        HStack(spacing: Spacing.small) {
+            if let untrackedSeconds {
+                Image(systemName: "moon.zzz")
+                    .font(TextRole.statusGlyph)
+                Text(format.gap(seconds: untrackedSeconds))
+            } else {
+                Text("\(format.hour(Int(from))) – \(format.hour(Int(to)))")
+            }
+        }
+        .font(TextRole.caption)
+        .foregroundStyle(.tertiary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            ZigzagEdges()
+                .stroke(.quaternary, lineWidth: BorderWidth.hairline)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(untrackedSeconds.map(format.spokenGap) ?? "")
+        .accessibilityHidden(untrackedSeconds == nil)
+    }
+}
+
+/// The top and bottom edges of a fold, drawn as zigzags like a folded sheet.
+private struct ZigzagEdges: Shape {
+    private nonisolated static let step: CGFloat = 6
+    private nonisolated static let depth: CGFloat = 2
+
+    nonisolated func path(in rect: CGRect) -> Path {
+        var path = Path()
+        for y in [rect.minY, rect.maxY] {
+            path.move(to: CGPoint(x: rect.minX, y: y))
+            var x = rect.minX
+            var up = true
+            while x < rect.maxX {
+                x = min(rect.maxX, x + Self.step)
+                path.addLine(to: CGPoint(x: x, y: y + (up ? -Self.depth : Self.depth)))
+                up.toggle()
+            }
+        }
+        return path
+    }
+}
+
+/// Untracked time between two worklogs: a dashed outline with its length.
+private struct GapMark: View {
+    let gap: DayOverviewGap
+    let format: DayOverviewFormat
+
+    var body: some View {
+        GeometryReader { proxy in
+            RoundedRectangle(cornerRadius: CornerRadius.small, style: .continuous)
+                .strokeBorder(
+                    .quaternary, style: StrokeStyle(lineWidth: BorderWidth.hairline, dash: TimelineMetrics.gapDash)
+                )
+                .overlay {
+                    if proxy.size.height >= TimelineMetrics.gapLabel {
+                        Text(format.gap(seconds: gap.seconds))
+                            .font(TextRole.caption)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                    }
+                }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(format.spokenGap(seconds: gap.seconds))
+        .accessibilityIdentifier("day-overview.gap.\(gap.start)")
+    }
+}
+
+/// One worklog's part of the day, as tall as its time and tinted in its task's color. The running one is hatched and
+/// ends at the needle. A part that continues across midnight has a flat edge with a chevron on that side.
+private struct WorklogBlock: View {
+    let segment: DayOverviewSegment
+    let day: DayOverviewDay
+    let height: CGFloat
+    let format: DayOverviewFormat
+    @Environment(TrackingStore.self) private var tracking
+
+    private var color: Color { ColorRole.task(TaskColor.forTaskID(segment.taskId)) }
+
+    var body: some View {
+        // Only the running part reads the clock, so the other blocks don't redraw every second.
+        let seconds = segment.running ? DayOverviewDurations(tracking: tracking).seconds(of: segment) : segment.seconds
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: segment.continuesBefore ? 0 : CornerRadius.small,
+            bottomLeadingRadius: segment.continuesAfter ? 0 : CornerRadius.small,
+            bottomTrailingRadius: segment.continuesAfter ? 0 : CornerRadius.small,
+            topTrailingRadius: segment.continuesBefore ? 0 : CornerRadius.small, style: .continuous)
+        ZStack(alignment: .topLeading) {
+            shape.fill(.background)
+            shape.fill(color.opacity(Emphasis.timelineBlock))
+            if segment.running {
+                Hatching(color: color).clipShape(shape)
+            }
+            Rectangle().fill(color).frame(width: TimelineMetrics.stripe)
+            label(seconds: seconds)
+                .padding(.leading, TimelineMetrics.stripe + Spacing.small)
+                .padding(.trailing, Spacing.small)
+                .padding(.vertical, Spacing.xSmall)
+        }
+        .clipShape(shape)
+        .overlay {
+            if segment.running { shape.strokeBorder(color, lineWidth: BorderWidth.hairline) }
+        }
+        // The chevrons sit on the flat edge, half outside the block, so they don't cover its text.
+        .overlay(alignment: .top) {
+            if segment.continuesBefore { continuation("chevron.compact.up").offset(y: -Spacing.xSmall) }
+        }
+        .overlay(alignment: .bottom) {
+            if segment.continuesAfter { continuation("chevron.compact.down").offset(y: Spacing.xSmall) }
+        }
+        .frame(height: height)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, BorderWidth.hairline)
+        .help("\(segment.taskName), \(format.range(of: segment, on: day))")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(format.spokenSegment(segment, on: day, seconds: seconds))
+        .accessibilityIdentifier("day-overview.block.\(segment.key)")
+    }
+
+    private func continuation(_ systemImage: String) -> some View {
+        Image(systemName: systemImage)
+            .font(TextRole.statusGlyph)
+            .foregroundStyle(color)
+    }
+
+    @ViewBuilder private func label(seconds: Int) -> some View {
+        if segment.endHour - segment.startHour < TimelineMetrics.shortWorklog {
+            name
+        } else if height >= TimelineMetrics.twoLineBlock {
+            VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                    name
+                    Spacer(minLength: Spacing.xSmall)
+                    duration(seconds)
+                }
+                range
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                name
+                range
+                Spacer(minLength: Spacing.xSmall)
+                duration(seconds)
+            }
+        }
+    }
+
+    private var name: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.xSmall) {
+            Text(segment.taskName)
+                .font(TextRole.captionEmphasis)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if segment.taskArchived {
+                Text("archived")
+                    .font(TextRole.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+        }
+    }
+
+    private func duration(_ seconds: Int) -> some View {
+        DurationLabel(duration: DurationText(seconds: seconds))
+            .font(TextRole.duration(.caption).weight(.semibold))
+            .foregroundStyle(segment.running ? color : Color.primary)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    private var range: some View {
+        Text(format.range(of: segment, on: day))
+            .font(TextRole.duration(.caption))
+            .fontWeight(segment.running ? .semibold : .regular)
+            .foregroundStyle(segment.running ? color : Color.secondary)
+            .lineLimit(1)
+    }
+}
+
+/// Diagonal lines over the running block, as the history bar draws its running worklog.
+private struct Hatching: View {
+    let color: Color
+
+    var body: some View {
+        Canvas { context, size in
+            var path = Path()
+            var x = -size.height
+            while x < size.width {
+                path.move(to: CGPoint(x: x, y: size.height))
+                path.addLine(to: CGPoint(x: x + size.height, y: 0))
+                x += TimelineMetrics.hatchSpacing
+            }
+            context.stroke(path, with: .color(color.opacity(Emphasis.halo)), lineWidth: BorderWidth.hairline)
+        }
+    }
+}
+
+/// The end of the running worklog at the last reload: a needle in its task's color across the block's end, and the
+/// time in the hour column.
+private struct RunningNeedle: View {
+    let segment: DayOverviewSegment
+    let format: DayOverviewFormat
+
+    var body: some View {
+        let color = ColorRole.task(TaskColor.forTaskID(segment.taskId))
+        HStack(spacing: 0) {
+            Text(format.time(of: segment.end))
+                .font(TextRole.duration(.caption).weight(.semibold))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(width: TimelineMetrics.gutter - Spacing.small, alignment: .trailing)
+                .padding(.trailing, Spacing.small - TimelineMetrics.needleOverhang)
+            Capsule()
+                .fill(color)
+                .frame(height: BorderWidth.needle)
+                .padding(.trailing, -TimelineMetrics.needleOverhang)
+        }
+        .frame(height: Spacing.large)
+        .accessibilityHidden(true)
+    }
+}
