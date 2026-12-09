@@ -286,8 +286,9 @@ such as `Features/WorklogCorrection` in both targets.
   ([ADR 0026](adr/0026-use-swift-observation-for-native-presentation.md),
   [ADR 0029](adr/0029-send-native-requests-directly.md)). Views read the task
   list, tab and selection from the observable `TaskCatalogStore`, the selected
-  task's worklogs from `WorklogHistoryStore`, the connection settings and
-  status from `ConnectionStore`, the running worklog, tracking error and timer
+  task's worklogs from `WorklogHistoryStore`, the last seven days, the
+  selected day and the selected worklog from `DayOverviewStore`, the
+  connection settings and status from `ConnectionStore`, the running worklog, tracking error and timer
   text from `TrackingStore`, today's status and task totals from
   `DailyTotalsStore`, the auto-pause preference and status from
   `TrackingAutomationStore`, whether tracking can start or stop from
@@ -322,6 +323,11 @@ such as `Features/WorklogCorrection` in both targets.
   `acceptTaskList` methods and passes the values one store needs from
   another, such as the running worklog before and after the update.
   `WorklogHistoryStore` decides from them whether to reload or clear its error.
+  `DayOverviewStore` reloads when the running worklog changed, and after a
+  failed load once the connection recovers. `TrackerSync` also tells it
+  whether the Mac is awake and the main window visible, and reloads it after
+  task and worklog writes. While the overview shows, it reloads once a minute
+  when a worklog runs and at local midnight, so that today moves forward.
   `DailyTotalsStore` requests and checks today's report when `TrackerSync` asks it to, runs the
   midnight rollover timer, and hands the task list that comes with the report back to `TrackerSync`.
   It reads the tasks from `TaskCatalogStore` and the running worklog from
@@ -368,9 +374,13 @@ such as `Features/WorklogCorrection` in both targets.
   Settings checks a connection with the stateless `testConnectionSettings`
   function, which leaves the current connection unchanged.
   Views change the tab and selection on `TaskCatalogStore`, and retry the
-  history and load older pages on `WorklogHistoryStore`. A tab or selection
+  history and load older pages on `WorklogHistoryStore`. The selection is a
+  task or the day overview. A tab or selection
   change reloads the history through a closure that `TrackerFeatures` points
-  at `WorklogHistoryStore`. `WorklogHistoryStore` reads the selection from
+  at `WorklogHistoryStore`, and selecting or leaving the overview tells
+  `DayOverviewStore` through a second closure, so `TaskCatalog` doesn't depend
+  on `DayOverview`. The overview opens the worklog dialogs with the segment's
+  whole worklog, whose start and end midnight doesn't cut. `WorklogHistoryStore` reads the selection from
   `TaskCatalogStore` and the stale connection from `ConnectionStore`, sends its
   own page requests, and reports each failure through a closure to
   `TrackerSync`, which records connection failures that `ConnectionStore`
@@ -398,7 +408,8 @@ such as `Features/WorklogCorrection` in both targets.
   [`TrackerWorker`](../../apps/swiftui/Sources/TimeTrackerSwiftUI/Infrastructure/RustBridge/TrackerWorker.swift)
   keeps bridge calls and decoding off the UI thread and runs them in order.
   The history and the correction sheet take worklog days and the correction
-  check from the Rust core through the package's `WorklogRules` contract;
+  check from the Rust core through the package's `WorklogRules` contract, and
+  the day overview reads its days from `tt_bridge_day_overview` through `TrackerWorker`;
   [`RustWorklogRules`](../../apps/swiftui/Sources/TimeTrackerSwiftUI/Infrastructure/RustBridge/RustWorklogRules.swift)
   passes the JSON to the two bridge exports on the calling thread, because
   they need no connection
