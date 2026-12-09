@@ -74,6 +74,9 @@ nonisolated public struct DayOverviewSegment: Decodable, Identifiable, Equatable
     /// The part's start and end, cut at midnight.
     public let start: String
     public let end: String
+    /// The whole worklog's start and end, which midnight doesn't cut. `worklogEnd` is `nil` while the worklog runs.
+    public let worklogStart: String
+    public let worklogEnd: String?
     /// Wall-clock hours on the day, 24 at the next midnight.
     public let startHour: Double
     public let endHour: Double
@@ -88,10 +91,15 @@ nonisolated public struct DayOverviewSegment: Decodable, Identifiable, Equatable
 
     public var id: String { key }
 
+    /// The whole worklog, as the worklog dialogs open it and their writes expect it.
+    public var worklog: WorklogItem {
+        WorklogItem(id: worklogId, taskId: taskId, start: worklogStart, end: worklogEnd)
+    }
+
     public init(
         worklogId: String, key: String, taskId: String, taskName: String, taskArchived: Bool, start: String,
-        end: String, startHour: Double, endHour: Double, seconds: Int, offsetSeconds: Int, continuesBefore: Bool,
-        continuesAfter: Bool, running: Bool
+        end: String, worklogStart: String, worklogEnd: String?, startHour: Double, endHour: Double, seconds: Int,
+        offsetSeconds: Int, continuesBefore: Bool, continuesAfter: Bool, running: Bool
     ) {
         self.worklogId = worklogId
         self.key = key
@@ -100,6 +108,8 @@ nonisolated public struct DayOverviewSegment: Decodable, Identifiable, Equatable
         self.taskArchived = taskArchived
         self.start = start
         self.end = end
+        self.worklogStart = worklogStart
+        self.worklogEnd = worklogEnd
         self.startHour = startHour
         self.endHour = endHour
         self.seconds = seconds

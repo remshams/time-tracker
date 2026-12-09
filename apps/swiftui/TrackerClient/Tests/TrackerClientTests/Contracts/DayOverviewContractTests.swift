@@ -14,12 +14,13 @@ final class DayOverviewContractTests: XCTestCase {
            "axis":{"startHour":0,"endHour":18},
            "segments":[
              {"taskId":"write","taskName":"Write","taskArchived":true,"worklogId":"late","key":"late@2026-12-09",
-              "start":"2026-12-08T23:00:00.000000Z","end":"2026-12-08T23:30:00.000000Z","startHour":0.0,
+              "start":"2026-12-08T23:00:00.000000Z","end":"2026-12-08T23:30:00.000000Z",
+              "worklogStart":"2026-12-08T22:30:00.000000Z","worklogEnd":"2026-12-08T23:30:00.000000Z","startHour":0.0,
               "endHour":0.5,"seconds":1800,"offsetSeconds":1800,"continuesBefore":true,"continuesAfter":false,
               "running":false},
              {"taskId":"review","taskName":"Review","taskArchived":false,"worklogId":"morning",
               "key":"morning@2026-12-09","start":"2026-12-09T07:00:00.000000Z","end":"2026-12-09T11:00:00.000000Z",
-              "startHour":8.0,"endHour":12.0,"seconds":14400,"offsetSeconds":0,"continuesBefore":false,
+              "worklogStart":"2026-12-09T07:00:00.000000Z","worklogEnd":null,"startHour":8.0,"endHour":12.0,"seconds":14400,"offsetSeconds":0,"continuesBefore":false,
               "continuesAfter":false,"running":true}],
            "gaps":[{"start":"2026-12-08T23:30:00.000000Z","end":"2026-12-09T07:00:00.000000Z","startHour":0.5,
                     "endHour":8.0,"seconds":27000}],
@@ -48,11 +49,20 @@ final class DayOverviewContractTests: XCTestCase {
             today.segments.first,
             DayOverviewSegment(
                 worklogId: "late", key: "late@2026-12-09", taskId: "write", taskName: "Write", taskArchived: true,
-                start: "2026-12-08T23:00:00.000000Z", end: "2026-12-08T23:30:00.000000Z", startHour: 0,
+                start: "2026-12-08T23:00:00.000000Z", end: "2026-12-08T23:30:00.000000Z",
+                worklogStart: "2026-12-08T22:30:00.000000Z", worklogEnd: "2026-12-08T23:30:00.000000Z", startHour: 0,
                 endHour: 0.5, seconds: 1800, offsetSeconds: 1800, continuesBefore: true, continuesAfter: false,
                 running: false))
         XCTAssertEqual(today.segments.map(\.id), ["late@2026-12-09", "morning@2026-12-09"])
         XCTAssertEqual(today.segments.map(\.running), [false, true])
+        XCTAssertEqual(
+            today.segments.map(\.worklog),
+            [
+                WorklogItem(
+                    id: "late", taskId: "write", start: "2026-12-08T22:30:00.000000Z",
+                    end: "2026-12-08T23:30:00.000000Z"),
+                WorklogItem(id: "morning", taskId: "review", start: "2026-12-09T07:00:00.000000Z", end: nil),
+            ])
         XCTAssertEqual(
             today.gaps,
             [

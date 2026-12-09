@@ -69,6 +69,25 @@ public struct DayOverviewFormat {
         return parts.joined(separator: ", ")
     }
 
+    /// The whole worklog's times in the inspector, such as "13:57 – 14:51" or "15:30 – now". A time on another day
+    /// than `day` names its weekday, such as "Wed 22:30 – 0:30".
+    public func worklogRange(of segment: DayOverviewSegment, on day: DayOverviewDay) -> String {
+        "\(worklogTime(segment.worklogStart, on: day)) – \(worklogEnd(of: segment, on: day))"
+    }
+
+    /// The selected worklog for VoiceOver: its task, its whole times and duration, and whether it runs or belongs to an
+    /// archived task.
+    public func spokenWorklog(_ segment: DayOverviewSegment, on day: DayOverviewDay, seconds: Int) -> String {
+        var parts = [
+            segment.taskName,
+            "\(worklogTime(segment.worklogStart, on: day)) to \(worklogEnd(of: segment, on: day))",
+            spokenDuration(seconds),
+        ]
+        if segment.worklogEnd == nil { parts.append("running") }
+        if segment.taskArchived { parts.append("archived task") }
+        return parts.joined(separator: ", ")
+    }
+
     /// When the day's first worklog started, such as "9:27", or "Wed 22:30" when it started the day before.
     public func firstStart(of day: DayOverviewDay) -> String {
         guard let first = day.segments.first else { return "–" }
@@ -111,6 +130,19 @@ public struct DayOverviewFormat {
         if segment.running { return "now" }
         if segment.continuesAfter { return "next day" }
         return time(of: segment.end)
+    }
+
+    private func worklogEnd(of segment: DayOverviewSegment, on day: DayOverviewDay) -> String {
+        segment.worklogEnd.map { worklogTime($0, on: day) } ?? "now"
+    }
+
+    /// A worklog's start or end: its time on `day`, with the weekday on another day.
+    private func worklogTime(_ timestamp: String, on day: DayOverviewDay) -> String {
+        guard let date = parseTimestamp(timestamp) else { return timestamp }
+        guard let dayStart = self.date(of: day.date), !calendar.isDate(date, inSameDayAs: dayStart) else {
+            return time(date)
+        }
+        return "\(date.formatted(style.weekday(.abbreviated))) \(time(date))"
     }
 
     private func daysAgo(_ day: DayOverviewDay, in days: [DayOverviewDay]) -> Int {
@@ -156,6 +188,10 @@ public struct DayOverviewDurations: Equatable, Sendable {
         self.init(runningWorklogID: tracking.active?.id, elapsedSeconds: tracking.elapsedSeconds)
     }
 
+    /// Durations that don't tick: each running part keeps the seconds of the last read. Reading this from a view body
+    /// observes nothing.
+    public static let atLastRead = DayOverviewDurations(runningWorklogID: nil, elapsedSeconds: nil)
+
     init(runningWorklogID: String?, elapsedSeconds: Int?) {
         self.runningWorklogID = runningWorklogID
         self.elapsedSeconds = elapsedSeconds
@@ -166,6 +202,16 @@ public struct DayOverviewDurations: Equatable, Sendable {
     public func seconds(of segment: DayOverviewSegment) -> Int {
         guard segment.running, segment.worklogId == runningWorklogID, let elapsedSeconds else { return segment.seconds }
         return max(0, elapsedSeconds - segment.offsetSeconds)
+    }
+
+    /// The whole worklog's seconds, which the inspector shows: from its start to its end, or its elapsed seconds while
+    /// it runs. A running worklog that tracking no longer runs keeps its seconds at the last read.
+    public func worklogSeconds(of segment: DayOverviewSegment) -> Int {
+        if let start = parseTimestamp(segment.worklogStart), let end = parseTimestamp(segment.worklogEnd) {
+            return wholeSeconds(end.timeIntervalSince(start))
+        }
+        if segment.worklogId == runningWorklogID, let elapsedSeconds { return elapsedSeconds }
+        return segment.offsetSeconds + segment.seconds
     }
 
     public func totalSeconds(of day: DayOverviewDay) -> Int { day.totalSeconds + gained(day.segments) }

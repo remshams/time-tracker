@@ -53,8 +53,15 @@ public final class WorklogMoveStore {
     /// The failure of the last write, or of the destination search.
     public var error: String? { writeError ?? search.error }
 
+    /// Opens a worklog from the shown history, or the running one.
     public func open(worklogID: String) {
-        guard canOpen, let worklog = history.worklog(withID: worklogID, tracking: tracking) else { return }
+        guard let worklog = history.worklog(withID: worklogID, tracking: tracking) else { return }
+        open(worklog: worklog)
+    }
+
+    /// Opens `worklog` with the times the move expects, such as a worklog the day overview shows.
+    public func open(worklog: WorklogItem) {
+        guard canOpen else { return }
         original = worklog
         sourceTaskName = catalog.tasks.first { $0.id == worklog.taskId }?.name ?? "Unknown task"
         search.reset()

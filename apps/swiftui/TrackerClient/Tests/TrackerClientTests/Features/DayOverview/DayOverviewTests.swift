@@ -10,7 +10,8 @@ private let resources = TaskListResources(tasks: [firstTask, secondTask], active
 private func segment(_ worklogID: String, on date: String, running: Bool = false) -> DayOverviewSegment {
     DayOverviewSegment(
         worklogId: worklogID, key: "\(worklogID)@\(date)", taskId: firstTask.id, taskName: firstTask.name,
-        taskArchived: false, start: "\(date)T08:00:00.000000Z", end: "\(date)T09:00:00.000000Z", startHour: 9,
+        taskArchived: false, start: "\(date)T08:00:00.000000Z", end: "\(date)T09:00:00.000000Z",
+        worklogStart: "\(date)T08:00:00.000000Z", worklogEnd: running ? nil : "\(date)T09:00:00.000000Z", startHour: 9,
         endHour: 10, seconds: 3600, offsetSeconds: 0, continuesBefore: false, continuesAfter: false, running: running)
 }
 
@@ -280,6 +281,127 @@ final class DayOverviewTests: XCTestCase {
         overviewStore.selectWorklog("yesterday")
         try await answer(fixture, try await reloadAfterWrite(fixture), with: overview())
         XCTAssertNil(overviewStore.selectedWorklogID, "A reload drops a worklog that left the day.")
+    }
+
+    @MainActor
+    func testTheArrowKeysStepThroughTheDaysWorklogsAndStopAtBothEnds() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        let worklogs = ["2025-01-01": ["first", "second", "third"]]
+        try await open(fixture, reply: overview(worklogs: worklogs))
+        let overviewStore = fixture.features.dayOverview
+        XCTAssertNil(overviewStore.selectedSegment)
+
+        overviewStore.selectAdjacentWorklog(by: 1)
+        XCTAssertEqual(
+            overviewStore.selectedWorklogID, "first", "A step forward without a selection starts at the top.")
+        overviewStore.selectAdjacentWorklog(by: 1)
+        overviewStore.selectAdjacentWorklog(by: 1)
+        XCTAssertEqual(overviewStore.selectedWorklogID, "third")
+        overviewStore.selectAdjacentWorklog(by: 1)
+        XCTAssertEqual(overviewStore.selectedWorklogID, "third", "The last worklog stays selected.")
+        overviewStore.selectAdjacentWorklog(by: -1)
+        XCTAssertEqual(overviewStore.selectedSegment?.key, "second@2025-01-01")
+        overviewStore.selectAdjacentWorklog(by: -5)
+        XCTAssertEqual(overviewStore.selectedWorklogID, "first", "The first worklog stays selected.")
+
+        overviewStore.selectWorklog(nil)
+        overviewStore.selectAdjacentWorklog(by: 0)
+        XCTAssertNil(overviewStore.selectedWorklogID, "A step of zero selects nothing.")
+        overviewStore.selectAdjacentWorklog(by: -1)
+        XCTAssertEqual(
+            overviewStore.selectedWorklogID, "third", "A step back without a selection starts at the bottom.")
+
+        overviewStore.selectPreviousDay()
+        overviewStore.selectAdjacentWorklog(by: 1)
+        XCTAssertNil(overviewStore.selectedWorklogID, "A day without worklogs has nothing to select.")
+        XCTAssertNil(overviewStore.selectedSegment)
+        try await answer(fixture, try await nextLoad(fixture), with: overview(worklogs: worklogs))
+    }
+
+    @MainActor
+    func testTheDialogsOpenTheSelectedWorklogWithItsWholeTimes() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        // The worklog ran from 22:30:00.123456 on New Year's Eve to 0:40 in Berlin; today shows its part after midnight.
+        let overnight = WorklogItem(
+            id: "overnight", taskId: firstTask.id, start: "2024-12-31T21:30:00.123456Z",
+            end: "2024-12-31T23:40:00.000000Z")
+        let running = TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog)
+        let today = day(
+            "2025-01-01",
+            segments: [
+                DayOverviewSegment(
+                    worklogId: overnight.id, key: "overnight@2025-01-01", taskId: firstTask.id,
+                    taskName: firstTask.name, taskArchived: false, start: "2024-12-31T23:00:00.000000Z",
+                    end: "2024-12-31T23:40:00.000000Z", worklogStart: overnight.start, worklogEnd: overnight.end,
+                    startHour: 0, endHour: 0.67, seconds: 2400, offsetSeconds: 5399, continuesBefore: true,
+                    continuesAfter: false, running: false),
+                DayOverviewSegment(
+                    worklogId: activeWorklog.id, key: "\(activeWorklog.id)@2025-01-01", taskId: firstTask.id,
+                    taskName: firstTask.name, taskArchived: false, start: activeWorklog.start,
+                    end: "2025-01-01T00:00:00.000000Z", worklogStart: activeWorklog.start, worklogEnd: nil,
+                    startHour: 0.99, endHour: 1, seconds: 30, offsetSeconds: 0, continuesBefore: false,
+                    continuesAfter: false, running: true),
+            ])
+        try await open(fixture, running, reply: DayOverview(days: week.dropLast().map { day($0) } + [today]))
+        let overviewStore = fixture.features.dayOverview
+
+        overviewStore.selectWorklog(overnight.id)
+        let selected = try XCTUnwrap(overviewStore.selectedSegment?.worklog)
+        XCTAssertEqual(selected, overnight)
+        fixture.worklogCorrection.open(worklog: selected)
+        XCTAssertEqual(fixture.worklogCorrection.original, overnight)
+        fixture.worklogCorrection.cancel()
+        fixture.worklogSplit.open(worklog: selected)
+        XCTAssertEqual(fixture.worklogSplit.original, overnight)
+        fixture.worklogSplit.cancel()
+        fixture.worklogMove.open(worklog: selected)
+        XCTAssertEqual(fixture.worklogMove.original, overnight)
+        try await fixture.client.next().candidates([])
+        fixture.worklogMove.cancel()
+        fixture.worklogDeletion.open(worklog: selected)
+        XCTAssertEqual(fixture.worklogDeletion.taskName, firstTask.name)
+        fixture.worklogDeletion.submit()
+        let deletion = try await fixture.client.next()
+        XCTAssertEqual(deletion.operation, .delete(expected: overnight), "The write expects the uncut times.")
+        deletion.deleted(worklog: overnight)
+        let refresh = try await fixture.client.next()
+        refresh.succeed(running)
+        try await answer(fixture, try await nextLoad(fixture), with: overview(worklogs: ["2025-01-01": ["w1"]]))
+        XCTAssertNil(overviewStore.selectedWorklogID, "The deleted worklog left the day.")
+    }
+
+    @MainActor
+    func testTheRunningWorklogOpensEveryDialogButTheDeletion() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        let running = TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog)
+        let segment = DayOverviewSegment(
+            worklogId: activeWorklog.id, key: "\(activeWorklog.id)@2025-01-01", taskId: firstTask.id,
+            taskName: firstTask.name, taskArchived: false, start: activeWorklog.start,
+            end: "2025-01-01T00:00:00.000000Z", worklogStart: activeWorklog.start, worklogEnd: nil, startHour: 0.99,
+            endHour: 1, seconds: 30, offsetSeconds: 0, continuesBefore: false, continuesAfter: false, running: true)
+        try await open(
+            fixture, running,
+            reply: DayOverview(days: week.dropLast().map { day($0) } + [day(week[6], segments: [segment])]))
+        let overviewStore = fixture.features.dayOverview
+        overviewStore.selectAdjacentWorklog(by: 1)
+        let worklog = try XCTUnwrap(overviewStore.selectedSegment?.worklog)
+        XCTAssertEqual(worklog, activeWorklog)
+
+        fixture.worklogDeletion.open(worklog: worklog)
+        XCTAssertFalse(fixture.worklogDeletion.isPresented, "A running worklog can't be deleted.")
+        fixture.worklogCorrection.open(worklog: worklog)
+        XCTAssertEqual(fixture.worklogCorrection.original, activeWorklog)
+        fixture.worklogCorrection.cancel()
+        fixture.worklogSplit.open(worklog: worklog)
+        XCTAssertEqual(fixture.worklogSplit.original, activeWorklog)
+        fixture.worklogSplit.cancel()
+        fixture.worklogMove.open(worklog: worklog)
+        XCTAssertEqual(fixture.worklogMove.original, activeWorklog)
+        try await fixture.client.next().candidates([])
+        fixture.worklogMove.cancel()
     }
 
     /// Runs the reload that follows a worklog write and returns its overview read.
