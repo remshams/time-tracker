@@ -287,7 +287,7 @@ private struct InspectorActionBody: View {
             .font(TextRole.body)
             .foregroundStyle(configuration.role == .destructive ? ColorRole.error : Color.primary)
             .padding(.horizontal, Spacing.small)
-            .padding(.vertical, Spacing.small - Spacing.xxSmall)
+            .padding(.vertical, Spacing.xSmall)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: CornerRadius.small, style: .continuous)

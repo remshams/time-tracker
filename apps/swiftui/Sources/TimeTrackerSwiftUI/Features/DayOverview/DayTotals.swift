@@ -1,10 +1,6 @@
 import SwiftUI
 import TrackerClient
 
-private enum TotalsMetrics {
-    static let shareBar: CGFloat = 4
-}
-
 /// The column next to the timeline: each task's time on the day, most time first, and when the day started and ended
 /// and how much of it went untracked. The day's total sits in the strip's chip above, so the column doesn't repeat it.
 struct DayTotalsColumn: View {
@@ -111,11 +107,11 @@ private struct TaskTotalRow: View {
                     Capsule().fill(color)
                         .frame(
                             width: max(
-                                TotalsMetrics.shareBar,
+                                DayOverviewMetrics.shareBar,
                                 proxy.size.width * Double(total.seconds) / Double(max(1, day.totalSeconds))))
                 }
             }
-            .frame(height: TotalsMetrics.shareBar)
+            .frame(height: DayOverviewMetrics.shareBar)
             .padding(.leading, IconSize.regular + Spacing.small)
             .accessibilityHidden(true)
         }
