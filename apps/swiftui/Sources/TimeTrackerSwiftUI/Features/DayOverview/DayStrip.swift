@@ -39,9 +39,8 @@ private struct DayChip: View {
     var body: some View {
         let format = DayOverviewFormat(store: store)
         // Only a day with a running worklog ticks, so the other chips don't observe the clock.
-        let seconds =
-            day.segments.contains(where: \.running)
-            ? DayOverviewDurations(tracking: tracking).totalSeconds(of: day) : day.totalSeconds
+        let seconds = DayOverviewDurations(tracking: tracking, ticking: day.segments.contains(where: \.running))
+            .totalSeconds(of: day)
         let shape = RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous)
         let weekday = format.weekday(of: day)
         Button {
