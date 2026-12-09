@@ -119,17 +119,19 @@ pub fn day_overview(
         .iter()
         .map(|row| (row.worklog.id(), &row.task))
         .collect();
-    let mut grouped = group_worklog_days(&times, timezone, now, false)?.days;
+    let mut segments_by_date: HashMap<NaiveDate, Vec<WorklogSegment>> =
+        group_worklog_days(&times, timezone, now, false)?
+            .days
+            .into_iter()
+            .map(|day| (day.date, day.segments))
+            .collect();
     (0..OVERVIEW_DAYS)
         .rev()
         .map(|days_ago| {
             let date = today
                 .checked_sub_days(Days::new(days_ago))
                 .ok_or(LocalDateOutOfRange)?;
-            let segments = grouped
-                .iter()
-                .position(|day| day.date == date)
-                .map_or_else(Vec::new, |index| grouped.swap_remove(index).segments);
+            let segments = segments_by_date.remove(&date).unwrap_or_default();
             Ok(overview_day(date, segments, &tasks, timezone))
         })
         .collect()
