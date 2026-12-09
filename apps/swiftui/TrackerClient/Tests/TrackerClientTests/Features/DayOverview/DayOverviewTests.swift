@@ -637,6 +637,75 @@ final class DayOverviewTests: XCTestCase {
     // MARK: - Superseded replies
 
     @MainActor
+    func testAConnectionChangeWhileTheOverviewIsHiddenDropsItsStateAndItsOutstandingReply() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        try await showWindow(fixture)
+        let overviewStore = fixture.features.dayOverview
+        fixture.features.taskCatalog.selectDayOverview()
+        let failed = try await nextLoad(fixture)
+        try await fixture.update("the failure") {
+            failed.fail(BridgeFailure(message: "Invalid time zone."))
+        } until: {
+            overviewStore.error != nil
+        }
+        overviewStore.reload()
+        let old = try await nextLoad(fixture)
+        XCTAssertTrue(overviewStore.isLoading)
+        fixture.sync.setWindowVisible(false)
+
+        let connecting = Task { await fixture.features.connection.connect(serverSettings) }
+        let connect = try await fixture.client.next()
+        connect.succeed(resources)
+        _ = try await fixture.taskValue(connecting)
+        XCTAssertNil(overviewStore.error, "The old connection's error goes with it.")
+        XCTAssertFalse(overviewStore.isLoading, "The dropped reply can't end the loading.")
+        old.succeed(overview(worklogs: ["2025-01-01": ["old"]]))
+        try await fixture.settled()
+        for _ in 0..<5 { await Task.yield() }
+        XCTAssertTrue(overviewStore.days.isEmpty, "The old connection's reply is dropped.")
+    }
+
+    @MainActor
+    func testAConnectionChangeWhileTheOverviewIsHiddenForgetsTheOldServersUpdateRequest() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        try await open(fixture)
+        let overviewStore = fixture.features.dayOverview
+        overviewStore.reload()
+        let load = try await nextLoad(fixture)
+        try await fixture.update("the update failure") {
+            load.fail(BridgeFailure(message: "Update the server.", kind: BridgeFailure.serverUpdateRequired))
+        } until: {
+            overviewStore.needsServerUpdate
+        }
+        fixture.sync.setWindowVisible(false)
+
+        let connecting = Task { await fixture.features.connection.connect(serverSettings) }
+        let connect = try await fixture.client.next()
+        connect.succeed(resources)
+        _ = try await fixture.taskValue(connecting)
+        XCTAssertFalse(overviewStore.needsServerUpdate)
+    }
+
+    @MainActor
+    func testTheDurationsTickOnlyWhenAskedTo() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
+        let tracking = fixture.features.tracking
+        let elapsed = try XCTUnwrap(tracking.elapsedSeconds)
+        let running = DayOverviewSegment(
+            worklogId: activeWorklog.id, key: "\(activeWorklog.id)@2025-01-01", taskId: firstTask.id,
+            taskName: firstTask.name, taskArchived: false, start: activeWorklog.start, end: activeWorklog.start,
+            worklogStart: activeWorklog.start, worklogEnd: nil, startHour: 0, endHour: 0, seconds: elapsed + 100,
+            offsetSeconds: 0, continuesBefore: false, continuesAfter: false, running: true)
+
+        XCTAssertEqual(DayOverviewDurations(tracking: tracking, ticking: true).seconds(of: running), elapsed)
+        XCTAssertEqual(DayOverviewDurations(tracking: tracking, ticking: false).seconds(of: running), elapsed + 100)
+    }
+
+    @MainActor
     func testAReplyThatANewerLoadSupersededIsDropped() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
