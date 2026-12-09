@@ -186,7 +186,7 @@ private struct DayTimelineCanvas: View {
     }
 }
 
-/// VoiceOver reads the timeline from the earliest hour, because the canvas declares the gaps before the blocks.
+/// VoiceOver reads the timeline from the earliest hour, even though the canvas declares the gaps before the blocks.
 private func chronologicalPriority(_ hour: Double) -> Double { -hour }
 
 /// Folded hours: the quiet hours outside the axis with their range, or long untracked time with its length.
