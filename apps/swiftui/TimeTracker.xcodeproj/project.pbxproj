@@ -115,6 +115,7 @@
 		B1C0DE0000000000000000A4 /* ShortcutRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE0000000000000000B4 /* ShortcutRecorder.swift */; };
 		000000000000000D0A0E001B /* DayOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E001A /* DayOverviewView.swift */; };
 		000000000000000D0A0E002B /* DayStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E002A /* DayStrip.swift */; };
+		000000000000000D0A0E006B /* DayOverviewInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E006A /* DayOverviewInspector.swift */; };
 		000000000000000D0A0E003B /* DayTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E003A /* DayTimeline.swift */; };
 		000000000000000D0A0E004B /* DayTotals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E004A /* DayTotals.swift */; };
 		000000000000000D0A0F001B /* DayOverviewUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0F001A /* DayOverviewUITests.swift */; };
@@ -245,6 +246,7 @@
 		B1C0DE0000000000000000B4 /* ShortcutRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutRecorder.swift; sourceTree = "<group>"; };
 		000000000000000D0A0E001A /* DayOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOverviewView.swift; sourceTree = "<group>"; };
 		000000000000000D0A0E002A /* DayStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayStrip.swift; sourceTree = "<group>"; };
+		000000000000000D0A0E006A /* DayOverviewInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOverviewInspector.swift; sourceTree = "<group>"; };
 		000000000000000D0A0E003A /* DayTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayTimeline.swift; sourceTree = "<group>"; };
 		000000000000000D0A0E004A /* DayTotals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayTotals.swift; sourceTree = "<group>"; };
 		000000000000000D0A0F001A /* DayOverviewUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOverviewUITests.swift; sourceTree = "<group>"; };
@@ -856,6 +858,7 @@
 				000000000000000D0A0E001A /* DayOverviewView.swift */,
 				000000000000000D0A0E005A /* DayOverviewMetrics.swift */,
 				000000000000000D0A0E002A /* DayStrip.swift */,
+				000000000000000D0A0E006A /* DayOverviewInspector.swift */,
 				000000000000000D0A0E003A /* DayTimeline.swift */,
 				000000000000000D0A0E004A /* DayTotals.swift */,
 			);
@@ -992,6 +995,7 @@
 				000000000000000D0A0E001B /* DayOverviewView.swift in Sources */,
 				000000000000000D0A0E005B /* DayOverviewMetrics.swift in Sources */,
 				000000000000000D0A0E002B /* DayStrip.swift in Sources */,
+				000000000000000D0A0E006B /* DayOverviewInspector.swift in Sources */,
 				000000000000000D0A0E003B /* DayTimeline.swift in Sources */,
 				000000000000000D0A0E004B /* DayTotals.swift in Sources */,
 				687268B1AB9067BF07B092E5 /* QuickTrackView.swift in Sources */,
