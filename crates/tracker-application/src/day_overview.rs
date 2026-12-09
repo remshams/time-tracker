@@ -1,6 +1,7 @@
 //! The day overview: the last seven local days of worklogs across all tasks.
 //!
-//! The core splits the worklogs at midnight with [`group_worklog_days`] and
+//! The core splits the worklogs at midnight on the week's dates, as
+//! [`group_worklog_days`](crate::worklog_days::group_worklog_days) does, and
 //! adds what the overview shows around the timeline: the gaps, the totals per
 //! task, the hour axis and the day facts. Clients draw the days as they come
 //! and don't split, sum or measure worklogs themselves (ADR 0052).
@@ -13,7 +14,7 @@ use tracker_domain::{Task, WorklogId, WorklogTimes};
 
 use crate::TaskWorklog;
 use crate::worklog_days::{
-    HourAxis, LocalDateOutOfRange, WorklogSegment, group_worklog_days, local_date, next_day_start,
+    HourAxis, LocalDateOutOfRange, WorklogSegment, local_date, next_day_start, segments_on_dates,
     wall_clock_hours,
 };
 
@@ -105,14 +106,17 @@ pub fn day_overview_range(
 /// [`day_overview_range`] selects, oldest first, with today last.
 ///
 /// A running worklog ends at `now`. A worklog that crosses midnight has a
-/// segment on each day, and each day counts only its own part. Parts on days
-/// outside the overview are dropped.
+/// segment on each day, and each day counts only its own part. Days outside
+/// the overview get no segments, however long ago a worklog started.
 pub fn day_overview(
     worklogs: &[TaskWorklog],
     timezone: Tz,
     now: DateTime<Utc>,
 ) -> Result<Vec<OverviewDay>, LocalDateOutOfRange> {
     let today = local_date(now, timezone)?;
+    let oldest = today
+        .checked_sub_days(Days::new(OVERVIEW_DAYS - 1))
+        .ok_or(LocalDateOutOfRange)?;
     let times: Vec<(WorklogId, WorklogTimes)> = worklogs
         .iter()
         .map(|row| (row.worklog.id(), row.worklog.times()))
@@ -121,12 +125,13 @@ pub fn day_overview(
         .iter()
         .map(|row| (row.worklog.id(), &row.task))
         .collect();
-    let mut segments_by_date: HashMap<NaiveDate, Vec<WorklogSegment>> =
-        group_worklog_days(&times, timezone, now, false)?
-            .days
-            .into_iter()
-            .map(|day| (day.date, day.segments))
-            .collect();
+    let mut segments_by_date: HashMap<NaiveDate, Vec<WorklogSegment>> = HashMap::new();
+    for segment in segments_on_dates(&times, timezone, now, oldest..=today)? {
+        segments_by_date
+            .entry(segment.date)
+            .or_default()
+            .push(segment);
+    }
     (0..OVERVIEW_DAYS)
         .rev()
         .map(|days_ago| {
