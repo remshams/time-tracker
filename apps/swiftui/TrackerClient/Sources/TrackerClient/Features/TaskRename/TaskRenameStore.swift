@@ -35,7 +35,9 @@ public final class TaskRenameStore {
         self.reloadAfterWrite = reloadAfterWrite
     }
 
-    public var canOpen: Bool { connection.confirmed && !gate.isClaimed && catalog.selectedTask != nil }
+    /// Whether the sidebar shows a task to rename. It doesn't need a selected one, because the day overview selects
+    /// none and the task rows' context menus still rename their task.
+    public var canOpen: Bool { connection.confirmed && !gate.isClaimed && !catalog.visibleTasks.isEmpty }
 
     public var canSubmit: Bool {
         let desired = TaskNameEditingPolicy.normalized(name)

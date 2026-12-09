@@ -24,6 +24,19 @@ final class TaskRenameTests: XCTestCase {
     }
 
     @MainActor
+    func testATaskRenamesWhileTheDayOverviewIsSelected() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
+        fixture.features.taskCatalog.selectDayOverview()
+        XCTAssertNil(fixture.features.taskCatalog.selectedTask)
+        XCTAssertTrue(fixture.taskRename.canOpen)
+        fixture.taskRename.open(taskID: secondTask.id)
+        XCTAssertTrue(fixture.taskRename.isPresented)
+        XCTAssertEqual(fixture.taskRename.taskID, secondTask.id)
+    }
+
+    @MainActor
     func testClosedDialogKeepsItsContentUntilTheNextOpenAndSendsNothing() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
