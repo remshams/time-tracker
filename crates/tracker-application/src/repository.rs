@@ -16,7 +16,8 @@
 //! worklog to its earlier half and inserts the later half in one
 //! transaction. The task-list read model carries each task's latest
 //! worklog start as a per-task `MAX(start)` aggregate, without loading full
-//! worklogs. Daily notes are keyed by task and local date and are written
+//! worklogs. The range read returns every worklog that overlaps a half-open
+//! time range, across all tasks, with its task. Daily notes are keyed by task and local date and are written
 //! only while the stored text still matches the reviewed text.
 
 use chrono::{DateTime, Utc};
@@ -26,7 +27,8 @@ use tracker_domain::{
 };
 
 use crate::{
-    GlobalWorklogCursor, GlobalWorklogPage, ReportRow, TaskListItem, WorklogCursor, WorklogPage,
+    GlobalWorklogCursor, GlobalWorklogPage, ReportRow, TaskListItem, TaskWorklog, WorklogCursor,
+    WorklogPage,
 };
 
 /// A persistence failure that application callers can handle without knowing
@@ -281,6 +283,16 @@ pub trait TrackerRepository {
         &self,
         after: Option<&GlobalWorklogCursor>,
     ) -> Result<GlobalWorklogPage, RepositoryError>;
+
+    /// Reads every worklog that overlaps `[from, to)` with its task, in one
+    /// query: a worklog that starts before `to` and has no end or ends after
+    /// `from`. Archived tasks and the running worklog are included. Ordered
+    /// by start, then worklog ID. An empty or reversed range reads nothing.
+    fn worklogs_in_range(
+        &self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> Result<Vec<TaskWorklog>, RepositoryError>;
 
     /// Reads only the global active worklog.
     fn active_worklog(&self) -> Result<Option<Worklog>, RepositoryError>;

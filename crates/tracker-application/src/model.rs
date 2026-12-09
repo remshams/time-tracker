@@ -82,6 +82,13 @@ pub struct ReportTotals {
     pub total: TimeDelta,
 }
 
+/// A worklog and the task it belongs to, read together.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskWorklog {
+    pub task: Task,
+    pub worklog: Worklog,
+}
+
 /// How many worklogs one history page carries.
 ///
 /// The size is an application constant, not a caller argument, so no caller

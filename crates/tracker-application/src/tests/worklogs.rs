@@ -1125,3 +1125,50 @@ fn correction_rejects_zero_duration_after_microsecond_canonicalization_without_w
     assert_eq!(corrected.start(), start);
     assert_eq!(corrected.end(), Some(end));
 }
+
+#[test]
+fn the_range_read_returns_overlapping_worklogs_of_all_tasks_with_their_tasks() {
+    let alpha = task(1, "alpha");
+    let mut beta = task(2, "beta");
+    assert!(beta.archive(at(100)));
+    let repository = MemoryRepository::with_tasks(vec![alpha.clone(), beta.clone()]);
+    {
+        let mut data = repository.0.borrow_mut();
+        data.worklogs
+            .push(completed_worklog(10, beta.id(), 200, 300));
+        data.worklogs
+            .push(completed_worklog(11, alpha.id(), 100, 200));
+        data.worklogs.push(worklog(12, alpha.id(), 300));
+    }
+    let application = TrackerApplication::load(repository.clone()).unwrap();
+
+    // The bounds lose their nanoseconds, so the worklog that starts at 300
+    // begins at the end of the range and stays out.
+    let rows = application
+        .worklogs_in_range(at_nanos(150, 900), at_nanos(300, 500))
+        .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            TaskWorklog {
+                task: alpha.clone(),
+                worklog: completed_worklog(11, alpha.id(), 100, 200),
+            },
+            TaskWorklog {
+                task: beta.clone(),
+                worklog: completed_worklog(10, beta.id(), 200, 300),
+            },
+        ]
+    );
+    let running = application.worklogs_in_range(at(300), at(400)).unwrap();
+    assert_eq!(running.len(), 1);
+    assert_eq!(running[0].worklog, worklog(12, alpha.id(), 300));
+
+    repository.0.borrow_mut().fail_reads = true;
+    assert!(matches!(
+        application.worklogs_in_range(at(0), at(400)),
+        Err(ApplicationError::Repository(
+            RepositoryError::Backend { .. }
+        ))
+    ));
+}
