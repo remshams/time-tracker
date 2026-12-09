@@ -1,12 +1,6 @@
 import Foundation
 import Observation
 
-/// What the main window's detail shows: the day overview or one task.
-nonisolated public enum TaskCatalogSelection: Hashable, Sendable {
-    case dayOverview
-    case task(String)
-}
-
 /// Holds the task list in the chosen order, the Active or Archived tab, and the selection for the whole app: a task
 /// or the day overview.
 ///
@@ -21,8 +15,6 @@ public final class TaskCatalogStore: ChangeGuardedStore {
     public private(set) var taskOrder: TaskOrder
     /// The selected task, or `nil` while the day overview or nothing is selected.
     public private(set) var selectedTaskID: String?
-    /// The task or the day overview that the detail shows. The sidebar list binds to it.
-    public private(set) var selection: TaskCatalogSelection?
     /// Whether the day overview is selected. It stays selected across tab changes, task list reloads and connection
     /// changes, until the user selects a task.
     public private(set) var showsDayOverview = false
@@ -65,22 +57,13 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         if switchTab(to: newTab) { reloadHistory() }
     }
 
-    /// Selects `taskID`, or no task, and reloads the history when the selection changed.
+    /// Selects `taskID`, leaves the day overview, and reloads the history when the selection changed. `nil` changes
+    /// nothing, because the sidebar list sends it when the user clicks empty space.
     public func select(_ taskID: String?) {
         let leftOverview = showsDayOverview
         guard switchSelection(to: taskID) else { return }
         reloadHistory()
         if leftOverview { dayOverviewSelectionChanged() }
-    }
-
-    /// Selects the day overview or a task, as the sidebar list does. `nil` changes nothing, because the list sends it
-    /// when the user clicks empty space.
-    public func changeSelection(_ selection: TaskCatalogSelection?) {
-        switch selection {
-        case .dayOverview: selectDayOverview()
-        case .task(let taskID): select(taskID)
-        case nil: break
-        }
     }
 
     /// Shows the day overview instead of a task. The tab keeps the task it had, which the user returns to by
@@ -197,7 +180,6 @@ public final class TaskCatalogStore: ChangeGuardedStore {
     private func updateDerivedValues() {
         set(\.visibleTasks, tasks.filter { $0.archived == (tab == .archived) })
         set(\.selectedTask, tasks.first { $0.id == selectedTaskID })
-        set(\.selection, showsDayOverview ? .dayOverview : selectedTaskID.map(TaskCatalogSelection.task))
         set(\.isConfirmedEmpty, loaded && tasks.isEmpty)
     }
 }
