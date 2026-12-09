@@ -109,8 +109,15 @@ private func overviewDay(daysAgo: Int, _ parts: [OverviewPart]) -> DayOverviewDa
     }
     .sorted { $0.seconds != $1.seconds ? $0.seconds > $1.seconds : $0.taskName < $1.taskName }
     let total = segments.reduce(0) { $0 + $1.seconds }
+    // Tracked time counts overlapping parts once, as the core's does.
+    var trackedHours = 0.0
+    var coveredUntil = -Double.infinity
+    for part in parts {
+        trackedHours += max(0, part.end - max(part.start, coveredUntil))
+        coveredUntil = max(coveredUntil, part.end)
+    }
     return DayOverviewDay(
-        date: date, totalSeconds: total, trackedSeconds: total, untrackedSeconds: gaps.reduce(0) { $0 + $1.seconds },
+        date: date, totalSeconds: total, trackedSeconds: Int((trackedHours * hour).rounded()), untrackedSeconds: gaps.reduce(0) { $0 + $1.seconds },
         firstStart: segments.first?.start, lastEnd: segments.last?.end,
         axis: DayOverviewAxis(
             startHour: min(8, Int((parts.first?.start ?? 8).rounded(.down))),
