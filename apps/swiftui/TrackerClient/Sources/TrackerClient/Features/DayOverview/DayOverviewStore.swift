@@ -35,7 +35,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
     @ObservationIgnored private var shown = false
     /// Whether a load started for this connection. Until then, a loaded task list starts one.
     @ObservationIgnored private var loadStarted = false
-    @ObservationIgnored private var runningWorklog: WorklogItem?
     // The scheduler runs no callback after cancel(), so the callbacks need no staleness check.
     @ObservationIgnored private var minuteTimer: (any TrackerCancellation)?
     @ObservationIgnored private var midnightTimer: (any TrackerCancellation)?
@@ -143,10 +142,7 @@ public final class DayOverviewStore: ChangeGuardedStore {
     /// Takes in a loaded task list. Reloads the overview when the running worklog changed, when no load started yet
     /// for this connection, or when this task list ends a stale connection after a failed load. `TrackerSync` calls
     /// this after the tracking store took in the list.
-    func acceptTaskList(connectionWasStale: Bool) {
-        let active = tracking.active
-        let runningChanged = active != runningWorklog
-        runningWorklog = active
+    func acceptTaskList(runningChanged: Bool, connectionWasStale: Bool) {
         updateMinuteTimer()
         if runningChanged || !loadStarted || (connectionWasStale && error != nil) { load() }
     }
@@ -219,7 +215,7 @@ public final class DayOverviewStore: ChangeGuardedStore {
         if let worklogID = selectedWorklogID, day?.segments.contains(where: { $0.worklogId == worklogID }) != true {
             set(\.selectedWorklogID, nil)
         }
-        let index = day.flatMap { day in days.firstIndex { $0.date == day.date } }
+        let index = selectedIndex
         set(\.canSelectPreviousDay, index.map { $0 > 0 } ?? false)
         set(\.canSelectNextDay, index.map { $0 < days.count - 1 } ?? false)
         set(\.isTodaySelected, pinnedDate == nil)

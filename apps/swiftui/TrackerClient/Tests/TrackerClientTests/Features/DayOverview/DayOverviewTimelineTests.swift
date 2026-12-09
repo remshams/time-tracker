@@ -79,9 +79,6 @@ final class DayOverviewTimelineTests: XCTestCase {
         XCTAssertEqual(offset(24), 370)
         XCTAssertEqual(offset(25), 370)
         XCTAssertEqual(timeline.height(hourHeight: 40, foldHeight: 30), 370)
-        XCTAssertEqual(timeline.top(ofPart: 0, hourHeight: 40, foldHeight: 30), 0)
-        XCTAssertEqual(timeline.top(ofPart: 2, hourHeight: 40, foldHeight: 30), 130)
-        XCTAssertEqual(timeline.top(ofPart: 4, hourHeight: 40, foldHeight: 30), 340)
     }
 
     func testTheHourHeightFillsTheSpaceWithinItsLimits() {

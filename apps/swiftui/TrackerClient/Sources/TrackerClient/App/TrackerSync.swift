@@ -184,7 +184,8 @@ public final class TrackerSync {
             resources.catalog.value, previousActive: previousActive, active: tracking.active)
         dailyTotals.acceptTaskList(reportRequested: requestReport)
         history.acceptTaskList(historyMayHaveChanged: historyMayHaveChanged, connectionWasStale: connectionWasStale)
-        dayOverview.acceptTaskList(connectionWasStale: connectionWasStale)
+        dayOverview.acceptTaskList(
+            runningChanged: previousActive != tracking.active, connectionWasStale: connectionWasStale)
     }
 
     private func recordConnectionFailure(_ failure: Error) {

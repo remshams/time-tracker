@@ -109,16 +109,16 @@ final class DayOverviewFormatTests: XCTestCase {
             continuesAfter: true, worklog: ("2026-12-08T21:30:00.000Z", "2026-12-09T23:40:00.000Z"))
         let finished = segment("2026-12-09T08:27:00.000Z", "2026-12-09T09:12:00.000Z")
         let running = segment(
-            "2026-12-09T14:30:00.000Z", "2026-12-09T15:42:00.000Z", running: true, archived: true)
+            "2026-12-09T14:30:00.000Z", "2026-12-09T15:42:00.000Z", seconds: 60, running: true, archived: true)
 
         XCTAssertEqual(format.worklogRange(of: whole, on: week[6]), "Tue 22:30 – Thu 0:40")
         XCTAssertEqual(format.worklogRange(of: finished, on: week[6]), "9:27 – 10:12")
         XCTAssertEqual(format.worklogRange(of: running, on: week[6]), "15:30 – now")
         XCTAssertEqual(
-            format.spokenWorklog(whole, on: week[6], seconds: 94200),
+            format.spokenWorklog(whole, on: week[6]),
             "Code review, Tue 22:30 to Thu 0:40, 26 hours, 10 minutes")
         XCTAssertEqual(
-            format.spokenWorklog(running, on: week[6], seconds: 60),
+            format.spokenWorklog(running, on: week[6]),
             "Code review, 15:30 to now, 1 minute, running, archived task")
         XCTAssertEqual(format.worklogRange(of: segment("start", "end"), on: week[6]), "start – end")
     }
