@@ -4201,14 +4201,12 @@ async fn the_worklog_range_round_trips_with_archived_tasks_and_the_running_workl
     );
     assert_eq!(rows[1].task.id(), current.id());
     assert!(rows[1].worklog.is_active());
-    assert!(
-        client
-            .worklogs_in_range(at + Duration::seconds(20), at + Duration::seconds(20))
-            .await
-            .unwrap()
-            .iter()
-            .all(|row| row.worklog.is_active())
-    );
+    let from_the_switch = client
+        .worklogs_in_range(at + Duration::seconds(20), at + Duration::seconds(25))
+        .await
+        .unwrap();
+    assert_eq!(from_the_switch.len(), 1);
+    assert!(from_the_switch[0].worklog.is_active());
 }
 
 #[tokio::test]
