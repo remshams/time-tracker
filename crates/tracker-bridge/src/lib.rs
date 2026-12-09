@@ -4,6 +4,7 @@ mod backend;
 mod correction_preview;
 mod daily_notes;
 mod database;
+mod day_overview;
 mod ffi;
 mod inactive;
 mod lifecycle;
@@ -20,6 +21,7 @@ use reports::{ReportJson, ReportRowJson};
 pub use correction_preview::tt_bridge_preview_worklog_correction;
 pub use daily_notes::{tt_bridge_daily_notes, tt_bridge_save_daily_note_at};
 pub use database::tt_bridge_open_path;
+pub use day_overview::tt_bridge_day_overview;
 pub use ffi::tt_bridge_string_free;
 pub use inactive::{tt_bridge_archive_inactive_tasks_at, tt_bridge_preview_inactive_tasks_at};
 pub use lifecycle::{
@@ -110,6 +112,9 @@ mod split_tests;
 
 #[cfg(test)]
 mod daily_note_tests;
+
+#[cfg(test)]
+mod day_overview_tests;
 
 #[cfg(test)]
 mod deletion_tests;

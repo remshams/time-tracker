@@ -35,6 +35,7 @@ char *tt_bridge_delete_worklog(Bridge *bridge, const char *worklog_id, const cha
 char *tt_bridge_daily_notes(Bridge *bridge, const char *date);
 char *tt_bridge_save_daily_note_at(Bridge *bridge, const char *task_id, const char *date, const char *expected_text, const char *text, const char *occurred_at);
 char *tt_bridge_history(Bridge *bridge, const char *task_id, const char *cursor);
+char *tt_bridge_day_overview(Bridge *bridge, const char *time_zone, const char *now);
 
 /* Pure functions: they take a JSON request and need no open bridge. */
 char *tt_bridge_worklog_days(const char *request);
