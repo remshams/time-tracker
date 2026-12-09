@@ -176,7 +176,8 @@ class WorklogHistoryUITests: TrackerUITestCase {
     private func scrollHistoryUntilVisible(_ target: XCUIElement, upward: Bool = false) {
         let scroll = element("worklog-history.scroll")
         for _ in 0..<30 {
-            if target.exists && target.isHittable { return }
+            // An element that only peeks out at the edge counts as hittable, but a click at its center misses it.
+            if target.exists && target.isHittable && scroll.frame.contains(target.frame) { return }
             scroll.hover()
             scroll.scroll(byDeltaX: 0, deltaY: upward ? 450 : -450)
         }
