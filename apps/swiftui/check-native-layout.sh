@@ -12,6 +12,7 @@ trap 'rm -rf "$check_dir"' EXIT HUP INT TERM
 
 MACOSX_DEPLOYMENT_TARGET=27.0 xcrun swiftc -swift-version 5 -parse-as-library \
     "$app_dir/Sources/TimeTrackerSwiftUI/App/TrackerSplitLayout.swift" \
+    "$app_dir/Sources/TimeTrackerSwiftUI/Features/DayOverview/DayOverviewMetrics.swift" \
     "$app_dir/Tests/NativeLayout/PaneLayoutChecks.swift" \
     -framework AppKit -framework SwiftUI -o "$check_dir/check-native-layout"
 "$check_dir/check-native-layout"
