@@ -295,6 +295,7 @@ mod global_history;
 mod history;
 mod migrations;
 mod moves;
+mod range;
 mod reports;
 mod splits;
 mod tasks;
