@@ -1,9 +1,11 @@
+use tracker_application::TaskWorklog;
 use tracker_application::timestamps::canonical_worklog;
 use tracker_domain::{DailyNote, DailyNoteText, NoteDate};
-use tracker_protocol::{DailyNotesDto, SaveDailyNoteRequest};
+use tracker_protocol::{DailyNotesDto, SaveDailyNoteRequest, WorklogRangeDto};
 
 use super::daily_notes::{daily_note_result, decode_daily_notes};
 use super::error::map_write_error;
+use super::worklog_range::decode_worklog_range;
 use super::{
     ApplicationError, ApplicationFailureCategory, ArchiveInactiveTasksRequest,
     ClearActiveTaskOutcome, CreateTaskRequest, DateTime, DeleteWorklogRequest, GlobalWorklogCursor,
@@ -583,6 +585,34 @@ impl RemoteApplication {
             // which is what a server without daily notes answers.
             .map_err(|error| map_write_error(&error, None))?;
         decode_daily_notes(dto, date)
+    }
+
+    /// Every worklog that overlaps `[from, to)`, across all tasks, with its
+    /// task. The bounds are canonicalized to microseconds. The read leaves
+    /// the cached tasks and tracking as they are.
+    ///
+    /// A server without the range read answers with a bare 404, which is
+    /// reported as a server that needs an update.
+    pub async fn worklogs_in_range(
+        &mut self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> Result<Vec<TaskWorklog>, ApplicationError> {
+        let (from, to) = (canonical(from), canonical(to));
+        self.session
+            .ensure_version()
+            .await
+            .map_err(|error| map_application_error(&error, None))?;
+        let mut url = self.session.url("v1/state/worklog-range");
+        url.query_pairs_mut()
+            .append_pair("from", &from.to_rfc3339())
+            .append_pair("to", &to.to_rfc3339());
+        let dto: WorklogRangeDto = self
+            .session
+            .get(url)
+            .await
+            .map_err(|error| map_write_error(&error, None))?;
+        decode_worklog_range(dto, from, to)
     }
 
     /// Stores, replaces or deletes the task's note for the day while the

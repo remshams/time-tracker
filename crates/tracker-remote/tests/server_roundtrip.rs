@@ -4161,3 +4161,122 @@ async fn a_note_response_for_another_date_is_a_protocol_failure() {
         tracker_application::ApplicationFailureSource::RemoteProtocol
     );
 }
+
+#[tokio::test]
+async fn the_worklog_range_round_trips_with_archived_tasks_and_the_running_worklog() {
+    let directory = TempDir::new().unwrap();
+    let router =
+        tracker_server::router_for_database(&directory.path().join("range.sqlite3")).unwrap();
+    let server = StubServer::from_router(router);
+    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut client = connected(&server.endpoint()).await.unwrap();
+    let old = client.create_task(name("Old"), at).await.unwrap();
+    let current = client.create_task(name("Current"), at).await.unwrap();
+    client
+        .set_active_task(old.id(), at + Duration::seconds(10))
+        .await
+        .unwrap();
+    client
+        .set_active_task(current.id(), at + Duration::seconds(20))
+        .await
+        .unwrap();
+    let archived = client
+        .archive_task(old.id(), at + Duration::seconds(30))
+        .await
+        .unwrap();
+
+    let rows = client
+        .worklogs_in_range(
+            at + Duration::nanoseconds(15_000_000_500),
+            at + Duration::seconds(60),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].task, archived);
+    assert_eq!(
+        rows[0].worklog.times(),
+        WorklogTimes::new(at + Duration::seconds(10), Some(at + Duration::seconds(20)))
+    );
+    assert_eq!(rows[1].task.id(), current.id());
+    assert!(rows[1].worklog.is_active());
+    assert!(
+        client
+            .worklogs_in_range(at + Duration::seconds(20), at + Duration::seconds(20))
+            .await
+            .unwrap()
+            .iter()
+            .all(|row| row.worklog.is_active())
+    );
+}
+
+#[tokio::test]
+async fn a_server_without_the_worklog_range_reports_that_it_needs_an_update() {
+    let server = StubServer::from_router(healthy_router());
+    let mut client = RemoteApplication::connect(&server.endpoint())
+        .await
+        .unwrap();
+    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+
+    let error = client
+        .worklogs_in_range(at, at + Duration::seconds(60))
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        error.failure().message(),
+        tracker_remote::SERVER_UPDATE_REQUIRED
+    );
+}
+
+#[tokio::test]
+async fn an_unreachable_server_fails_the_worklog_range_as_unavailable() {
+    use tracker_application::ApplicationFailureSource;
+
+    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let mut client = RemoteApplication::disconnected("http://127.0.0.1:1/").unwrap();
+
+    let error = client
+        .worklogs_in_range(at, at + Duration::seconds(60))
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        error.failure().source(),
+        ApplicationFailureSource::RemoteUnavailable
+    );
+}
+
+#[tokio::test]
+async fn a_worklog_range_for_other_bounds_is_a_protocol_failure() {
+    use tracker_application::ApplicationFailureSource;
+    use tracker_protocol::WorklogRangeDto;
+
+    let server = StubServer::from_router(healthy_router().route(
+        "/v1/state/worklog-range",
+        get(|| async {
+            let at = DateTime::<Utc>::from_timestamp(1, 0).unwrap();
+            Json(WorklogRangeDto {
+                from: at,
+                to: at,
+                tasks: vec![],
+                worklogs: vec![],
+            })
+        }),
+    ));
+    let mut client = RemoteApplication::connect(&server.endpoint())
+        .await
+        .unwrap();
+    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+
+    let error = client
+        .worklogs_in_range(at, at + Duration::seconds(60))
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        error.failure().source(),
+        ApplicationFailureSource::RemoteProtocol
+    );
+}

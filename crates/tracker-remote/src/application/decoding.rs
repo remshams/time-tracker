@@ -172,11 +172,11 @@ pub(super) fn decode_history(
     })
 }
 
-fn app_decode_task(dto: TaskDto) -> Result<Task, ApplicationError> {
+pub(super) fn app_decode_task(dto: TaskDto) -> Result<Task, ApplicationError> {
     decode_task(dto).map_err(|error| protocol_failure(&error.to_string()))
 }
 
-fn app_decode_worklog(dto: WorklogDto) -> Result<Worklog, ApplicationError> {
+pub(super) fn app_decode_worklog(dto: WorklogDto) -> Result<Worklog, ApplicationError> {
     decode_worklog(dto).map_err(|error| protocol_failure(&error.to_string()))
 }
 

@@ -8,6 +8,7 @@ mod reports;
 mod session;
 mod tasks;
 mod tracking;
+mod worklog_range;
 mod worklogs;
 
 use std::{
@@ -96,6 +97,7 @@ impl InactiveTaskPreview {
 }
 
 pub use coordinator::RemoteApplication;
+pub use error::SERVER_UPDATE_REQUIRED;
 
 use reports::ReportsClient;
 use session::RemoteSession;
