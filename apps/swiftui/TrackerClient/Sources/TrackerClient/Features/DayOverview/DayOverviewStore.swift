@@ -103,6 +103,24 @@ public final class DayOverviewStore: ChangeGuardedStore {
         set(\.selectedWorklogID, worklogID)
     }
 
+    /// The selected worklog's part on the selected day. Its `worklog` carries the whole worklog's times, which the
+    /// worklog dialogs open with.
+    public var selectedSegment: DayOverviewSegment? {
+        guard let selectedWorklogID else { return nil }
+        return selectedDay?.segments.first { $0.worklogId == selectedWorklogID }
+    }
+
+    /// Selects the worklog `offset` places after the selected one on the selected day, in the timeline's order, and
+    /// stops at the first and the last. Without a selection, a step forward selects the first worklog and a step back
+    /// the last.
+    public func selectAdjacentWorklog(by offset: Int) {
+        guard let segments = selectedDay?.segments, !segments.isEmpty, offset != 0 else { return }
+        let index =
+            segments.firstIndex { $0.worklogId == selectedWorklogID }
+            .map { min(segments.count - 1, max(0, $0 + offset)) } ?? (offset > 0 ? 0 : segments.count - 1)
+        set(\.selectedWorklogID, segments[index].worklogId)
+    }
+
     /// Loads the overview again while it is shown, for example after a failed load or a worklog write.
     public func reload() { load() }
 

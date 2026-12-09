@@ -39,11 +39,16 @@ public final class WorklogDeletionStore {
 
     public var canSubmit: Bool { isPresented && !isSubmitting }
 
+    /// Opens a worklog from the shown history.
     public func open(worklogID: String) {
+        guard let worklog = history.worklogs.first(where: { $0.id == worklogID }) else { return }
+        open(worklog: worklog)
+    }
+
+    /// Opens `worklog` with the times the deletion expects, such as a worklog the day overview shows.
+    public func open(worklog: WorklogItem) {
         // Running worklogs cannot be deleted. Stop the timer first.
-        guard canOpen, let worklog = history.worklogs.first(where: { $0.id == worklogID }),
-            worklog.end != nil
-        else { return }
+        guard canOpen, worklog.end != nil else { return }
         original = worklog
         taskName = catalog.tasks.first(where: { $0.id == worklog.taskId })?.name ?? "Unknown task"
         error = nil

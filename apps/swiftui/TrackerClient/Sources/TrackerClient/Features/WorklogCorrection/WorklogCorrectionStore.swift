@@ -62,9 +62,16 @@ public final class WorklogCorrectionStore {
 
     public var timezone: TimeZone { calendar.timeZone }
 
+    /// Opens a worklog from the shown history, or the running one.
     public func open(worklogID: String, timezone: TimeZone = .current) {
-        guard canOpen, let worklog = history.worklog(withID: worklogID, tracking: tracking),
-            let start = parseTimestamp(worklog.start), worklog.end == nil || parseTimestamp(worklog.end) != nil
+        guard let worklog = history.worklog(withID: worklogID, tracking: tracking) else { return }
+        open(worklog: worklog, timezone: timezone)
+    }
+
+    /// Opens `worklog` with the times the correction expects, such as a worklog the day overview shows.
+    public func open(worklog: WorklogItem, timezone: TimeZone = .current) {
+        guard canOpen, let start = parseTimestamp(worklog.start),
+            worklog.end == nil || parseTimestamp(worklog.end) != nil
         else { return }
         original = worklog
         taskName = catalog.tasks.first { $0.id == worklog.taskId }?.name ?? "Unknown task"
