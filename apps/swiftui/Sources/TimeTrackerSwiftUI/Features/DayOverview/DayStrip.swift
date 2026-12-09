@@ -25,7 +25,6 @@ struct DayStrip: View {
 private enum ChipMetrics {
     static let height: CGFloat = 36
     static let compactHeight: CGFloat = 30
-    static let shareBar: CGFloat = 4
 }
 
 private struct DayChip: View {
@@ -67,8 +66,8 @@ private struct DayChip: View {
                 .lineLimit(1)
                 DayShareBar(day: day, longestSeconds: longestSeconds)
             }
-            .padding(.vertical, Spacing.xSmall + Spacing.xxSmall)
-            .padding(.horizontal, compact ? Spacing.xSmall + Spacing.xxSmall : Spacing.small)
+            .padding(.vertical, Spacing.xSmall)
+            .padding(.horizontal, compact ? Spacing.xSmall : Spacing.small)
             .frame(maxWidth: .infinity, minHeight: compact ? ChipMetrics.compactHeight : ChipMetrics.height)
             .background(shape.fill(isSelected ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear)))
             .overlay {
@@ -106,7 +105,7 @@ private struct DayShareBar: View {
                 .clipShape(Capsule())
             }
         }
-        .frame(height: ChipMetrics.shareBar)
+        .frame(height: DayOverviewMetrics.shareBar)
         .accessibilityHidden(true)
     }
 }
