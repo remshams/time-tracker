@@ -16,7 +16,7 @@ private func day(axis: (Int, Int), gaps: [DayOverviewGap] = []) -> DayOverviewDa
 
 @MainActor
 final class DayOverviewTimelineTests: XCTestCase {
-    func testTheQuietHoursOutsideTheAxisFoldIntoBands() {
+    func testTheQuietHoursOutsideTheAxisFoldIntoBands() async {
         let timeline = DayOverviewTimeline(day: day(axis: (8, 18)))
 
         XCTAssertEqual(
@@ -30,14 +30,14 @@ final class DayOverviewTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.labeledHours, Array(8...18))
     }
 
-    func testAnAxisFromMidnightToMidnightHasNoBands() {
+    func testAnAxisFromMidnightToMidnightHasNoBands() async {
         let timeline = DayOverviewTimeline(day: day(axis: (0, 24)))
 
         XCTAssertEqual(timeline.parts, [.hours(from: 0, to: 24)])
         XCTAssertEqual(timeline.foldCount, 0)
     }
 
-    func testLongUntrackedTimeFoldsAndShorterGapsKeepTheirScale() {
+    func testLongUntrackedTimeFoldsAndShorterGapsKeepTheirScale() async {
         let night = gap(0.75, 8.75)
         let lunch = gap(12, 13)
         let edge = gap(14, 17)
@@ -55,14 +55,14 @@ final class DayOverviewTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.labeledHours, [0, 1, 9, 10, 11, 12, 13, 14, 17, 18, 19])
     }
 
-    func testAGapJustUnderTheFoldLengthKeepsItsScale() {
+    func testAGapJustUnderTheFoldLengthKeepsItsScale() async {
         let timeline = DayOverviewTimeline(day: day(axis: (8, 18), gaps: [gap(10, 12.99)]))
 
         XCTAssertEqual(timeline.gaps.count, 1)
         XCTAssertEqual(timeline.foldCount, 2)
     }
 
-    func testOffsetsPlaceHoursToScaleAndInsideBandsInProportion() {
+    func testOffsetsPlaceHoursToScaleAndInsideBandsInProportion() async {
         let timeline = DayOverviewTimeline(day: day(axis: (8, 18), gaps: [gap(10, 14)]))
         // Parts: fold 0–8, hours 8–10.5, fold 10.5–13.5, hours 13.5–18, fold 18–24.
         let offset = { (hour: Double) in timeline.offset(ofHour: hour, hourHeight: 40, foldHeight: 30) }
@@ -81,7 +81,7 @@ final class DayOverviewTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.height(hourHeight: 40, foldHeight: 30), 370)
     }
 
-    func testTheHourHeightFillsTheSpaceWithinItsLimits() {
+    func testTheHourHeightFillsTheSpaceWithinItsLimits() async {
         let timeline = DayOverviewTimeline(day: day(axis: (8, 18)))
         let fitted = { (available: Double) in
             timeline.fittedHourHeight(available: available, foldHeight: 30, minimum: 40, maximum: 64)
@@ -93,7 +93,7 @@ final class DayOverviewTimelineTests: XCTestCase {
         XCTAssertEqual(fitted(2000), 64)
     }
 
-    func testTheHourHeightOfADayWithoutDrawnHoursStaysFinite() {
+    func testTheHourHeightOfADayWithoutDrawnHoursStaysFinite() async {
         let timeline = DayOverviewTimeline(day: day(axis: (8, 8)))
 
         XCTAssertEqual(timeline.fittedHourHeight(available: 100, foldHeight: 30, minimum: 10, maximum: 64), 40)
@@ -119,7 +119,7 @@ private func timeline(_ segments: [DayOverviewSegment]) -> DayOverviewTimeline {
 
 @MainActor
 final class DayOverviewTimelineLaneTests: XCTestCase {
-    func testOverlappingSegmentsShareTheWidthAndTheOthersKeepIt() {
+    func testOverlappingSegmentsShareTheWidthAndTheOthersKeepIt() async {
         let segments = [
             segment("a", 9, 11), segment("b", 9.5, 10), segment("c", 10, 10.5), segment("d", 10.25, 12),
             segment("e", 12, 13), segment("f", 14, 15),
@@ -135,7 +135,7 @@ final class DayOverviewTimelineLaneTests: XCTestCase {
         XCTAssertEqual(DayOverviewTimeline.Lane.fullWidth, DayOverviewTimeline.Lane(index: 0, count: 1))
     }
 
-    func testAShortBlockDrawnTallerThanItsTimeKeepsItsOwnColumn() {
+    func testAShortBlockDrawnTallerThanItsTimeKeepsItsOwnColumn() async {
         // Five minutes at 40 points an hour draw 3.3 points; the minimum height draws 18, into the next worklog.
         let segments = [segment("short", 9, 9 + 5.0 / 60), segment("next", 9 + 5.0 / 60, 10)]
         let drawn = timeline(segments).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
@@ -147,7 +147,7 @@ final class DayOverviewTimelineLaneTests: XCTestCase {
         XCTAssertEqual(segments.map { tall[$0.key]?.count }, [1, 1])
     }
 
-    func testABlockExactlyTheMinimumHeightKeepsTheWholeWidth() {
+    func testABlockExactlyTheMinimumHeightKeepsTheWholeWidth() async {
         // 27 minutes at 40 points an hour are 18 points, but after the 30-point fold the end lands a rounding error
         // above the start plus 18.
         let segments = [segment("a", 8, 8 + 27.0 / 60), segment("b", 8 + 27.0 / 60, 9)]

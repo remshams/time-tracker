@@ -38,37 +38,37 @@ private let week = dates.map { day($0) }
 
 @MainActor
 final class DayOverviewFormatTests: XCTestCase {
-    func testTheTitleNamesTodayYesterdayOrTheWeekday() {
+    func testTheTitleNamesTodayYesterdayOrTheWeekday() async {
         XCTAssertEqual(format.title(of: week[6], in: week), "Today")
         XCTAssertEqual(format.title(of: week[5], in: week), "Yesterday")
         XCTAssertEqual(format.title(of: week[4], in: week), "Monday")
         XCTAssertEqual(format.title(of: day("2026-11-30"), in: week), "Monday")
     }
 
-    func testTheSubtitleAddsTheWeekdayOnlyAfterARelativeTitle() {
+    func testTheSubtitleAddsTheWeekdayOnlyAfterARelativeTitle() async {
         XCTAssertEqual(format.subtitle(of: week[6], in: week), "Wednesday 9 December")
         XCTAssertEqual(format.subtitle(of: week[5], in: week), "Tuesday 8 December")
         XCTAssertEqual(format.subtitle(of: week[4], in: week), "7 December")
     }
 
-    func testAChipNamesItsWeekdayDayAndTotal() {
+    func testAChipNamesItsWeekdayDayAndTotal() async {
         XCTAssertEqual(format.weekday(of: week[6]), "Wed")
         XCTAssertEqual(format.dayOfMonth(of: week[6]), "9")
         XCTAssertEqual(format.spokenChip(week[6], seconds: 3660), "Wednesday 9 December, 1 hour, 1 minute")
         XCTAssertEqual(format.spokenChip(week[6], seconds: 0), "Wednesday 9 December, nothing tracked")
     }
 
-    func testAnUnreadableDateShowsAsItCame() {
+    func testAnUnreadableDateShowsAsItCame() async {
         XCTAssertEqual(format.weekday(of: day("someday")), "someday")
     }
 
-    func testHoursReadOnTheClock() {
+    func testHoursReadOnTheClock() async {
         XCTAssertEqual(format.hour(9), "9:00")
         XCTAssertEqual(format.hour(18), "18:00")
         XCTAssertEqual(format.hour(24), "0:00")
     }
 
-    func testARangeShowsTheTimesOfAFinishedPart() {
+    func testARangeShowsTheTimesOfAFinishedPart() async {
         let part = segment("2026-12-09T08:27:00.000Z", "2026-12-09T09:12:00.000Z")
 
         XCTAssertEqual(format.range(of: part, on: week[6]), "9:27 – 10:12")
@@ -76,7 +76,7 @@ final class DayOverviewFormatTests: XCTestCase {
             format.spokenSegment(part, on: week[6], seconds: 2700), "Code review, 9:27 to 10:12, 45 minutes")
     }
 
-    func testARunningPartEndsNow() {
+    func testARunningPartEndsNow() async {
         let part = segment("2026-12-09T14:30:00.000Z", "2026-12-09T15:42:00.000Z", running: true, archived: true)
 
         XCTAssertEqual(format.range(of: part, on: week[6]), "15:30 – now")
@@ -85,7 +85,7 @@ final class DayOverviewFormatTests: XCTestCase {
             "Code review, 15:30 to now, 1 minute, running, archived task")
     }
 
-    func testAPartAcrossMidnightNamesTheWorklogsStartOrTheNextDay() {
+    func testAPartAcrossMidnightNamesTheWorklogsStartOrTheNextDay() async {
         // The worklog started on Tuesday at 22:30 local time; its part on Wednesday starts at midnight.
         let morning = segment(
             "2026-12-08T23:00:00.000Z", "2026-12-08T23:40:00.000Z", offsetSeconds: 5400, continuesBefore: true,
@@ -102,7 +102,7 @@ final class DayOverviewFormatTests: XCTestCase {
             "Code review, 22:30 to next day, 1 hour, 30 minutes, continues the next day")
     }
 
-    func testTheInspectorShowsTheWholeWorklogWithTheWeekdayOfATimeOnAnotherDay() {
+    func testTheInspectorShowsTheWholeWorklogWithTheWeekdayOfATimeOnAnotherDay() async {
         // The worklog ran from Tuesday 22:30 to Thursday 0:40 local time; its part on Wednesday fills the day.
         let whole = segment(
             "2026-12-08T23:00:00.000Z", "2026-12-09T23:00:00.000Z", offsetSeconds: 5400, continuesBefore: true,
@@ -123,7 +123,7 @@ final class DayOverviewFormatTests: XCTestCase {
         XCTAssertEqual(format.worklogRange(of: segment("start", "end"), on: week[6]), "start – end")
     }
 
-    func testUnreadableTimesShowAsTheyCame() {
+    func testUnreadableTimesShowAsTheyCame() async {
         let part = segment("start", "end")
 
         XCTAssertEqual(format.range(of: part, on: week[6]), "start – end")
@@ -131,7 +131,7 @@ final class DayOverviewFormatTests: XCTestCase {
         XCTAssertEqual(format.lastEnd(of: day(lastEnd: "later")), "later")
     }
 
-    func testTheDayFactsNameTheFirstStartAndTheLastEnd() {
+    func testTheDayFactsNameTheFirstStartAndTheLastEnd() async {
         let finished = day(
             segments: [segment("2026-12-09T08:27:00.000Z", "2026-12-09T09:12:00.000Z")],
             lastEnd: "2026-12-09T17:05:00.000Z")
@@ -155,7 +155,7 @@ final class DayOverviewFormatTests: XCTestCase {
         XCTAssertEqual(format.lastEnd(of: day()), "–")
     }
 
-    func testGapsReadInHoursAndMinutes() {
+    func testGapsReadInHoursAndMinutes() async {
         XCTAssertEqual(format.gap(seconds: 2700), "45 min untracked")
         XCTAssertEqual(format.spokenGap(seconds: 2700), "45 minutes untracked")
         XCTAssertEqual(format.shortDuration(59), "0 min")
@@ -182,7 +182,7 @@ final class DayOverviewDurationsTests: XCTestCase {
             ])
     }
 
-    func testTheRunningPartTicksWithTheElapsedSeconds() {
+    func testTheRunningPartTicksWithTheElapsedSeconds() async {
         let durations = DayOverviewDurations(runningWorklogID: "w2", elapsedSeconds: 760)
 
         XCTAssertEqual(durations.seconds(of: running), 660)
@@ -193,7 +193,7 @@ final class DayOverviewDurationsTests: XCTestCase {
         XCTAssertEqual(durations.seconds(of: today.taskTotals[1], on: today), 2700)
     }
 
-    func testAPartKeepsItsReadSecondsWithoutTheElapsedTimeOfItsWorklog() {
+    func testAPartKeepsItsReadSecondsWithoutTheElapsedTimeOfItsWorklog() async {
         for durations in [
             DayOverviewDurations(runningWorklogID: "w2", elapsedSeconds: nil),
             DayOverviewDurations(runningWorklogID: "w9", elapsedSeconds: 760),
@@ -204,7 +204,7 @@ final class DayOverviewDurationsTests: XCTestCase {
         }
     }
 
-    func testAFinishedPartOfTheRunningWorklogKeepsItsSeconds() {
+    func testAFinishedPartOfTheRunningWorklogKeepsItsSeconds() async {
         let earlier = segment(
             "2026-12-08T22:00:00.000Z", "2026-12-08T23:00:00.000Z", worklogID: "w2", seconds: 3600,
             continuesAfter: true)
@@ -212,7 +212,7 @@ final class DayOverviewDurationsTests: XCTestCase {
         XCTAssertEqual(DayOverviewDurations(runningWorklogID: "w2", elapsedSeconds: 9000).seconds(of: earlier), 3600)
     }
 
-    func testTheInspectorCountsTheWholeWorklog() {
+    func testTheInspectorCountsTheWholeWorklog() async {
         let overnight = segment(
             "2026-12-08T23:00:00.000Z", "2026-12-08T23:40:00.000Z", seconds: 2400, offsetSeconds: 5400,
             continuesBefore: true, worklog: ("2026-12-08T21:30:00.000Z", "2026-12-08T23:40:00.500Z"))
@@ -230,7 +230,7 @@ final class DayOverviewDurationsTests: XCTestCase {
             stopped.worklogSeconds(of: running), 700, "A stopped worklog keeps the seconds of the last read.")
     }
 
-    func testTheRunningPartNeverGoesBelowZero() {
+    func testTheRunningPartNeverGoesBelowZero() async {
         XCTAssertEqual(DayOverviewDurations(runningWorklogID: "w2", elapsedSeconds: 50).seconds(of: running), 0)
     }
 }
