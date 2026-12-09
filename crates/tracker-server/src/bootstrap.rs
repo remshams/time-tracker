@@ -20,7 +20,7 @@ use tracker_storage::SqliteRepository;
 use crate::core::Core;
 use crate::daily_notes::{daily_notes, save_daily_note};
 use crate::reports::report;
-use crate::resources::{daily_overview, task_list_state};
+use crate::resources::{daily_overview, task_list_state, worklog_range};
 use crate::security::{reject_unexpected_host, tailscale_address_matches, validate_bind_address};
 use crate::tasks::{
     archive_inactive_tasks, change_task, create_task, preview_inactive_tasks, task, tasks,
@@ -61,6 +61,7 @@ pub fn router_for_database(path: &Path) -> Result<Router, Box<dyn Error + Send +
         .route("/v1/reports/task-totals", get(report))
         .route("/v1/state/task-list", get(task_list_state))
         .route("/v1/state/daily-overview", get(daily_overview))
+        .route("/v1/state/worklog-range", get(worklog_range))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .with_state(shared))
 }

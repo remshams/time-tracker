@@ -2328,3 +2328,77 @@ async fn daily_note_routes_reject_invalid_dates_ids_text_and_unknown_tasks() {
     );
     assert_eq!(daily_notes(&router, "2026-12-02").await["notes"], json!([]));
 }
+
+#[tokio::test]
+async fn the_worklog_range_returns_overlapping_worklogs_with_their_tasks_and_normalized_bounds() {
+    let directory = TempDir::new().unwrap();
+    let database = directory.path().join("range.db");
+    let outside = SqliteRepository::open(&database).unwrap();
+    let mut archived = Task::create(TaskId::generate(), TaskName::new("Old").unwrap(), at(0));
+    let running_task = Task::create(TaskId::generate(), TaskName::new("Now").unwrap(), at(0));
+    outside.create_task(archived.clone()).unwrap();
+    outside.create_task(running_task.clone()).unwrap();
+    let before = tracker_domain::Worklog::new(
+        tracker_domain::WorklogId::generate(),
+        archived.id(),
+        at(1),
+        Some(at(10)),
+    )
+    .unwrap();
+    let inside = tracker_domain::Worklog::new(
+        tracker_domain::WorklogId::generate(),
+        archived.id(),
+        at(12),
+        Some(at(15)),
+    )
+    .unwrap();
+    let running = tracker_domain::Worklog::begin(
+        tracker_domain::WorklogId::generate(),
+        running_task.id(),
+        at(20),
+    );
+    for worklog in [&before, &inside, &running] {
+        outside.insert_worklog(worklog).unwrap();
+    }
+    outside.archive_task(archived.id(), at(16)).unwrap();
+    archived.archive(at(16));
+    let router = tracker_server::router_for_database(&database).unwrap();
+
+    let uri =
+        "/v1/state/worklog-range?from=1970-01-01T01:00:10.0000009%2B01:00&to=1970-01-01T00:00:30Z";
+    let (status, body) = call(&router, Method::GET, uri, None).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let mut tasks = vec![
+        tracker_protocol::TaskDto::from(&archived),
+        tracker_protocol::TaskDto::from(&running_task),
+    ];
+    tasks.sort_by(|left, right| left.id.cmp(&right.id));
+    assert_eq!(
+        body,
+        json!({
+            "from": "1970-01-01T00:00:10Z",
+            "to": "1970-01-01T00:00:30Z",
+            "tasks": tasks,
+            "worklogs": [
+                tracker_protocol::WorklogDto::from(&inside),
+                tracker_protocol::WorklogDto::from(&running),
+            ],
+        })
+    );
+}
+
+#[tokio::test]
+async fn the_worklog_range_rejects_missing_or_unknown_bounds() {
+    let temp = TempDir::new().unwrap();
+    let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
+    for uri in [
+        "/v1/state/worklog-range?from=1970-01-01T00:00:10Z",
+        "/v1/state/worklog-range?from=1970-01-01T00:00:10Z&to=later",
+        "/v1/state/worklog-range?from=1970-01-01T00:00:10Z&to=1970-01-01T00:00:30Z&task_id=x",
+    ] {
+        let (status, body) = call(&router, Method::GET, uri, None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
+        assert_eq!(body["code"], "invalid_request");
+    }
+}
