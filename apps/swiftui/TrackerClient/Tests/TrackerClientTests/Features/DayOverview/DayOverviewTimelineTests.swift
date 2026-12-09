@@ -99,3 +99,36 @@ final class DayOverviewTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.fittedHourHeight(available: 100, foldHeight: 30, minimum: 10, maximum: 64), 40)
     }
 }
+
+private func segment(_ key: String, _ startHour: Double, _ endHour: Double) -> DayOverviewSegment {
+    DayOverviewSegment(
+        worklogId: key, key: "\(key)@2026-12-09", taskId: "t-\(key)", taskName: key, taskArchived: false,
+        start: "2026-12-09T00:00:00.000Z", end: "2026-12-09T00:00:00.000Z", worklogStart: "2026-12-09T00:00:00.000Z",
+        worklogEnd: "2026-12-09T00:00:00.000Z", startHour: startHour, endHour: endHour,
+        seconds: Int((endHour - startHour) * 3600), offsetSeconds: 0, continuesBefore: false, continuesAfter: false,
+        running: false)
+}
+
+@MainActor
+final class DayOverviewTimelineLaneTests: XCTestCase {
+    func testOverlappingSegmentsShareTheWidthAndTheOthersKeepIt() {
+        let segments = [
+            segment("a", 9, 11), segment("b", 9.5, 10), segment("c", 10, 10.5), segment("d", 10.25, 12),
+            segment("e", 12, 13), segment("f", 14, 15),
+        ]
+        let timeline = DayOverviewTimeline(
+            day: DayOverviewDay(
+                date: "2026-12-09", totalSeconds: 0, trackedSeconds: 0, untrackedSeconds: 0, firstStart: nil,
+                lastEnd: nil, axis: DayOverviewAxis(startHour: 8, endHour: 18), segments: segments, gaps: [],
+                taskTotals: []))
+        let lanes = segments.map { timeline.lane(of: $0) }
+
+        // a runs through b, c and d; b ends where c starts, so c takes b's column; d needs a third column.
+        XCTAssertEqual(
+            lanes.map(\.index), [0, 1, 1, 2, 0, 0], "e starts where the group ends, so it starts a new one.")
+        XCTAssertEqual(lanes.map(\.count), [3, 3, 3, 3, 1, 1])
+        XCTAssertEqual(
+            timeline.lane(of: segment("missing", 9, 10)), DayOverviewTimeline.Lane(index: 0, count: 1),
+            "A segment the day doesn't hold takes the whole width.")
+    }
+}

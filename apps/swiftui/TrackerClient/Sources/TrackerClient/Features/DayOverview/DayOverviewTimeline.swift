@@ -15,6 +15,15 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         case fold(from: Double, to: Double, untrackedSeconds: Int?)
     }
 
+    /// A segment's column among the segments it overlaps. Worklogs of different tasks may overlap (ADR 0052), so the
+    /// overlapping ones share the width side by side instead of covering each other.
+    public struct Lane: Equatable, Sendable {
+        /// The segment's column, 0 for the leftmost.
+        public let index: Int
+        /// How many columns its group of overlapping segments needs.
+        public let count: Int
+    }
+
     /// Untracked time this long folds, keeping `foldMargin` hours of it to scale on each side.
     static let foldedGapHours = 3.0
     static let foldMargin = 0.5
@@ -22,6 +31,8 @@ public struct DayOverviewTimeline: Equatable, Sendable {
     public let parts: [Part]
     /// The gaps drawn to scale with their length. The folded gaps show in their band instead.
     public let gaps: [DayOverviewGap]
+    /// Each segment's lane by its key.
+    let lanes: [String: Lane]
 
     public init(day: DayOverviewDay) {
         let start = Double(day.axis.startHour)
@@ -44,6 +55,12 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         if end < 24 { parts.append(.fold(from: end, to: 24, untrackedSeconds: nil)) }
         self.parts = parts
         self.gaps = gaps
+        lanes = Self.lanes(of: day.segments)
+    }
+
+    /// The segment's lane: its column and the number of columns beside it.
+    public func lane(of segment: DayOverviewSegment) -> Lane {
+        lanes[segment.key] ?? Lane(index: 0, count: 1)
     }
 
     /// The hours drawn to scale, without the folded ones.
@@ -95,6 +112,33 @@ public struct DayOverviewTimeline: Equatable, Sendable {
     public func fittedHourHeight(available: Double, foldHeight: Double, minimum: Double, maximum: Double) -> Double {
         let fitted = (available - Double(foldCount) * foldHeight) / max(1, drawnHours)
         return min(maximum, max(minimum, fitted.rounded(.down)))
+    }
+
+    /// Puts each segment, earliest first, into the leftmost column that is free at its start. Segments that overlap,
+    /// directly or through others, form a group whose segments all get the group's column count.
+    private static func lanes(of segments: [DayOverviewSegment]) -> [String: Lane] {
+        var lanes: [String: Lane] = [:]
+        var group: [(key: String, index: Int)] = []
+        var columnEnds: [Double] = []
+        var groupEnd = -Double.infinity
+        func closeGroup() {
+            for member in group { lanes[member.key] = Lane(index: member.index, count: columnEnds.count) }
+            group = []
+            columnEnds = []
+        }
+        for segment in segments {
+            if segment.startHour >= groupEnd { closeGroup() }
+            let index = columnEnds.firstIndex { $0 <= segment.startHour } ?? columnEnds.count
+            if index == columnEnds.count {
+                columnEnds.append(segment.endHour)
+            } else {
+                columnEnds[index] = segment.endHour
+            }
+            group.append((segment.key, index))
+            groupEnd = max(groupEnd, segment.endHour)
+        }
+        closeGroup()
+        return lanes
     }
 
     private static func height(of part: Part, hourHeight: Double, foldHeight: Double) -> Double {
