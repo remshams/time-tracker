@@ -61,7 +61,7 @@ private struct DayOverviewContent: View {
                     EmptyDay()
                 } else {
                     HStack(alignment: .top, spacing: 0) {
-                        DayTimeline(day: day, isToday: store.isTodaySelected, compact: compact)
+                        DayTimeline(day: day, compact: compact)
                         if !compact {
                             Divider()
                             Group {
