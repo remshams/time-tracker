@@ -34,6 +34,9 @@ public protocol TrackerClient: Sendable {
     func pauseTracking(worklogID: String, occurredAt: String) async throws -> TrackingPauseResult
     func resumeTracking(taskID: String, occurredAt: String) async throws -> TrackingCommandResult
     func history(taskID: String, cursor: String?) async throws -> HistoryPage
+    /// The last 7 local days of `timeZone`, an IANA name, at `now`. A server without this read fails with
+    /// `BridgeFailure.serverUpdateRequired`.
+    func dayOverview(timeZone: String, now: String) async throws -> DayOverview
 }
 
 public protocol TrackerClock {

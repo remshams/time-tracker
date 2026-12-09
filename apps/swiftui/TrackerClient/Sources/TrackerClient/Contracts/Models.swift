@@ -167,6 +167,9 @@ nonisolated public struct BridgeFailure: LocalizedError, Sendable {
         self.kind = kind
         self.uncertain = uncertain
     }
+
+    /// The kind of failure a server sends for a read it doesn't know yet. The rest of the app keeps working with it.
+    public static let serverUpdateRequired = "server_update_required"
 }
 
 nonisolated public struct TrackingPreferences: Codable, Equatable, Sendable {
