@@ -30,12 +30,14 @@ final class FakeClient: TrackerClient, ReportClient {
         case pause(worklog: String, at: String)
         case resume(task: String, at: String)
         case history(task: String, cursor: String?)
+        case dayOverview(timeZone: String, now: String)
         case report(settings: ConnectionSettings, start: String, end: String, now: String)
     }
 
     enum Reply {
         case taskList(TaskListResources)
         case history(HistoryPage)
+        case dayOverview(DayOverview)
         case tested
         case inactivePreview(InactiveTaskPreview)
         case archivedInactive(InactiveTaskArchiveResult)
@@ -91,6 +93,7 @@ final class FakeClient: TrackerClient, ReportClient {
             }
         }
         func succeed(_ page: HistoryPage) { complete(.success(.history(page))) }
+        func succeed(_ overview: DayOverview) { complete(.success(.dayOverview(overview))) }
         func succeed(_ report: TaskListTotalsRefresh) { complete(.success(.report(report))) }
         func paused(_ resources: TaskListResources, didStop: Bool = true) {
             publishAfterCommand(resources)
@@ -362,6 +365,13 @@ final class FakeClient: TrackerClient, ReportClient {
     func history(taskID: String, cursor: String?) async throws -> HistoryPage {
         guard case .history(let value) = try await perform(.history(task: taskID, cursor: cursor)) else {
             throw wrongReply("history", operation: .history(task: taskID, cursor: cursor))
+        }
+        return value
+    }
+    func dayOverview(timeZone: String, now: String) async throws -> DayOverview {
+        let operation = Operation.dayOverview(timeZone: timeZone, now: now)
+        guard case .dayOverview(let value) = try await perform(operation) else {
+            throw wrongReply("day overview", operation: operation)
         }
         return value
     }
