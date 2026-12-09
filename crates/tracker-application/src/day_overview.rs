@@ -18,22 +18,16 @@ use crate::worklog_days::{
 };
 
 /// How many local days the overview shows, today included.
-pub const OVERVIEW_DAYS: u64 = 7;
+const OVERVIEW_DAYS: u64 = 7;
 
 /// Untracked time shorter than this doesn't show as a gap.
-pub const SHORTEST_GAP_SECONDS: i64 = 60;
+const SHORTEST_GAP_SECONDS: i64 = 60;
 
 /// The hours the axis always covers, so a short day still reads as a working day.
 const WORKING_HOURS: HourAxis = HourAxis {
     start_hour: 8,
     end_hour: 18,
 };
-
-/// The overview's days, oldest first, with today last.
-#[derive(Debug, Clone, PartialEq)]
-pub struct DayOverview {
-    pub days: Vec<OverviewDay>,
-}
 
 /// One local day of the overview.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,8 +38,8 @@ pub struct OverviewDay {
     pub total_seconds: i64,
     /// Oldest start first; segments that start together keep the read order.
     pub segments: Vec<OverviewSegment>,
-    /// Untracked stretches of at least [`SHORTEST_GAP_SECONDS`] between the
-    /// first start and the last end, oldest first.
+    /// Untracked stretches of at least a minute between the first start and
+    /// the last end, oldest first.
     pub gaps: Vec<UntrackedGap>,
     /// Longest first, then by task name and ID.
     pub task_totals: Vec<TaskTotal>,
@@ -106,7 +100,7 @@ pub fn day_overview_range(
 }
 
 /// Builds the overview's days from the worklogs that
-/// [`day_overview_range`] selects.
+/// [`day_overview_range`] selects, oldest first, with today last.
 ///
 /// A running worklog ends at `now`. A worklog that crosses midnight has a
 /// segment on each day, and each day counts only its own part. Parts on days
@@ -115,7 +109,7 @@ pub fn day_overview(
     worklogs: &[TaskWorklog],
     timezone: Tz,
     now: DateTime<Utc>,
-) -> Result<DayOverview, LocalDateOutOfRange> {
+) -> Result<Vec<OverviewDay>, LocalDateOutOfRange> {
     let today = local_date(now, timezone)?;
     let times: Vec<(WorklogId, WorklogTimes)> = worklogs
         .iter()
@@ -138,8 +132,7 @@ pub fn day_overview(
                 .map_or_else(Vec::new, |index| grouped.swap_remove(index).segments);
             Ok(overview_day(date, segments, &tasks, timezone))
         })
-        .collect::<Result<_, _>>()
-        .map(|days| DayOverview { days })
+        .collect()
 }
 
 fn overview_day(

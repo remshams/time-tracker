@@ -17,8 +17,9 @@
 //! transaction. The task-list read model carries each task's latest
 //! worklog start as a per-task `MAX(start)` aggregate, without loading full
 //! worklogs. The range read returns every worklog that overlaps a half-open
-//! time range, across all tasks, with its task. Daily notes are keyed by task and local date and are written
-//! only while the stored text still matches the reviewed text.
+//! time range, across all tasks, with its task. Daily notes are keyed by task
+//! and local date and are written only while the stored text still matches
+//! the reviewed text.
 
 use chrono::{DateTime, Utc};
 use tracker_domain::{
