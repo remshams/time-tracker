@@ -120,8 +120,21 @@ public final class DayOverviewStore: ChangeGuardedStore {
         set(\.selectedWorklogID, segments[index].worklogId)
     }
 
-    /// Loads the overview again while it is shown, for example after a failed load or a worklog write.
-    public func reload() { load() }
+    /// Loads the overview again while it is shown, for example after a failed load or a worklog write. Before the
+    /// tracker confirmed a connection, it asks for the task list instead, which loads the overview once it arrives.
+    public func reload() {
+        if connection.confirmed {
+            load()
+        } else if shown {
+            connection.refresh()
+        }
+    }
+
+    /// Shows why the tracker can't be reached, so that an overview that never loaded doesn't stay blank. The next
+    /// successful load clears it. `TrackerSync` calls this when it records a connection failure.
+    func showConnectionFailure(_ message: String) {
+        set(\.error, message)
+    }
 
     /// Whether the Mac is awake and the sync has started. `TrackerSync` reports it.
     func setAwake(_ awake: Bool) {
