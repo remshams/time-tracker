@@ -44,6 +44,12 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   sum of its segments. All days share one hour axis. Owner:
   [worklog days](../../crates/tracker-application/src/worklog_days.rs)
   ([ADR 0049](adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)).
+- **Day overview**: the last seven local days of worklogs across all tasks,
+  archived ones included. Each day has its segments, the gaps of at least a
+  minute between them, totals per task, its own hour axis of at least 08:00
+  to 18:00, and tracked and untracked time. Owner:
+  [day overview](../../crates/tracker-application/src/day_overview.rs)
+  ([ADR 0052](adr/0052-compute-the-whole-day-overview-in-the-rust-core.md)).
 - **Report**: task totals for an interval. Running work is clipped at an explicit
   cutoff and archived tasks stay included. Owner:
   [report use cases](../../crates/tracker-application/src/service/reports.rs).
@@ -216,10 +222,14 @@ such as `Features/WorklogCorrection` in both targets.
   It groups worklogs into local days and checks worklog corrections with one
   function that the write, `tt-cli` and the correction preview share
   ([ADR 0049](adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)).
+  It reads every worklog of a time range with its task and builds the day
+  overview from them
+  ([ADR 0052](adr/0052-compute-the-whole-day-overview-in-the-rust-core.md)).
 - [tracker-storage](../../crates/tracker-storage/src/sqlite/mod.rs):
   `SqliteRepository` implements the repository contract with database paths,
   [migrations](../../crates/tracker-storage/src/migrate.rs), coherent reads and
   transactional writes. Constraints and triggers also guard direct SQL writes.
+  The range read joins worklogs and their tasks in one query.
 - [tracker-protocol](../../crates/tracker-protocol/src/lib.rs): protocol 6 JSON
   requests, resource reads and command receipts, and `parse_worklog_cursor`, the
   one cursor validation rule. No HTTP client, server or database
@@ -234,10 +244,10 @@ such as `Features/WorklogCorrection` in both targets.
   responses before publishing them and recovers after failed writes
   ([ADR 0018](adr/0018-compose-resource-state-in-client-workflows.md)). A write
   that gets a 404 without an error body reports that the server needs an update,
-  and so does a daily notes read. Splits are validated locally before they are
+  and so do the daily notes and worklog range reads. Splits are validated locally before they are
   sent.
 - [tracker-client](../../crates/tracker-client/src/lib.rs): the `TrackerBackend`
-  enum, which dispatches task, tracking, history, report, archive and daily note
+  enum, which dispatches task, tracking, history, worklog range, report, archive and daily note
   operations to the local application or `RemoteApplication`.
 - [tracker-tui](../../apps/tui/src/app.rs): the `tt` client. One event loop
   handles input, redraw ticks and request completions; a monotonic clock drives
@@ -261,6 +271,10 @@ such as `Features/WorklogCorrection` in both targets.
   ([ADR 0048](adr/0048-let-the-server-refuse-stale-writes.md)).
   `tt_bridge_worklog_days` and `tt_bridge_preview_worklog_correction` take a
   JSON request and need no open bridge.
+  `tt_bridge_day_overview` reads the last seven local days for a time zone and
+  returns the day overview, with task names on segments and totals; an older
+  server makes it fail with the kind `server_update_required`
+  ([ADR 0052](adr/0052-compute-the-whole-day-overview-in-the-rust-core.md)).
 - [TrackerClient](../../apps/swiftui/TrackerClient/Sources/TrackerClient/App/TrackerFeatures.swift):
   feature state, `TrackerFeatures` and `TrackerSync` behind injected client,
   report, clock, scheduler and settings interfaces. Each action sends its request right away; each feature
@@ -504,6 +518,43 @@ sequenceDiagram
     Tui-->>User: list on the next redraw tick
 ```
 
+```mermaid
+---
+title: Loading the day overview through the bridge in remote mode
+---
+sequenceDiagram
+    actor User
+    participant App as Desktop app
+    participant Bridge as tracker-bridge
+    participant Application as tracker-application
+    participant Remote as tracker-remote
+    participant Server as tracker-server
+    participant Storage as tracker-storage
+    User->>App: opens the day overview
+    App->>Bridge: tt_bridge_day_overview, time zone and now
+    Bridge->>Application: day_overview_range
+    Application-->>Bridge: start of the oldest day to tomorrow
+    Bridge->>Remote: worklogs in range through TrackerBackend
+    Remote->>Server: GET /v1/state/worklog-range
+    alt the server has no range route
+        Server--xRemote: bare 404
+        Remote--xApp: server_update_required
+    else route exists
+        Server->>Storage: worklogs and tasks, one query
+        Storage-->>Server: rows by start
+        Server-->>Remote: bounds, tasks and worklogs
+        Remote-->>Bridge: worklogs with their tasks
+        Bridge->>Application: day_overview
+        Application-->>Bridge: seven days
+        Bridge-->>App: days as JSON
+    end
+```
+
+The server lane also covers `tracker-application`, which passes the read to
+storage under the operation lock. In local mode `TrackerBackend` reads the
+same rows from `tracker-storage` without HTTP. The bridge computes the days
+where the time zone is known, because the server never learns it.
+
 ## Revisions and concurrency
 
 The server keeps no global revision. Guarded writes carry the values the caller reviewed,
@@ -540,6 +591,8 @@ execution ([ADR 0031](adr/0031-remove-server-revisions-from-writes-and-reads.md)
 
 **Coherent reads.** `/v1/state/task-list` and `/v1/state/daily-overview` read
 tasks, tracking and totals in one SQLite transaction under the operation lock.
+`/v1/state/worklog-range` reads the worklogs of a range with their tasks in
+one query.
 Separate task, tracking, history and report reads stay independent.
 
 **History counters.** SQLite triggers update the counters inside the worklog
