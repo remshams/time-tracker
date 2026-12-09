@@ -47,7 +47,9 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
 - **Day overview**: the last seven local days of worklogs across all tasks,
   archived ones included. Each day has its segments, the gaps of at least a
   minute between them, totals per task, its own hour axis of at least 08:00
-  to 18:00, and tracked and untracked time. Owner:
+  to 18:00, and tracked and untracked time. Not the same as the daily
+  overview read `/v1/state/daily-overview`, which returns tasks, tracking and
+  today's totals. Owner:
   [day overview](../../crates/tracker-application/src/day_overview.rs)
   ([ADR 0052](adr/0052-compute-the-whole-day-overview-in-the-rust-core.md)).
 - **Report**: task totals for an interval. Running work is clipped at an explicit
@@ -538,7 +540,8 @@ sequenceDiagram
     Remote->>Server: GET /v1/state/worklog-range
     alt the server has no range route
         Server--xRemote: bare 404
-        Remote--xApp: server_update_required
+        Remote--xBridge: server needs an update
+        Bridge--xApp: kind server_update_required
     else route exists
         Server->>Storage: worklogs and tasks, one query
         Storage-->>Server: rows by start
@@ -552,8 +555,9 @@ sequenceDiagram
 
 The server lane also covers `tracker-application`, which passes the read to
 storage under the operation lock. In local mode `TrackerBackend` reads the
-same rows from `tracker-storage` without HTTP. The bridge computes the days
-where the time zone is known, because the server never learns it.
+same rows from `tracker-storage` without HTTP. The bridge asks
+`tracker-application` for the days on the client, where the time zone is
+known, because the server never learns it.
 
 ## Revisions and concurrency
 
