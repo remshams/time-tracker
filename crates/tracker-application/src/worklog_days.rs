@@ -192,14 +192,17 @@ fn worklog_segments(
 }
 
 /// The first instant after `date`, skipping a date the time zone left out.
-fn next_day_start(timezone: Tz, date: NaiveDate) -> Option<DateTime<Utc>> {
+pub(crate) fn next_day_start(timezone: Tz, date: NaiveDate) -> Option<DateTime<Utc>> {
     let next = date.succ_opt()?;
     day_start(timezone, next)
         .ok()
         .or_else(|| day_start(timezone, next.succ_opt()?).ok())
 }
 
-fn local_date(at: DateTime<Utc>, timezone: Tz) -> Result<NaiveDate, LocalDateOutOfRange> {
+pub(crate) fn local_date(
+    at: DateTime<Utc>,
+    timezone: Tz,
+) -> Result<NaiveDate, LocalDateOutOfRange> {
     let offset = timezone.offset_from_utc_datetime(&at.naive_utc()).fix();
     at.naive_utc()
         .checked_add_offset(offset)
@@ -208,7 +211,7 @@ fn local_date(at: DateTime<Utc>, timezone: Tz) -> Result<NaiveDate, LocalDateOut
 }
 
 /// The wall-clock hours of `at` on `date`; an instant on a later date is 24.
-fn wall_clock_hours(at: DateTime<Utc>, date: NaiveDate, timezone: Tz) -> f64 {
+pub(crate) fn wall_clock_hours(at: DateTime<Utc>, date: NaiveDate, timezone: Tz) -> f64 {
     let local = at.with_timezone(&timezone).naive_local();
     if local.date() > date {
         return 24.0;
