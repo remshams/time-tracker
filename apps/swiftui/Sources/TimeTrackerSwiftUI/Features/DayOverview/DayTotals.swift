@@ -168,6 +168,7 @@ struct CompactTaskTotals: View {
         } action: {
             visibleWidth = $0
         }
+        .accessibilityIdentifier("day-overview.compact-totals")
     }
 }
 
