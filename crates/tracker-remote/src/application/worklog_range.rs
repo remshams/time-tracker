@@ -1,18 +1,18 @@
 //! Worklog range responses checked against the request that produced them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use tracker_application::TaskWorklog;
-use tracker_domain::{Task, TaskId};
+use tracker_domain::{Task, TaskId, WorklogId};
 use tracker_protocol::WorklogRangeDto;
 
 use super::decoding::{app_decode_task, app_decode_worklog};
 use super::{ApplicationError, protocol_failure};
 
 /// Decodes the worklogs of a range and requires them to answer the request:
-/// the echoed bounds match, each task appears once, and every worklog has
-/// its task and overlaps the range.
+/// the echoed bounds match, each task and each worklog appears once, and
+/// every worklog has its task and overlaps the range.
 pub(super) fn decode_worklog_range(
     dto: WorklogRangeDto,
     from: DateTime<Utc>,
@@ -28,10 +28,14 @@ pub(super) fn decode_worklog_range(
             return Err(protocol_failure("duplicate task in worklog range"));
         }
     }
+    let mut worklog_ids: HashSet<WorklogId> = HashSet::new();
     dto.worklogs
         .into_iter()
         .map(|worklog| {
             let worklog = app_decode_worklog(worklog)?;
+            if !worklog_ids.insert(worklog.id()) {
+                return Err(protocol_failure("duplicate worklog in worklog range"));
+            }
             if worklog.start() >= to || worklog.end().is_some_and(|end| end <= from) {
                 return Err(protocol_failure("worklog outside the range"));
             }
@@ -49,7 +53,7 @@ pub(super) fn decode_worklog_range(
 #[cfg(test)]
 mod tests {
     use tracker_application::ApplicationFailureSource;
-    use tracker_domain::{TaskName, Worklog, WorklogId};
+    use tracker_domain::{TaskName, Worklog};
     use tracker_protocol::{TaskDto, WorklogDto};
 
     use super::*;
@@ -119,6 +123,10 @@ mod tests {
         assert_protocol(
             range(&[&review, &review], &[&inside]),
             "duplicate task in worklog range",
+        );
+        assert_protocol(
+            range(&[&review], &[&inside, &inside]),
+            "duplicate worklog in worklog range",
         );
         assert_protocol(range(&[], &[&inside]), "worklog range misses a task");
         for outside in [
