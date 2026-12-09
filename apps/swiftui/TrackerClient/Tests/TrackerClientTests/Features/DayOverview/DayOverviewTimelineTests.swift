@@ -146,4 +146,17 @@ final class DayOverviewTimelineLaneTests: XCTestCase {
         let tall = timeline(segments).lanes(hourHeight: 240, foldHeight: 30, minimumHeight: 18)
         XCTAssertEqual(segments.map { tall[$0.key]?.count }, [1, 1])
     }
+
+    func testABlockExactlyTheMinimumHeightKeepsTheWholeWidth() {
+        // 27 minutes at 40 points an hour are 18 points, but after the 30-point fold the end lands a rounding error
+        // above the start plus 18.
+        let segments = [segment("a", 8, 8 + 27.0 / 60), segment("b", 8 + 27.0 / 60, 9)]
+        let lanes = timeline(segments).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
+        XCTAssertEqual(segments.map { lanes[$0.key]?.count }, [1, 1])
+
+        // Blocks that overlap by a whole point still share the width.
+        let overlapping = [segment("a", 8, 8 + 27.0 / 60), segment("b", 8 + 25.5 / 60, 9)]
+        let shared = timeline(overlapping).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
+        XCTAssertEqual(overlapping.map { shared[$0.key]?.count }, [2, 2])
+    }
 }

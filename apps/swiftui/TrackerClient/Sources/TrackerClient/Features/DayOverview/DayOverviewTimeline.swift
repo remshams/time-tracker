@@ -30,6 +30,9 @@ public struct DayOverviewTimeline: Equatable, Sendable {
     /// Untracked time this long folds, keeping `foldMargin` hours of it to scale on each side.
     static let foldedGapHours = 3.0
     static let foldMargin = 0.5
+    /// Blocks that overlap by less than this many points don't share the width. A block exactly the minimum height
+    /// otherwise reaches a rounding error into the next one.
+    static let laneTolerance = 0.5
 
     public let parts: [Part]
     /// The gaps drawn to scale with their length. The folded gaps show in their band instead.
@@ -132,8 +135,8 @@ public struct DayOverviewTimeline: Equatable, Sendable {
             let top = offset(ofHour: segment.startHour, hourHeight: hourHeight, foldHeight: foldHeight)
             let bottom = max(
                 offset(ofHour: segment.endHour, hourHeight: hourHeight, foldHeight: foldHeight), top + minimumHeight)
-            if top >= groupBottom { closeGroup() }
-            let index = columnBottoms.firstIndex { $0 <= top } ?? columnBottoms.count
+            if top + Self.laneTolerance >= groupBottom { closeGroup() }
+            let index = columnBottoms.firstIndex { $0 <= top + Self.laneTolerance } ?? columnBottoms.count
             if index == columnBottoms.count {
                 columnBottoms.append(bottom)
             } else {
