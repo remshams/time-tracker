@@ -1,3 +1,4 @@
+use chrono::Duration;
 use chrono_tz::Europe::Berlin;
 use tracker_domain::{TaskId, TaskName, Worklog};
 
@@ -121,6 +122,18 @@ fn a_range_or_overview_past_the_supported_dates_is_an_error() {
     );
     assert_eq!(
         day_overview(&[], chrono_tz::UTC, first),
+        Err(LocalDateOutOfRange)
+    );
+}
+
+#[test]
+fn the_overview_reaches_back_six_days_from_today() {
+    // Six days after the first supported date, the oldest day is that date.
+    let now = DateTime::<Utc>::MIN_UTC + Duration::days(6);
+    let result = day_overview(&[], chrono_tz::UTC, now).unwrap();
+    assert_eq!(result[0].date, NaiveDate::MIN);
+    assert_eq!(
+        day_overview(&[], chrono_tz::UTC, now - Duration::days(1)),
         Err(LocalDateOutOfRange)
     );
 }
