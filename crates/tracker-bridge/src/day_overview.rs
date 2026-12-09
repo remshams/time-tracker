@@ -4,8 +4,7 @@ use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use serde::Serialize;
 use tracker_application::day_overview::{
-    DayOverview, OverviewDay, OverviewSegment, TaskTotal, UntrackedGap, day_overview,
-    day_overview_range,
+    OverviewDay, OverviewSegment, TaskTotal, UntrackedGap, day_overview, day_overview_range,
 };
 use tracker_application::{ApplicationError, ApplicationFailureSource};
 use tracker_domain::Task;
@@ -84,9 +83,9 @@ impl From<&Task> for TaskRefJson {
     }
 }
 
-fn overview_json(overview: DayOverview) -> OverviewJson {
+fn overview_json(days: Vec<OverviewDay>) -> OverviewJson {
     OverviewJson {
-        days: overview.days.iter().map(day_json).collect(),
+        days: days.iter().map(day_json).collect(),
     }
 }
 
