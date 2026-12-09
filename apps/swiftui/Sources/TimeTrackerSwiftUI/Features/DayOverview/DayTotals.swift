@@ -138,6 +138,9 @@ struct CompactTaskTotals: View {
                 HStack(spacing: Spacing.xSmall) {
                     Circle().fill(color).frame(width: IconSize.marker, height: IconSize.marker)
                     Text(total.taskName).lineLimit(1).truncationMode(.tail)
+                    if total.taskArchived {
+                        Text("archived").foregroundStyle(.secondary).fixedSize()
+                    }
                     Text(DurationText(seconds: seconds).hoursAndMinutes)
                         .monospacedDigit()
                         .fontWeight(.semibold)
@@ -147,7 +150,9 @@ struct CompactTaskTotals: View {
                 .font(TextRole.caption)
                 .help("\(total.taskName), \(format.shortDuration(seconds))")
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(total.taskName), \(spokenDuration(seconds))")
+                .accessibilityLabel(
+                    "\(total.taskName)\(total.taskArchived ? ", archived task" : ""), \(spokenDuration(seconds))"
+                )
                 .accessibilityIdentifier("day-overview.task-total.\(total.taskId)")
             }
             Spacer(minLength: 0)
