@@ -47,14 +47,14 @@ public struct DayOverviewTimeline: Equatable, Sendable {
     }
 
     /// The hours drawn to scale, without the folded ones.
-    public var drawnHours: Double {
+    var drawnHours: Double {
         parts.reduce(0) { sum, part in
             guard case .hours(let from, let to) = part else { return sum }
             return sum + to - from
         }
     }
 
-    public var foldCount: Int {
+    var foldCount: Int {
         parts.count { if case .fold = $0 { true } else { false } }
     }
 
@@ -71,11 +71,6 @@ public struct DayOverviewTimeline: Equatable, Sendable {
     /// The timeline's height with `hourHeight` points per hour and `foldHeight` points per band.
     public func height(hourHeight: Double, foldHeight: Double) -> Double {
         parts.reduce(0) { $0 + Self.height(of: $1, hourHeight: hourHeight, foldHeight: foldHeight) }
-    }
-
-    /// The distance from the top of the timeline to the top of the part at `index`.
-    public func top(ofPart index: Int, hourHeight: Double, foldHeight: Double) -> Double {
-        parts.prefix(index).reduce(0) { $0 + Self.height(of: $1, hourHeight: hourHeight, foldHeight: foldHeight) }
     }
 
     /// The distance from the top of the timeline to the wall-clock hour `hour`. An hour inside a band sits in it in

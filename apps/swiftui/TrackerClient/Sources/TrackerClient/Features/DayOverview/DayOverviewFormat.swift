@@ -7,8 +7,8 @@ public struct DayOverviewFormat {
     let locale: Locale
 
     /// Formats in the calendar the overview loads its days with.
-    public init(store: DayOverviewStore, locale: Locale = .autoupdatingCurrent) {
-        self.init(calendar: store.calendar, locale: locale)
+    public init(store: DayOverviewStore) {
+        self.init(calendar: store.calendar, locale: .autoupdatingCurrent)
     }
 
     init(calendar: Calendar, locale: Locale) {
@@ -76,12 +76,13 @@ public struct DayOverviewFormat {
     }
 
     /// The selected worklog for VoiceOver: its task, its whole times and duration, and whether it runs or belongs to an
-    /// archived task.
-    public func spokenWorklog(_ segment: DayOverviewSegment, on day: DayOverviewDay, seconds: Int) -> String {
+    /// archived task. A running worklog reads its seconds at the last read, so VoiceOver doesn't announce a new label
+    /// every second.
+    public func spokenWorklog(_ segment: DayOverviewSegment, on day: DayOverviewDay) -> String {
         var parts = [
             segment.taskName,
             "\(worklogTime(segment.worklogStart, on: day)) to \(worklogEnd(of: segment, on: day))",
-            spokenDuration(seconds),
+            spokenDuration(DayOverviewDurations.atLastRead.worklogSeconds(of: segment)),
         ]
         if segment.worklogEnd == nil { parts.append("running") }
         if segment.taskArchived { parts.append("archived task") }
@@ -183,6 +184,11 @@ public struct DayOverviewDurations: Equatable, Sendable {
     /// second while a worklog runs.
     public init(tracking: TrackingStore) {
         self.init(runningWorklogID: tracking.active?.id, elapsedSeconds: tracking.elapsedSeconds)
+    }
+
+    /// Ticks only when `ticking`, so a view that shows no running part doesn't observe the clock.
+    public init(tracking: TrackingStore, ticking: Bool) {
+        self = ticking ? DayOverviewDurations(tracking: tracking) : .atLastRead
     }
 
     /// Durations that don't tick: each running part keeps the seconds of the last read. Reading this from a view body
