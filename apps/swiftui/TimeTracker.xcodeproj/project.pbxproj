@@ -117,6 +117,7 @@
 		000000000000000D0A0E002B /* DayStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E002A /* DayStrip.swift */; };
 		000000000000000D0A0E003B /* DayTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E003A /* DayTimeline.swift */; };
 		000000000000000D0A0E004B /* DayTotals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E004A /* DayTotals.swift */; };
+		000000000000000D0A0F001B /* DayOverviewUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0F001A /* DayOverviewUITests.swift */; };
 		000000000000000D0A0E005B /* DayOverviewMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E005A /* DayOverviewMetrics.swift */; };
 /* End PBXBuildFile section */
 
@@ -246,6 +247,7 @@
 		000000000000000D0A0E002A /* DayStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayStrip.swift; sourceTree = "<group>"; };
 		000000000000000D0A0E003A /* DayTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayTimeline.swift; sourceTree = "<group>"; };
 		000000000000000D0A0E004A /* DayTotals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayTotals.swift; sourceTree = "<group>"; };
+		000000000000000D0A0F001A /* DayOverviewUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOverviewUITests.swift; sourceTree = "<group>"; };
 		000000000000000D0A0E005A /* DayOverviewMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOverviewMetrics.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -649,6 +651,7 @@
 		FB94E50C07B4590A4CEAD993 /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				D0A0F00000000000000000F0 /* DayOverview */,
 				DC55BFE556955E2F1687345B /* BulkTaskArchiving */,
 				69D830FC97CB3ADDD66310C0 /* Connection */,
 				B253BC0F74ACC88A3D9DA511 /* DailyTotals */,
@@ -859,6 +862,14 @@
 			path = DayOverview;
 			sourceTree = "<group>";
 		};
+		D0A0F00000000000000000F0 /* DayOverview */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000D0A0F001A /* DayOverviewUITests.swift */,
+			);
+			path = DayOverview;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -1057,6 +1068,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				000000000000000D0A0F001B /* DayOverviewUITests.swift in Sources */,
 				4D50977E08157471786035FA /* QuickTrackUITests.swift in Sources */,
 				0832BFE9F3604EABDB3A63CA /* WriteIntentAssertions.swift in Sources */,
 				22E7B3EB13B43650ABE84A7B /* ConnectionUITestSupport.swift in Sources */,
