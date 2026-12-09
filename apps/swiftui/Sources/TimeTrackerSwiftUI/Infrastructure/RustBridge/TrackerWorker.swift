@@ -244,6 +244,12 @@ nonisolated private final class RustBridge {
         }
     }
 
+    func dayOverview(timeZone: String, now: String) throws -> DayOverview {
+        try timeZone.withCString { timeZone in
+            try now.withCString { now in try decode(tt_bridge_day_overview(handle, timeZone, now)) }
+        }
+    }
+
     func moveCandidates(sourceTaskID: String, query: String) throws -> [WorklogMoveCandidate] {
         guard !query.utf8.contains(0) else {
             throw BridgeFailure(message: "Move search queries must not contain null characters.")
@@ -460,6 +466,10 @@ nonisolated final class TrackerWorker: TrackerClient, ReportClient, @unchecked S
 
     func history(taskID: String, cursor: String?) async throws -> HistoryPage {
         try await perform { try $0.currentBridge().history(taskID: taskID, cursor: cursor) }
+    }
+
+    func dayOverview(timeZone: String, now: String) async throws -> DayOverview {
+        try await perform { try $0.currentBridge().dayOverview(timeZone: timeZone, now: now) }
     }
 
     func moveCandidates(sourceTaskID: String, query: String) async throws -> [WorklogMoveCandidate] {
