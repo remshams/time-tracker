@@ -60,10 +60,7 @@ public final class TaskCatalogStore: ChangeGuardedStore {
     /// Selects `taskID`, leaves the day overview, and reloads the history when the selection changed. `nil` changes
     /// nothing, because the sidebar list sends it when the user clicks empty space.
     public func select(_ taskID: String?) {
-        let leftOverview = showsDayOverview
-        guard switchSelection(to: taskID) else { return }
-        reloadHistory()
-        if leftOverview { dayOverviewSelectionChanged() }
+        if switchSelection(to: taskID) { reloadHistory() }
     }
 
     /// Shows the day overview instead of a task. The tab keeps the task it had, which the user returns to by
@@ -89,11 +86,9 @@ public final class TaskCatalogStore: ChangeGuardedStore {
     /// decides the tab, and that tab restores its remembered selection or its first task.
     func showTask(_ created: TaskItem) {
         let confirmed = tasks.first { $0.id == created.id } ?? created
-        let leftOverview = showsDayOverview
         let changedTab = switchTab(to: confirmed.archived ? .archived : .active)
         let changedSelection = switchSelection(to: created.id)
         if changedTab || changedSelection { reloadHistory() }
-        if leftOverview && changedSelection { dayOverviewSelectionChanged() }
     }
 
     /// Changes the tab without loading the history. Returns whether the tab changed. The day overview stays selected,
@@ -115,10 +110,12 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         guard let taskID, matchingTaskID(taskID, in: tab) != nil, showsDayOverview || selectedTaskID != taskID else {
             return false
         }
+        let leftOverview = showsDayOverview
         set(\.showsDayOverview, false)
         selectedTaskID = taskID
         rememberSelection()
         updateDerivedValues()
+        if leftOverview { dayOverviewSelectionChanged() }
         return true
     }
 
