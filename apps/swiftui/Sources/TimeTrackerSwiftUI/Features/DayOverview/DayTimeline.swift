@@ -186,6 +186,9 @@ private struct DayTimelineCanvas: View {
     }
 }
 
+/// VoiceOver reads the timeline from the earliest hour, because the canvas declares the gaps before the blocks.
+private func chronologicalPriority(_ hour: Double) -> Double { -hour }
+
 /// Folded hours: the quiet hours outside the axis with their range, or long untracked time with its length.
 private struct FoldBand: View {
     let from: Double
@@ -213,6 +216,7 @@ private struct FoldBand: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(untrackedSeconds.map(format.spokenGap) ?? "")
         .accessibilityHidden(untrackedSeconds == nil)
+        .accessibilitySortPriority(chronologicalPriority(from))
     }
 }
 
@@ -259,6 +263,7 @@ private struct GapMark: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(format.spokenGap(seconds: gap.seconds))
+        .accessibilitySortPriority(chronologicalPriority(gap.startHour))
         .accessibilityIdentifier("day-overview.gap.\(gap.start)")
     }
 }
@@ -328,6 +333,7 @@ private struct WorklogBlock: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(format.spokenSegment(segment, on: day, seconds: seconds))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilitySortPriority(chronologicalPriority(segment.startHour))
         .accessibilityAction { select(segment.worklogId) }
         .accessibilityActions {
             DayOverviewWorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.block-action") {
