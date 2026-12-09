@@ -32,7 +32,6 @@ private enum TimelineMetrics {
 /// keyboard focus, the up and down arrows select the previous or next worklog and Escape clears the selection.
 struct DayTimeline: View {
     let day: DayOverviewDay
-    let isToday: Bool
     let compact: Bool
     @Environment(DayOverviewStore.self) private var store
     @FocusState private var isFocused: Bool
@@ -57,7 +56,7 @@ struct DayTimeline: View {
                     .padding(.trailing, compact ? Spacing.large : Spacing.xLarge)
                     .padding(.vertical, Spacing.medium)
                 }
-                .defaultScrollAnchor(isToday ? .bottom : .top, for: .initialOffset)
+                .defaultScrollAnchor(store.isTodaySelected ? .bottom : .top, for: .initialOffset)
                 .defaultScrollAnchor(.top, for: .alignment)
                 .onChange(of: store.selectedWorklogID) { _, worklogID in
                     guard let worklogID else { return }
