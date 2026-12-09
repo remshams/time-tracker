@@ -1,0 +1,138 @@
+//! Worklog range responses checked against the request that produced them.
+
+use std::collections::HashMap;
+
+use chrono::{DateTime, Utc};
+use tracker_application::TaskWorklog;
+use tracker_domain::{Task, TaskId};
+use tracker_protocol::WorklogRangeDto;
+
+use super::decoding::{app_decode_task, app_decode_worklog};
+use super::{ApplicationError, protocol_failure};
+
+/// Decodes the worklogs of a range and requires them to answer the request:
+/// the echoed bounds match, each task appears once, and every worklog has
+/// its task and overlaps the range.
+pub(super) fn decode_worklog_range(
+    dto: WorklogRangeDto,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+) -> Result<Vec<TaskWorklog>, ApplicationError> {
+    if dto.from != from || dto.to != to {
+        return Err(protocol_failure("worklog range is for other bounds"));
+    }
+    let mut tasks: HashMap<TaskId, Task> = HashMap::new();
+    for task in dto.tasks {
+        let task = app_decode_task(task)?;
+        if tasks.insert(task.id(), task).is_some() {
+            return Err(protocol_failure("duplicate task in worklog range"));
+        }
+    }
+    dto.worklogs
+        .into_iter()
+        .map(|worklog| {
+            let worklog = app_decode_worklog(worklog)?;
+            if worklog.start() >= to || worklog.end().is_some_and(|end| end <= from) {
+                return Err(protocol_failure("worklog outside the range"));
+            }
+            let task = tasks
+                .get(&worklog.task_id())
+                .ok_or_else(|| protocol_failure("worklog range misses a task"))?;
+            Ok(TaskWorklog {
+                task: task.clone(),
+                worklog,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use tracker_application::ApplicationFailureSource;
+    use tracker_domain::{TaskName, Worklog, WorklogId};
+    use tracker_protocol::{TaskDto, WorklogDto};
+
+    use super::*;
+
+    fn at(seconds: i64) -> DateTime<Utc> {
+        DateTime::from_timestamp(seconds, 0).unwrap()
+    }
+
+    fn task() -> Task {
+        Task::create(TaskId::generate(), TaskName::new("Review").unwrap(), at(0))
+    }
+
+    fn worklog(task: &Task, start: i64, end: Option<i64>) -> Worklog {
+        Worklog::new(WorklogId::generate(), task.id(), at(start), end.map(at)).unwrap()
+    }
+
+    fn range(tasks: &[&Task], worklogs: &[&Worklog]) -> WorklogRangeDto {
+        WorklogRangeDto {
+            from: at(100),
+            to: at(200),
+            tasks: tasks.iter().map(|task| TaskDto::from(*task)).collect(),
+            worklogs: worklogs
+                .iter()
+                .map(|worklog| WorklogDto::from(*worklog))
+                .collect(),
+        }
+    }
+
+    fn assert_protocol(dto: WorklogRangeDto, message: &str) {
+        let error = decode_worklog_range(dto, at(100), at(200)).unwrap_err();
+        assert_eq!(
+            error.failure().source(),
+            ApplicationFailureSource::RemoteProtocol
+        );
+        assert!(error.to_string().contains(message), "{error}");
+    }
+
+    #[test]
+    fn worklogs_inside_the_range_come_with_their_tasks() {
+        let review = task();
+        let edges = [worklog(&review, 50, Some(101)), worklog(&review, 199, None)];
+        let decoded =
+            decode_worklog_range(range(&[&review], &[&edges[0], &edges[1]]), at(100), at(200))
+                .unwrap();
+        assert_eq!(
+            decoded,
+            edges
+                .iter()
+                .map(|worklog| TaskWorklog {
+                    task: review.clone(),
+                    worklog: worklog.clone(),
+                })
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_range_that_contradicts_the_request_is_a_protocol_failure() {
+        let review = task();
+        let inside = worklog(&review, 120, Some(130));
+        let mut other_from = range(&[&review], &[&inside]);
+        other_from.from = at(99);
+        assert_protocol(other_from, "worklog range is for other bounds");
+        let mut other_to = range(&[&review], &[&inside]);
+        other_to.to = at(201);
+        assert_protocol(other_to, "worklog range is for other bounds");
+        assert_protocol(
+            range(&[&review, &review], &[&inside]),
+            "duplicate task in worklog range",
+        );
+        assert_protocol(range(&[], &[&inside]), "worklog range misses a task");
+        for outside in [
+            worklog(&review, 50, Some(100)),
+            worklog(&review, 200, None),
+            worklog(&review, 200, Some(250)),
+        ] {
+            assert_protocol(range(&[&review], &[&outside]), "worklog outside the range");
+        }
+        let mut bad_task = range(&[&review], &[]);
+        bad_task.tasks[0].name = String::new();
+        assert_protocol(bad_task, "invalid task name");
+        let mut bad_worklog = range(&[&review], &[&inside]);
+        bad_worklog.worklogs[0].id = "w1".into();
+        assert_protocol(bad_worklog, "invalid worklog id");
+    }
+}

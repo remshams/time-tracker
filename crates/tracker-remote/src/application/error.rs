@@ -40,6 +40,11 @@ pub(super) fn map_application_error(
     ApplicationError::RemoteProtocol(error.to_string())
 }
 
+/// What a server that passed the health check says when it has no route for
+/// a newer command or read.
+pub const SERVER_UPDATE_REQUIRED: &str =
+    "The tracker server doesn't support this command. Update the server.";
+
 /// Maps a failed write. A server that passed the health check but has no
 /// route for a newer command answers with a 404 and no error body.
 pub(super) fn map_write_error(
@@ -52,7 +57,7 @@ pub(super) fn map_write_error(
     {
         return ApplicationError::semantic_failure(
             ApplicationFailureCategory::General,
-            "The tracker server doesn't support this command. Update the server.",
+            SERVER_UPDATE_REQUIRED,
         );
     }
     map_application_error(error, worklog_id)
@@ -126,7 +131,7 @@ mod tests {
 
     #[test]
     fn only_a_write_without_an_error_body_asks_for_a_server_update() {
-        let update = "The tracker server doesn't support this command. Update the server.";
+        let update = SERVER_UPDATE_REQUIRED;
         assert_eq!(
             map_write_error(&not_found(b""), None).failure().message(),
             update
