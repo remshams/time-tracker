@@ -470,6 +470,25 @@ final class DayOverviewTests: XCTestCase {
     }
 
     @MainActor
+    func testATaskListOnAnotherLocalDayReloadsAndReschedulesMidnight() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        try await open(fixture)
+        fixture.scheduler.poll?.fire()
+        try await fixture.client.next().succeed(resources)
+        try await fixture.settled()
+        XCTAssertFalse(fixture.client.hasPendingRequests, "A task list on the same day doesn't load the overview.")
+
+        // The clock moved past midnight without the timer, as after a time zone change.
+        fixture.advanceClock(by: 24 * 3600)
+        fixture.scheduler.poll?.fire()
+        try await fixture.client.next().succeed(resources)
+        try await answer(fixture, try await nextLoad(fixture), with: overview(nextWeek))
+        XCTAssertEqual(fixture.features.dayOverview.selectedDay?.date, "2025-01-02")
+        XCTAssertEqual(midnightTimers(fixture).map(\.delay), [23 * 3600])
+    }
+
+    @MainActor
     func testTheMidnightTimerRunsOnlyWhileTheOverviewShows() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
