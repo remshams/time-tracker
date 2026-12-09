@@ -1,0 +1,104 @@
+import XCTest
+
+@testable import TrackerClient
+
+private func gap(_ startHour: Double, _ endHour: Double) -> DayOverviewGap {
+    DayOverviewGap(
+        start: "2026-12-09T00:00:00.000Z", end: "2026-12-09T00:00:00.000Z", startHour: startHour, endHour: endHour,
+        seconds: Int((endHour - startHour) * 3600))
+}
+
+private func day(axis: (Int, Int), gaps: [DayOverviewGap] = []) -> DayOverviewDay {
+    DayOverviewDay(
+        date: "2026-12-09", totalSeconds: 0, trackedSeconds: 0, untrackedSeconds: 0, firstStart: nil, lastEnd: nil,
+        axis: DayOverviewAxis(startHour: axis.0, endHour: axis.1), segments: [], gaps: gaps, taskTotals: [])
+}
+
+@MainActor
+final class DayOverviewTimelineTests: XCTestCase {
+    func testTheQuietHoursOutsideTheAxisFoldIntoBands() {
+        let timeline = DayOverviewTimeline(day: day(axis: (8, 18)))
+
+        XCTAssertEqual(
+            timeline.parts,
+            [
+                .fold(from: 0, to: 8, untrackedSeconds: nil), .hours(from: 8, to: 18),
+                .fold(from: 18, to: 24, untrackedSeconds: nil),
+            ])
+        XCTAssertEqual(timeline.foldCount, 2)
+        XCTAssertEqual(timeline.drawnHours, 10)
+        XCTAssertEqual(timeline.labeledHours, Array(8...18))
+    }
+
+    func testAnAxisFromMidnightToMidnightHasNoBands() {
+        let timeline = DayOverviewTimeline(day: day(axis: (0, 24)))
+
+        XCTAssertEqual(timeline.parts, [.hours(from: 0, to: 24)])
+        XCTAssertEqual(timeline.foldCount, 0)
+    }
+
+    func testLongUntrackedTimeFoldsAndShorterGapsKeepTheirScale() {
+        let night = gap(0.75, 8.75)
+        let lunch = gap(12, 13)
+        let edge = gap(14, 17)
+        let timeline = DayOverviewTimeline(day: day(axis: (0, 19), gaps: [night, lunch, edge]))
+
+        XCTAssertEqual(
+            timeline.parts,
+            [
+                .hours(from: 0, to: 1.25), .fold(from: 1.25, to: 8.25, untrackedSeconds: night.seconds),
+                .hours(from: 8.25, to: 14.5), .fold(from: 14.5, to: 16.5, untrackedSeconds: edge.seconds),
+                .hours(from: 16.5, to: 19), .fold(from: 19, to: 24, untrackedSeconds: nil),
+            ])
+        XCTAssertEqual(timeline.gaps, [lunch])
+        XCTAssertEqual(timeline.drawnHours, 1.25 + 6.25 + 2.5)
+        XCTAssertEqual(timeline.labeledHours, [0, 1, 9, 10, 11, 12, 13, 14, 17, 18, 19])
+    }
+
+    func testAGapJustUnderTheFoldLengthKeepsItsScale() {
+        let timeline = DayOverviewTimeline(day: day(axis: (8, 18), gaps: [gap(10, 12.99)]))
+
+        XCTAssertEqual(timeline.gaps.count, 1)
+        XCTAssertEqual(timeline.foldCount, 2)
+    }
+
+    func testOffsetsPlaceHoursToScaleAndInsideBandsInProportion() {
+        let timeline = DayOverviewTimeline(day: day(axis: (8, 18), gaps: [gap(10, 14)]))
+        // Parts: fold 0–8, hours 8–10.5, fold 10.5–13.5, hours 13.5–18, fold 18–24.
+        let offset = { (hour: Double) in timeline.offset(ofHour: hour, hourHeight: 40, foldHeight: 30) }
+
+        XCTAssertEqual(offset(0), 0)
+        XCTAssertEqual(offset(4), 15)
+        XCTAssertEqual(offset(8), 30)
+        XCTAssertEqual(offset(9.5), 90)
+        XCTAssertEqual(offset(10.5), 130)
+        XCTAssertEqual(offset(12), 145)
+        XCTAssertEqual(offset(13.5), 160)
+        XCTAssertEqual(offset(18), 340)
+        XCTAssertEqual(offset(21), 355)
+        XCTAssertEqual(offset(24), 370)
+        XCTAssertEqual(offset(25), 370)
+        XCTAssertEqual(timeline.height(hourHeight: 40, foldHeight: 30), 370)
+        XCTAssertEqual(timeline.top(ofPart: 0, hourHeight: 40, foldHeight: 30), 0)
+        XCTAssertEqual(timeline.top(ofPart: 2, hourHeight: 40, foldHeight: 30), 130)
+        XCTAssertEqual(timeline.top(ofPart: 4, hourHeight: 40, foldHeight: 30), 340)
+    }
+
+    func testTheHourHeightFillsTheSpaceWithinItsLimits() {
+        let timeline = DayOverviewTimeline(day: day(axis: (8, 18)))
+        let fitted = { (available: Double) in
+            timeline.fittedHourHeight(available: available, foldHeight: 30, minimum: 40, maximum: 64)
+        }
+
+        // Two bands take 60 points; the 10 hours share the rest, rounded down.
+        XCTAssertEqual(fitted(565), 50)
+        XCTAssertEqual(fitted(100), 40)
+        XCTAssertEqual(fitted(2000), 64)
+    }
+
+    func testTheHourHeightOfADayWithoutDrawnHoursStaysFinite() {
+        let timeline = DayOverviewTimeline(day: day(axis: (8, 8)))
+
+        XCTAssertEqual(timeline.fittedHourHeight(available: 100, foldHeight: 30, minimum: 10, maximum: 64), 40)
+    }
+}

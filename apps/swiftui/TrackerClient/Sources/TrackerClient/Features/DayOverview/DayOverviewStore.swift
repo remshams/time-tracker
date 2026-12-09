@@ -43,7 +43,8 @@ public final class DayOverviewStore: ChangeGuardedStore {
     private let client: any TrackerClient
     private let clock: any TrackerClock
     private let scheduler: any TrackerScheduler
-    private let calendar: Calendar
+    /// The calendar and time zone the days are loaded in. `DayOverviewFormat` names them in it.
+    let calendar: Calendar
     private let catalog: TaskCatalogStore
     private let tracking: TrackingStore
     private let connection: ConnectionStore
