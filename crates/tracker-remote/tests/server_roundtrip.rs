@@ -4278,3 +4278,66 @@ async fn a_worklog_range_for_other_bounds_is_a_protocol_failure() {
         ApplicationFailureSource::RemoteProtocol
     );
 }
+
+#[tokio::test]
+async fn a_worklog_range_read_after_an_outage_clears_the_failure_and_the_totals_cooldown() {
+    use axum::{http::StatusCode, response::IntoResponse};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use tracker_protocol::WorklogRangeDto;
+
+    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let range_reads = Arc::new(AtomicUsize::new(0));
+    let totals_reads = Arc::new(AtomicUsize::new(0));
+    let (range_counter, totals_counter) = (range_reads.clone(), totals_reads.clone());
+    let server = StubServer::from_router(
+        healthy_router()
+            .route(
+                "/v1/state/worklog-range",
+                get(move || {
+                    let first = range_counter.fetch_add(1, Ordering::SeqCst) == 0;
+                    async move {
+                        if first {
+                            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                        }
+                        Json(WorklogRangeDto {
+                            from: at,
+                            to: at + Duration::seconds(60),
+                            tasks: vec![],
+                            worklogs: vec![],
+                        })
+                        .into_response()
+                    }
+                }),
+            )
+            .route(
+                "/v1/state/daily-overview",
+                get(move || {
+                    totals_counter.fetch_add(1, Ordering::SeqCst);
+                    async { StatusCode::SERVICE_UNAVAILABLE }
+                }),
+            ),
+    );
+    let mut client = RemoteApplication::connect(&server.endpoint())
+        .await
+        .unwrap();
+
+    client
+        .worklogs_in_range(at, at + Duration::seconds(60))
+        .await
+        .unwrap_err();
+    assert_eq!(client.last_failure(), Some(RemoteFailureKind::Unavailable));
+    let rows = client
+        .worklogs_in_range(at, at + Duration::seconds(60))
+        .await
+        .unwrap();
+
+    assert!(rows.is_empty());
+    assert_eq!(client.last_failure(), None);
+    let _ = client
+        .refresh_task_list_with_totals(at, at + Duration::hours(24), at)
+        .await;
+    assert_eq!(totals_reads.load(Ordering::SeqCst), 1);
+}

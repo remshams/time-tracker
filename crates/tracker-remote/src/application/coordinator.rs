@@ -612,7 +612,9 @@ impl RemoteApplication {
             .get(url)
             .await
             .map_err(|error| map_write_error(&error, None))?;
-        decode_worklog_range(dto, from, to)
+        let worklogs = decode_worklog_range(dto, from, to)?;
+        self.session.confirmed();
+        Ok(worklogs)
     }
 
     /// Stores, replaces or deletes the task's note for the day while the
