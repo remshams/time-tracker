@@ -104,6 +104,8 @@ enum Emphasis {
     /// A halo around a marker.
     static let halo = 0.35
     static let disabled = 0.5
+    /// The hover fill of a row that the selection fills fully, such as the sidebar's Today summary.
+    static let hoveredRow = 0.5
     /// An enabled element at full strength, the counterpart of `disabled`.
     static let full = 1.0
     /// A finished worklog's bar while its row isn't hovered.

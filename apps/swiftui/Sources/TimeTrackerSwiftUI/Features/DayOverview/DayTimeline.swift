@@ -58,6 +58,8 @@ struct DayTimeline: View {
                 }
                 .defaultScrollAnchor(store.isTodaySelected ? .bottom : .top, for: .initialOffset)
                 .defaultScrollAnchor(.top, for: .alignment)
+                // A new scroll view per day, so that each day opens at its own anchor.
+                .id(day.date)
                 .onChange(of: store.selectedWorklogID) { _, worklogID in
                     guard let worklogID else { return }
                     withAnimation(Motion.standard) { scroller.scrollTo(worklogID) }
@@ -113,10 +115,22 @@ private struct DayTimelineCanvas: View {
             ForEach(day.segments) { segment in
                 let top = y(segment.startHour)
                 let height = max(TimelineMetrics.minimumBlock, y(segment.endHour) - top)
-                WorklogBlock(
-                    segment: segment, day: day, height: height, format: format,
-                    isSelected: segment.worklogId == store.selectedWorklogID, select: select
-                )
+                let lane = timeline.lane(of: segment)
+                // Overlapping worklogs of different tasks split the width; the empty columns let clicks through.
+                HStack(spacing: Spacing.xxSmall) {
+                    ForEach(0..<lane.count, id: \.self) { column in
+                        if column == lane.index {
+                            WorklogBlock(
+                                segment: segment, day: day, height: height, format: format,
+                                isSelected: segment.worklogId == store.selectedWorklogID, select: select)
+                        } else {
+                            Color.clear
+                                .frame(maxWidth: .infinity, maxHeight: height)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
                 .id(segment.worklogId)
                 .padding(.leading, TimelineMetrics.gutter)
                 .offset(y: top)

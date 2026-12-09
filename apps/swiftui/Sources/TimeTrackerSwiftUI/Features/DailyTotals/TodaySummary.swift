@@ -26,7 +26,7 @@ struct TodaySummary: View {
         .background {
             RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous)
                 .fill(.quinary)
-                .opacity(isSelected ? Emphasis.full : isHovered ? Emphasis.disabled : 0)
+                .opacity(isSelected ? Emphasis.full : isHovered ? Emphasis.hoveredRow : 0)
         }
         .contentShape(RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous))
         .onHover { isHovered = $0 }

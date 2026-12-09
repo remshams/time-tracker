@@ -11,11 +11,15 @@ struct DayOverviewView: View {
     var body: some View {
         Group {
             if store.needsServerUpdate {
-                Label("The server needs an update to show the day overview", systemImage: "arrow.down.circle")
-                    .font(TextRole.placeholder)
-                    .foregroundStyle(.secondary)
-                    .padding(Spacing.xLarge)
-                    .accessibilityIdentifier("day-overview.needs-update")
+                VStack(alignment: .leading, spacing: Spacing.medium) {
+                    Label("The server needs an update to show the day overview", systemImage: "arrow.down.circle")
+                        .font(TextRole.placeholder)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("day-overview.needs-update")
+                    Button("Check again") { store.reload() }
+                        .accessibilityIdentifier("day-overview.check-again")
+                }
+                .padding(Spacing.xLarge)
             } else if let day = store.selectedDay {
                 DayOverviewContent(day: day)
             } else if let error = store.error {

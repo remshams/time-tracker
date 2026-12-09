@@ -9,6 +9,7 @@ struct TrackerApplicationMenus: Commands {
     private let creation: TaskCreationStore
     private let catalog: TaskCatalogStore
     private let dayOverview: DayOverviewStore
+    private let presentationGate: PresentationGate
     @Environment(\.openWindow) private var openWindow
 
     init(runtime: TrackerAppRuntime) {
@@ -16,6 +17,7 @@ struct TrackerApplicationMenus: Commands {
         creation = runtime.features.taskCreation
         catalog = runtime.features.taskCatalog
         dayOverview = runtime.features.dayOverview
+        presentationGate = runtime.features.presentationGate
     }
 
     var body: some Commands {
@@ -41,15 +43,17 @@ struct TrackerApplicationMenus: Commands {
                 catalog.selectDayOverview()
             }
             .keyboardShortcut("0")
+            // A sheet over the overview keeps its worklog, so the days don't change behind it.
+            let stepsDays = catalog.showsDayOverview && !presentationGate.showsSheet
             Button("Previous Day") { dayOverview.selectPreviousDay() }
                 .keyboardShortcut("[")
-                .disabled(!catalog.showsDayOverview || !dayOverview.canSelectPreviousDay)
+                .disabled(!stepsDays || !dayOverview.canSelectPreviousDay)
             Button("Next Day") { dayOverview.selectNextDay() }
                 .keyboardShortcut("]")
-                .disabled(!catalog.showsDayOverview || !dayOverview.canSelectNextDay)
+                .disabled(!stepsDays || !dayOverview.canSelectNextDay)
             Button("Today") { dayOverview.selectToday() }
                 .keyboardShortcut("t")
-                .disabled(!catalog.showsDayOverview || dayOverview.isTodaySelected)
+                .disabled(!stepsDays || dayOverview.isTodaySelected)
             Divider()
         }
 
