@@ -3,8 +3,11 @@
 use axum::Json;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
+use chrono::{DateTime, Utc};
+use serde::Deserialize;
 use tracker_application::TaskOrdering;
-use tracker_protocol::{DailyOverviewDto, ReportDto, TaskDto, TaskListStateDto};
+use tracker_application::timestamps::canonical_timestamp;
+use tracker_protocol::{DailyOverviewDto, ReportDto, TaskDto, TaskListStateDto, WorklogRangeDto};
 
 use crate::core::{Shared, lock};
 use crate::error::{ApiResult, query_payload};
@@ -44,4 +47,28 @@ pub(super) async fn daily_overview(
         active_worklog: core.active_worklog(),
         totals: ReportDto::from_totals(&totals, start, end, now),
     }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct RangeQuery {
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+}
+
+/// Every worklog that overlaps `[from, to)` across all tasks, archived ones
+/// included, with each of their tasks once. Echoes the bounds at microsecond
+/// precision. An empty or reversed range has no worklogs.
+pub(super) async fn worklog_range(
+    State(shared): State<Shared>,
+    input: Result<Query<RangeQuery>, QueryRejection>,
+) -> ApiResult<WorklogRangeDto> {
+    let query = query_payload(input)?;
+    let (from, to) = (
+        canonical_timestamp(query.from),
+        canonical_timestamp(query.to),
+    );
+    let core = lock(&shared)?;
+    let rows = core.app.worklogs_in_range(from, to)?;
+    Ok(Json(WorklogRangeDto::from_rows(from, to, &rows)))
 }
