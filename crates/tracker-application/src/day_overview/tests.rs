@@ -1,0 +1,537 @@
+use chrono_tz::Europe::Berlin;
+use tracker_domain::{TaskId, TaskName, Worklog};
+
+use super::*;
+
+fn at(text: &str) -> DateTime<Utc> {
+    text.parse().unwrap()
+}
+
+fn date(text: &str) -> NaiveDate {
+    text.parse().unwrap()
+}
+
+fn task(tag: u128, name: &str) -> Task {
+    Task::create(
+        TaskId::from_uuid(uuid::Uuid::from_u128(tag)),
+        TaskName::new(name).unwrap(),
+        at("2026-01-01T00:00:00Z"),
+    )
+}
+
+fn archived(tag: u128, name: &str) -> Task {
+    let mut task = task(tag, name);
+    assert!(task.archive(at("2026-01-02T00:00:00Z")));
+    task
+}
+
+fn id(tag: u128) -> WorklogId {
+    WorklogId::from_uuid(uuid::Uuid::from_u128(tag))
+}
+
+fn row(tag: u128, task: &Task, start: &str, end: Option<&str>) -> TaskWorklog {
+    TaskWorklog {
+        task: task.clone(),
+        worklog: Worklog::new(id(tag), task.id(), at(start), end.map(at)).unwrap(),
+    }
+}
+
+/// The overview in UTC with the clock at noon on Wednesday 18 November 2026.
+fn overview(worklogs: &[TaskWorklog]) -> DayOverview {
+    day_overview(worklogs, chrono_tz::UTC, at("2026-11-18T12:00:00Z")).unwrap()
+}
+
+fn today(worklogs: &[TaskWorklog]) -> OverviewDay {
+    overview(worklogs).days.pop().unwrap()
+}
+
+fn segment_ids(day: &OverviewDay) -> Vec<WorklogId> {
+    day.segments
+        .iter()
+        .map(|part| part.segment.worklog_id)
+        .collect()
+}
+
+fn axis(day: &OverviewDay) -> (u32, u32) {
+    (day.axis.start_hour, day.axis.end_hour)
+}
+
+fn gap_bounds(day: &OverviewDay) -> Vec<(DateTime<Utc>, DateTime<Utc>, i64)> {
+    day.gaps
+        .iter()
+        .map(|gap| (gap.start, gap.end, gap.seconds))
+        .collect()
+}
+
+fn totals(day: &OverviewDay) -> Vec<(&str, i64)> {
+    day.task_totals
+        .iter()
+        .map(|total| (total.task.name().as_str(), total.seconds))
+        .collect()
+}
+
+#[test]
+fn the_range_reads_from_the_oldest_midnight_to_the_next_midnight() {
+    // 23:30 UTC on 17 November is already the 18th in Berlin.
+    let range = day_overview_range(Berlin, at("2026-11-17T23:30:00Z")).unwrap();
+    assert_eq!(
+        range,
+        (at("2026-11-11T23:00:00Z"), at("2026-11-18T23:00:00Z"))
+    );
+}
+
+#[test]
+fn the_range_follows_daylight_saving_at_both_ends() {
+    // Berlin moved its clocks back on 25 October 2026, so the oldest day
+    // starts an hour later in UTC than the newest.
+    let range = day_overview_range(Berlin, at("2026-10-28T12:00:00Z")).unwrap();
+    assert_eq!(
+        range,
+        (at("2026-10-21T22:00:00Z"), at("2026-10-28T23:00:00Z"))
+    );
+}
+
+#[test]
+fn the_range_starts_after_a_date_the_time_zone_skipped() {
+    // Samoa skipped 30 December 2011, the oldest date of this overview.
+    let range = day_overview_range(chrono_tz::Pacific::Apia, at("2012-01-04T12:00:00Z")).unwrap();
+    assert_eq!(range.0, at("2011-12-30T10:00:00Z"));
+}
+
+#[test]
+fn a_range_or_overview_past_the_supported_dates_is_an_error() {
+    let last = at("+262142-12-31T12:00:00Z");
+    assert_eq!(
+        day_overview_range(chrono_tz::UTC, last),
+        Err(LocalDateOutOfRange)
+    );
+    let beyond = at("+262142-12-31T23:59:59Z");
+    assert_eq!(
+        day_overview_range(chrono_tz::Asia::Tokyo, beyond),
+        Err(LocalDateOutOfRange)
+    );
+    assert_eq!(
+        day_overview(&[], chrono_tz::Asia::Tokyo, beyond),
+        Err(LocalDateOutOfRange)
+    );
+    let first = DateTime::<Utc>::MIN_UTC;
+    assert_eq!(
+        day_overview_range(chrono_tz::UTC, first),
+        Err(LocalDateOutOfRange)
+    );
+    assert_eq!(
+        day_overview(&[], chrono_tz::UTC, first),
+        Err(LocalDateOutOfRange)
+    );
+}
+
+#[test]
+fn a_week_without_worklogs_has_seven_empty_days_oldest_first() {
+    let result = overview(&[]);
+    let dates: Vec<_> = result.days.iter().map(|day| day.date).collect();
+    assert_eq!(
+        dates,
+        [
+            "2026-11-12",
+            "2026-11-13",
+            "2026-11-14",
+            "2026-11-15",
+            "2026-11-16",
+            "2026-11-17",
+            "2026-11-18",
+        ]
+        .map(date)
+    );
+    for day in &result.days {
+        assert_eq!(day.total_seconds, 0);
+        assert!(day.segments.is_empty());
+        assert!(day.gaps.is_empty());
+        assert!(day.task_totals.is_empty());
+        assert_eq!(axis(day), (8, 18));
+        assert_eq!(day.first_start, None);
+        assert_eq!(day.last_end, None);
+        assert_eq!((day.tracked_seconds, day.untracked_seconds), (0, 0));
+    }
+}
+
+#[test]
+fn worklogs_land_on_their_days_and_segments_run_oldest_first() {
+    let alpha = task(1, "alpha");
+    let result = overview(&[
+        row(
+            1,
+            &alpha,
+            "2026-11-13T09:00:00Z",
+            Some("2026-11-13T10:00:00Z"),
+        ),
+        row(
+            2,
+            &alpha,
+            "2026-11-18T08:00:00Z",
+            Some("2026-11-18T08:30:00Z"),
+        ),
+        row(
+            3,
+            &alpha,
+            "2026-11-18T10:00:00Z",
+            Some("2026-11-18T11:00:00Z"),
+        ),
+    ]);
+    let totals: Vec<_> = result.days.iter().map(|day| day.total_seconds).collect();
+    assert_eq!(totals, [0, 3600, 0, 0, 0, 0, 5400]);
+    assert_eq!(segment_ids(&result.days[6]), [id(2), id(3)]);
+    assert_eq!(result.days[6].segments[0].task, alpha);
+}
+
+#[test]
+fn segments_that_start_together_keep_the_read_order() {
+    let alpha = task(1, "alpha");
+    let beta = task(2, "beta");
+    let day = today(&[
+        row(
+            2,
+            &beta,
+            "2026-11-18T09:00:00Z",
+            Some("2026-11-18T09:20:00Z"),
+        ),
+        row(
+            1,
+            &alpha,
+            "2026-11-18T09:00:00Z",
+            Some("2026-11-18T09:10:00Z"),
+        ),
+    ]);
+    assert_eq!(segment_ids(&day), [id(2), id(1)]);
+}
+
+#[test]
+fn a_worklog_over_midnight_counts_its_own_part_on_each_day() {
+    let alpha = task(1, "alpha");
+    let result = overview(&[row(
+        1,
+        &alpha,
+        "2026-11-16T22:00:00Z",
+        Some("2026-11-17T02:00:00Z"),
+    )]);
+    let monday = &result.days[4];
+    let tuesday = &result.days[5];
+    assert_eq!(monday.total_seconds, 7200);
+    assert_eq!(tuesday.total_seconds, 7200);
+    let before = &monday.segments[0].segment;
+    let after = &tuesday.segments[0].segment;
+    assert!(!before.continues_before && before.continues_after);
+    assert!(after.continues_before && !after.continues_after);
+    assert_eq!(monday.last_end, Some(at("2026-11-17T00:00:00Z")));
+    assert_eq!(tuesday.first_start, Some(at("2026-11-17T00:00:00Z")));
+    assert_eq!(axis(monday), (8, 24));
+    assert_eq!(axis(tuesday), (0, 18));
+    assert_eq!(totals(tuesday), [("alpha", 7200)]);
+}
+
+#[test]
+fn only_the_part_inside_the_week_counts() {
+    let alpha = task(1, "alpha");
+    let result = overview(&[row(
+        1,
+        &alpha,
+        "2026-11-11T20:00:00Z",
+        Some("2026-11-12T01:00:00Z"),
+    )]);
+    assert_eq!(result.days.len(), 7);
+    assert_eq!(result.days[0].date, date("2026-11-12"));
+    assert_eq!(result.days[0].total_seconds, 3600);
+    assert!(result.days[0].segments[0].segment.continues_before);
+}
+
+#[test]
+fn the_running_worklog_ends_now_and_counts_up_to_now() {
+    let alpha = task(1, "alpha");
+    let beta = task(2, "beta");
+    let day = today(&[
+        row(
+            1,
+            &alpha,
+            "2026-11-18T08:00:00Z",
+            Some("2026-11-18T09:00:00Z"),
+        ),
+        row(2, &beta, "2026-11-18T10:00:00Z", None),
+    ]);
+    let running = &day.segments[1].segment;
+    assert!(running.running);
+    assert_eq!(running.end, at("2026-11-18T12:00:00Z"));
+    assert_eq!(day.last_end, Some(at("2026-11-18T12:00:00Z")));
+    assert_eq!(day.total_seconds, 3600 + 7200);
+    assert_eq!(totals(&day), [("beta", 7200), ("alpha", 3600)]);
+    assert_eq!(
+        gap_bounds(&day),
+        [(at("2026-11-18T09:00:00Z"), at("2026-11-18T10:00:00Z"), 3600)]
+    );
+}
+
+#[test]
+fn worklogs_of_archived_tasks_show_and_count() {
+    let old = archived(1, "old");
+    let day = today(&[row(
+        1,
+        &old,
+        "2026-11-18T09:00:00Z",
+        Some("2026-11-18T10:00:00Z"),
+    )]);
+    assert!(day.segments[0].task.is_archived());
+    assert!(day.task_totals[0].task.is_archived());
+    assert_eq!(day.total_seconds, 3600);
+}
+
+#[test]
+fn gaps_of_a_minute_or_more_show_and_shorter_ones_only_count() {
+    let alpha = task(1, "alpha");
+    let day = today(&[
+        row(
+            1,
+            &alpha,
+            "2026-11-18T09:00:00Z",
+            Some("2026-11-18T09:30:00Z"),
+        ),
+        row(
+            2,
+            &alpha,
+            "2026-11-18T09:30:59Z",
+            Some("2026-11-18T10:00:00Z"),
+        ),
+        row(
+            3,
+            &alpha,
+            "2026-11-18T10:01:00Z",
+            Some("2026-11-18T10:30:00Z"),
+        ),
+        row(
+            4,
+            &alpha,
+            "2026-11-18T10:30:00Z",
+            Some("2026-11-18T11:00:00Z"),
+        ),
+        row(
+            5,
+            &alpha,
+            "2026-11-18T11:45:30Z",
+            Some("2026-11-18T12:00:00Z"),
+        ),
+    ]);
+    assert_eq!(
+        gap_bounds(&day),
+        [
+            (at("2026-11-18T10:00:00Z"), at("2026-11-18T10:01:00Z"), 60),
+            (at("2026-11-18T11:00:00Z"), at("2026-11-18T11:45:30Z"), 2730),
+        ]
+    );
+    let first = &day.gaps[0];
+    assert_eq!(first.start_hour, 10.0);
+    assert!(
+        (first.end_hour - (10.0 + 1.0 / 60.0)).abs() < 1e-12,
+        "{}",
+        first.end_hour
+    );
+    assert_eq!(day.untracked_seconds, 59 + 60 + 2730);
+    assert_eq!(day.tracked_seconds, day.total_seconds);
+    assert_eq!(day.first_start, Some(at("2026-11-18T09:00:00Z")));
+    assert_eq!(day.last_end, Some(at("2026-11-18T12:00:00Z")));
+}
+
+#[test]
+fn overlapping_worklogs_count_once_as_tracked_time() {
+    let alpha = task(1, "alpha");
+    let beta = task(2, "beta");
+    let day = today(&[
+        row(
+            1,
+            &alpha,
+            "2026-11-18T09:00:00Z",
+            Some("2026-11-18T11:00:00Z"),
+        ),
+        row(
+            2,
+            &beta,
+            "2026-11-18T09:30:00Z",
+            Some("2026-11-18T10:00:00Z"),
+        ),
+        row(
+            3,
+            &beta,
+            "2026-11-18T10:30:00Z",
+            Some("2026-11-18T11:30:00Z"),
+        ),
+        row(
+            4,
+            &alpha,
+            "2026-11-18T11:40:00Z",
+            Some("2026-11-18T12:00:00Z"),
+        ),
+    ]);
+    // Beta's first worklog lies inside alpha's and its second one runs past it.
+    assert_eq!(day.total_seconds, 7200 + 1800 + 3600 + 1200);
+    assert_eq!(day.tracked_seconds, 3 * 3600 - 600);
+    assert_eq!(day.untracked_seconds, 600);
+    assert_eq!(
+        gap_bounds(&day),
+        [(at("2026-11-18T11:30:00Z"), at("2026-11-18T11:40:00Z"), 600)]
+    );
+}
+
+#[test]
+fn task_totals_sort_by_time_then_name_then_id() {
+    let beta = task(1, "beta");
+    let alpha = task(2, "alpha");
+    let second_alpha = task(3, "alpha");
+    let gamma = task(4, "gamma");
+    let day = today(&[
+        row(
+            1,
+            &second_alpha,
+            "2026-11-18T06:00:00Z",
+            Some("2026-11-18T07:00:00Z"),
+        ),
+        row(
+            2,
+            &beta,
+            "2026-11-18T07:00:00Z",
+            Some("2026-11-18T08:00:00Z"),
+        ),
+        row(
+            3,
+            &gamma,
+            "2026-11-18T08:00:00Z",
+            Some("2026-11-18T08:30:00Z"),
+        ),
+        row(
+            4,
+            &alpha,
+            "2026-11-18T09:00:00Z",
+            Some("2026-11-18T10:00:00Z"),
+        ),
+        row(
+            5,
+            &gamma,
+            "2026-11-18T10:00:00Z",
+            Some("2026-11-18T11:00:00Z"),
+        ),
+    ]);
+    let ids: Vec<_> = day
+        .task_totals
+        .iter()
+        .map(|total| (total.task.id(), total.seconds))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            (gamma.id(), 5400),
+            (alpha.id(), 3600),
+            (second_alpha.id(), 3600),
+            (beta.id(), 3600),
+        ]
+    );
+}
+
+#[test]
+fn the_axis_rounds_out_the_worklogs_and_covers_at_least_eight_to_eighteen() {
+    let alpha = task(1, "alpha");
+    let axis_of = |start: &str, end: &str| {
+        axis(&today(&[row(
+            1,
+            &alpha,
+            &format!("2026-11-18T{start}Z"),
+            Some(&format!("2026-11-18T{end}Z")),
+        )]))
+    };
+    assert_eq!(axis_of("09:00:00", "11:00:00"), (8, 18));
+    assert_eq!(axis_of("07:30:00", "09:00:00"), (7, 18));
+    assert_eq!(axis_of("06:00:00", "09:00:00"), (6, 18));
+    assert_eq!(axis_of("10:00:00", "11:59:00"), (8, 18));
+    let late = axis(
+        &overview(&[row(
+            1,
+            &alpha,
+            "2026-11-17T17:00:00Z",
+            Some("2026-11-17T18:00:01Z"),
+        )])
+        .days[5],
+    );
+    assert_eq!(late, (8, 19));
+    let evening = axis(
+        &overview(&[row(
+            1,
+            &alpha,
+            "2026-11-17T18:00:00Z",
+            Some("2026-11-17T19:00:00Z"),
+        )])
+        .days[5],
+    );
+    assert_eq!(evening, (8, 19));
+}
+
+#[test]
+fn a_daylight_saving_day_counts_its_real_length_at_clock_hours() {
+    // Berlin moved its clocks back from 03:00 to 02:00 on 25 October 2026,
+    // so 01:00 to 04:00 on the clock is four hours.
+    let alpha = task(1, "alpha");
+    let result = day_overview(
+        &[
+            row(
+                1,
+                &alpha,
+                "2026-10-24T23:00:00Z",
+                Some("2026-10-25T03:00:00Z"),
+            ),
+            row(
+                2,
+                &alpha,
+                "2026-10-25T04:00:00Z",
+                Some("2026-10-25T05:00:00Z"),
+            ),
+        ],
+        Berlin,
+        at("2026-10-27T12:00:00Z"),
+    )
+    .unwrap();
+    let sunday = &result.days[4];
+    assert_eq!(sunday.date, date("2026-10-25"));
+    assert_eq!(sunday.total_seconds, 5 * 3600);
+    let first = &sunday.segments[0].segment;
+    assert_eq!((first.start_hour, first.end_hour), (1.0, 4.0));
+    let gap = &sunday.gaps[0];
+    assert_eq!(
+        (gap.start_hour, gap.end_hour, gap.seconds),
+        (4.0, 5.0, 3600)
+    );
+    assert_eq!(axis(sunday), (1, 18));
+}
+
+#[test]
+fn a_gap_hour_never_falls_below_its_start() {
+    // Clocks went back at 03:00, so a gap from 02:50 (summer time) to
+    // 02:10 (winter time) ends at an earlier clock hour than it starts.
+    let alpha = task(1, "alpha");
+    let result = day_overview(
+        &[
+            row(
+                1,
+                &alpha,
+                "2026-10-25T00:00:00Z",
+                Some("2026-10-25T00:50:00Z"),
+            ),
+            row(
+                2,
+                &alpha,
+                "2026-10-25T01:10:00Z",
+                Some("2026-10-25T01:30:00Z"),
+            ),
+        ],
+        Berlin,
+        at("2026-10-27T12:00:00Z"),
+    )
+    .unwrap();
+    let gap = &result.days[4].gaps[0];
+    assert_eq!(gap.seconds, 1200);
+    let start = 2.0 + 50.0 / 60.0;
+    assert!((gap.start_hour - start).abs() < 1e-12, "{}", gap.start_hour);
+    assert_eq!(gap.end_hour, gap.start_hour);
+}

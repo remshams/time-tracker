@@ -1,6 +1,7 @@
 //! Backend-neutral application use cases for tasks and time tracking.
 
 pub mod calendar_reports;
+pub mod day_overview;
 pub mod task_search;
 pub mod timestamps;
 pub mod worklog_correction;
