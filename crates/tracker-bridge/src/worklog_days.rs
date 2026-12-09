@@ -45,9 +45,10 @@ struct DayJson {
     segments: Vec<SegmentJson>,
 }
 
+/// One segment as both `tt_bridge_worklog_days` and the day overview send it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct SegmentJson {
+pub(crate) struct SegmentJson {
     worklog_id: String,
     key: String,
     start: String,
@@ -63,9 +64,23 @@ struct SegmentJson {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct AxisJson {
+pub(crate) struct AxisJson {
     start_hour: u32,
     end_hour: u32,
+}
+
+impl From<HourAxis> for AxisJson {
+    fn from(
+        HourAxis {
+            start_hour,
+            end_hour,
+        }: HourAxis,
+    ) -> Self {
+        Self {
+            start_hour,
+            end_hour,
+        }
+    }
 }
 
 fn worklog(request: &WorklogRequest) -> Result<(WorklogId, WorklogTimes), BridgeError> {
@@ -93,16 +108,9 @@ fn days(request: DaysRequest) -> Result<DaysJson, BridgeError> {
 }
 
 fn days_json(days: WorklogDays) -> DaysJson {
-    let HourAxis {
-        start_hour,
-        end_hour,
-    } = days.axis;
     DaysJson {
         days: days.days.into_iter().map(day_json).collect(),
-        axis: AxisJson {
-            start_hour,
-            end_hour,
-        },
+        axis: days.axis.into(),
     }
 }
 
@@ -115,7 +123,7 @@ fn day_json(day: WorklogDay) -> DayJson {
     }
 }
 
-fn segment_json(segment: &WorklogSegment) -> SegmentJson {
+pub(crate) fn segment_json(segment: &WorklogSegment) -> SegmentJson {
     SegmentJson {
         worklog_id: segment.worklog_id.to_string(),
         key: segment.key(),
