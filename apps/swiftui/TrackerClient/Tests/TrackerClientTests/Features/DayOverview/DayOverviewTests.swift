@@ -724,6 +724,38 @@ final class DayOverviewTests: XCTestCase {
     }
 
     @MainActor
+    func testAnOverviewWithoutAConnectionShowsWhyAndItsRetryAsksForTheTaskList() async throws {
+        let fixture = Fixture(saved: serverSettings, calendar: berlin)
+        defer { fixture.cleanup() }
+        let overviewStore = fixture.features.dayOverview
+        fixture.sync.start()
+        let open = try await fixture.client.next()
+        open.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
+        try await fixture.settled()
+        fixture.sync.setWindowVisible(true)
+        let refresh = try await fixture.client.next()
+        refresh.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
+        try await fixture.settled()
+        overviewStore.reload()
+        try await fixture.settled()
+        XCTAssertFalse(fixture.client.hasPendingRequests, "A hidden overview doesn't ask for the task list.")
+        fixture.features.taskCatalog.selectDayOverview()
+        try await fixture.settled()
+
+        XCTAssertFalse(fixture.client.hasPendingRequests, "Nothing loads without a confirmed connection.")
+        XCTAssertEqual(overviewStore.error, "Server offline")
+        XCTAssertNil(overviewStore.selectedDay)
+
+        overviewStore.reload()
+        let retry = try await fixture.client.next()
+        XCTAssertEqual(retry.operation, .refresh(serverSettings))
+        retry.succeed(resources)
+        try await answer(fixture, try await nextLoad(fixture), with: overview())
+        XCTAssertNil(overviewStore.error)
+        XCTAssertEqual(overviewStore.selectedDay?.date, "2025-01-01")
+    }
+
+    @MainActor
     func testAGeneralFailureKeepsTheConnectionAndAnUnchangedTaskListDoesNotRetry() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
