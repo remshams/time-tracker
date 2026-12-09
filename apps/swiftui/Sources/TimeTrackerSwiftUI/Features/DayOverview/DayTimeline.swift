@@ -103,6 +103,8 @@ private struct DayTimelineCanvas: View {
         // Only the last part of the running worklog runs, and it lies on today.
         let running = day.segments.first(where: \.running)
         let needleY = running.map { y($0.endHour) }
+        let lanes = timeline.lanes(
+            hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight, minimumHeight: TimelineMetrics.minimumBlock)
         ZStack(alignment: .topLeading) {
             hourGrid(format, needleY: needleY)
             bands(format)
@@ -115,7 +117,7 @@ private struct DayTimelineCanvas: View {
             ForEach(day.segments) { segment in
                 let top = y(segment.startHour)
                 let height = max(TimelineMetrics.minimumBlock, y(segment.endHour) - top)
-                let lane = timeline.lane(of: segment)
+                let lane = lanes[segment.key] ?? .fullWidth
                 // Overlapping worklogs of different tasks split the width; the empty columns let clicks through.
                 HStack(spacing: Spacing.xxSmall) {
                     ForEach(0..<lane.count, id: \.self) { column in
