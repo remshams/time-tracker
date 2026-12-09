@@ -39,4 +39,6 @@ find "$app_dir/Sources/TimeTrackerSwiftUI" -name '*.swift' \
         -framework AppKit -framework SwiftUI -framework Carbon -framework Security -framework CoreFoundation \
         -framework SystemConfiguration -o "$build_dir/design-snapshots"
 
-"$build_dir/design-snapshots" "$out_dir" ${2:+"$2"}
+# The fixture days are laid out in local wall-clock hours around the fixture time, so the renders use one time zone
+# on every Mac. Elsewhere today's first worklog could start before midnight.
+TZ=Europe/Berlin "$build_dir/design-snapshots" "$out_dir" ${2:+"$2"}
