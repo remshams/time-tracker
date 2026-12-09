@@ -47,7 +47,7 @@ struct DayTimeline: View {
             ScrollViewReader { scroller in
                 ScrollView {
                     DayTimelineCanvas(
-                        day: day, timeline: timeline, hourHeight: hourHeight, isToday: isToday,
+                        day: day, timeline: timeline, hourHeight: hourHeight,
                         select: { worklogID in
                             store.selectWorklog(worklogID)
                             isFocused = true
@@ -90,7 +90,6 @@ private struct DayTimelineCanvas: View {
     let day: DayOverviewDay
     let timeline: DayOverviewTimeline
     let hourHeight: Double
-    let isToday: Bool
     let select: (String?) -> Void
     @Environment(DayOverviewStore.self) private var store
 
@@ -100,7 +99,8 @@ private struct DayTimelineCanvas: View {
 
     var body: some View {
         let format = DayOverviewFormat(store: store)
-        let running = isToday ? day.segments.first(where: \.running) : nil
+        // Only the last part of the running worklog runs, and it lies on today.
+        let running = day.segments.first(where: \.running)
         let needleY = running.map { y($0.endHour) }
         ZStack(alignment: .topLeading) {
             hourGrid(format, needleY: needleY)
@@ -159,14 +159,12 @@ private struct DayTimelineCanvas: View {
     }
 
     private func bands(_ format: DayOverviewFormat) -> some View {
-        ForEach(Array(timeline.parts.enumerated()), id: \.offset) { index, part in
+        ForEach(Array(timeline.parts.enumerated()), id: \.offset) { _, part in
             if case .fold(let from, let to, let untrackedSeconds) = part {
                 FoldBand(from: from, to: to, untrackedSeconds: untrackedSeconds, format: format)
                     .frame(height: TimelineMetrics.foldHeight - Spacing.small)
                     .padding(.leading, TimelineMetrics.gutter)
-                    .offset(
-                        y: timeline.top(ofPart: index, hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight)
-                            + Spacing.xSmall)
+                    .offset(y: y(from) + Spacing.xSmall)
             }
         }
     }
@@ -265,7 +263,7 @@ private struct WorklogBlock: View {
 
     var body: some View {
         // Only the running part reads the clock, so the other blocks don't redraw every second.
-        let seconds = segment.running ? DayOverviewDurations(tracking: tracking).seconds(of: segment) : segment.seconds
+        let seconds = DayOverviewDurations(tracking: tracking, ticking: segment.running).seconds(of: segment)
         let shape = UnevenRoundedRectangle(
             topLeadingRadius: segment.continuesBefore ? 0 : CornerRadius.small,
             bottomLeadingRadius: segment.continuesAfter ? 0 : CornerRadius.small,

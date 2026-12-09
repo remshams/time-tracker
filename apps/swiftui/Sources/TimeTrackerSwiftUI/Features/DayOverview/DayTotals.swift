@@ -59,9 +59,8 @@ private struct TrackedTime: View {
     @Environment(TrackingStore.self) private var tracking
 
     var body: some View {
-        let seconds =
-            day.segments.contains(where: \.running)
-            ? DayOverviewDurations(tracking: tracking).trackedSeconds(of: day) : day.trackedSeconds
+        let seconds = DayOverviewDurations(tracking: tracking, ticking: day.segments.contains(where: \.running))
+            .trackedSeconds(of: day)
         DurationLabel(duration: DurationText(seconds: seconds))
             .monospacedDigit()
             .accessibilityLabel(spokenDuration(seconds))
@@ -77,7 +76,7 @@ private struct TaskTotalRow: View {
     var body: some View {
         let color = ColorRole.task(TaskColor.forTaskID(total.taskId))
         let isRunning = day.segments.contains { $0.running && $0.taskId == total.taskId }
-        let seconds = isRunning ? DayOverviewDurations(tracking: tracking).seconds(of: total, on: day) : total.seconds
+        let seconds = DayOverviewDurations(tracking: tracking, ticking: isRunning).seconds(of: total, on: day)
         // The indicator's center sits a little below the name's baseline, as the dot of a list item would.
         let indicatorDrop = Spacing.xSmall
         VStack(alignment: .leading, spacing: Spacing.xSmall) {
@@ -135,8 +134,7 @@ struct CompactTaskTotals: View {
             ForEach(day.taskTotals) { total in
                 let color = ColorRole.task(TaskColor.forTaskID(total.taskId))
                 let isRunning = day.segments.contains { $0.running && $0.taskId == total.taskId }
-                let seconds =
-                    isRunning ? DayOverviewDurations(tracking: tracking).seconds(of: total, on: day) : total.seconds
+                let seconds = DayOverviewDurations(tracking: tracking, ticking: isRunning).seconds(of: total, on: day)
                 HStack(spacing: Spacing.xSmall) {
                     Circle().fill(color).frame(width: IconSize.marker, height: IconSize.marker)
                     Text(total.taskName).lineLimit(1).truncationMode(.tail)

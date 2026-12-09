@@ -11,9 +11,11 @@ struct DayOverviewView: View {
     var body: some View {
         Group {
             if store.needsServerUpdate {
-                DayOverviewNotice(
-                    systemImage: "arrow.down.circle", text: "The server needs an update to show the day overview",
-                    identifier: "day-overview.needs-update")
+                Label("The server needs an update to show the day overview", systemImage: "arrow.down.circle")
+                    .font(TextRole.placeholder)
+                    .foregroundStyle(.secondary)
+                    .padding(Spacing.xLarge)
+                    .accessibilityIdentifier("day-overview.needs-update")
             } else if let day = store.selectedDay {
                 DayOverviewContent(day: day)
             } else if let error = store.error {
@@ -59,7 +61,7 @@ private struct DayOverviewContent: View {
                     EmptyDay()
                 } else {
                     HStack(alignment: .top, spacing: 0) {
-                        DayTimeline(day: day, isToday: day.date == store.days.last?.date, compact: compact)
+                        DayTimeline(day: day, isToday: store.isTodaySelected, compact: compact)
                         if !compact {
                             Divider()
                             Group {
@@ -140,20 +142,6 @@ private struct EmptyDay: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("day-overview.empty")
-    }
-}
-
-private struct DayOverviewNotice: View {
-    let systemImage: String
-    let text: String
-    let identifier: String
-
-    var body: some View {
-        Label(text, systemImage: systemImage)
-            .font(TextRole.placeholder)
-            .foregroundStyle(.secondary)
-            .padding(Spacing.xLarge)
-            .accessibilityIdentifier(identifier)
     }
 }
 

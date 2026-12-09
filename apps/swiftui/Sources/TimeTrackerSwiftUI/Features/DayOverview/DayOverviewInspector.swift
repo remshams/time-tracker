@@ -2,7 +2,7 @@ import SwiftUI
 import TrackerClient
 
 /// What the user can do with the selected worklog. Each action opens the dialog that the task history opens too.
-enum DayOverviewWorklogAction: CaseIterable {
+enum DayOverviewWorklogAction {
     case editTimes
     case split
     case move
@@ -116,7 +116,7 @@ struct WorklogInspector: View {
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(SpokenWorklog(segment: segment, day: day, format: format).text)
+            .accessibilityLabel(format.spokenWorklog(segment, on: day))
             .accessibilityIdentifier("day-overview.inspector.summary")
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 DayOverviewWorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.inspector") {
@@ -161,7 +161,7 @@ struct CompactWorklogInspector: View {
             }
             .font(TextRole.caption)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(SpokenWorklog(segment: segment, day: day, format: format).text)
+            .accessibilityLabel(format.spokenWorklog(segment, on: day))
             .accessibilityIdentifier("day-overview.inspector.summary")
             Spacer(minLength: Spacing.xSmall)
             HStack(spacing: Spacing.xxSmall) {
@@ -208,32 +208,10 @@ private struct WorklogDuration: View {
     @Environment(TrackingStore.self) private var tracking
 
     var body: some View {
-        DurationLabel(duration: DurationText(seconds: WorklogSeconds(segment: segment, tracking: tracking).value))
+        let seconds = DayOverviewDurations(tracking: tracking, ticking: segment.worklogEnd == nil)
+            .worklogSeconds(of: segment)
+        DurationLabel(duration: DurationText(seconds: seconds))
             .monospacedDigit()
-    }
-}
-
-/// The whole worklog's seconds, read from the clock only while the worklog runs.
-private struct WorklogSeconds {
-    let value: Int
-
-    init(segment: DayOverviewSegment, tracking: TrackingStore) {
-        let durations =
-            segment.worklogEnd == nil
-            ? DayOverviewDurations(tracking: tracking)
-            : DayOverviewDurations.atLastRead
-        value = durations.worklogSeconds(of: segment)
-    }
-}
-
-/// The inspector's summary for VoiceOver. A running worklog reads its seconds at the last read, so VoiceOver doesn't
-/// announce a new label every second.
-private struct SpokenWorklog {
-    let text: String
-
-    init(segment: DayOverviewSegment, day: DayOverviewDay, format: DayOverviewFormat) {
-        let seconds = DayOverviewDurations.atLastRead.worklogSeconds(of: segment)
-        text = format.spokenWorklog(segment, on: day, seconds: seconds)
     }
 }
 
