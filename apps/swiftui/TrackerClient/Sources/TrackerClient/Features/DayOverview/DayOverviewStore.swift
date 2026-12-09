@@ -38,6 +38,9 @@ public final class DayOverviewStore: ChangeGuardedStore {
     // The scheduler runs no callback after cancel(), so the callbacks need no staleness check.
     @ObservationIgnored private var minuteTimer: (any TrackerCancellation)?
     @ObservationIgnored private var midnightTimer: (any TrackerCancellation)?
+    /// The local day the last load ran in. A task list that arrives on another day, after the clock or the time zone
+    /// changed, loads again.
+    @ObservationIgnored private var loadedDay: DateInterval?
     private let loads = LatestRequest()
     private let client: any TrackerClient
     private let clock: any TrackerClock
@@ -153,13 +156,17 @@ public final class DayOverviewStore: ChangeGuardedStore {
     func selectionChanged() { updateShown() }
 
     /// Takes in a loaded task list. Reloads the overview when the running worklog changed, when no load started yet
-    /// for this connection, or when this task list ends a stale connection after a failed load. `TrackerSync` calls
-    /// this after the tracking store took in the list.
+    /// for this connection, when this task list ends a stale connection after a failed load, or when the local day
+    /// changed since the last load without the midnight timer, for example after a time zone change. `TrackerSync`
+    /// calls this after the tracking store took in the list.
     func acceptTaskList(runningChanged: Bool, connectionWasStale: Bool) {
         updateMinuteTimer()
         // A hidden overview doesn't load, so it drops a connection failure that this task list ended.
         if connectionWasStale && !shown { set(\.error, nil) }
-        if runningChanged || !loadStarted || (connectionWasStale && error != nil) { load() }
+        let dayChanged =
+            shown && loadedDay != nil && calendar.dateInterval(of: .day, for: clock.now) != loadedDay
+        if dayChanged { scheduleMidnight() }
+        if runningChanged || dayChanged || !loadStarted || (connectionWasStale && error != nil) { load() }
     }
 
     /// Drops the previous connection's days, errors and outstanding reply, and goes back to today.
@@ -191,6 +198,7 @@ public final class DayOverviewStore: ChangeGuardedStore {
     private func load() {
         guard shown, connection.confirmed else { return }
         loadStarted = true
+        loadedDay = calendar.dateInterval(of: .day, for: clock.now)
         if days.isEmpty && !needsServerUpdate { set(\.isLoading, true) }
         let timeZone = calendar.timeZone.identifier
         let now = formatTimestamp(clock.now)
