@@ -337,7 +337,6 @@ private struct WorklogBlock: View {
         .overlay(alignment: .bottom) {
             if segment.continuesAfter { continuation("chevron.compact.down").offset(y: Spacing.xSmall) }
         }
-        .frame(height: drawnHeight)
         .frame(maxWidth: .infinity)
         .contentShape(shape)
         .onTapGesture { select(segment.worklogId) }
