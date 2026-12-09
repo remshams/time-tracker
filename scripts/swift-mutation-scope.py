@@ -32,6 +32,10 @@ DAY_GROUPING = "Features/WorklogHistory/WorklogDayGrouping.swift"
 WORKLOG_RULES = "Contracts/WorklogRules.swift"
 HOUR_AXIS = "Features/WorklogHistory/WorklogHourAxis.swift"
 WORKLOG_SPAN = "Features/WorklogHistory/WorklogSpan.swift"
+DAY_OVERVIEW = "Contracts/DayOverview.swift"
+DAY_OVERVIEW_STORE = "Features/DayOverview/DayOverviewStore.swift"
+DAY_OVERVIEW_FORMAT = "Features/DayOverview/DayOverviewFormat.swift"
+DAY_OVERVIEW_TIMELINE = "Features/DayOverview/DayOverviewTimeline.swift"
 TOTALS = "Features/DailyTotals/DailyTotalsStore.swift"
 TOTAL_SHARE = "Features/DailyTotals/DailyTotalShare.swift"
 BAR_LAYOUT = "Features/DailyTotals/DailyTotalsBarLayout.swift"
@@ -90,6 +94,7 @@ TEST_PRODUCTION = {
         FEATURES, SYNC, TRACKING_AVAILABILITY, TRACKING, CATALOG, HISTORY, TOTALS, CONNECTION,
     ],
     "App/TrackerSyncSelectionAndReloadTests.swift": [FEATURES, SYNC, TRACKING, CATALOG, HISTORY, CONNECTION, TOTALS],
+    "Contracts/DayOverviewContractTests.swift": [DAY_OVERVIEW, MODELS],
     "Contracts/ModelsTests.swift": [MODELS, DEPENDENCIES, TIME_FORMATTING],
     "Features/BulkTaskArchiving/BulkTaskArchivingTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, BULK_ARCHIVING, CATALOG, TRACKING, CONNECTION, CONNECTION_TESTING,
@@ -99,6 +104,15 @@ TEST_PRODUCTION = {
     "Features/Connection/ConnectionTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, CONNECTION, CONNECTION_TESTING, CATALOG, TRACKING, HISTORY, MENU_SOURCES,
     ],
+    "Features/DayOverview/DayOverviewFormatTests.swift": [
+        DAY_OVERVIEW_FORMAT, DAY_OVERVIEW, TIME_FORMATTING,
+    ],
+    "Features/DayOverview/DayOverviewTests.swift": [
+        FEATURES, SYNC, TRACKING_AVAILABILITY, DAY_OVERVIEW_STORE, DAY_OVERVIEW, MODELS, CATALOG, TRACKING, HISTORY,
+        CONNECTION, CORRECTION, CORRECTION_PREVIEW, WORKLOG_RULES, SPLIT, SPLIT_DURATION, MOVE, DESTINATION_SEARCH,
+        DELETION,
+    ],
+    "Features/DayOverview/DayOverviewTimelineTests.swift": [DAY_OVERVIEW_TIMELINE, DAY_OVERVIEW],
     "Features/DailyTotals/DailyTotalsTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, TOTALS, TRACKING, MODELS, CONNECTION, CONNECTION_TESTING, CATALOG,
         HISTORY, TASK_COPYING,
@@ -135,6 +149,7 @@ TEST_PRODUCTION = {
         MOVE, CONNECTION, DELETION, BULK_ARCHIVING,
     ],
     "Features/TaskCatalog/LastTrackedTests.swift": [LAST_TRACKED, TIME_FORMATTING],
+    "Features/TaskCatalog/TaskCatalogSelectionTests.swift": [CATALOG],
     "Features/TaskCatalog/TaskCatalogTests.swift": [CATALOG, TASK_ORDER],
     "Features/TaskCatalog/TaskOrderTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, AUTOMATION, MODELS, TASK_ORDER, MENU_OBSERVER, MENU_SOURCES, MENU,
@@ -236,6 +251,7 @@ TEST_PRODUCTION_COMPANIONS = {
     TRACKING: (TIME_FORMATTING, CHANGE_GUARD, PRESENTATION_GATE, DISPLAY_CLOCK),
     **{store: (CHANGE_GUARD,) for store in (CATALOG, CONNECTION, AUTOMATION)},
     HISTORY: (CHANGE_GUARD, LATEST_REQUEST),
+    DAY_OVERVIEW_STORE: (CHANGE_GUARD, LATEST_REQUEST),
     TOTALS: (CHANGE_GUARD, DISPLAY_CLOCK, TOTAL_SHARE, LAST_TRACKED, LATEST_REQUEST),
     QUICK_TRACK_STORE: (LATEST_REQUEST,),
     DESTINATION_SEARCH: (LATEST_REQUEST,),
@@ -409,6 +425,48 @@ REVIEWED_SUPPORT_ADAPTATIONS: tuple = (
         ),
         ("Features/WorklogSplit/WorklogSplitTests.swift",),
         ("Features/WorklogSplit/WorklogSplitTests.swift",),
+    ),
+    (
+        "The fake client answers the day overview read",
+        (
+            (
+                "        case history(task: String, cursor: String?)\n        case report(",
+                "        case history(task: String, cursor: String?)\n"
+                "        case dayOverview(timeZone: String, now: String)\n        case report(",
+            ),
+            (
+                "        case history(HistoryPage)\n",
+                "        case history(HistoryPage)\n        case dayOverview(DayOverview)\n",
+            ),
+            (
+                "        func succeed(_ page: HistoryPage) { complete(.success(.history(page))) }\n",
+                "        func succeed(_ page: HistoryPage) { complete(.success(.history(page))) }\n"
+                "        func succeed(_ overview: DayOverview) { complete(.success(.dayOverview(overview))) }\n",
+            ),
+            (
+                "    func refreshTaskListWithTotals(",
+                "    func dayOverview(timeZone: String, now: String) async throws -> DayOverview {\n"
+                "        let operation = Operation.dayOverview(timeZone: timeZone, now: now)\n"
+                "        guard case .dayOverview(let value) = try await perform(operation) else {\n"
+                "            throw wrongReply(\"day overview\", operation: operation)\n"
+                "        }\n"
+                "        return value\n"
+                "    }\n"
+                "    func refreshTaskListWithTotals(",
+            ),
+        ),
+        None,
+        (
+            (
+                "    func history(taskID: String, cursor: String?) async throws -> HistoryPage\n",
+                "    func history(taskID: String, cursor: String?) async throws -> HistoryPage\n"
+                "    /// The last 7 local days of `timeZone`, an IANA name, at `now`. A server without this read fails with\n"
+                "    /// `BridgeFailure.serverUpdateRequired`.\n"
+                "    func dayOverview(timeZone: String, now: String) async throws -> DayOverview\n",
+            ),
+        ),
+        ("Features/DayOverview/DayOverviewTests.swift",),
+        ("Features/DayOverview/DayOverviewTests.swift",),
     ),
 )
 # Test support with its own assertions selects the production files it asserts.
