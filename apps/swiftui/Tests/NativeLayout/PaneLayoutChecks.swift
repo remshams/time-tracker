@@ -166,6 +166,7 @@ private final class LayoutChecks: ObservableObject {
 
         let first = fixtures[0]
         let second = fixtures[1]
+        try await checkDayOverviewLayouts(first, in: firstWindow)
         let expandedWidth = try frame(first.detail, in: firstWindow).width
         let secondSidebar = try frame(second.sidebar, in: secondWindow)
         first.columnVisibility = .detailOnly
@@ -180,6 +181,20 @@ private final class LayoutChecks: ObservableObject {
         try await waitForLayout(first) {
             let restoredWidth = try self.frame(first.detail, in: firstWindow).width
             return abs(restoredWidth - expandedWidth) <= 1
+        }
+    }
+
+    /// The day overview shows its totals in a column next to the timeline at the default window size, and on a line
+    /// under the day strip at the minimum size, where a column would leave the timeline too narrow.
+    private func checkDayOverviewLayouts(_ fixture: FixtureState, in window: NSWindow) async throws {
+        let compactWidth = DayOverviewMetrics.compactWidth
+        window.setContentSize(NSSize(width: 760, height: 480))
+        try await waitForLayout(fixture) { try self.frame(fixture.detail, in: window).width < compactWidth }
+        window.setContentSize(NSSize(width: 1100, height: 760))
+        try await waitForLayout(fixture) { try self.frame(fixture.detail, in: window).width >= compactWidth }
+        let detail = try frame(fixture.detail, in: window).width
+        guard detail - DayOverviewMetrics.totalsColumn >= 380 else {
+            throw LayoutFailure(message: "The day overview's totals column leaves the timeline too narrow")
         }
     }
 

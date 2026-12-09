@@ -56,6 +56,108 @@ private let fixtureTotals: [TaskReportTotal] = [
     TaskReportTotal(taskId: "t3", durationMicroseconds: Int64(1.5 * hour * 1_000_000)),
 ]
 
+/// The fixture's local calendar, which the overview names its days and times in.
+private let fixtureCalendar = Calendar(identifier: .gregorian)
+
+/// One worklog's part on a fixture day, in local wall-clock hours.
+private struct OverviewPart {
+    let worklog: Int
+    let taskID: String
+    let start: Double
+    let end: Double
+    var continuesBefore = false
+    var continuesAfter = false
+    var running = false
+}
+
+/// A day of the overview as the Rust core sends it, built from `parts` in local hours on the day `daysAgo` days before
+/// the fixture's today. The fixture is small, so it lists its parts in order and without overlaps.
+private func overviewDay(daysAgo: Int, _ parts: [OverviewPart]) -> DayOverviewDay {
+    let today = fixtureCalendar.startOfDay(for: fixtureNow)
+    let midnight = fixtureCalendar.date(byAdding: .day, value: -daysAgo, to: today)!
+    let local = fixtureCalendar.dateComponents([.year, .month, .day], from: midnight)
+    let date = String(format: "%04d-%02d-%02d", local.year!, local.month!, local.day!)
+    let at = { (hours: Double) in stamp(midnight.addingTimeInterval(hours * hour).timeIntervalSince(fixtureNow)) }
+    let tasks = Dictionary(uniqueKeysWithValues: fixtureTasks.map { ($0.id, $0) })
+    let segments = parts.map { part in
+        let task = tasks[part.taskID]!
+        return DayOverviewSegment(
+            worklogId: worklogID(part.worklog), key: "\(worklogID(part.worklog))@\(date)", taskId: task.id,
+            taskName: task.name, taskArchived: task.archived, start: at(part.start), end: at(part.end),
+            startHour: part.start, endHour: part.end, seconds: Int(((part.end - part.start) * hour).rounded()),
+            offsetSeconds: part.continuesBefore ? Int(1.5 * hour) : 0, continuesBefore: part.continuesBefore,
+            continuesAfter: part.continuesAfter, running: part.running)
+    }
+    let gaps = zip(parts, parts.dropFirst()).compactMap { earlier, later -> DayOverviewGap? in
+        guard later.start - earlier.end >= 1.0 / 60 else { return nil }
+        return DayOverviewGap(
+            start: at(earlier.end), end: at(later.start), startHour: earlier.end, endHour: later.start,
+            seconds: Int(((later.start - earlier.end) * hour).rounded()))
+    }
+    var totals: [String: Int] = [:]
+    for segment in segments { totals[segment.taskId, default: 0] += segment.seconds }
+    let taskTotals = totals.map { id, seconds in
+        DayOverviewTaskTotal(taskId: id, taskName: tasks[id]!.name, taskArchived: tasks[id]!.archived, seconds: seconds)
+    }
+    .sorted { $0.seconds != $1.seconds ? $0.seconds > $1.seconds : $0.taskName < $1.taskName }
+    let total = segments.reduce(0) { $0 + $1.seconds }
+    return DayOverviewDay(
+        date: date, totalSeconds: total, trackedSeconds: total, untrackedSeconds: gaps.reduce(0) { $0 + $1.seconds },
+        firstStart: segments.first?.start, lastEnd: segments.last?.end,
+        axis: DayOverviewAxis(
+            startHour: min(8, Int((parts.first?.start ?? 8).rounded(.down))),
+            endHour: max(18, Int((parts.last?.end ?? 18).rounded(.up)))),
+        segments: segments, gaps: gaps, taskTotals: taskTotals)
+}
+
+/// The last 7 days at the fixture's time, oldest first. Today's last worklog runs, as `fixtureActive` does.
+private let fixtureOverview: DayOverview = {
+    let now = fixtureNow.timeIntervalSince(fixtureCalendar.startOfDay(for: fixtureNow)) / hour
+    let today = [
+        OverviewPart(worklog: 10, taskID: "t3", start: now - 7.25, end: now - 6.5),
+        OverviewPart(worklog: 3, taskID: "t1", start: now - 6.5, end: now - 5),
+        OverviewPart(worklog: 11, taskID: "t3", start: now - 5, end: now - 4.25),
+        OverviewPart(worklog: 12, taskID: "t2", start: now - 3.5, end: now - 2.75),
+        OverviewPart(worklog: 2, taskID: "t1", start: now - 2.75, end: now - 1.85),
+        OverviewPart(worklog: 1, taskID: "t1", start: now - 1.2, end: now, running: true),
+    ]
+    // Yesterday starts with the end of a worklog from the evening before and has a long untracked night.
+    let yesterday = [
+        OverviewPart(worklog: 20, taskID: "t4", start: 0, end: 0.75, continuesBefore: true),
+        OverviewPart(worklog: 21, taskID: "t4", start: 8.75, end: 10.5),
+        OverviewPart(worklog: 22, taskID: "t2", start: 10.5, end: 11.25),
+        OverviewPart(worklog: 4, taskID: "t1", start: 13, end: 15.5),
+        OverviewPart(worklog: 23, taskID: "t8", start: 15.75, end: 16.3),
+        OverviewPart(worklog: 24, taskID: "t1", start: 16.3, end: 18.1),
+    ]
+    let days = [
+        overviewDay(daysAgo: 6, [OverviewPart(worklog: 30, taskID: "t6", start: 9, end: 11)]),
+        overviewDay(daysAgo: 5, []),
+        overviewDay(daysAgo: 4, [
+            OverviewPart(worklog: 31, taskID: "t1", start: 9, end: 12),
+            OverviewPart(worklog: 32, taskID: "t3", start: 13, end: 16),
+        ]),
+        overviewDay(daysAgo: 3, [
+            OverviewPart(worklog: 33, taskID: "t1", start: 8.5, end: 13),
+            OverviewPart(worklog: 34, taskID: "t2", start: 14, end: 17.5),
+        ]),
+        overviewDay(daysAgo: 2, [
+            OverviewPart(worklog: 35, taskID: "t3", start: 9, end: 12.5),
+            OverviewPart(worklog: 36, taskID: "t4", start: 22.5, end: 24, continuesAfter: true),
+        ]),
+        overviewDay(daysAgo: 1, yesterday),
+        overviewDay(daysAgo: 0, today),
+    ]
+    return DayOverview(days: days)
+}()
+
+/// What the day overview scenarios show: a day of the fixture's overview, or the notice of a server that needs an
+/// update.
+private enum OverviewScenario {
+    case day(daysAgo: Int)
+    case needsServerUpdate
+}
+
 private struct Scenario {
     let name: String
     let tasks: [TaskItem]
@@ -63,6 +165,8 @@ private struct Scenario {
     let select: String?
     /// Shows every icon button as hovered, for reviewing the hover circle.
     var showsHover = false
+    /// Selects the day overview and steps to this day, or shows the server update notice.
+    var overview: OverviewScenario? = nil
     /// Opens a dialog once the window has loaded. The capture then shows the sheet over the window.
     var sheet: ((TrackerFeatures) -> Void)? = nil
     /// Also renders the sheet in the window that the native UI tests get on the CI runner, and fails the run when the
@@ -75,6 +179,14 @@ private let scenarios: [Scenario] = [
     Scenario(name: "tracking-hover", tasks: fixtureTasks, active: fixtureActive, select: "t1", showsHover: true),
     Scenario(name: "idle", tasks: fixtureTasks, active: nil, select: "t2"),
     Scenario(name: "empty", tasks: [], active: nil, select: nil),
+    Scenario(name: "overview-today", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 0)),
+    Scenario(
+        name: "overview-past-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 1)),
+    Scenario(
+        name: "overview-empty-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 5)),
+    Scenario(
+        name: "overview-needs-update", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        overview: .needsServerUpdate),
     Scenario(
         name: "sheet-task-new", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
@@ -177,6 +289,7 @@ private let scenarios: [Scenario] = [
 private struct FixtureClient: TrackerClient, ReportClient {
     let tasks: [TaskItem]
     let active: WorklogItem?
+    var overviewNeedsServerUpdate = false
 
     private var resources: TaskListResources {
         TaskListResources(catalog: .init(value: tasks), tracking: .init(value: active))
@@ -242,7 +355,12 @@ private struct FixtureClient: TrackerClient, ReportClient {
     func history(taskID: String, cursor: String?) async throws -> HistoryPage {
         HistoryPage(worklogs: fixtureHistory.filter { $0.taskId == taskID }, nextCursor: nil, reset: false)
     }
-    func dayOverview(timeZone: String, now: String) async throws -> DayOverview { throw unsupported() }
+    func dayOverview(timeZone: String, now: String) async throws -> DayOverview {
+        guard !overviewNeedsServerUpdate else {
+            throw BridgeFailure(message: "The server is too old.", kind: BridgeFailure.serverUpdateRequired)
+        }
+        return fixtureOverview
+    }
 }
 
 private struct FixedClock: TrackerClock {
@@ -290,16 +408,25 @@ private let sheetFitMargin: CGFloat = 24
 private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: NSSize, to directory: URL) throws
     -> (url: URL, flat: Bool, sheetGap: CGFloat?)
 {
-    let client = FixtureClient(tasks: scenario.tasks, active: scenario.active)
+    var client = FixtureClient(tasks: scenario.tasks, active: scenario.active)
+    if case .needsServerUpdate = scenario.overview { client.overviewNeedsServerUpdate = true }
     let features = TrackerFeatures(
         client: client, rules: RustWorklogRules(), clock: FixedClock(), scheduler: RunLoopTrackerScheduler(),
-        settings: MemorySettings(), trackingPreferences: MemoryPreferences(), reports: client, calendar: Calendar(identifier: .gregorian))
+        settings: MemorySettings(), trackingPreferences: MemoryPreferences(), reports: client, calendar: fixtureCalendar)
     let runtime = TrackerAppRuntime(features: features)
     features.sync.start()
     features.sync.setWindowVisible(true)
     spinRunLoop(0.5)
     if let select = scenario.select { features.taskCatalog.select(select) }
     spinRunLoop(0.5)
+    if let overview = scenario.overview {
+        features.taskCatalog.selectDayOverview()
+        spinRunLoop(0.5)
+        if case .day(let daysAgo) = overview {
+            for _ in 0..<daysAgo { features.dayOverview.selectPreviousDay() }
+            spinRunLoop(0.5)
+        }
+    }
 
     let root = TrackerWindow(runtime: runtime)
         .environment(features.taskCatalog)
@@ -317,6 +444,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         .environment(features.worklogSplit)
         .environment(features.bulkTaskArchiving)
         .environment(features.worklogCorrection)
+        .environment(features.dayOverview)
         .environment(\.iconButtonsShowHover, scenario.showsHover)
 
     let controller = NSHostingController(rootView: root)
