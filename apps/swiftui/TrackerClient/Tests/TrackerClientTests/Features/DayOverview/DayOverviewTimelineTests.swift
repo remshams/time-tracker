@@ -158,5 +158,10 @@ final class DayOverviewTimelineLaneTests: XCTestCase {
         let overlapping = [segment("a", 8, 8 + 27.0 / 60), segment("b", 8 + 25.5 / 60, 9)]
         let shared = timeline(overlapping).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
         XCTAssertEqual(overlapping.map { shared[$0.key]?.count }, [2, 2])
+
+        // b starts where a ends, so a closes its group alone even though c then overlaps b.
+        let three = [segment("a", 8, 8 + 27.0 / 60), segment("b", 8 + 27.0 / 60, 9), segment("c", 8 + 40.0 / 60, 9)]
+        let grouped = timeline(three).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
+        XCTAssertEqual(three.map { grouped[$0.key]?.count }, [1, 2, 2])
     }
 }
