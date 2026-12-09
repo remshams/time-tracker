@@ -27,10 +27,15 @@ private enum TimelineMetrics {
 
 /// The selected day on a vertical hour axis that scrolls when the day is taller than the detail. The hours stretch to
 /// fill the detail and shrink for a long day down to a readable height. Today opens scrolled to its end.
+///
+/// A click on a block selects its worklog and a click on empty space clears the selection. While the timeline has the
+/// keyboard focus, the up and down arrows select the previous or next worklog and Escape clears the selection.
 struct DayTimeline: View {
     let day: DayOverviewDay
     let isToday: Bool
     let compact: Bool
+    @Environment(DayOverviewStore.self) private var store
+    @FocusState private var isFocused: Bool
 
     var body: some View {
         let timeline = DayOverviewTimeline(day: day)
@@ -39,14 +44,42 @@ struct DayTimeline: View {
                 available: proxy.size.height - 2 * Spacing.medium, foldHeight: TimelineMetrics.foldHeight,
                 minimum: compact ? TimelineMetrics.compactMinimumHourHeight : TimelineMetrics.minimumHourHeight,
                 maximum: TimelineMetrics.maximumHourHeight)
-            ScrollView {
-                DayTimelineCanvas(day: day, timeline: timeline, hourHeight: hourHeight, isToday: isToday)
+            ScrollViewReader { scroller in
+                ScrollView {
+                    DayTimelineCanvas(
+                        day: day, timeline: timeline, hourHeight: hourHeight, isToday: isToday,
+                        select: { worklogID in
+                            store.selectWorklog(worklogID)
+                            isFocused = true
+                        }
+                    )
                     .padding(.leading, Spacing.small)
                     .padding(.trailing, compact ? Spacing.large : Spacing.xLarge)
                     .padding(.vertical, Spacing.medium)
+                }
+                .defaultScrollAnchor(isToday ? .bottom : .top, for: .initialOffset)
+                .defaultScrollAnchor(.top, for: .alignment)
+                .onChange(of: store.selectedWorklogID) { _, worklogID in
+                    guard let worklogID else { return }
+                    withAnimation(Motion.standard) { scroller.scrollTo(worklogID) }
+                }
             }
-            .defaultScrollAnchor(isToday ? .bottom : .top, for: .initialOffset)
-            .defaultScrollAnchor(.top, for: .alignment)
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .focused($isFocused)
+        .onKeyPress(.upArrow) {
+            store.selectAdjacentWorklog(by: -1)
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            store.selectAdjacentWorklog(by: 1)
+            return .handled
+        }
+        .onKeyPress(.escape) {
+            guard store.selectedWorklogID != nil else { return .ignored }
+            store.selectWorklog(nil)
+            return .handled
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("day-overview.timeline")
@@ -58,6 +91,7 @@ private struct DayTimelineCanvas: View {
     let timeline: DayOverviewTimeline
     let hourHeight: Double
     let isToday: Bool
+    let select: (String?) -> Void
     @Environment(DayOverviewStore.self) private var store
 
     private func y(_ hour: Double) -> CGFloat {
@@ -80,9 +114,13 @@ private struct DayTimelineCanvas: View {
             ForEach(day.segments) { segment in
                 let top = y(segment.startHour)
                 let height = max(TimelineMetrics.minimumBlock, y(segment.endHour) - top)
-                WorklogBlock(segment: segment, day: day, height: height, format: format)
-                    .padding(.leading, TimelineMetrics.gutter)
-                    .offset(y: top)
+                WorklogBlock(
+                    segment: segment, day: day, height: height, format: format,
+                    isSelected: segment.worklogId == store.selectedWorklogID, select: select
+                )
+                .id(segment.worklogId)
+                .padding(.leading, TimelineMetrics.gutter)
+                .offset(y: top)
             }
             if let running, let needleY {
                 RunningNeedle(segment: running, format: format)
@@ -92,7 +130,11 @@ private struct DayTimelineCanvas: View {
         .frame(
             maxWidth: .infinity,
             minHeight: timeline.height(hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight),
-            alignment: .topLeading)
+            alignment: .topLeading
+        )
+        // A click outside the blocks clears the selection; a block's own click selects it instead.
+        .contentShape(Rectangle())
+        .onTapGesture { select(nil) }
     }
 
     private func hourGrid(_ format: DayOverviewFormat, needleY: CGFloat?) -> some View {
@@ -208,12 +250,15 @@ private struct GapMark: View {
 }
 
 /// One worklog's part of the day, as tall as its time and tinted in its task's color. The running one is hatched and
-/// ends at the needle. A part that continues across midnight has a flat edge with a chevron on that side.
+/// ends at the needle. A part that continues across midnight has a flat edge with a chevron on that side. The selected
+/// one has a stronger tint and an outline. A click selects the worklog, and the context menu holds its actions.
 private struct WorklogBlock: View {
     let segment: DayOverviewSegment
     let day: DayOverviewDay
     let height: CGFloat
     let format: DayOverviewFormat
+    let isSelected: Bool
+    let select: (String?) -> Void
     @Environment(TrackingStore.self) private var tracking
 
     private var color: Color { ColorRole.task(TaskColor.forTaskID(segment.taskId)) }
@@ -228,7 +273,7 @@ private struct WorklogBlock: View {
             topTrailingRadius: segment.continuesBefore ? 0 : CornerRadius.small, style: .continuous)
         ZStack(alignment: .topLeading) {
             shape.fill(.background)
-            shape.fill(color.opacity(Emphasis.timelineBlock))
+            shape.fill(color.opacity(isSelected ? Emphasis.selectedTimelineBlock : Emphasis.timelineBlock))
             if segment.running {
                 Hatching(color: color).clipShape(shape)
             }
@@ -240,7 +285,11 @@ private struct WorklogBlock: View {
         }
         .clipShape(shape)
         .overlay {
-            if segment.running { shape.strokeBorder(color, lineWidth: BorderWidth.hairline) }
+            if isSelected {
+                shape.strokeBorder(color, lineWidth: BorderWidth.focus)
+            } else if segment.running {
+                shape.strokeBorder(color, lineWidth: BorderWidth.hairline)
+            }
         }
         // The chevrons sit on the flat edge, half outside the block, so they don't cover its text.
         .overlay(alignment: .top) {
@@ -252,9 +301,23 @@ private struct WorklogBlock: View {
         .frame(height: height)
         .frame(maxWidth: .infinity)
         .padding(.vertical, BorderWidth.hairline)
+        .contentShape(shape)
+        .onTapGesture { select(segment.worklogId) }
+        .contextMenu {
+            DayOverviewWorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.block-menu") {
+                Label($0.title, systemImage: $0.systemImage)
+            }
+        }
         .help("\(segment.taskName), \(format.range(of: segment, on: day))")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(format.spokenSegment(segment, on: day, seconds: seconds))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { select(segment.worklogId) }
+        .accessibilityActions {
+            DayOverviewWorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.block-action") {
+                Text($0.title)
+            }
+        }
         .accessibilityIdentifier("day-overview.block.\(segment.key)")
     }
 

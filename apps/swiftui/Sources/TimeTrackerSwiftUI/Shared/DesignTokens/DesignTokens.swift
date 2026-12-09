@@ -112,6 +112,8 @@ enum Emphasis {
     static let runningFill = 0.28
     /// The tint of a worklog block on the day overview's timeline.
     static let timelineBlock = 0.16
+    /// The tint of the selected worklog block on the day overview's timeline.
+    static let selectedTimelineBlock = 0.26
 }
 
 enum ColorRole {

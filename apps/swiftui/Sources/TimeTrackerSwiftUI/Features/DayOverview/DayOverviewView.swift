@@ -2,7 +2,8 @@ import SwiftUI
 import TrackerClient
 
 /// The day overview in the main window's detail: the selected day's name, the strip of the last 7 days, the timeline
-/// and the totals column. A narrow detail moves the totals under the strip. Before the first reply it shows the load's
+/// and the totals column, which the selected worklog's inspector replaces. A narrow detail moves the totals or the
+/// inspector under the strip. Before the first reply it shows the load's
 /// progress or error, and for a server without the overview read, a request to update the server.
 struct DayOverviewView: View {
     @Environment(DayOverviewStore.self) private var store
@@ -41,7 +42,13 @@ private struct DayOverviewContent: View {
                 VStack(alignment: .leading, spacing: compact ? Spacing.small : Spacing.medium) {
                     DayOverviewHeader(day: day, compact: compact)
                     DayStrip(compact: compact)
-                    if compact && !day.segments.isEmpty { CompactTaskTotals(day: day) }
+                    if compact && !day.segments.isEmpty {
+                        if let segment = store.selectedSegment {
+                            CompactWorklogInspector(segment: segment, day: day)
+                        } else {
+                            CompactTaskTotals(day: day)
+                        }
+                    }
                     if let error = store.error { DayOverviewError(error: error) }
                 }
                 .padding(.horizontal, compact ? Spacing.large : Spacing.xLarge)
@@ -55,8 +62,14 @@ private struct DayOverviewContent: View {
                         DayTimeline(day: day, isToday: day.date == store.days.last?.date, compact: compact)
                         if !compact {
                             Divider()
-                            DayTotalsColumn(day: day)
-                                .frame(width: DayOverviewMetrics.totalsColumn)
+                            Group {
+                                if let segment = store.selectedSegment {
+                                    WorklogInspector(segment: segment, day: day)
+                                } else {
+                                    DayTotalsColumn(day: day)
+                                }
+                            }
+                            .frame(width: DayOverviewMetrics.totalsColumn)
                         }
                     }
                 }
