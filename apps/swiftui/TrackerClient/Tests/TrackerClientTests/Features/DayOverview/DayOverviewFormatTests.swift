@@ -88,7 +88,8 @@ final class DayOverviewFormatTests: XCTestCase {
     func testAPartAcrossMidnightNamesTheWorklogsStartOrTheNextDay() {
         // The worklog started on Tuesday at 22:30 local time; its part on Wednesday starts at midnight.
         let morning = segment(
-            "2026-12-08T23:00:00.000Z", "2026-12-08T23:40:00.000Z", offsetSeconds: 5400, continuesBefore: true)
+            "2026-12-08T23:00:00.000Z", "2026-12-08T23:40:00.000Z", offsetSeconds: 5400, continuesBefore: true,
+            worklog: ("2026-12-08T21:30:00.000Z", "2026-12-08T23:40:00.000Z"))
         let evening = segment("2026-12-09T21:30:00.000Z", "2026-12-09T23:00:00.000Z", continuesAfter: true)
 
         XCTAssertEqual(format.range(of: morning, on: week[6]), "Tue 22:30 – 0:40")
@@ -140,7 +141,8 @@ final class DayOverviewFormatTests: XCTestCase {
         ])
         let overnight = day(segments: [
             segment(
-                "2026-12-08T23:00:00.000Z", "2026-12-08T23:40:00.000Z", offsetSeconds: 5400, continuesBefore: true),
+                "2026-12-08T23:00:00.000Z", "2026-12-08T23:40:00.000Z", offsetSeconds: 5400, continuesBefore: true,
+                worklog: ("2026-12-08T21:30:00.000Z", "2026-12-08T23:40:00.000Z")),
             segment("2026-12-09T21:30:00.000Z", "2026-12-09T23:00:00.000Z", continuesAfter: true),
         ])
 

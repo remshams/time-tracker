@@ -120,10 +120,7 @@ public struct DayOverviewFormat {
     }
 
     private func start(of segment: DayOverviewSegment, on day: DayOverviewDay) -> String {
-        guard let start = parseTimestamp(segment.start) else { return segment.start }
-        guard segment.continuesBefore else { return time(start) }
-        let worklogStart = start.addingTimeInterval(-Double(segment.offsetSeconds))
-        return "\(worklogStart.formatted(style.weekday(.abbreviated))) \(time(worklogStart))"
+        segment.continuesBefore ? worklogTime(segment.worklogStart, on: day) : time(of: segment.start)
     }
 
     private func end(of segment: DayOverviewSegment) -> String {
