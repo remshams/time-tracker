@@ -56,7 +56,9 @@ class TrackerUITestCase: XCTestCase {
         app.launchEnvironment["TT_UI_TEST_DATABASE_PATH"] = fixture.database.path
         app.launchEnvironment["TT_UI_TEST_DEFAULTS_SUITE"] = fixture.defaultsSuite
         app.launch()
-        showTrackerViaShortcut()
+        // ⌘0 would also select the day overview, so launching opens the window through the Window menu and keeps the
+        // restored selection.
+        showTrackerWindow()
         let status = element("connection-summary.status")
         var connectionText = ""
         waitUntil("Initial connection finishes") {
@@ -150,6 +152,7 @@ class TrackerUITestCase: XCTestCase {
 extension TrackerUITestCase {
     var trackerWindow: XCUIElement { app.windows.containing(.button, identifier: "bulk-archive.open").firstMatch }
 
+    /// Opens the tracker window with ⌘0, which also selects the day overview.
     func showTrackerViaShortcut() {
         app.activate()
         app.typeKey("0", modifierFlags: .command)
