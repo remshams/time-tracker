@@ -3,7 +3,8 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tracker_application::{
-    GlobalWorklogCursor, GlobalWorklogPage, ReportTotals, TaskListItem, WorklogCursor, WorklogPage,
+    GlobalWorklogCursor, GlobalWorklogPage, ReportTotals, TaskListItem, TaskWorklog, WorklogCursor,
+    WorklogPage,
 };
 use tracker_domain::{DailyNote, Task, Worklog, WorklogId, WorklogSplitHalf};
 
@@ -299,6 +300,37 @@ impl From<&DailyNote> for DailyNoteDto {
     }
 }
 
+/// Every worklog that overlaps the half-open range `[from, to)`, across all
+/// tasks, ordered by start, then ID. `tasks` holds each task of those
+/// worklogs once, archived tasks included, ordered by ID. The server echoes
+/// the bounds it read at microsecond precision.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct WorklogRangeDto {
+    pub from: DateTime<Utc>,
+    pub to: DateTime<Utc>,
+    pub tasks: Vec<TaskDto>,
+    pub worklogs: Vec<WorklogDto>,
+}
+
+impl WorklogRangeDto {
+    pub fn from_rows(from: DateTime<Utc>, to: DateTime<Utc>, rows: &[TaskWorklog]) -> Self {
+        let tasks = rows
+            .iter()
+            .map(|row| (row.task.id(), TaskDto::from(&row.task)))
+            .collect::<std::collections::BTreeMap<_, _>>();
+        Self {
+            from,
+            to,
+            tasks: tasks.into_values().collect(),
+            worklogs: rows
+                .iter()
+                .map(|row| WorklogDto::from(&row.worklog))
+                .collect(),
+        }
+    }
+}
+
 /// Every note stored for one local date, `YYYY-MM-DD`, ordered by task ID.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -534,6 +566,48 @@ mod tests {
         };
         assert_eq!(TaskDto::from(&item).latest_work_start, Some(at));
         assert_eq!(TaskDto::from(&task).latest_work_start, None);
+    }
+
+    #[test]
+    fn a_worklog_range_lists_each_task_once_by_id() {
+        let at = |seconds| DateTime::from_timestamp(seconds, 0).unwrap();
+        let task = |tag: u128, name: &str| {
+            Task::create(
+                format!("00000000-0000-7000-8000-{tag:012}")
+                    .parse()
+                    .unwrap(),
+                tracker_domain::TaskName::new(name).unwrap(),
+                at(100),
+            )
+        };
+        let row = |tag: u128, task: &Task, start, end: Option<i64>| TaskWorklog {
+            task: task.clone(),
+            worklog: Worklog::new(
+                format!("00000000-0000-7000-8000-{tag:012}")
+                    .parse()
+                    .unwrap(),
+                task.id(),
+                at(start),
+                end.map(at),
+            )
+            .unwrap(),
+        };
+        let (alpha, beta) = (task(1, "alpha"), task(2, "beta"));
+        let rows = [
+            row(1, &beta, 200, Some(300)),
+            row(2, &alpha, 250, Some(260)),
+            row(3, &beta, 400, None),
+        ];
+        let dto = WorklogRangeDto::from_rows(at(150), at(500), &rows);
+        assert_eq!(
+            serde_json::to_value(&dto).unwrap(),
+            serde_json::json!({
+                "from": "1970-01-01T00:02:30Z",
+                "to": "1970-01-01T00:08:20Z",
+                "tasks": [TaskDto::from(&alpha), TaskDto::from(&beta)],
+                "worklogs": rows.iter().map(|row| WorklogDto::from(&row.worklog)).collect::<Vec<_>>(),
+            })
+        );
     }
 
     #[test]
