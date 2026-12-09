@@ -29,13 +29,23 @@ struct TodaySummary: View {
                 .opacity(isSelected ? Emphasis.full : isHovered ? Emphasis.hoveredRow : 0)
         }
         .contentShape(RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous))
+        .contentShape(.focusEffect, RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous))
         .onHover { isHovered = $0 }
         .onTapGesture { catalog.selectDayOverview() }
+        // Not a Button, because a button's label would hide the segments' own buttons from VoiceOver. Keyboard
+        // navigation still reaches it like a button, and Space or Return shows the day overview.
+        .focusable(interactions: .activate)
+        .onKeyPress(keys: [.space, .return]) { _ in
+            catalog.selectDayOverview()
+            return .handled
+        }
         .animation(Motion.standard, value: isSelected)
         .help(dailyTotals.totalsExplanation)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(dailyTotals.status == .cached ? "Today, cached" : "Today")
+        .accessibilityHint("Shows the day overview")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction(named: "Show the day overview") { catalog.selectDayOverview() }
+        .accessibilityAction { catalog.selectDayOverview() }
         .accessibilityIdentifier("today-summary")
     }
 
