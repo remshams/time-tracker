@@ -37,12 +37,12 @@ fn row(tag: u128, task: &Task, start: &str, end: Option<&str>) -> TaskWorklog {
 }
 
 /// The overview in UTC with the clock at noon on Wednesday 18 November 2026.
-fn overview(worklogs: &[TaskWorklog]) -> DayOverview {
+fn overview(worklogs: &[TaskWorklog]) -> Vec<OverviewDay> {
     day_overview(worklogs, chrono_tz::UTC, at("2026-11-18T12:00:00Z")).unwrap()
 }
 
 fn today(worklogs: &[TaskWorklog]) -> OverviewDay {
-    overview(worklogs).days.pop().unwrap()
+    overview(worklogs).pop().unwrap()
 }
 
 fn segment_ids(day: &OverviewDay) -> Vec<WorklogId> {
@@ -128,7 +128,7 @@ fn a_range_or_overview_past_the_supported_dates_is_an_error() {
 #[test]
 fn a_week_without_worklogs_has_seven_empty_days_oldest_first() {
     let result = overview(&[]);
-    let dates: Vec<_> = result.days.iter().map(|day| day.date).collect();
+    let dates: Vec<_> = result.iter().map(|day| day.date).collect();
     assert_eq!(
         dates,
         [
@@ -142,7 +142,7 @@ fn a_week_without_worklogs_has_seven_empty_days_oldest_first() {
         ]
         .map(date)
     );
-    for day in &result.days {
+    for day in &result {
         assert_eq!(day.total_seconds, 0);
         assert!(day.segments.is_empty());
         assert!(day.gaps.is_empty());
@@ -177,10 +177,10 @@ fn worklogs_land_on_their_days_and_segments_run_oldest_first() {
             Some("2026-11-18T11:00:00Z"),
         ),
     ]);
-    let totals: Vec<_> = result.days.iter().map(|day| day.total_seconds).collect();
+    let totals: Vec<_> = result.iter().map(|day| day.total_seconds).collect();
     assert_eq!(totals, [0, 3600, 0, 0, 0, 0, 5400]);
-    assert_eq!(segment_ids(&result.days[6]), [id(2), id(3)]);
-    assert_eq!(result.days[6].segments[0].task, alpha);
+    assert_eq!(segment_ids(&result[6]), [id(2), id(3)]);
+    assert_eq!(result[6].segments[0].task, alpha);
 }
 
 #[test]
@@ -213,8 +213,8 @@ fn a_worklog_over_midnight_counts_its_own_part_on_each_day() {
         "2026-11-16T22:00:00Z",
         Some("2026-11-17T02:00:00Z"),
     )]);
-    let monday = &result.days[4];
-    let tuesday = &result.days[5];
+    let monday = &result[4];
+    let tuesday = &result[5];
     assert_eq!(monday.total_seconds, 7200);
     assert_eq!(tuesday.total_seconds, 7200);
     let before = &monday.segments[0].segment;
@@ -237,10 +237,10 @@ fn only_the_part_inside_the_week_counts() {
         "2026-11-11T20:00:00Z",
         Some("2026-11-12T01:00:00Z"),
     )]);
-    assert_eq!(result.days.len(), 7);
-    assert_eq!(result.days[0].date, date("2026-11-12"));
-    assert_eq!(result.days[0].total_seconds, 3600);
-    assert!(result.days[0].segments[0].segment.continues_before);
+    assert_eq!(result.len(), 7);
+    assert_eq!(result[0].date, date("2026-11-12"));
+    assert_eq!(result[0].total_seconds, 3600);
+    assert!(result[0].segments[0].segment.continues_before);
 }
 
 #[test]
@@ -452,8 +452,7 @@ fn the_axis_rounds_out_the_worklogs_and_covers_at_least_eight_to_eighteen() {
             &alpha,
             "2026-11-17T17:00:00Z",
             Some("2026-11-17T18:00:01Z"),
-        )])
-        .days[5],
+        )])[5],
     );
     assert_eq!(late, (8, 19));
     let evening = axis(
@@ -462,8 +461,7 @@ fn the_axis_rounds_out_the_worklogs_and_covers_at_least_eight_to_eighteen() {
             &alpha,
             "2026-11-17T18:00:00Z",
             Some("2026-11-17T19:00:00Z"),
-        )])
-        .days[5],
+        )])[5],
     );
     assert_eq!(evening, (8, 19));
 }
@@ -492,7 +490,7 @@ fn a_daylight_saving_day_counts_its_real_length_at_clock_hours() {
         at("2026-10-27T12:00:00Z"),
     )
     .unwrap();
-    let sunday = &result.days[4];
+    let sunday = &result[4];
     assert_eq!(sunday.date, date("2026-10-25"));
     assert_eq!(sunday.total_seconds, 5 * 3600);
     let first = &sunday.segments[0].segment;
@@ -529,7 +527,7 @@ fn a_gap_hour_never_falls_below_its_start() {
         at("2026-10-27T12:00:00Z"),
     )
     .unwrap();
-    let gap = &result.days[4].gaps[0];
+    let gap = &result[4].gaps[0];
     assert_eq!(gap.seconds, 1200);
     let start = 2.0 + 50.0 / 60.0;
     assert!((gap.start_hour - start).abs() < 1e-12, "{}", gap.start_hour);
