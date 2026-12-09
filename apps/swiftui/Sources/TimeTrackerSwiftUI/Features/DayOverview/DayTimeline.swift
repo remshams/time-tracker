@@ -123,8 +123,9 @@ private struct DayTimelineCanvas: View {
                     ForEach(0..<lane.count, id: \.self) { column in
                         if column == lane.index {
                             WorklogBlock(
-                                segment: segment, day: day, height: height, format: format,
-                                isSelected: segment.worklogId == store.selectedWorklogID, select: select)
+                                segment: segment, day: day, height: height, sharesWidth: lane.count > 1,
+                                format: format, isSelected: segment.worklogId == store.selectedWorklogID,
+                                select: select)
                         } else {
                             Color.clear
                                 .frame(maxWidth: .infinity, maxHeight: height)
@@ -269,6 +270,8 @@ private struct WorklogBlock: View {
     let segment: DayOverviewSegment
     let day: DayOverviewDay
     let height: CGFloat
+    /// Whether the block shares the width with overlapping ones.
+    let sharesWidth: Bool
     let format: DayOverviewFormat
     let isSelected: Bool
     let select: (String?) -> Void
@@ -355,7 +358,8 @@ private struct WorklogBlock: View {
         } else {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
                 name
-                range
+                // A lane leaves no room for the times on one line; the tooltip and VoiceOver still name them.
+                if !sharesWidth { range }
                 Spacer(minLength: Spacing.xSmall)
                 duration(seconds)
             }
