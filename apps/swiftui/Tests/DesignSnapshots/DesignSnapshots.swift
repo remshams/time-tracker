@@ -84,6 +84,7 @@ private func overviewDay(daysAgo: Int, _ parts: [OverviewPart]) -> DayOverviewDa
         return DayOverviewSegment(
             worklogId: worklogID(part.worklog), key: "\(worklogID(part.worklog))@\(date)", taskId: task.id,
             taskName: task.name, taskArchived: task.archived, start: at(part.start), end: at(part.end),
+            worklogStart: at(part.start - (part.continuesBefore ? 1.5 : 0)), worklogEnd: part.running ? nil : at(part.end),
             startHour: part.start, endHour: part.end, seconds: Int(((part.end - part.start) * hour).rounded()),
             offsetSeconds: part.continuesBefore ? Int(1.5 * hour) : 0, continuesBefore: part.continuesBefore,
             continuesAfter: part.continuesAfter, running: part.running)
@@ -167,6 +168,8 @@ private struct Scenario {
     var showsHover = false
     /// Selects the day overview and steps to this day, or shows the server update notice.
     var overview: OverviewScenario? = nil
+    /// Selects this fixture worklog on the overview's day, which opens its inspector.
+    var selectedWorklog: Int? = nil
     /// Opens a dialog once the window has loaded. The capture then shows the sheet over the window.
     var sheet: ((TrackerFeatures) -> Void)? = nil
     /// Also renders the sheet in the window that the native UI tests get on the CI runner, and fails the run when the
@@ -187,6 +190,12 @@ private let scenarios: [Scenario] = [
     Scenario(
         name: "overview-needs-update", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         overview: .needsServerUpdate),
+    Scenario(
+        name: "inspector", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 0),
+        selectedWorklog: 2),
+    Scenario(
+        name: "inspector-running", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        overview: .day(daysAgo: 0), selectedWorklog: 1),
     Scenario(
         name: "sheet-task-new", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
@@ -426,6 +435,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
             for _ in 0..<daysAgo { features.dayOverview.selectPreviousDay() }
             spinRunLoop(0.5)
         }
+        if let worklog = scenario.selectedWorklog { features.dayOverview.selectWorklog(worklogID(worklog)) }
     }
 
     let root = TrackerWindow(runtime: runtime)
