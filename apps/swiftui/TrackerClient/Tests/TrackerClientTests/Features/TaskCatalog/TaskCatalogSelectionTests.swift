@@ -16,11 +16,12 @@ final class TaskCatalogSelectionTests: XCTestCase {
     func testSelectingTheOverviewClearsTheTaskAndKeepsTheTabsTaskForLater() async {
         let (store, calls) = catalog()
         store.select(secondTask.id)
-        XCTAssertEqual(store.selection, .task(secondTask.id))
+        XCTAssertFalse(store.showsDayOverview)
+        XCTAssertEqual(store.selectedTaskID, secondTask.id)
         calls.history = 0
 
-        store.changeSelection(.dayOverview)
-        XCTAssertEqual(store.selection, .dayOverview)
+        store.selectDayOverview()
+        XCTAssertTrue(store.showsDayOverview)
         XCTAssertTrue(store.showsDayOverview)
         XCTAssertNil(store.selectedTaskID)
         XCTAssertNil(store.selectedTask)
@@ -28,21 +29,22 @@ final class TaskCatalogSelectionTests: XCTestCase {
         XCTAssertEqual(calls.overview, 1)
 
         store.selectDayOverview()
-        store.changeSelection(nil)
-        XCTAssertEqual(store.selection, .dayOverview)
+        store.select(nil)
+        XCTAssertTrue(store.showsDayOverview)
         XCTAssertEqual(calls.overview, 1)
 
         store.changeTab(.archived)
-        XCTAssertEqual(store.selection, .dayOverview, "The overview belongs to neither tab.")
+        XCTAssertTrue(store.showsDayOverview, "The overview belongs to neither tab.")
         XCTAssertNil(store.selectedTaskID)
         store.changeTab(.active)
-        XCTAssertEqual(store.selection, .dayOverview)
+        XCTAssertTrue(store.showsDayOverview)
 
         XCTAssertFalse(store.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
-        XCTAssertEqual(store.selection, .dayOverview, "A reload doesn't select the first task.")
+        XCTAssertTrue(store.showsDayOverview, "A reload doesn't select the first task.")
 
-        store.changeSelection(.task(secondTask.id))
-        XCTAssertEqual(store.selection, .task(secondTask.id))
+        store.select(secondTask.id)
+        XCTAssertFalse(store.showsDayOverview)
+        XCTAssertEqual(store.selectedTaskID, secondTask.id)
         XCTAssertFalse(store.showsDayOverview)
         XCTAssertEqual(calls.overview, 2)
 
@@ -59,12 +61,14 @@ final class TaskCatalogSelectionTests: XCTestCase {
         XCTAssertEqual(store.selectedTaskID, firstTask.id)
         store.selectDayOverview()
         store.select(firstTask.id)
-        XCTAssertEqual(store.selection, .task(firstTask.id))
+        XCTAssertFalse(store.showsDayOverview)
+        XCTAssertEqual(store.selectedTaskID, firstTask.id)
         XCTAssertEqual(calls.overview, 2)
 
         store.select("missing")
         store.select(archivedTask.id)
-        XCTAssertEqual(store.selection, .task(firstTask.id))
+        XCTAssertFalse(store.showsDayOverview)
+        XCTAssertEqual(store.selectedTaskID, firstTask.id)
         XCTAssertEqual(calls.overview, 2)
     }
 
@@ -73,18 +77,20 @@ final class TaskCatalogSelectionTests: XCTestCase {
         let (store, calls) = catalog()
         store.selectDayOverview()
         store.showTask(id: archivedTask.id)
-        XCTAssertEqual(store.selection, .task(archivedTask.id))
+        XCTAssertFalse(store.showsDayOverview)
+        XCTAssertEqual(store.selectedTaskID, archivedTask.id)
         XCTAssertEqual(store.tab, .archived)
         XCTAssertEqual(calls.overview, 2)
 
         store.selectDayOverview()
         store.showTask(id: archivedTask.id)
-        XCTAssertEqual(store.selection, .task(archivedTask.id))
+        XCTAssertFalse(store.showsDayOverview)
+        XCTAssertEqual(store.selectedTaskID, archivedTask.id)
         XCTAssertEqual(calls.overview, 4)
 
         store.selectDayOverview()
         store.showTask(TaskItem(id: "unloaded", name: "Unloaded", archived: false, latestStart: nil))
-        XCTAssertEqual(store.selection, .dayOverview, "A task the catalog doesn't hold can't replace the overview.")
+        XCTAssertTrue(store.showsDayOverview, "A task the catalog doesn't hold can't replace the overview.")
         XCTAssertEqual(store.tab, .active)
         XCTAssertEqual(calls.overview, 5)
     }
@@ -94,9 +100,9 @@ final class TaskCatalogSelectionTests: XCTestCase {
         let (store, _) = catalog()
         store.selectDayOverview()
         store.acceptConnection()
-        XCTAssertEqual(store.selection, .dayOverview)
+        XCTAssertTrue(store.showsDayOverview)
         _ = store.acceptTaskList([secondTask], previousActive: nil, active: nil)
-        XCTAssertEqual(store.selection, .dayOverview)
+        XCTAssertTrue(store.showsDayOverview)
         XCTAssertNil(store.selectedTaskID)
     }
 }

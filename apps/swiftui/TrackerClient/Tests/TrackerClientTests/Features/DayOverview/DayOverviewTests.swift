@@ -660,7 +660,7 @@ final class DayOverviewTests: XCTestCase {
 
         try await answer(fixture, fresh, with: overview(worklogs: ["2025-01-01": ["remote"]]))
         XCTAssertEqual(overviewStore.selectedDay?.date, "2025-01-01", "A new connection starts on today.")
-        XCTAssertEqual(fixture.features.taskCatalog.selection, .dayOverview)
+        XCTAssertTrue(fixture.features.taskCatalog.showsDayOverview)
     }
 
     // MARK: - Errors
@@ -754,29 +754,30 @@ final class DayOverviewTests: XCTestCase {
         defer { fixture.cleanup() }
         try await open(fixture)
         let catalog = fixture.features.taskCatalog
-        XCTAssertEqual(catalog.selection, .dayOverview)
+        XCTAssertTrue(catalog.showsDayOverview)
         XCTAssertNil(catalog.selectedTaskID)
         XCTAssertNil(catalog.selectedTask)
 
         fixture.sync.setWindowVisible(false)
         fixture.sync.setWindowVisible(true)
         try await answer(fixture, try await loadAndRefresh(fixture), with: overview())
-        XCTAssertEqual(catalog.selection, .dayOverview, "The reopened window restores the overview.")
+        XCTAssertTrue(catalog.showsDayOverview, "The reopened window restores the overview.")
 
         catalog.changeTab(.archived)
         catalog.changeTab(.active)
-        XCTAssertEqual(catalog.selection, .dayOverview)
+        XCTAssertTrue(catalog.showsDayOverview)
 
         let connecting = Task { await fixture.features.connection.connect(serverSettings) }
         let connect = try await fixture.client.next()
         connect.succeed(resources)
         _ = try await fixture.taskValue(connecting)
         try await answer(fixture, try await nextLoad(fixture), with: overview())
-        XCTAssertEqual(catalog.selection, .dayOverview)
+        XCTAssertTrue(catalog.showsDayOverview)
         XCTAssertNil(catalog.selectedTaskID)
 
-        catalog.changeSelection(.task(secondTask.id))
-        XCTAssertEqual(catalog.selection, .task(secondTask.id))
+        catalog.select(secondTask.id)
+        XCTAssertFalse(catalog.showsDayOverview)
+        XCTAssertEqual(catalog.selectedTaskID, secondTask.id)
         let history = try await fixture.client.next()
         XCTAssertEqual(history.operation, .history(task: secondTask.id, cursor: nil))
         history.succeed(emptyPage)
