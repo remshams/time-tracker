@@ -119,7 +119,7 @@ private struct DayTimelineCanvas: View {
                 let height = max(TimelineMetrics.minimumBlock, y(segment.endHour) - top)
                 let lane = lanes[segment.key] ?? .fullWidth
                 // Overlapping worklogs of different tasks split the width; the empty columns let clicks through.
-                HStack(spacing: Spacing.xxSmall) {
+                HStack(alignment: .top, spacing: Spacing.xxSmall) {
                     ForEach(0..<lane.count, id: \.self) { column in
                         if column == lane.index {
                             WorklogBlock(
@@ -137,6 +137,8 @@ private struct DayTimelineCanvas: View {
                 .id(segment.worklogId)
                 .padding(.leading, TimelineMetrics.gutter)
                 .offset(y: top)
+                // The selected block's outline stays on top of a neighbour drawn at the minimum height.
+                .zIndex(segment.worklogId == store.selectedWorklogID ? 1 : 0)
             }
             if let running, let needleY {
                 RunningNeedle(segment: running, format: format)
@@ -298,9 +300,13 @@ private struct WorklogBlock: View {
             if segment.running {
                 Hatching(color: color).clipShape(shape)
             }
-            Rectangle().fill(color).frame(width: TimelineMetrics.stripe)
+            // Inset like a calendar event's bar, so the edges of two blocks that meet stay visible.
+            Capsule().fill(color)
+                .frame(width: TimelineMetrics.stripe)
+                .padding(.vertical, Spacing.xxSmall)
+                .padding(.leading, Spacing.xxSmall)
             label(seconds: seconds)
-                .padding(.leading, TimelineMetrics.stripe + Spacing.small)
+                .padding(.leading, TimelineMetrics.stripe + Spacing.xxSmall + Spacing.small)
                 .padding(.trailing, Spacing.small)
                 .padding(.vertical, Spacing.xSmall)
         }
@@ -319,9 +325,9 @@ private struct WorklogBlock: View {
         .overlay(alignment: .bottom) {
             if segment.continuesAfter { continuation("chevron.compact.down").offset(y: Spacing.xSmall) }
         }
-        .frame(height: height)
+        // The block ends a little before its slot, so a block that starts where it ends doesn't cover its edge.
+        .frame(height: max(TimelineMetrics.minimumBlock - Spacing.xxSmall, height - Spacing.xxSmall))
         .frame(maxWidth: .infinity)
-        .padding(.vertical, BorderWidth.hairline)
         .contentShape(shape)
         .onTapGesture { select(segment.worklogId) }
         .contextMenu {
