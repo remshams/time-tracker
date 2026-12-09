@@ -222,6 +222,8 @@ public final class DayOverviewStore: ChangeGuardedStore {
             // At midnight the oldest day drops out; a pinned day before the new oldest one moves to it.
             pinnedDate = days.first.flatMap { pinned < $0.date ? $0.date : nil }
         }
+        // When the dates move back, such as after a time zone change, the pinned day can become today.
+        if pinnedDate == days.last?.date { pinnedDate = nil }
         let day = pinnedDate.flatMap { pinned in days.first { $0.date == pinned } } ?? days.last
         if day?.date != selectedDay?.date { set(\.selectedWorklogID, nil) }
         set(\.selectedDay, day)
