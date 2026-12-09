@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use chrono::{DateTime, Days, NaiveDate, TimeDelta, Utc};
 use chrono_tz::Tz;
 use tracker_domain::{Task, WorklogId, WorklogTimes};
 
@@ -50,11 +50,13 @@ pub struct OverviewDay {
     pub first_start: Option<DateTime<Utc>>,
     /// The latest segment end, which is now while tracking runs on this day.
     pub last_end: Option<DateTime<Utc>>,
-    /// Seconds in which at least one worklog ran: the total without the
-    /// time that overlapping worklogs count twice.
+    /// Whole seconds in which at least one worklog ran: the total without
+    /// the time that overlapping worklogs count twice. The covered time is
+    /// rounded down once, not per worklog.
     pub tracked_seconds: i64,
-    /// Seconds between the first start and the last end in which no
-    /// worklog ran, short stretches included.
+    /// Whole seconds between the first start and the last end in which no
+    /// worklog ran, short stretches included. With `tracked_seconds` it adds
+    /// up to the whole seconds from the first start to the last end.
     pub untracked_seconds: i64,
 }
 
@@ -162,7 +164,7 @@ fn overview_day(
         axis: overview_axis(&segments),
         first_start: segments.first().map(|part| part.segment.start),
         last_end: segments.iter().map(|part| part.segment.end).max(),
-        tracked_seconds: total_seconds - coverage.overlap_seconds,
+        tracked_seconds: coverage.tracked_seconds,
         untracked_seconds: coverage.untracked_seconds,
         segments,
     }
@@ -171,53 +173,66 @@ fn overview_day(
 /// How the segments of one day cover its time.
 struct Coverage {
     gaps: Vec<UntrackedGap>,
+    tracked_seconds: i64,
     untracked_seconds: i64,
-    overlap_seconds: i64,
 }
 
 impl Coverage {
-    /// Walks the segments in start order and measures, before each one, the
-    /// time that no earlier segment covers and the time it shares with them.
-    /// One of the two is always zero.
+    /// Merges the segments, in start order, into the stretches that at least
+    /// one of them covers. The covered time is measured at full precision and
+    /// rounded down to whole seconds once; the untracked seconds are the rest
+    /// of the whole seconds from the first start to the last end.
     fn of(segments: &[OverviewSegment], date: NaiveDate, timezone: Tz) -> Self {
-        let mut coverage = Self {
-            gaps: Vec::new(),
-            untracked_seconds: 0,
-            overlap_seconds: 0,
-        };
-        let mut covered_until: Option<DateTime<Utc>> = None;
+        let mut gaps = Vec::new();
+        let mut covered = TimeDelta::zero();
+        let mut stretch: Option<(DateTime<Utc>, DateTime<Utc>)> = None;
         for OverviewSegment { segment, .. } in segments {
-            if let Some(until) = covered_until {
-                coverage.overlap_seconds += (segment.end.min(until) - segment.start)
-                    .num_seconds()
-                    .max(0);
-                coverage.untracked(until, segment.start, date, timezone);
-            }
-            covered_until = Some(covered_until.map_or(segment.end, |until| until.max(segment.end)));
-        }
-        coverage
-    }
-
-    fn untracked(
-        &mut self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        date: NaiveDate,
-        timezone: Tz,
-    ) {
-        let seconds = (end - start).num_seconds().max(0);
-        self.untracked_seconds += seconds;
-        if seconds >= SHORTEST_GAP_SECONDS {
-            let start_hour = wall_clock_hours(start, date, timezone);
-            self.gaps.push(UntrackedGap {
-                start,
-                end,
-                start_hour,
-                end_hour: start_hour.max(wall_clock_hours(end, date, timezone)),
-                seconds,
+            stretch = Some(match stretch {
+                Some((from, until)) if segment.start <= until => (from, until.max(segment.end)),
+                Some((from, until)) => {
+                    covered += until - from;
+                    gaps.extend(untracked_gap(until, segment.start, date, timezone));
+                    (segment.start, segment.end)
+                }
+                None => (segment.start, segment.end),
             });
         }
+        let Some((from, until)) = stretch else {
+            return Self {
+                gaps,
+                tracked_seconds: 0,
+                untracked_seconds: 0,
+            };
+        };
+        covered += until - from;
+        let tracked_seconds = covered.num_seconds();
+        let first_start = segments[0].segment.start;
+        Self {
+            gaps,
+            tracked_seconds,
+            untracked_seconds: (until - first_start).num_seconds() - tracked_seconds,
+        }
     }
+}
+
+/// The gap between two covered stretches, when it lasts at least a minute.
+fn untracked_gap(
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    date: NaiveDate,
+    timezone: Tz,
+) -> Option<UntrackedGap> {
+    let seconds = (end - start).num_seconds();
+    (seconds >= SHORTEST_GAP_SECONDS).then(|| {
+        let start_hour = wall_clock_hours(start, date, timezone);
+        UntrackedGap {
+            start,
+            end,
+            start_hour,
+            end_hour: start_hour.max(wall_clock_hours(end, date, timezone)),
+            seconds,
+        }
+    })
 }
 
 fn task_totals(segments: &[OverviewSegment]) -> Vec<TaskTotal> {
