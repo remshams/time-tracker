@@ -109,7 +109,9 @@ class DayOverviewUITests: TrackerUITestCase {
 
     private func displayed(_ element: XCUIElement) -> String {
         guard element.exists else { return "" }
-        return element.value as? String ?? element.label
+        // A static text's value is empty, not nil, so the label holds its text.
+        if let value = element.value as? String, !value.isEmpty { return value }
+        return element.label
     }
 
     /// The local date as the overview names its days, such as "2026-12-09".
