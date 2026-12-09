@@ -164,4 +164,15 @@ final class DayOverviewTimelineLaneTests: XCTestCase {
         let grouped = timeline(three).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
         XCTAssertEqual(three.map { grouped[$0.key]?.count }, [1, 2, 2])
     }
+
+    func testLanesFollowTheDrawnOrderWhenTheClockGoesBack() async {
+        // When the clock goes back an hour, an hour of local time comes twice. Here the third worklog in time starts
+        // at the same local hour as the first, so it overlaps that one although it comes last.
+        let segments = [
+            segment("a", 9, 9 + 5.0 / 60), segment("b", 9 + 50.0 / 60, 9 + 55.0 / 60), segment("c", 9, 9.5),
+        ]
+        let lanes = timeline(segments).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
+        XCTAssertEqual(segments.map { lanes[$0.key]?.index }, [0, 0, 1])
+        XCTAssertEqual(segments.map { lanes[$0.key]?.count }, [2, 1, 2])
+    }
 }

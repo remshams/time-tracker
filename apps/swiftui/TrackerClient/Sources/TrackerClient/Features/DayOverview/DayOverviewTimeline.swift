@@ -119,7 +119,8 @@ public struct DayOverviewTimeline: Equatable, Sendable {
     /// and at least `minimumHeight` points tall. A short block drawn taller than its time counts as overlapping the
     /// next one, so the next one doesn't cover it.
     ///
-    /// Each segment, earliest first, takes the leftmost column that is free at its top. Segments that overlap, directly
+    /// Each segment, highest on the timeline first, takes the leftmost column that is free at its top. That order can
+    /// differ from the segments' order when the clock goes back an hour at the end of daylight saving time. Segments that overlap, directly
     /// or through others, form a group whose segments all get the group's column count.
     public func lanes(hourHeight: Double, foldHeight: Double, minimumHeight: Double) -> [String: Lane] {
         var lanes: [String: Lane] = [:]
@@ -131,7 +132,10 @@ public struct DayOverviewTimeline: Equatable, Sendable {
             group = []
             columnBottoms = []
         }
-        for segment in segments {
+        let drawnOrder = segments.enumerated().sorted {
+            ($0.element.startHour, $0.offset) < ($1.element.startHour, $1.offset)
+        }
+        for (_, segment) in drawnOrder {
             let top = offset(ofHour: segment.startHour, hourHeight: hourHeight, foldHeight: foldHeight)
             let bottom = max(
                 offset(ofHour: segment.endHour, hourHeight: hourHeight, foldHeight: foldHeight), top + minimumHeight)
