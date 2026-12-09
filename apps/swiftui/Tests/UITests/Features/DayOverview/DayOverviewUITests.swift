@@ -48,6 +48,50 @@ class DayOverviewUITests: TrackerUITestCase {
         waitUntil("⌘T goes back to today") { self.displayed(title) == "Today" && todayBlock.exists }
     }
 
+    func testDeletingTheSelectedBlockRemovesItAndUpdatesTheTotals() throws {
+        // The fixture, the overview and the test must share one local day.
+        let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: Date()))
+        try XCTSkipIf(
+            Date().timeIntervalSince(day.start) < 1800 || day.end.timeIntervalSince(Date()) < 300,
+            "The test doesn't run within 30 minutes after or 5 minutes before midnight.")
+        let keptTask = try fixture.create("Overview kept")
+        let removedTask = try fixture.create("Overview removed")
+        let end = Date().addingTimeInterval(-60)
+        let kept = try fixture.completed(keptTask, start: end.addingTimeInterval(-600), end: end)
+        let removed = try fixture.completed(
+            removedTask, start: end.addingTimeInterval(-1500), end: end.addingTimeInterval(-900))
+        let total = Int(try fixture.reports(start: day.start, end: day.end).totalMicroseconds / 1_000_000)
+        launch()
+
+        element("today-summary.total").click()
+        let date = localDate(day.start)
+        let removedBlock = element("day-overview.block.\(removed.id)@\(date)")
+        waitUntil("Today's worklogs show as blocks") { removedBlock.exists }
+        let removedTotal = element("day-overview.task-total.\(removedTask.id)")
+        XCTAssertTrue(removedTotal.exists)
+        removedBlock.click()
+        let summary = element("day-overview.inspector.summary")
+        waitUntil("Clicking a block shows its worklog") { summary.exists }
+        XCTAssertTrue(summary.label.hasPrefix("\(removedTask.name), "), summary.label)
+        XCTAssertFalse(removedTotal.exists, "The inspector replaces the totals.")
+
+        element("day-overview.inspector.delete").click()
+        let confirm = app.buttons["worklog-deletion.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: timeout))
+        confirm.click()
+        waitUntil("The deleted block leaves the timeline") { !removedBlock.exists }
+        waitUntil("The totals return without the deleted task") {
+            !summary.exists && self.element("day-overview.task-total.\(keptTask.id)").exists
+        }
+        XCTAssertFalse(removedTotal.exists)
+        XCTAssertTrue(element("day-overview.block.\(kept.id)@\(date)").exists)
+        let chip = element("day-overview.day.\(date)")
+        let expected = spokenDuration(total - 600)
+        waitUntil("Today's total drops by the deleted worklog") { chip.label.hasSuffix(", \(expected)") }
+        XCTAssertTrue(try fixture.worklogs(removedTask).isEmpty)
+        XCTAssertEqual(try fixture.worklogs(keptTask), [kept])
+    }
+
     func testCommandZeroShowsTheOverviewAndATaskLeavesIt() throws {
         let task = try fixture.create("Overview shortcut")
         launch()
