@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::ffi::c_char;
 
 use chrono::{DateTime, Utc};
@@ -7,7 +8,7 @@ use tracker_application::day_overview::{
     OverviewDay, OverviewSegment, TaskTotal, UntrackedGap, day_overview, day_overview_range,
 };
 use tracker_application::{ApplicationError, ApplicationFailureSource};
-use tracker_domain::Task;
+use tracker_domain::{Task, WorklogId, WorklogTimes};
 use tracker_remote::SERVER_UPDATE_REQUIRED;
 
 use crate::Bridge;
@@ -36,13 +37,19 @@ struct DayJson {
     task_totals: Vec<TaskTotalJson>,
 }
 
-/// A segment in the `tt_bridge_worklog_days` format plus its task.
+/// A segment in the `tt_bridge_worklog_days` format plus its task and its
+/// whole worklog's start and end. Midnight cuts the segment but not those, so
+/// a client can open the worklog dialogs with the values the write expects.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct OverviewSegmentJson {
     #[serde(flatten)]
     segment: SegmentJson,
     #[serde(flatten)]
     task: TaskRefJson,
+    worklog_start: String,
+    /// `None` while the worklog runs.
+    worklog_end: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -83,13 +90,16 @@ impl From<&Task> for TaskRefJson {
     }
 }
 
-fn overview_json(days: Vec<OverviewDay>) -> OverviewJson {
+/// The whole worklogs' times by ID.
+type WorklogTimesById = HashMap<WorklogId, WorklogTimes>;
+
+fn overview_json(days: Vec<OverviewDay>, worklogs: &WorklogTimesById) -> OverviewJson {
     OverviewJson {
-        days: days.iter().map(day_json).collect(),
+        days: days.iter().map(|day| day_json(day, worklogs)).collect(),
     }
 }
 
-fn day_json(day: &OverviewDay) -> DayJson {
+fn day_json(day: &OverviewDay, worklogs: &WorklogTimesById) -> DayJson {
     DayJson {
         date: day.date.to_string(),
         total_seconds: day.total_seconds,
@@ -98,7 +108,11 @@ fn day_json(day: &OverviewDay) -> DayJson {
         first_start: day.first_start.map(timestamp),
         last_end: day.last_end.map(timestamp),
         axis: day.axis.into(),
-        segments: day.segments.iter().map(overview_segment_json).collect(),
+        segments: day
+            .segments
+            .iter()
+            .map(|segment| overview_segment_json(segment, &worklogs[&segment.segment.worklog_id]))
+            .collect(),
         gaps: day.gaps.iter().map(gap_json).collect(),
         task_totals: day.task_totals.iter().map(task_total_json).collect(),
     }
@@ -106,10 +120,13 @@ fn day_json(day: &OverviewDay) -> DayJson {
 
 fn overview_segment_json(
     OverviewSegment { task, segment }: &OverviewSegment,
+    worklog: &WorklogTimes,
 ) -> OverviewSegmentJson {
     OverviewSegmentJson {
         segment: segment_json(segment),
         task: task.into(),
+        worklog_start: timestamp(worklog.start()),
+        worklog_end: worklog.end().map(timestamp),
     }
 }
 
@@ -160,8 +177,12 @@ fn overview(
         .application
         .worklogs_in_range(from, to)
         .map_err(read_error)?;
+    let times: WorklogTimesById = worklogs
+        .iter()
+        .map(|row| (row.worklog.id(), row.worklog.times()))
+        .collect();
     day_overview(&worklogs, timezone, now)
-        .map(overview_json)
+        .map(|days| overview_json(days, &times))
         .map_err(date_error)
 }
 
@@ -171,7 +192,8 @@ fn overview(
 ///
 /// Each day carries its date, totals, segments, gaps, totals per task and
 /// hour axis. Segments and totals name their task, archived tasks included.
-/// A remote server without the range read fails with the
+/// Segments also carry their whole worklog's start and end, which midnight
+/// doesn't cut. A remote server without the range read fails with the
 /// `server_update_required` kind.
 ///
 /// # Safety
