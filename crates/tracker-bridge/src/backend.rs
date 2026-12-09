@@ -464,6 +464,7 @@ impl Backend {
         self.runtime
             .block_on(self.application.worklogs_for_task(task_id, cursor))
     }
+
     /// Every worklog that overlaps `[from, to)`, across all tasks, with its task.
     pub fn worklogs_in_range(
         &mut self,
