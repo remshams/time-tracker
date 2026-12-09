@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 
@@ -151,6 +152,18 @@ class TrackerUITestCase: XCTestCase {
 @MainActor
 extension TrackerUITestCase {
     var trackerWindow: XCUIElement { app.windows.containing(.button, identifier: "bulk-archive.open").firstMatch }
+
+    /// Resizes the tracker window through the app's test hook and waits until it has the width, or the screen's.
+    func resizeWindow(to size: CGSize) {
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("\(fixture.defaultsSuite).resize"), object: nil,
+            userInfo: ["width": size.width, "height": size.height], deliverImmediately: true
+        )
+        let width = min(size.width, NSScreen.main?.visibleFrame.width ?? size.width)
+        waitUntil("The real window reaches the requested layout width") {
+            abs(self.trackerWindow.frame.width - width) <= 2
+        }
+    }
 
     /// Opens the tracker window with ⌘0, which also selects the day overview.
     func showTrackerViaShortcut() {
