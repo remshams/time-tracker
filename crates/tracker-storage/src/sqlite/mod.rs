@@ -14,7 +14,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OpenFlags};
 use tracker_application::{
     GlobalWorklogCursor, GlobalWorklogPage, InactiveTaskArchive, InactiveTaskPreviewRead,
-    ReportRead, RepositoryError, TaskListItem, TaskListReportRead, TrackerRepository,
+    ReportRead, RepositoryError, TaskListItem, TaskListReportRead, TaskWorklog, TrackerRepository,
     WorklogCorrection, WorklogCursor, WorklogDeletion, WorklogMove, WorklogPage, WorklogSplit,
 };
 use tracker_domain::{
@@ -215,6 +215,14 @@ impl TrackerRepository for SqliteRepository {
         after: Option<&GlobalWorklogCursor>,
     ) -> Result<GlobalWorklogPage, RepositoryError> {
         SqliteRepository::global_worklog_page(self, after).map_err(Into::into)
+    }
+
+    fn worklogs_in_range(
+        &self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> Result<Vec<TaskWorklog>, RepositoryError> {
+        SqliteRepository::worklogs_in_range(self, from, to).map_err(Into::into)
     }
 
     fn find_worklog(&self, id: WorklogId) -> Result<Option<Worklog>, RepositoryError> {

@@ -3,8 +3,8 @@
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use tracker_application::{
-    GlobalWorklogCursor, GlobalWorklogPage, WORKLOG_PAGE_SIZE, WorklogCorrection, WorklogCursor,
-    WorklogDeletion, WorklogMove, WorklogPage, WorklogPageAdoption, WorklogSplit,
+    GlobalWorklogCursor, GlobalWorklogPage, TaskWorklog, WORKLOG_PAGE_SIZE, WorklogCorrection,
+    WorklogCursor, WorklogDeletion, WorklogMove, WorklogPage, WorklogPageAdoption, WorklogSplit,
 };
 use tracker_domain::{TaskId, Worklog, WorklogId, WorklogTimes};
 
@@ -12,7 +12,10 @@ use super::tasks::task_item_by_id_on;
 use super::tracking::{active_tracking_read_on, active_worklog_on, insert_worklog_on};
 use super::{
     SqliteRepository, error,
-    mapping::{RawWorklog, raw_worklog, timestamp_to_us, us_to_timestamp, worklog_from_raw},
+    mapping::{
+        RawTask, RawWorklog, raw_worklog, task_from_raw, timestamp_to_us, us_to_timestamp,
+        worklog_from_raw,
+    },
 };
 use crate::StorageError;
 
@@ -295,6 +298,48 @@ impl SqliteRepository {
             tracking: Some(tracking),
             next_cursor,
         })
+    }
+
+    /// Reads every worklog that overlaps `[from, to)` with its task in one
+    /// query, archived tasks and the running worklog included, ordered by
+    /// start, then ID. A worklog that ends at `from` or starts at `to` only
+    /// touches the range and stays out. An empty or reversed range reads
+    /// nothing.
+    pub fn worklogs_in_range(
+        &self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> Result<Vec<TaskWorklog>, StorageError> {
+        let mut statement = self.conn.prepare(
+            "SELECT w.id, w.task_id, w.start_us, w.end_us,
+                    t.id, t.name, t.archived, t.created_at_us, t.updated_at_us
+             FROM worklogs AS w
+             JOIN tasks AS t ON t.id = w.task_id
+             WHERE ?1 < ?2 AND w.start_us < ?2 AND (w.end_us IS NULL OR w.end_us > ?1)
+             ORDER BY w.start_us, w.id",
+        )?;
+        let rows = statement.query_map(
+            rusqlite::params![timestamp_to_us(from), timestamp_to_us(to)],
+            |row| {
+                let worklog: RawWorklog = (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?);
+                let task: RawTask = (
+                    row.get(4)?,
+                    row.get(5)?,
+                    row.get(6)?,
+                    row.get(7)?,
+                    row.get(8)?,
+                );
+                Ok((worklog, task))
+            },
+        )?;
+        rows.map(|row| {
+            let (worklog, task) = row?;
+            Ok(TaskWorklog {
+                task: task_from_raw(task)?,
+                worklog: worklog_from_raw(worklog)?,
+            })
+        })
+        .collect()
     }
 
     pub fn find_worklog(&self, id: WorklogId) -> Result<Option<Worklog>, StorageError> {
