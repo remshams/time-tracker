@@ -114,9 +114,12 @@ class DayOverviewUITests: TrackerUITestCase {
         return element.label
     }
 
-    /// The local date as the overview names its days, such as "2026-12-09".
+    /// The local date as the overview names its days, such as "2026-12-09". The overview's dates are Gregorian in any
+    /// calendar the Mac uses.
     private func localDate(_ date: Date) -> String {
-        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
