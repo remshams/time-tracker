@@ -779,6 +779,27 @@ final class DayOverviewTests: XCTestCase {
     }
 
     @MainActor
+    func testAConnectionFailureThatEndsWhileTheOverviewIsHiddenLeavesNoError() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        try await showWindow(fixture)
+        let overviewStore = fixture.features.dayOverview
+        fixture.sync.setWindowVisible(false)
+        fixture.scheduler.poll?.fire()
+        let failed = try await fixture.client.next()
+        failed.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
+        try await fixture.settled()
+        XCTAssertEqual(overviewStore.error, "Server offline")
+
+        fixture.scheduler.poll?.fire()
+        let recovered = try await fixture.client.next()
+        recovered.succeed(resources)
+        try await fixture.settled()
+        XCTAssertNil(overviewStore.error, "The overview opens without the failure that already ended.")
+        XCTAssertFalse(fixture.client.hasPendingRequests)
+    }
+
+    @MainActor
     func testAGeneralFailureKeepsTheConnectionAndAnUnchangedTaskListDoesNotRetry() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }

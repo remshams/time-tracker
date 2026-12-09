@@ -157,6 +157,8 @@ public final class DayOverviewStore: ChangeGuardedStore {
     /// this after the tracking store took in the list.
     func acceptTaskList(runningChanged: Bool, connectionWasStale: Bool) {
         updateMinuteTimer()
+        // A hidden overview doesn't load, so it drops a connection failure that this task list ended.
+        if connectionWasStale && !shown { set(\.error, nil) }
         if runningChanged || !loadStarted || (connectionWasStale && error != nil) { load() }
     }
 
