@@ -4,6 +4,8 @@
 //! touches, so a day's total is the sum of its segments. Clients show the
 //! days as they come and don't split or sum worklogs themselves (ADR 0049).
 
+use std::ops::RangeInclusive;
+
 use chrono::{DateTime, Days, NaiveDate, Offset, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use tracker_domain::{WorklogId, WorklogTimes};
@@ -112,10 +114,7 @@ pub fn group_worklog_days(
     has_older: bool,
 ) -> Result<WorklogDays, LocalDateOutOfRange> {
     let today = local_date(now, timezone)?;
-    let mut segments: Vec<WorklogSegment> = Vec::new();
-    for (id, times) in worklogs {
-        segments.extend(worklog_segments(*id, *times, timezone, now)?);
-    }
+    let mut segments = segments_on_dates(worklogs, timezone, now, NaiveDate::MIN..=NaiveDate::MAX)?;
     // A stable sort, so segments that start together keep the input order.
     segments.sort_by(|left, right| {
         right
@@ -145,19 +144,39 @@ pub fn group_worklog_days(
     Ok(WorklogDays { days, axis })
 }
 
-/// Splits one worklog at each local midnight.
+/// The segments of `worklogs` that fall on `dates`, in input order.
+///
+/// Only the dates in `dates` are walked, so a worklog that started long
+/// before them costs no more than one inside them. Each segment keeps the
+/// offset and continuation flags it has when the whole worklog is split.
+pub(crate) fn segments_on_dates(
+    worklogs: &[(WorklogId, WorklogTimes)],
+    timezone: Tz,
+    now: DateTime<Utc>,
+    dates: RangeInclusive<NaiveDate>,
+) -> Result<Vec<WorklogSegment>, LocalDateOutOfRange> {
+    let mut segments: Vec<WorklogSegment> = Vec::new();
+    for (id, times) in worklogs {
+        segments.extend(worklog_segments(*id, *times, timezone, now, dates.clone())?);
+    }
+    Ok(segments)
+}
+
+/// Splits one worklog at each local midnight, keeping the days in `dates`.
 fn worklog_segments(
     id: WorklogId,
     times: WorklogTimes,
     timezone: Tz,
     now: DateTime<Utc>,
+    dates: RangeInclusive<NaiveDate>,
 ) -> Result<Vec<WorklogSegment>, LocalDateOutOfRange> {
     let start = times.start();
     let end = times.end().unwrap_or(now).max(start);
-    let first = local_date(start, timezone)?;
-    let last = local_date(end, timezone)?;
-    // Bounded by the number of dates, so the walk always ends.
-    let mut segments: Vec<WorklogSegment> = (0..=(last - first).num_days())
+    let first = local_date(start, timezone)?.max(*dates.start());
+    let last = local_date(end, timezone)?.min(*dates.end());
+    // Bounded by the number of dates, so the walk always ends. A worklog
+    // outside `dates` has a negative count and no segments.
+    Ok((0..=(last - first).num_days())
         .filter_map(|offset| {
             let date = first.checked_add_days(Days::new(offset as u64))?;
             // A date that the time zone skipped has no segment.
@@ -177,20 +196,14 @@ fn worklog_segments(
                     end_hour: start_hour.max(wall_clock_hours(to, date, timezone)),
                     seconds: (to - start).num_seconds() - offset_seconds,
                     offset_seconds,
-                    continues_before: false,
-                    continues_after: false,
-                    running: false,
+                    // A segment cut at a midnight has a neighbour on that side.
+                    continues_before: from > start,
+                    continues_after: to < end,
+                    running: times.is_active() && to == end,
                 }
             })
         })
-        .collect();
-    let count = segments.len();
-    for (index, segment) in segments.iter_mut().enumerate() {
-        segment.continues_before = index > 0;
-        segment.continues_after = index + 1 < count;
-        segment.running = times.is_active() && index + 1 == count;
-    }
-    Ok(segments)
+        .collect())
 }
 
 /// The first instant after `date`, skipping a date the time zone left out.
@@ -483,6 +496,31 @@ mod tests {
         assert!(middle.continues_before && middle.continues_after);
         assert_eq!(hours(middle), (0.0, 24.0));
         assert_eq!(middle.offset_seconds, 7200);
+    }
+
+    #[test]
+    fn segments_on_dates_keep_only_those_dates_as_the_whole_split_has_them() {
+        let worklogs = [
+            worklog(1, "2026-11-15T22:00:00Z", None),
+            worklog(2, "2026-11-14T08:00:00Z", Some("2026-11-14T09:00:00Z")),
+        ];
+        let now = at("2026-11-18T12:00:00Z");
+        let window = date("2026-11-16")..=date("2026-11-17");
+        let segments = segments_on_dates(&worklogs, chrono_tz::UTC, now, window).unwrap();
+        let whole = segments_on_dates(
+            &worklogs,
+            chrono_tz::UTC,
+            now,
+            NaiveDate::MIN..=NaiveDate::MAX,
+        )
+        .unwrap();
+        assert_eq!(segments, whole[1..3]);
+        assert!(segments.iter().all(|segment| segment.continues_before
+            && segment.continues_after
+            && !segment.running));
+        assert_eq!(segments[0].offset_seconds, 7200);
+        assert!(whole[3].running && !whole[3].continues_after);
+        assert!(!whole[0].continues_before && whole[0].continues_after);
     }
 
     #[test]

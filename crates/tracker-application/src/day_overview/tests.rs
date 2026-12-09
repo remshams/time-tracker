@@ -244,6 +244,33 @@ fn only_the_part_inside_the_week_counts() {
 }
 
 #[test]
+fn a_worklog_from_long_ago_has_segments_only_in_the_week() {
+    let alpha = task(1, "alpha");
+    // Splitting this worklog at every midnight since its start would make
+    // about 73 million segments.
+    let start = NaiveDate::from_ymd_opt(-200_000, 1, 1)
+        .unwrap()
+        .and_hms_opt(0, 0, 0)
+        .unwrap()
+        .and_utc();
+    let worklog = Worklog::new(id(1), alpha.id(), start, Some(at("2026-11-12T01:00:00Z"))).unwrap();
+    let result = overview(&[TaskWorklog {
+        task: alpha.clone(),
+        worklog,
+    }]);
+    assert_eq!(result[0].date, date("2026-11-12"));
+    let segment = &result[0].segments[0].segment;
+    assert_eq!(segment.start, at("2026-11-12T00:00:00Z"));
+    assert_eq!(
+        segment.offset_seconds,
+        (at("2026-11-12T00:00:00Z") - start).num_seconds()
+    );
+    assert!(segment.continues_before && !segment.continues_after);
+    assert_eq!(result[0].total_seconds, 3600);
+    assert!(result[1..].iter().all(|day| day.segments.is_empty()));
+}
+
+#[test]
 fn the_running_worklog_ends_now_and_counts_up_to_now() {
     let alpha = task(1, "alpha");
     let beta = task(2, "beta");
