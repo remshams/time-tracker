@@ -206,10 +206,11 @@ private struct InspectorTaskName: View {
 private struct WorklogDuration: View {
     let segment: DayOverviewSegment
     @Environment(TrackingStore.self) private var tracking
+    @Environment(DayOverviewStore.self) private var store
 
     var body: some View {
         let seconds = DayOverviewDurations(tracking: tracking, ticking: segment.worklogEnd == nil)
-            .worklogSeconds(of: segment)
+            .worklogSeconds(of: segment, in: store.days)
         DurationLabel(duration: DurationText(seconds: seconds))
             .monospacedDigit()
     }
