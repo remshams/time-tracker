@@ -5,15 +5,18 @@ import Foundation
 public struct DayOverviewFormat {
     let calendar: Calendar
     let locale: Locale
+    /// The loaded days, which hold a running worklog's seconds at the last read.
+    let days: [DayOverviewDay]
 
     /// Formats in the calendar the overview loads its days with.
     public init(store: DayOverviewStore) {
-        self.init(calendar: store.calendar, locale: .autoupdatingCurrent)
+        self.init(calendar: store.calendar, locale: .autoupdatingCurrent, days: store.days)
     }
 
-    init(calendar: Calendar, locale: Locale) {
+    init(calendar: Calendar, locale: Locale, days: [DayOverviewDay] = []) {
         self.calendar = calendar
         self.locale = locale
+        self.days = days
     }
 
     /// "Today", "Yesterday", or the weekday, such as "Wednesday". `days` are the overview's days, today last.
@@ -82,7 +85,7 @@ public struct DayOverviewFormat {
         var parts = [
             segment.taskName,
             "\(worklogTime(segment.worklogStart, on: day)) to \(worklogEnd(of: segment, on: day))",
-            spokenDuration(DayOverviewDurations.atLastRead.worklogSeconds(of: segment)),
+            spokenDuration(DayOverviewDurations.atLastRead.worklogSeconds(of: segment, in: days)),
         ]
         if segment.worklogEnd == nil { parts.append("running") }
         if segment.taskArchived { parts.append("archived task") }
@@ -206,13 +209,16 @@ public struct DayOverviewDurations: Sendable {
     }
 
     /// The whole worklog's seconds, which the inspector shows: from its start to its end, or its elapsed seconds while
-    /// it runs. A running worklog that tracking no longer runs keeps its seconds at the last read.
-    public func worklogSeconds(of segment: DayOverviewSegment) -> Int {
+    /// it runs. A running worklog that tracking no longer runs keeps its seconds at the last read, which its running
+    /// part in `days` holds, also when `segment` is an earlier day's part.
+    public func worklogSeconds(of segment: DayOverviewSegment, in days: [DayOverviewDay]) -> Int {
         if let start = parseTimestamp(segment.worklogStart), let end = parseTimestamp(segment.worklogEnd) {
             return wholeSeconds(end.timeIntervalSince(start))
         }
         if segment.worklogId == runningWorklogID, let elapsedSeconds { return elapsedSeconds }
-        return segment.offsetSeconds + segment.seconds
+        let latest =
+            days.lazy.flatMap(\.segments).first { $0.worklogId == segment.worklogId && $0.running } ?? segment
+        return latest.offsetSeconds + latest.seconds
     }
 
     public func totalSeconds(of day: DayOverviewDay) -> Int { day.totalSeconds + gained(day.segments) }
