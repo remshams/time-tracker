@@ -176,24 +176,22 @@ public struct DayOverviewFormat {
 
 /// The overview's durations as text shows them. The running worklog's part ticks every second between two reads: it
 /// lasts the worklog's elapsed seconds minus its offset, and the day's and its task's totals gain what it gained.
-public struct DayOverviewDurations: Equatable, Sendable {
+public struct DayOverviewDurations: Sendable {
     let runningWorklogID: String?
     let elapsedSeconds: Int?
 
-    /// Reading this from a view body observes the running worklog and its elapsed seconds, so the view redraws each
-    /// second while a worklog runs.
-    public init(tracking: TrackingStore) {
-        self.init(runningWorklogID: tracking.active?.id, elapsedSeconds: tracking.elapsedSeconds)
-    }
-
-    /// Ticks only when `ticking`, so a view that shows no running part doesn't observe the clock.
+    /// With `ticking`, reading this from a view body observes the running worklog and its elapsed seconds, so the view
+    /// redraws each second while a worklog runs. Without it, it observes nothing, so a view that shows no running part
+    /// doesn't redraw with the clock.
     public init(tracking: TrackingStore, ticking: Bool) {
-        self = ticking ? DayOverviewDurations(tracking: tracking) : .atLastRead
+        self =
+            ticking
+            ? DayOverviewDurations(runningWorklogID: tracking.active?.id, elapsedSeconds: tracking.elapsedSeconds)
+            : .atLastRead
     }
 
-    /// Durations that don't tick: each running part keeps the seconds of the last read. Reading this from a view body
-    /// observes nothing.
-    public static let atLastRead = DayOverviewDurations(runningWorklogID: nil, elapsedSeconds: nil)
+    /// Durations that don't tick: each running part keeps the seconds of the last read.
+    static let atLastRead = DayOverviewDurations(runningWorklogID: nil, elapsedSeconds: nil)
 
     init(runningWorklogID: String?, elapsedSeconds: Int?) {
         self.runningWorklogID = runningWorklogID
