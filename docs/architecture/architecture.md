@@ -246,11 +246,12 @@ such as `Features/WorklogCorrection` in both targets.
   responses before publishing them and recovers after failed writes
   ([ADR 0018](adr/0018-compose-resource-state-in-client-workflows.md)). A write
   that gets a 404 without an error body reports that the server needs an update,
-  and so do the daily notes and worklog range reads. Splits are validated locally before they are
-  sent.
+  and so do the daily notes and worklog range reads. Splits are validated
+  locally before they are sent.
 - [tracker-client](../../crates/tracker-client/src/lib.rs): the `TrackerBackend`
-  enum, which dispatches task, tracking, history, worklog range, report, archive and daily note
-  operations to the local application or `RemoteApplication`.
+  enum, which dispatches task, tracking, history, worklog range, report,
+  archive and daily note operations to the local application or
+  `RemoteApplication`.
 - [tracker-tui](../../apps/tui/src/app.rs): the `tt` client. One event loop
   handles input, redraw ticks and request completions; a monotonic clock drives
   the elapsed timer
