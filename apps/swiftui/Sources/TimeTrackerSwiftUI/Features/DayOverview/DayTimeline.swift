@@ -137,12 +137,13 @@ private struct DayTimelineCanvas: View {
                 .id(segment.worklogId)
                 .padding(.leading, TimelineMetrics.gutter)
                 .offset(y: top)
-                // The selected block's outline stays on top of a neighbour drawn at the minimum height.
+                // A selected block's outline stays above the blocks in the next lanes.
                 .zIndex(segment.worklogId == store.selectedWorklogID ? 1 : 0)
             }
             if let running, let needleY {
                 RunningNeedle(segment: running, format: format)
                     .offset(y: needleY - Spacing.small)
+                    .zIndex(2)
             }
         }
         .frame(
@@ -286,6 +287,12 @@ private struct WorklogBlock: View {
 
     private var color: Color { ColorRole.task(TaskColor.forTaskID(segment.taskId)) }
 
+    /// The block ends a little before its slot, so a block that starts where it ends keeps its edge. Nothing follows
+    /// the running part or a part that continues past midnight, so those fill their slot.
+    private var drawnHeight: CGFloat {
+        segment.running || segment.continuesAfter ? height : height - Spacing.xxSmall
+    }
+
     var body: some View {
         // Only the running part reads the clock, so the other blocks don't redraw every second.
         let seconds = DayOverviewDurations(tracking: tracking, ticking: segment.running).seconds(of: segment)
@@ -303,13 +310,18 @@ private struct WorklogBlock: View {
             // Inset like a calendar event's bar, so the edges of two blocks that meet stay visible.
             Capsule().fill(color)
                 .frame(width: TimelineMetrics.stripe)
-                .padding(.vertical, Spacing.xxSmall)
+                .padding(.top, segment.continuesBefore ? 0 : Spacing.xxSmall)
+                .padding(.bottom, segment.continuesAfter ? 0 : Spacing.xxSmall)
                 .padding(.leading, Spacing.xxSmall)
+            // A one-line label sits in the middle, so it fits a block drawn at the minimum height.
             label(seconds: seconds)
                 .padding(.leading, TimelineMetrics.stripe + Spacing.xxSmall + Spacing.small)
                 .padding(.trailing, Spacing.small)
-                .padding(.vertical, Spacing.xSmall)
+                .padding(.vertical, showsTwoLines ? Spacing.xSmall : 0)
+                .frame(maxHeight: .infinity, alignment: showsTwoLines ? .topLeading : .leading)
         }
+        // The label can't make the block taller than its time, or it would cover the next block.
+        .frame(maxWidth: .infinity, minHeight: drawnHeight, maxHeight: drawnHeight, alignment: .topLeading)
         .clipShape(shape)
         .overlay {
             if isSelected {
@@ -325,8 +337,7 @@ private struct WorklogBlock: View {
         .overlay(alignment: .bottom) {
             if segment.continuesAfter { continuation("chevron.compact.down").offset(y: Spacing.xSmall) }
         }
-        // The block ends a little before its slot, so a block that starts where it ends doesn't cover its edge.
-        .frame(height: max(TimelineMetrics.minimumBlock - Spacing.xxSmall, height - Spacing.xxSmall))
+        .frame(height: drawnHeight)
         .frame(maxWidth: .infinity)
         .contentShape(shape)
         .onTapGesture { select(segment.worklogId) }
@@ -355,10 +366,15 @@ private struct WorklogBlock: View {
             .foregroundStyle(color)
     }
 
+    private var showsTwoLines: Bool {
+        segment.endHour - segment.startHour >= TimelineMetrics.shortWorklog
+            && drawnHeight >= TimelineMetrics.twoLineBlock
+    }
+
     @ViewBuilder private func label(seconds: Int) -> some View {
         if segment.endHour - segment.startHour < TimelineMetrics.shortWorklog {
             name
-        } else if height >= TimelineMetrics.twoLineBlock {
+        } else if showsTwoLines {
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
                     name
