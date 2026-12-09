@@ -2,8 +2,9 @@ import SwiftUI
 import TrackerClient
 
 /// The top of the sidebar and the day overview's destination: today's total across all tasks, one bar that splits it
-/// by task, and a readout that names the hovered or selected task and its share. Clicking the summary or pressing ⌘0
-/// shows the day overview; clicking a segment shows its task, on the other tab if needed.
+/// by task, and a readout that names the hovered or selected task and its share. Clicking the summary, pressing ⌘0, or
+/// pressing Space or Return while it has focus shows the day overview; clicking a segment, or pressing Space or Return
+/// on it, shows its task, on the other tab if needed.
 struct TodaySummary: View {
     @Environment(DailyTotalsStore.self) private var dailyTotals
     @Environment(TaskCatalogStore.self) private var catalog
@@ -157,6 +158,11 @@ private struct DailyTotalsBar: View {
                 .animation(Motion.standard, value: isSelected)
         }
         .buttonStyle(.plain)
+        // A focused button takes Space but not Return, which would reach the summary and show the day overview.
+        .onKeyPress(.return) {
+            catalog.showTask(id: share.taskID)
+            return .handled
+        }
         .onHover { inside in
             if inside {
                 hovered = share.id
