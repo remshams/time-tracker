@@ -318,11 +318,13 @@ final class ServerRecoveryUITests: ConnectionUITestCase {
         select(task)
         let older = app.buttons["worklog-history.load-older"]
         let scroll = element("worklog-history.scroll")
+        // A button that only peeks out at the bottom edge counts as hittable, but a click at its center misses it.
+        func olderIsVisible() -> Bool { older.isHittable && scroll.frame.contains(older.frame) }
         for _ in 0..<30 {
-            if older.isHittable { break }
+            if olderIsVisible() { break }
             scroll.scroll(byDeltaX: 0, deltaY: -450)
         }
-        XCTAssertTrue(older.isHittable)
+        XCTAssertTrue(olderIsVisible())
         try proxy.arm(method: "GET", path: "/v1/worklogs?task_id=\(task.id)&", mode: .holdBefore)
         older.click()
         _ = try proxy.waitForHeldRequest()
