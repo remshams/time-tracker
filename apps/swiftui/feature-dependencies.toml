@@ -119,6 +119,7 @@ uses = [
     "Features/BulkTaskArchiving",
     "Features/Connection",
     "Features/DailyTotals",
+    "Features/DayOverview",
     "Features/MenuBar",
     "Features/QuickTrack",
     "Features/TaskArchiving",
@@ -145,6 +146,9 @@ uses = ["Features/Connection"]
 uses = []
 
 [targets.TrackerClient.nodes."Features/DailyTotals"]
+uses = ["Features/Connection", "Features/TaskCatalog", "Features/Tracking"]
+
+[targets.TrackerClient.nodes."Features/DayOverview"]
 uses = ["Features/Connection", "Features/TaskCatalog", "Features/Tracking"]
 
 [targets.TrackerClient.nodes."Features/GlobalShortcuts"]

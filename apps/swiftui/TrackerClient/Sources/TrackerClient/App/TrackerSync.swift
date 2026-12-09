@@ -1,7 +1,8 @@
 import Foundation
 
 /// Keeps the stores in step with the tracker: the first load, refreshes, polling, when to load today's report, window
-/// and menu visibility, sleep and wake, the connection change, and the reloads after dialog writes.
+/// and menu visibility, sleep and wake, the connection change, and the reloads after dialog writes, the day overview's
+/// included.
 ///
 /// `TrackerFeatures` creates the stores and passes them in. The stores' closures call the package-internal methods
 /// below, for example to switch the connection, reload the task list or the history and record a failure. Each store
@@ -15,6 +16,7 @@ public final class TrackerSync {
     private let scheduler: any TrackerScheduler
     private let catalog: TaskCatalogStore
     private let history: WorklogHistoryStore
+    private let dayOverview: DayOverviewStore
     private let connection: ConnectionStore
     private let tracking: TrackingStore
     private let dailyTotals: DailyTotalsStore
@@ -35,14 +37,15 @@ public final class TrackerSync {
 
     init(
         client: any TrackerClient, scheduler: any TrackerScheduler, catalog: TaskCatalogStore,
-        history: WorklogHistoryStore, connection: ConnectionStore, tracking: TrackingStore,
-        dailyTotals: DailyTotalsStore, menuBar: MenuBarStore, automation: TrackingAutomationStore,
-        settings: any ConnectionSettingsRepository, displayClock: DisplayClock
+        history: WorklogHistoryStore, dayOverview: DayOverviewStore, connection: ConnectionStore,
+        tracking: TrackingStore, dailyTotals: DailyTotalsStore, menuBar: MenuBarStore,
+        automation: TrackingAutomationStore, settings: any ConnectionSettingsRepository, displayClock: DisplayClock
     ) {
         self.client = client
         self.scheduler = scheduler
         self.catalog = catalog
         self.history = history
+        self.dayOverview = dayOverview
         self.connection = connection
         self.tracking = tracking
         self.dailyTotals = dailyTotals
@@ -61,6 +64,7 @@ public final class TrackerSync {
         started = true
         dailyTotals.start()
         displayClock.setAwake(true)
+        dayOverview.setAwake(true)
         refreshing = true
         let settings = connection.settings
         Task { [weak self] in
@@ -78,6 +82,7 @@ public final class TrackerSync {
     public func setWindowVisible(_ visible: Bool) {
         let previouslyVisible = uiVisible
         windowVisible = visible
+        dayOverview.setWindowVisible(visible)
         visibilityChanged(previouslyVisible: previouslyVisible)
     }
 
@@ -99,6 +104,7 @@ public final class TrackerSync {
         sleeping = true
         cancelPolling()
         displayClock.setAwake(false)
+        dayOverview.setAwake(false)
         dailyTotals.sleep()
     }
 
@@ -108,6 +114,7 @@ public final class TrackerSync {
         tracking.resetElapsedAnchor()
         dailyTotals.wake()
         displayClock.setAwake(true)
+        dayOverview.setAwake(true)
         refresh()
     }
 
@@ -146,16 +153,19 @@ public final class TrackerSync {
         await dailyTotals.load()
     }
 
-    /// Reloads the task list, then runs `then`, which changes only the tab, the selection or the history.
+    /// Reloads the task list and the day overview, which shows task names, then runs `then`, which changes only the
+    /// tab, the selection or the history.
     func reloadAfterTaskWrite(then: () -> Void = {}) async {
         await reloadTaskList()
+        dayOverview.reload()
         then()
     }
 
-    /// Reloads the task list, then the history.
+    /// Reloads the task list, then the history and the day overview.
     func reloadAfterWorklogWrite() async {
         await reloadTaskList()
         history.reload()
+        dayOverview.reload()
     }
 
     /// Takes in the task list that came with today's report. `DailyTotalsStore` calls it.
@@ -174,6 +184,7 @@ public final class TrackerSync {
             resources.catalog.value, previousActive: previousActive, active: tracking.active)
         dailyTotals.acceptTaskList(reportRequested: requestReport)
         history.acceptTaskList(historyMayHaveChanged: historyMayHaveChanged, connectionWasStale: connectionWasStale)
+        dayOverview.acceptTaskList(connectionWasStale: connectionWasStale)
     }
 
     private func recordConnectionFailure(_ failure: Error) {
@@ -204,6 +215,7 @@ public final class TrackerSync {
         settingsRepository.save(settings)
         catalog.acceptConnection()
         history.acceptConnection()
+        dayOverview.acceptConnection()
         tracking.acceptConnection()
         acceptTaskList(resources)
     }

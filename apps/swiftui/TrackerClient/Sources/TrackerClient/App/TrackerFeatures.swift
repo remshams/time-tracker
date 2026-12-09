@@ -16,6 +16,9 @@ public final class TrackerFeatures {
     /// Views read the selected task's worklog pages and the history panel's state here, retry and load older pages;
     /// the store loads the first page when the sync or a selection change asks it to.
     public let worklogHistory: WorklogHistoryStore
+    /// Views read the overview's days, the selected day and the selected worklog here and step through the days; the
+    /// store loads the overview while the catalog selects it and the window shows it.
+    public let dayOverview: DayOverviewStore
     /// Views read the connection settings and status here, connect and retry; the sync writes the settings and status.
     public let connection: ConnectionStore
     /// Views read the running worklog, the tracking error and the elapsed time here, start and stop tracking and
@@ -72,6 +75,9 @@ public final class TrackerFeatures {
         tracking = TrackingStore(
             client: client, clock: clock, connection: connection, catalog: taskCatalog, gate: presentationGate,
             displayClock: displayClock)
+        dayOverview = DayOverviewStore(
+            client: client, clock: clock, scheduler: scheduler, calendar: calendar, catalog: taskCatalog,
+            tracking: tracking, connection: connection)
         dailyTotals = DailyTotalsStore(
             reports: reports, connection: connection, catalog: taskCatalog, tracking: tracking, clock: clock,
             scheduler: scheduler, displayClock: displayClock, calendar: calendar)
@@ -88,14 +94,16 @@ public final class TrackerFeatures {
             catalog: taskCatalog, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
             menuBar: menuBar, automation: trackingAutomation, availability: trackingAvailability)
         sync = TrackerSync(
-            client: client, scheduler: scheduler, catalog: taskCatalog,
-            history: worklogHistory, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
+            client: client, scheduler: scheduler, catalog: taskCatalog, history: worklogHistory,
+            dayOverview: dayOverview, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
             menuBar: menuBar, automation: trackingAutomation, settings: settings, displayClock: displayClock)
         // The history needs the catalog and the sync needs the history, so these closures are set once both exist.
         // The captures are weak because the history holds the catalog and the sync holds the history.
         taskCatalog.reloadHistory = { [weak worklogHistory] in worklogHistory?.reload() }
+        taskCatalog.dayOverviewSelectionChanged = { [weak dayOverview] in dayOverview?.selectionChanged() }
         // A failed page only needs the connection recovered.
         worklogHistory.recordReadFailure = { [weak sync] failure in sync?.recordReadFailure(failure) }
+        dayOverview.recordReadFailure = { [weak sync] failure in sync?.recordReadFailure(failure) }
         // The sync holds the connection store, so these captures are weak too.
         connection.switchConnection = { [weak sync] settings in try await sync?.switchConnection(to: settings) }
         connection.refreshTaskList = { [weak sync] in sync?.refresh() }

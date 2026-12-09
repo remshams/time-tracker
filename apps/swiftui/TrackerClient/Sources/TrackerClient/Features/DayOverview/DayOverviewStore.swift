@@ -1,0 +1,235 @@
+import Foundation
+import Observation
+
+/// Holds the day overview: the last 7 local days from the Rust core, the selected day and the selected worklog.
+///
+/// Views read the properties, step through the days and select a worklog. The store loads the overview itself while
+/// it is shown: when the user selects it in the task catalog, when the window becomes visible, when the selected day
+/// changes, once a minute while a worklog runs, at midnight, and when `TrackerSync` reports a write or a change of the
+/// running worklog. It reads the selection from `TaskCatalogStore` and the running worklog from `TrackingStore`.
+/// Each property is assigned only when its value changes, so a reload with the same days redraws nothing.
+@Observable
+public final class DayOverviewStore: ChangeGuardedStore {
+    /// The last 7 days, oldest first, today last. Empty until the first reply.
+    public private(set) var days: [DayOverviewDay] = []
+    /// The day the timeline shows: today unless the user stepped to another day.
+    public private(set) var selectedDay: DayOverviewDay?
+    /// The worklog whose part on the selected day the user selected. Changing the day clears it.
+    public private(set) var selectedWorklogID: String?
+    public private(set) var canSelectPreviousDay = false
+    public private(set) var canSelectNextDay = false
+    public private(set) var isTodaySelected = true
+    /// Whether the first reply for this connection is outstanding. A reload of an overview that needs a server update
+    /// keeps showing that state instead.
+    public private(set) var isLoading = false
+    /// Whether the server is too old for the overview. The rest of the app keeps working.
+    public private(set) var needsServerUpdate = false
+    /// Why the last load failed. The days of an earlier reply stay.
+    public private(set) var error: String?
+    /// Receives a failed load's error, so that `TrackerSync` can recover the connection. `TrackerFeatures` sets it.
+    @ObservationIgnored var recordReadFailure: @MainActor (Error) -> Void = { _ in }
+    /// The date the user stepped to, or `nil` for today, so that today moves forward at midnight.
+    @ObservationIgnored private var pinnedDate: String?
+    @ObservationIgnored private var awake = false
+    @ObservationIgnored private var windowVisible = false
+    @ObservationIgnored private var shown = false
+    /// Whether a load started for this connection. Until then, a loaded task list starts one.
+    @ObservationIgnored private var loadStarted = false
+    @ObservationIgnored private var runningWorklog: WorklogItem?
+    // The scheduler runs no callback after cancel(), so the callbacks need no staleness check.
+    @ObservationIgnored private var minuteTimer: (any TrackerCancellation)?
+    @ObservationIgnored private var midnightTimer: (any TrackerCancellation)?
+    private let loads = LatestRequest()
+    private let client: any TrackerClient
+    private let clock: any TrackerClock
+    private let scheduler: any TrackerScheduler
+    private let calendar: Calendar
+    private let catalog: TaskCatalogStore
+    private let tracking: TrackingStore
+    private let connection: ConnectionStore
+
+    init(
+        client: any TrackerClient, clock: any TrackerClock, scheduler: any TrackerScheduler, calendar: Calendar,
+        catalog: TaskCatalogStore, tracking: TrackingStore, connection: ConnectionStore
+    ) {
+        self.client = client
+        self.clock = clock
+        self.scheduler = scheduler
+        self.calendar = calendar
+        self.catalog = catalog
+        self.tracking = tracking
+        self.connection = connection
+    }
+
+    isolated deinit {
+        minuteTimer?.cancel()
+        midnightTimer?.cancel()
+    }
+
+    /// Steps to the day before the selected one. Does nothing on the oldest day.
+    public func selectPreviousDay() {
+        guard let index = selectedIndex, index > 0 else { return }
+        selectDay(days[index - 1].date)
+    }
+
+    /// Steps to the day after the selected one. Does nothing on today.
+    public func selectNextDay() {
+        guard let index = selectedIndex, index < days.count - 1 else { return }
+        selectDay(days[index + 1].date)
+    }
+
+    /// Goes back to today.
+    public func selectToday() {
+        guard let today = days.last else { return }
+        selectDay(today.date)
+    }
+
+    /// Selects the day with the local date `date`, such as "2026-12-09", and loads the overview again. Does nothing for
+    /// a date outside the 7 days or for the selected day.
+    public func selectDay(_ date: String) {
+        guard date != selectedDay?.date, days.contains(where: { $0.date == date }) else { return }
+        pinnedDate = date == days.last?.date ? nil : date
+        updateSelection()
+        load()
+    }
+
+    /// Selects the worklog `worklogID` on the selected day, or no worklog. Does nothing for a worklog that has no part
+    /// on that day.
+    public func selectWorklog(_ worklogID: String?) {
+        guard worklogID == nil || selectedDay?.segments.contains(where: { $0.worklogId == worklogID }) == true else {
+            return
+        }
+        set(\.selectedWorklogID, worklogID)
+    }
+
+    /// Loads the overview again while it is shown, for example after a failed load or a worklog write.
+    public func reload() { load() }
+
+    /// Whether the Mac is awake and the sync has started. `TrackerSync` reports it.
+    func setAwake(_ awake: Bool) {
+        self.awake = awake
+        updateShown()
+    }
+
+    /// Whether the main window is visible. `TrackerSync` reports it.
+    func setWindowVisible(_ visible: Bool) {
+        windowVisible = visible
+        updateShown()
+    }
+
+    /// Loads the overview when the user selects it, and stops its timers when the user leaves it. The task catalog
+    /// calls this through `TaskCatalogStore.dayOverviewSelectionChanged`.
+    func selectionChanged() { updateShown() }
+
+    /// Takes in a loaded task list. Reloads the overview when the running worklog changed, when no load started yet
+    /// for this connection, or when this task list ends a stale connection after a failed load. `TrackerSync` calls
+    /// this after the tracking store took in the list.
+    func acceptTaskList(connectionWasStale: Bool) {
+        let active = tracking.active
+        let runningChanged = active != runningWorklog
+        runningWorklog = active
+        updateMinuteTimer()
+        if runningChanged || !loadStarted || (connectionWasStale && error != nil) { load() }
+    }
+
+    /// Drops the previous connection's days, errors and outstanding reply, and goes back to today.
+    func acceptConnection() {
+        loads.reset()
+        loadStarted = false
+        pinnedDate = nil
+        set(\.days, [])
+        set(\.needsServerUpdate, false)
+        set(\.error, nil)
+        set(\.isLoading, false)
+        updateSelection()
+    }
+
+    private var selectedIndex: Int? {
+        guard let selectedDay else { return nil }
+        return days.firstIndex { $0.date == selectedDay.date }
+    }
+
+    private func updateShown() {
+        let nowShown = awake && windowVisible && catalog.showsDayOverview
+        guard nowShown != shown else { return }
+        shown = nowShown
+        updateMinuteTimer()
+        scheduleMidnight()
+        load()
+    }
+
+    private func load() {
+        guard shown, connection.confirmed else { return }
+        loadStarted = true
+        if days.isEmpty && !needsServerUpdate { set(\.isLoading, true) }
+        let timeZone = calendar.timeZone.identifier
+        let now = formatTimestamp(clock.now)
+        loads.start({ [client] in try await client.dayOverview(timeZone: timeZone, now: now) }) { [weak self] outcome in
+            self?.accept(outcome)
+        }
+    }
+
+    private func accept(_ outcome: Result<DayOverview, any Error>) {
+        set(\.isLoading, false)
+        switch outcome {
+        case .success(let overview):
+            set(\.needsServerUpdate, false)
+            set(\.error, nil)
+            set(\.days, overview.days)
+        case .failure(let failure) where (failure as? BridgeFailure)?.kind == BridgeFailure.serverUpdateRequired:
+            set(\.needsServerUpdate, true)
+            set(\.error, nil)
+            set(\.days, [])
+        case .failure(let failure):
+            set(\.error, failure.localizedDescription)
+            recordReadFailure(failure)
+        }
+        updateSelection()
+    }
+
+    /// Resolves the selected day from the pinned date, clamped to the 7 days, and drops a selected worklog that has no
+    /// part on it.
+    private func updateSelection() {
+        if let pinned = pinnedDate, !days.contains(where: { $0.date == pinned }) {
+            // At midnight the oldest day drops out; a pinned day before the new oldest one moves to it.
+            pinnedDate = days.first.flatMap { pinned < $0.date ? $0.date : nil }
+        }
+        let day = pinnedDate.flatMap { pinned in days.first { $0.date == pinned } } ?? days.last
+        if day?.date != selectedDay?.date { set(\.selectedWorklogID, nil) }
+        set(\.selectedDay, day)
+        if let worklogID = selectedWorklogID, day?.segments.contains(where: { $0.worklogId == worklogID }) != true {
+            set(\.selectedWorklogID, nil)
+        }
+        let index = day.flatMap { day in days.firstIndex { $0.date == day.date } }
+        set(\.canSelectPreviousDay, index.map { $0 > 0 } ?? false)
+        set(\.canSelectNextDay, index.map { $0 < days.count - 1 } ?? false)
+        set(\.isTodaySelected, pinnedDate == nil)
+    }
+
+    /// Reloads once a minute while the overview is shown and a worklog runs.
+    private func updateMinuteTimer() {
+        if shown && tracking.active != nil {
+            minuteTimer =
+                minuteTimer
+                ?? scheduler.schedule(after: 60, repeating: true, tolerance: 5) { [weak self] in self?.load() }
+        } else {
+            minuteTimer?.cancel()
+            minuteTimer = nil
+        }
+    }
+
+    /// Reloads at the next local midnight while the overview is shown, so that today moves forward. The days
+    /// themselves come from the reply.
+    private func scheduleMidnight() {
+        midnightTimer?.cancel()
+        midnightTimer = nil
+        guard shown, let day = calendar.dateInterval(of: .day, for: clock.now) else { return }
+        midnightTimer = scheduler.schedule(
+            after: max(0.001, day.end.timeIntervalSince(clock.now)), repeating: false, tolerance: 0
+        ) { [weak self] in
+            guard let self else { return }
+            scheduleMidnight()
+            load()
+        }
+    }
+}
