@@ -78,7 +78,9 @@ impl WorklogSegment {
     }
 }
 
-/// The whole hours that every day's row spans, so segments line up from one day to the next.
+/// A range of whole clock hours. The history shares one axis across its days,
+/// so segments line up from one day to the next; the day overview gives each
+/// day its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HourAxis {
     pub start_hour: u32,
