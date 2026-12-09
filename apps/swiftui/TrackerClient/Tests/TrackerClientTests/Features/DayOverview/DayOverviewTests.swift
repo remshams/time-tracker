@@ -447,6 +447,29 @@ final class DayOverviewTests: XCTestCase {
     }
 
     @MainActor
+    func testAPinnedDayThatBecomesTodayFollowsToday() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        try await open(fixture)
+        let overviewStore = fixture.features.dayOverview
+        overviewStore.selectDay(week[5])
+        try await answer(fixture, try await nextLoad(fixture), with: overview(week))
+        XCTAssertFalse(overviewStore.isTodaySelected)
+
+        // The clock went back a day, so the pinned day is the reply's today.
+        let earlier = ["2024-12-25"] + Array(week.dropLast())
+        overviewStore.reload()
+        try await answer(fixture, try await nextLoad(fixture), with: overview(earlier))
+        XCTAssertEqual(overviewStore.selectedDay?.date, week[5])
+        XCTAssertTrue(overviewStore.isTodaySelected, "Today and its button agree again.")
+        XCTAssertFalse(overviewStore.canSelectNextDay)
+
+        overviewStore.reload()
+        try await answer(fixture, try await nextLoad(fixture), with: overview(week))
+        XCTAssertEqual(overviewStore.selectedDay?.date, week[6], "Today moves on with the dates.")
+    }
+
+    @MainActor
     func testTheMidnightTimerRunsOnlyWhileTheOverviewShows() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
