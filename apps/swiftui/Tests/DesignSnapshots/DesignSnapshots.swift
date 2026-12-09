@@ -71,7 +71,8 @@ private struct OverviewPart {
 }
 
 /// A day of the overview as the Rust core sends it, built from `parts` in local hours on the day `daysAgo` days before
-/// the fixture's today. The fixture is small, so it lists its parts in order and without overlaps.
+/// the fixture's today. The fixture is small, so it lists its parts in the order of their starts, and the last part
+/// ends last.
 private func overviewDay(daysAgo: Int, _ parts: [OverviewPart]) -> DayOverviewDay {
     let today = fixtureCalendar.startOfDay(for: fixtureNow)
     let midnight = fixtureCalendar.date(byAdding: .day, value: -daysAgo, to: today)!
@@ -89,11 +90,17 @@ private func overviewDay(daysAgo: Int, _ parts: [OverviewPart]) -> DayOverviewDa
             offsetSeconds: part.continuesBefore ? Int(1.5 * hour) : 0, continuesBefore: part.continuesBefore,
             continuesAfter: part.continuesAfter, running: part.running)
     }
-    let gaps = zip(parts, parts.dropFirst()).compactMap { earlier, later -> DayOverviewGap? in
-        guard later.start - earlier.end >= 1.0 / 60 else { return nil }
-        return DayOverviewGap(
-            start: at(earlier.end), end: at(later.start), startHour: earlier.end, endHour: later.start,
-            seconds: Int(((later.start - earlier.end) * hour).rounded()))
+    // A gap starts where every earlier part has ended, so overlapping parts don't open one.
+    var gaps: [DayOverviewGap] = []
+    var latestEnd = parts.first?.end ?? 0
+    for part in parts.dropFirst() {
+        if part.start - latestEnd >= 1.0 / 60 {
+            gaps.append(
+                DayOverviewGap(
+                    start: at(latestEnd), end: at(part.start), startHour: latestEnd, endHour: part.start,
+                    seconds: Int(((part.start - latestEnd) * hour).rounded())))
+        }
+        latestEnd = max(latestEnd, part.end)
     }
     var totals: [String: Int] = [:]
     for segment in segments { totals[segment.taskId, default: 0] += segment.seconds }
@@ -138,9 +145,16 @@ private let fixtureOverview: DayOverview = {
             OverviewPart(worklog: 31, taskID: "t1", start: 9, end: 12),
             OverviewPart(worklog: 32, taskID: "t3", start: 13, end: 16),
         ]),
+        // Worklogs of different tasks overlap, in two and in three lanes, and a short worklog runs straight into
+        // the next one.
         overviewDay(daysAgo: 3, [
-            OverviewPart(worklog: 33, taskID: "t1", start: 8.5, end: 13),
-            OverviewPart(worklog: 34, taskID: "t2", start: 14, end: 17.5),
+            OverviewPart(worklog: 33, taskID: "t1", start: 8.5, end: 11),
+            OverviewPart(worklog: 37, taskID: "t3", start: 9.5, end: 10.25),
+            OverviewPart(worklog: 38, taskID: "t2", start: 12, end: 12.15),
+            OverviewPart(worklog: 39, taskID: "t1", start: 12.15, end: 13.5),
+            OverviewPart(worklog: 40, taskID: "t5", start: 14, end: 16.5),
+            OverviewPart(worklog: 41, taskID: "t6", start: 14.5, end: 15.5),
+            OverviewPart(worklog: 34, taskID: "t4", start: 15, end: 17.5),
         ]),
         overviewDay(daysAgo: 2, [
             OverviewPart(worklog: 35, taskID: "t3", start: 9, end: 12.5),
@@ -185,6 +199,8 @@ private let scenarios: [Scenario] = [
     Scenario(name: "overview-today", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 0)),
     Scenario(
         name: "overview-past-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 1)),
+    Scenario(
+        name: "overview-lanes", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 3)),
     Scenario(
         name: "overview-empty-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 5)),
     Scenario(
