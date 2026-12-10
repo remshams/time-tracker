@@ -90,17 +90,12 @@ public final class ConnectionStore: ChangeGuardedStore {
 
     /// Records a failed read, such as a history page or today's report, when the tracker is unavailable or speaks
     /// another protocol, and schedules the poll that recovers the connection. Other failures leave the connection
-    /// alone.
+    /// alone. The bridge never marks a read failure as uncertain.
     func recordReadFailure(_ failure: Error) {
-        guard requiresRecovery(after: failure) else { return }
+        guard let bridgeFailure = failure as? BridgeFailure,
+            bridgeFailure.kind == "unavailable" || bridgeFailure.kind == "protocol"
+        else { return }
         recordFailure(failure)
-    }
-
-    /// Whether a read failure marks the connection as failed: the tracker is unavailable or speaks another
-    /// protocol. Callers pass read failures, which the bridge never marks as uncertain.
-    private func requiresRecovery(after failure: Error) -> Bool {
-        guard let failure = failure as? BridgeFailure else { return false }
-        return failure.kind == "unavailable" || failure.kind == "protocol"
     }
 }
 
