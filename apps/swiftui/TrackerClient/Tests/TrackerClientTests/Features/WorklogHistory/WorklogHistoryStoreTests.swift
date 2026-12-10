@@ -169,6 +169,22 @@ final class WorklogHistoryStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testAcceptedTaskListAfterAStaleConnectionRetriesAHistoryThatFailedForAnotherReason() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let history = makeStore(client: fixture.client).history
+        history.fail(BridgeFailure(message: "History unreadable"))
+
+        history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: true)
+
+        XCTAssertNil(history.error)
+        let page = try await fixture.client.next()
+        XCTAssertEqual(page.operation, .history(task: firstTask.id, cursor: nil))
+        page.succeed(emptyPage)
+        try await settled(fixture, history)
+    }
+
+    @MainActor
     func testAcceptedTaskListKeepsAFailedHistoryWhileTheConnectionWasCurrent() async {
         let history = makeStore(client: FakeClient()).history
         history.fail(BridgeFailure(message: "History unavailable", kind: "unavailable"))
