@@ -939,6 +939,30 @@ final class DayOverviewTests: XCTestCase {
     }
 
     @MainActor
+    func testAHiddenOverviewKeepsItsFailedLoadWhileTheConnectionStaysCurrent() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        try await open(fixture, reply: overview(worklogs: ["2025-01-01": ["w1"]]))
+        let overviewStore = fixture.features.dayOverview
+
+        overviewStore.reload()
+        let load = try await nextLoad(fixture)
+        try await fixture.update("the failure") {
+            load.fail(BridgeFailure(message: "Invalid time zone."))
+        } until: {
+            overviewStore.error != nil
+        }
+        fixture.sync.setWindowVisible(false)
+        fixture.scheduler.poll?.fire()
+        let poll = try await fixture.client.next()
+        poll.succeed(resources)
+        try await fixture.settled()
+
+        XCTAssertFalse(fixture.features.connection.stale)
+        XCTAssertEqual(overviewStore.error, "Invalid time zone.", "Only the end of an outage drops a hidden error.")
+    }
+
+    @MainActor
     func testAFailedPollShowsTheConnectionFailureAndTheRecoveryReloadsTheShownOverview() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
