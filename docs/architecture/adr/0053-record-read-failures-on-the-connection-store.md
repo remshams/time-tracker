@@ -18,9 +18,9 @@ Each of these stores already holds `ConnectionStore`.
 
 ## Decision
 
-`ConnectionStore.recordReadFailure(_:)` records a read failure. It keeps the check for failures that need recovery, records them, and then calls one closure, `schedulePolling`, which `TrackerFeatures` points at `TrackerSync.schedulePolling()`. The stores call it directly and no longer take a closure for it.
+`ConnectionStore.recordReadFailure(_:)` records a read failure. It keeps the check for failures that need recovery and passes those to `ConnectionStore.recordFailure(_:)`. The stores call it directly and no longer take a closure for it.
 
-The poll is scheduled after the failure counts, as before, so the backoff stays the same.
+`recordFailure(_:)` marks the connection failed, counts the failure and then calls one closure, `schedulePolling`, which `TrackerFeatures` points at `TrackerSync.schedulePolling()`. A failed task list goes through the same method, so `TrackerSync` no longer pairs the two calls itself. The poll is scheduled after the failure counts, as before, so the backoff stays the same.
 
 This record replaces ADR 0033's decision. With it, `TaskCreationStore` is again the one dialog store with a second closure, as [ADR 0032](0032-move-the-dialogs-into-feature-stores.md) said before ADR 0033 changed that clause.
 
