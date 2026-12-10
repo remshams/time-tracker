@@ -51,9 +51,7 @@ struct WorklogRow: View {
         // No content shape: it would also become the row's accessibility shape, which breaks hit testing once the
         // history scrolls. The range, the bar's track and the duration cover the row for the double click.
         .onHover { isHovered = $0 }
-        .onTapGesture(count: 2) {
-            if correction.canOpen { correction.open(worklog: row.worklog) }
-        }
+        .onTapGesture(count: 2) { correction.open(worklog: row.worklog) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("worklog-history.row.\(row.id)")
         .contextMenu {
