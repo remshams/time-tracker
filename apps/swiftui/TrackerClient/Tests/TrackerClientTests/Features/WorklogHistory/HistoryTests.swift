@@ -168,6 +168,40 @@ final class HistoryTests: XCTestCase {
     }
 
     @MainActor
+    func testRetryAfterAnUnavailableHistoryAsksForTheTaskListAndClearsTheBanner() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let resources = TaskListResources(tasks: [firstTask], active: nil)
+        try await fixture.start(resources)
+        let history = fixture.features.worklogHistory
+        history.reload()
+        try await fixture.client.next().fail(BridgeFailure(message: "Server unavailable", kind: "unavailable"))
+        try await fixture.settled()
+        XCTAssertEqual(history.shownError, "Server unavailable")
+
+        history.retry()
+        let refresh = try await fixture.client.next()
+        XCTAssertEqual(refresh.operation, .refresh(fixture.features.connection.settings))
+        refresh.succeed(resources)
+        let page = try await fixture.client.next()
+        XCTAssertEqual(page.operation, .history(task: firstTask.id, cursor: nil))
+        page.succeed(emptyPage)
+        try await fixture.settled()
+        XCTAssertNil(history.shownError, "The banner goes once the retried history and the task list arrive.")
+
+        history.reload()
+        try await fixture.client.next().fail(BridgeFailure(message: "History unavailable"))
+        try await fixture.settled()
+        XCTAssertFalse(fixture.features.connection.stale)
+        history.retry()
+        let reloaded = try await fixture.client.next()
+        XCTAssertEqual(reloaded.operation, .history(task: firstTask.id, cursor: nil), "A current connection reloads.")
+        reloaded.succeed(emptyPage)
+        try await fixture.settled()
+        XCTAssertNil(history.shownError)
+    }
+
+    @MainActor
     func testUnavailableHistoryDisablesTrackingUntilResourcesAreConfirmed() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
