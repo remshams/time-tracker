@@ -5,6 +5,7 @@ use tracker_domain::{
 };
 
 use crate::RepositoryError;
+use crate::worklog_days::LocalDateOutOfRange;
 
 /// A semantic failure category exposed to application clients.
 ///
@@ -159,6 +160,8 @@ pub enum ApplicationError {
     InvalidReportRange,
     #[error("report duration exceeds the supported range")]
     ReportDurationOverflow,
+    #[error(transparent)]
+    LocalDateOutOfRange(#[from] LocalDateOutOfRange),
 }
 
 impl ApplicationError {
@@ -269,7 +272,8 @@ impl ApplicationError {
             | Self::InvalidWorklogSplit(_)
             | Self::TrackingStateChanged
             | Self::InvalidReportRange
-            | Self::ReportDurationOverflow => self.operation_failure(),
+            | Self::ReportDurationOverflow
+            | Self::LocalDateOutOfRange(_) => self.operation_failure(),
             Self::Repository(_)
             | Self::TrackingWrite(_)
             | Self::TrackingRecovery(_)
@@ -329,10 +333,11 @@ impl ApplicationError {
                 source: ApplicationFailureSource::Operation,
                 recovery: None,
             },
-            // These variants display their domain error unchanged.
+            // These variants display their inner error unchanged.
             Self::InvalidWorklogCorrection(_)
             | Self::InvalidWorklogMove(_)
-            | Self::InvalidWorklogSplit(_) => ApplicationFailure {
+            | Self::InvalidWorklogSplit(_)
+            | Self::LocalDateOutOfRange(_) => ApplicationFailure {
                 category: ApplicationFailureCategory::General,
                 message: self.to_string(),
                 source: ApplicationFailureSource::Operation,

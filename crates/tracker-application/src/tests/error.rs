@@ -150,6 +150,10 @@ fn local_operation_failures_keep_their_safe_messages_without_recovery() {
             ApplicationError::ReportDurationOverflow,
             "Report duration is too large",
         ),
+        (
+            ApplicationError::from(crate::worklog_days::LocalDateOutOfRange),
+            "A timestamp has no local date in this time zone",
+        ),
     ];
     for (error, message) in cases {
         let failure = error.failure();
