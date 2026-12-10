@@ -22,7 +22,7 @@ struct DayOverviewView: View {
                 .padding(Spacing.xLarge)
             } else if let day = store.selectedDay {
                 DayOverviewContent(day: day)
-            } else if let error = store.error {
+            } else if let error = store.shownError {
                 DayOverviewError(error: error)
                     .padding(Spacing.xLarge)
             } else {
@@ -55,7 +55,7 @@ private struct DayOverviewContent: View {
                             CompactTaskTotals(day: day)
                         }
                     }
-                    if let error = store.error { DayOverviewError(error: error) }
+                    if let error = store.shownError { DayOverviewError(error: error) }
                 }
                 .padding(.horizontal, compact ? Spacing.large : Spacing.xLarge)
                 .padding(.top, compact ? Spacing.xSmall : Spacing.small)
@@ -155,24 +155,8 @@ private struct DayOverviewError: View {
     @Environment(DayOverviewStore.self) private var store
 
     var body: some View {
-        HStack(spacing: Spacing.medium) {
-            Label {
-                Text(error).textSelection(.enabled)
-                    .accessibilityIdentifier("day-overview.error")
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(ColorRole.error)
-            }
-            Spacer(minLength: Spacing.small)
-            Button("Retry") { store.reload() }
-                .accessibilityIdentifier("day-overview.retry")
-        }
-        .font(TextRole.detail)
-        .padding(Spacing.medium)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
-        .overlay {
-            RoundedRectangle(cornerRadius: CornerRadius.medium)
-                .stroke(.quaternary, lineWidth: BorderWidth.hairline)
-        }
+        ErrorBanner(
+            message: error, identifier: "day-overview.error", retryIdentifier: "day-overview.retry",
+            retry: { store.reload() })
     }
 }
