@@ -384,7 +384,9 @@ such as `Features/WorklogCorrection` in both targets.
   `TaskCatalogStore` and the stale connection from `ConnectionStore`, sends its
   own page requests, and reports each failure through a closure to
   `TrackerSync`, which records connection failures that `ConnectionStore`
-  says need recovery. Views connect and retry
+  says need recovery. Only `ConnectionStore` keeps the connection failure; the
+  history and the overview show it when they have no read error of their own.
+  Views connect and retry
   on `ConnectionStore` and turn the auto-pause on or off on
   `TrackingAutomationStore`. Through closures that `TrackerFeatures` sets,
   `ConnectionStore` lets `TrackerSync` switch the connection and refresh.
