@@ -150,7 +150,7 @@ private struct EmptyDay: View {
     }
 }
 
-/// The word "archived" after the name of an archived task.
+/// The word "archived" next to or under the name of an archived task.
 struct ArchivedTag: View {
     var body: some View {
         Text("archived")
