@@ -168,6 +168,25 @@ final class HistoryTests: XCTestCase {
     }
 
     @MainActor
+    func testEachUnavailableHistoryPageLengthensTheNextPoll() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let resources = TaskListResources(tasks: [firstTask], active: nil)
+        try await fixture.start(resources)
+        fixture.sync.setWindowVisible(true)
+        try await fixture.client.next().succeed(resources)
+        try await fixture.settled()
+        XCTAssertEqual(fixture.scheduler.poll?.delay, 5)
+
+        for delay: TimeInterval in [5, 10, 20] {
+            fixture.features.worklogHistory.reload()
+            try await fixture.client.next().fail(BridgeFailure(message: "Server unavailable", kind: "unavailable"))
+            try await fixture.settled()
+            XCTAssertEqual(fixture.scheduler.poll?.delay, delay, "The poll backs off like after a failed task list.")
+        }
+    }
+
+    @MainActor
     func testRetryAfterAnUnavailableHistoryAsksForTheTaskListAndClearsTheBanner() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
