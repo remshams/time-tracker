@@ -37,6 +37,17 @@ final class TaskRenameTests: XCTestCase {
     }
 
     @MainActor
+    func testTheDialogShowsAndExpectsTheNameOfTheTaskItWasGiven() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
+        let shown = TaskItem(id: firstTask.id, name: "Name the row shows", archived: false, latestStart: nil)
+        fixture.taskRename.open(task: shown)
+        XCTAssertEqual(fixture.taskRename.originalName, shown.name)
+        XCTAssertEqual(fixture.taskRename.name, shown.name)
+    }
+
+    @MainActor
     func testClosedDialogKeepsItsContentUntilTheNextOpenAndSendsNothing() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
