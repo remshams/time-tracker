@@ -19,7 +19,7 @@ final class WorklogCorrectionTests: XCTestCase {
         let history = try await fixture.client.next()
         history.succeed(HistoryPage(worklogs: [log], nextCursor: "older", reset: false))
         try await fixture.settled()
-        fixture.worklogCorrection.open(worklogID: log.id, timezone: timezone)
+        fixture.worklogCorrection.open(worklog: log, timezone: timezone)
         return log
     }
 
@@ -46,21 +46,13 @@ final class WorklogCorrectionTests: XCTestCase {
     }
 
     @MainActor
-    func testUnconfirmedConnectionKeepsTheDialogClosedEvenWithARunningWorklog() async throws {
-        let clock = FakeClock()
-        let client = FakeClient()
-        let tracking = TrackingStore()
-        tracking.acceptTaskList(active: activeWorklog)
-        let connection = ConnectionStore(settings: .local)
-        let catalog = TaskCatalogStore()
-        let rules = FakeWorklogRules()
-        let history = WorklogHistoryStore(
-            client: client, rules: rules, clock: clock, catalog: catalog, connection: connection)
+    func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let correction = WorklogCorrectionStore(
-            client: client, rules: rules, clock: clock, connection: connection, catalog: catalog, history: history,
-            tracking: tracking, gate: PresentationGate(), reloadAfterWrite: {})
+            client: FakeClient(), rules: FakeWorklogRules(), clock: FakeClock(),
+            connection: ConnectionStore(settings: .local), catalog: TaskCatalogStore(), gate: PresentationGate(),
+            reloadAfterWrite: {})
         XCTAssertFalse(correction.canOpen)
-        correction.open(worklogID: activeWorklog.id)
+        correction.open(worklog: activeWorklog)
         XCTAssertFalse(correction.isPresented)
     }
 
@@ -99,7 +91,7 @@ final class WorklogCorrectionTests: XCTestCase {
         try await fixture.settled()
         XCTAssertEqual(fixture.worklogCorrection.original, log)
 
-        fixture.worklogCorrection.open(worklogID: running.id)
+        fixture.worklogCorrection.open(worklog: running)
         XCTAssertTrue(fixture.worklogCorrection.isPresented)
         XCTAssertEqual(fixture.worklogCorrection.original, running)
         XCTAssertNil(fixture.worklogCorrection.error)
@@ -131,7 +123,7 @@ final class WorklogCorrectionTests: XCTestCase {
         history.succeed(HistoryPage(worklogs: [corrected], nextCursor: nil, reset: false))
         try await fixture.settled()
         XCTAssertEqual(fixture.worklogCorrection.start, draft)
-        fixture.worklogCorrection.open(worklogID: corrected.id)
+        fixture.worklogCorrection.open(worklog: corrected)
         XCTAssertEqual(fixture.worklogCorrection.original, corrected)
         XCTAssertFalse(fixture.worklogCorrection.isSubmitting)
     }
@@ -200,7 +192,7 @@ final class WorklogCorrectionTests: XCTestCase {
         defer { fixture.cleanup() }
         let initial = TaskListResources(tasks: [firstTask], active: activeWorklog)
         try await fixture.start(initial)
-        fixture.worklogCorrection.open(worklogID: activeWorklog.id)
+        fixture.worklogCorrection.open(worklog: activeWorklog)
         fixture.worklogCorrection.setEnd(fixture.clock.now)
         XCTAssertNil(fixture.worklogCorrection.end)
         fixture.worklogCorrection.setStart(parseTimestamp("2024-12-31T23:58:00.000Z")!)
@@ -342,7 +334,7 @@ final class WorklogCorrectionTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask], active: activeWorklog))
-        fixture.worklogCorrection.open(worklogID: activeWorklog.id)
+        fixture.worklogCorrection.open(worklog: activeWorklog)
         XCTAssertTrue(fixture.worklogCorrection.isPresented)
         XCTAssertNil(fixture.worklogCorrection.durationSeconds, "The sheet ticks a running worklog on its own.")
         XCTAssertEqual(fixture.rules.previewRequests, [])
@@ -504,12 +496,12 @@ final class WorklogCorrectionTests: XCTestCase {
         let history = try await fixture.client.next()
         history.succeed(HistoryPage(worklogs: [preciseLog], nextCursor: nil, reset: false))
         try await fixture.settled()
-        fixture.worklogCorrection.open(worklogID: preciseLog.id)
+        fixture.worklogCorrection.open(worklog: preciseLog)
         let draft = try XCTUnwrap(parseTimestamp("2024-12-30T08:00:00.000Z"))
         fixture.worklogCorrection.setStart(draft)
 
-        fixture.worklogCorrection.open(worklogID: activeWorklog.id)
-        fixture.worklogCorrection.open(worklogID: preciseLog.id)
+        fixture.worklogCorrection.open(worklog: activeWorklog)
+        fixture.worklogCorrection.open(worklog: preciseLog)
 
         XCTAssertEqual(fixture.worklogCorrection.original, preciseLog)
         XCTAssertEqual(fixture.worklogCorrection.start, draft)

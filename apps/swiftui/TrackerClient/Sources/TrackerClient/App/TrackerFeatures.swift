@@ -125,7 +125,7 @@ public final class TrackerFeatures {
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         quickTrack.setVisible = sync.setQuickTrackVisible(_:)
         taskRename = TaskRenameStore(
-            client: client, clock: clock, connection: connection, catalog: taskCatalog, gate: presentationGate,
+            client: client, clock: clock, connection: connection, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         taskArchiving = TaskArchivingStore(
             client: client, clock: clock, connection: connection, catalog: taskCatalog, tracking: tracking,
@@ -134,22 +134,20 @@ public final class TrackerFeatures {
             client: client, clock: clock, connection: connection, gate: presentationGate,
             showTask: taskCatalog.showTask(_:), reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         worklogDeletion = WorklogDeletionStore(
-            client: client, connection: connection, catalog: taskCatalog, history: worklogHistory,
-            gate: presentationGate, reloadAfterWrite: sync.reloadAfterWorklogWrite)
+            client: client, connection: connection, catalog: taskCatalog, gate: presentationGate,
+            reloadAfterWrite: sync.reloadAfterWorklogWrite)
         worklogMove = WorklogMoveStore(
-            client: client, connection: connection, catalog: taskCatalog, history: worklogHistory, tracking: tracking,
-            gate: presentationGate, reloadAfterWrite: sync.reloadAfterWorklogWrite)
+            client: client, connection: connection, catalog: taskCatalog, gate: presentationGate,
+            reloadAfterWrite: sync.reloadAfterWorklogWrite)
         bulkTaskArchiving = BulkTaskArchivingStore(
             client: client, clock: clock, connection: connection, gate: presentationGate,
             recordPreviewFailure: sync.recordReadFailure,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         worklogCorrection = WorklogCorrectionStore(
             client: client, rules: rules, clock: clock, connection: connection, catalog: taskCatalog,
-            history: worklogHistory,
-            tracking: tracking, gate: presentationGate, reloadAfterWrite: sync.reloadAfterWorklogWrite)
+            gate: presentationGate, reloadAfterWrite: sync.reloadAfterWorklogWrite)
         worklogSplit = WorklogSplitStore(
-            client: client, clock: clock, connection: connection, catalog: taskCatalog, history: worklogHistory,
-            tracking: tracking, gate: presentationGate, displayClock: displayClock,
-            reloadAfterWrite: sync.reloadAfterWorklogWrite)
+            client: client, clock: clock, connection: connection, catalog: taskCatalog, gate: presentationGate,
+            displayClock: displayClock, reloadAfterWrite: sync.reloadAfterWorklogWrite)
     }
 }

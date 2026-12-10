@@ -7,11 +7,11 @@ final class TaskRenameTests: XCTestCase {
     func testOpeningCapturesIdentityAndCancelMakesNoWrite() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         XCTAssertFalse(fixture.taskRename.canOpen)
         XCTAssertFalse(fixture.taskRename.isPresented)
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         XCTAssertEqual(fixture.taskRename.taskID, firstTask.id)
         XCTAssertEqual(fixture.taskRename.originalName, firstTask.name)
         XCTAssertEqual(fixture.taskRename.name, firstTask.name)
@@ -31,7 +31,7 @@ final class TaskRenameTests: XCTestCase {
         fixture.features.taskCatalog.selectDayOverview()
         XCTAssertNil(fixture.features.taskCatalog.selectedTask)
         XCTAssertTrue(fixture.taskRename.canOpen)
-        fixture.taskRename.open(taskID: secondTask.id)
+        fixture.taskRename.open(task: secondTask)
         XCTAssertTrue(fixture.taskRename.isPresented)
         XCTAssertEqual(fixture.taskRename.taskID, secondTask.id)
     }
@@ -41,7 +41,7 @@ final class TaskRenameTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Valid\u{0000}suffix")
         fixture.taskRename.submit()
         XCTAssertEqual(fixture.taskRename.error, "Task names must not contain control characters.")
@@ -56,7 +56,7 @@ final class TaskRenameTests: XCTestCase {
         fixture.taskRename.submit()
         XCTAssertEqual(fixture.taskRename.name, "Valid\u{0000}suffix")
         XCTAssertEqual(fixture.client.operations.count, 2)
-        fixture.taskRename.open(taskID: secondTask.id)
+        fixture.taskRename.open(task: secondTask)
         XCTAssertTrue(fixture.taskRename.isPresented)
         XCTAssertEqual(fixture.taskRename.taskID, secondTask.id)
         XCTAssertEqual(fixture.taskRename.originalName, secondTask.name)
@@ -65,15 +65,12 @@ final class TaskRenameTests: XCTestCase {
     }
 
     @MainActor
-    func testUnconfirmedConnectionKeepsTheDialogClosedEvenWithASelectedTask() async throws {
-        let catalog = TaskCatalogStore()
-        _ = catalog.acceptTaskList([firstTask], previousActive: nil, active: nil)
+    func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let rename = TaskRenameStore(
-            client: FakeClient(), clock: FakeClock(), connection: ConnectionStore(settings: .local), catalog: catalog,
+            client: FakeClient(), clock: FakeClock(), connection: ConnectionStore(settings: .local),
             gate: PresentationGate(), reloadAfterWrite: { _ in })
-        XCTAssertEqual(catalog.selectedTask, firstTask)
         XCTAssertFalse(rename.canOpen)
-        rename.open(taskID: firstTask.id)
+        rename.open(task: firstTask)
         XCTAssertFalse(rename.isPresented)
     }
 
@@ -82,7 +79,7 @@ final class TaskRenameTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Renamed task")
         fixture.taskRename.submit()
         XCTAssertTrue(fixture.taskRename.isSubmitting)
@@ -126,7 +123,7 @@ final class TaskRenameTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog)
         try await fixture.start(resources)
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Renamed task")
         fixture.features.taskCatalog.select(secondTask.id)
         let selectedHistory = try await fixture.client.next()
@@ -163,15 +160,11 @@ final class TaskRenameTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [archivedTask], active: nil)
         try await fixture.start(resources)
-        XCTAssertFalse(fixture.taskRename.canOpen)
-        fixture.taskRename.open(taskID: archivedTask.id)
-        XCTAssertFalse(fixture.taskRename.isPresented)
         fixture.features.taskCatalog.changeTab(.archived)
         let history = try await fixture.client.next()
         history.succeed(emptyPage)
         try await fixture.settled()
-        XCTAssertTrue(fixture.taskRename.canOpen)
-        fixture.taskRename.open(taskID: archivedTask.id)
+        fixture.taskRename.open(task: archivedTask)
         fixture.taskRename.setName("Renamed archive")
         fixture.taskRename.submit()
         let rename = try await fixture.client.next()
@@ -192,7 +185,7 @@ final class TaskRenameTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask], active: nil)
         try await fixture.start(resources)
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Draft name")
         fixture.sync.refresh()
         let poll = try await fixture.client.next()
@@ -227,7 +220,7 @@ final class TaskRenameTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Invalid\u{0001}name")
         fixture.taskRename.submit()
         let rename = try await fixture.client.next()
@@ -276,7 +269,7 @@ final class TaskRenameTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask], active: activeWorklog)
         try await fixture.start(resources)
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Desired name")
         fixture.taskRename.submit()
         let rename = try await fixture.client.next()
@@ -303,7 +296,7 @@ final class TaskRenameTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog)
         try await fixture.start(resources)
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Renamed task")
         fixture.taskRename.submit()
         let rename = try await fixture.client.next()
@@ -338,7 +331,7 @@ final class TaskRenameTests: XCTestCase {
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
         let content = ObservationProbe { ViewReads.content(fixture.features) }
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Valid\u{0000}suffix")
         fixture.taskRename.submit()
         XCTAssertEqual(fixture.taskRename.error, "Task names must not contain control characters.")
@@ -358,10 +351,10 @@ final class TaskRenameTests: XCTestCase {
         try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
         fixture.taskCreation.open()
         XCTAssertFalse(fixture.taskRename.canOpen)
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         XCTAssertFalse(fixture.taskRename.isPresented)
         fixture.taskCreation.cancel()
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Old server draft")
         XCTAssertTrue(fixture.taskRename.isPresented)
         XCTAssertFalse(fixture.taskCreation.canOpen)
@@ -373,22 +366,19 @@ final class TaskRenameTests: XCTestCase {
         XCTAssertTrue(fixture.taskRename.isPresented)
         XCTAssertEqual(fixture.taskRename.taskID, firstTask.id)
         XCTAssertEqual(fixture.taskRename.name, "Old server draft")
-        // The new server has no tasks, so rename stays unavailable after its sheet closes.
         fixture.taskRename.cancel()
-        XCTAssertFalse(fixture.taskRename.canOpen)
+        XCTAssertFalse(fixture.taskRename.isPresented)
     }
 
     @MainActor
-    func testExplicitClickedIdentityIsCapturedAndInvalidIdentityIsIgnored() async throws {
+    func testTheGivenTaskIsCapturedAndAnotherOpenWaitsUntilTheDialogCloses() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
-        fixture.taskRename.open(taskID: "missing-task")
-        XCTAssertFalse(fixture.taskRename.isPresented)
-        fixture.taskRename.open(taskID: secondTask.id)
+        fixture.taskRename.open(task: secondTask)
         XCTAssertEqual(fixture.taskRename.taskID, secondTask.id)
         XCTAssertEqual(fixture.taskRename.name, secondTask.name)
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         XCTAssertEqual(fixture.taskRename.taskID, secondTask.id)
     }
 
@@ -398,7 +388,7 @@ final class TaskRenameTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask], active: nil)
         try await fixture.start(resources)
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Desired name")
         fixture.taskRename.submit()
         let rename = try await fixture.client.next()
@@ -420,7 +410,7 @@ final class TaskRenameTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Current server draft")
         let connect = Task { await fixture.features.connection.connect(serverSettings) }
         let connection = try await fixture.client.next()
@@ -441,7 +431,7 @@ final class TaskRenameTests: XCTestCase {
         try await fixture.start(resources)
         fixture.sync.refresh()
         let poll = try await fixture.client.next()
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Renamed while locked")
         fixture.taskRename.submit()
         let rename = try await fixture.client.next()

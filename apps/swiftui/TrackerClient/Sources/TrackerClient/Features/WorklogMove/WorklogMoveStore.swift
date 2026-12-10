@@ -22,22 +22,17 @@ public final class WorklogMoveStore {
     private let client: any TrackerClient
     private let connection: ConnectionStore
     private let catalog: TaskCatalogStore
-    private let history: WorklogHistoryStore
-    private let tracking: TrackingStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor () async -> Void
 
     init(
         client: any TrackerClient, connection: ConnectionStore, catalog: TaskCatalogStore,
-        history: WorklogHistoryStore, tracking: TrackingStore, gate: PresentationGate,
-        reloadAfterWrite: @escaping @MainActor () async -> Void
+        gate: PresentationGate, reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
         search = WorklogDestinationSearch(client: client)
         self.connection = connection
         self.catalog = catalog
-        self.history = history
-        self.tracking = tracking
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
     }
@@ -53,13 +48,7 @@ public final class WorklogMoveStore {
     /// The failure of the last write, or of the destination search.
     public var error: String? { writeError ?? search.error }
 
-    /// Opens a worklog from the shown history, or the running one.
-    public func open(worklogID: String) {
-        guard let worklog = history.worklog(withID: worklogID, tracking: tracking) else { return }
-        open(worklog: worklog)
-    }
-
-    /// Opens `worklog` with the times the move expects, such as a worklog the day overview shows.
+    /// Opens `worklog` with the times the move expects, as the history or the day overview shows it.
     public func open(worklog: WorklogItem) {
         guard canOpen else { return }
         original = worklog

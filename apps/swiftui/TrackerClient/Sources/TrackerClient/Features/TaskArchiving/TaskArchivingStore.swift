@@ -47,15 +47,17 @@ public final class TaskArchivingStore {
     public var canSubmit: Bool { isPresented && !isSubmitting }
 
     public func canArchive(taskID: String) -> Bool {
-        canBegin && tracking.active?.taskId != taskID && task(withID: taskID)?.archived == false
+        task(withID: taskID).map(canArchive) ?? false
     }
 
     public func canUnarchive(taskID: String) -> Bool {
         canBegin && task(withID: taskID)?.archived == true
     }
 
-    public func openArchive(taskID: String) {
-        guard canArchive(taskID: taskID), let task = task(withID: taskID) else { return }
+    /// Opens the archive dialog for `task` with the name the archive expects, as the sidebar or the task header shows
+    /// it.
+    public func openArchive(task: TaskItem) {
+        guard canArchive(task) else { return }
         capture(task, action: .archive)
         isPresented = true
     }
@@ -77,6 +79,10 @@ public final class TaskArchivingStore {
     }
 
     private var canBegin: Bool { connection.confirmed && !gate.isClaimed && !isSubmitting }
+
+    private func canArchive(_ task: TaskItem) -> Bool {
+        canBegin && tracking.active?.taskId != task.id && !task.archived
+    }
 
     private func task(withID id: String) -> TaskItem? { catalog.tasks.first { $0.id == id } }
 

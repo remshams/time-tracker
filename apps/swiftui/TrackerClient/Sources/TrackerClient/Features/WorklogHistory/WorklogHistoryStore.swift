@@ -65,11 +65,6 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         return result
     }
 
-    /// A worklog from the shown history, or the running one, which the history may not have loaded.
-    func worklog(withID id: String, tracking: TrackingStore) -> WorklogItem? {
-        worklogs.first { $0.id == id } ?? (tracking.active?.id == id ? tracking.active : nil)
-    }
-
     /// Starts over with the selected task's first page. The reply of an earlier page request is dropped.
     public func reload() {
         let selectedTaskID = catalog.selectedTaskID

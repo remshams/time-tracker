@@ -568,7 +568,7 @@ final class DayOverviewTests: XCTestCase {
             (
                 "deletion",
                 {
-                    fixture.worklogDeletion.open(worklogID: oldWorklog.id)
+                    fixture.worklogDeletion.open(worklog: oldWorklog)
                     try await self.chooseOverview(fixture)
                     fixture.worklogDeletion.submit()
                     let command = try await fixture.client.next()
@@ -579,7 +579,7 @@ final class DayOverviewTests: XCTestCase {
             (
                 "correction",
                 {
-                    fixture.worklogCorrection.open(worklogID: oldWorklog.id, timezone: TimeZone(identifier: "UTC")!)
+                    fixture.worklogCorrection.open(worklog: oldWorklog, timezone: TimeZone(identifier: "UTC")!)
                     try await self.chooseOverview(fixture)
                     fixture.worklogCorrection.setStart(parseTimestamp(oldWorklog.start)!.addingTimeInterval(600))
                     fixture.worklogCorrection.submit()
@@ -591,7 +591,7 @@ final class DayOverviewTests: XCTestCase {
             (
                 "move",
                 {
-                    fixture.worklogMove.open(worklogID: oldWorklog.id)
+                    fixture.worklogMove.open(worklog: oldWorklog)
                     let candidates = try await fixture.client.next()
                     candidates.candidates([WorklogMoveCandidate(id: secondTask.id, name: secondTask.name)])
                     try await fixture.waitUntil("the move destination") { fixture.worklogMove.canSubmit }
@@ -605,7 +605,7 @@ final class DayOverviewTests: XCTestCase {
             (
                 "split",
                 {
-                    fixture.worklogSplit.open(worklogID: oldWorklog.id, timezone: TimeZone(identifier: "UTC")!)
+                    fixture.worklogSplit.open(worklog: oldWorklog, timezone: TimeZone(identifier: "UTC")!)
                     try await self.chooseOverview(fixture)
                     fixture.worklogSplit.submit()
                     let command = try await fixture.client.next()

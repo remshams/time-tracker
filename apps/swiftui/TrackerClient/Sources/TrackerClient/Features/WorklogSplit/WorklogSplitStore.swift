@@ -32,23 +32,18 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     private let clock: any TrackerClock
     private let connection: ConnectionStore
     private let catalog: TaskCatalogStore
-    private let history: WorklogHistoryStore
-    private let tracking: TrackingStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor () async -> Void
 
     init(
         client: any TrackerClient, clock: any TrackerClock, connection: ConnectionStore, catalog: TaskCatalogStore,
-        history: WorklogHistoryStore, tracking: TrackingStore, gate: PresentationGate, displayClock: DisplayClock,
-        reloadAfterWrite: @escaping @MainActor () async -> Void
+        gate: PresentationGate, displayClock: DisplayClock, reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
         search = WorklogDestinationSearch(client: client)
         self.clock = clock
         self.connection = connection
         self.catalog = catalog
-        self.history = history
-        self.tracking = tracking
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
         displayClock.onTick { [weak self] in self?.refreshNow() }
@@ -101,13 +96,7 @@ public final class WorklogSplitStore: ChangeGuardedStore {
                 taskName: taskName(of: .later)))
     }
 
-    /// Opens a worklog from the shown history, or the running one.
-    public func open(worklogID: String, timezone: TimeZone = .current) {
-        guard let worklog = history.worklog(withID: worklogID, tracking: tracking) else { return }
-        open(worklog: worklog, timezone: timezone)
-    }
-
-    /// Opens `worklog` with the times the split expects, such as a worklog the day overview shows.
+    /// Opens `worklog` with the times the split expects, as the history or the day overview shows it.
     public func open(worklog: WorklogItem, timezone: TimeZone = .current) {
         guard canOpen, let start = parseTimestamp(worklog.start),
             worklog.end == nil || parseTimestamp(worklog.end) != nil

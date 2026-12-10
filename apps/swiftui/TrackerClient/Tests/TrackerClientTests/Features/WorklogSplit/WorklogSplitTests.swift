@@ -35,7 +35,7 @@ final class WorklogSplitTests: XCTestCase {
             page.succeed(HistoryPage(worklogs: [log], nextCursor: "older", reset: false))
             try await fixture.settled()
         }
-        fixture.worklogSplit.open(worklogID: log.id)
+        fixture.worklogSplit.open(worklog: log)
         XCTAssertTrue(fixture.worklogSplit.isPresented)
         return log
     }
@@ -227,7 +227,7 @@ final class WorklogSplitTests: XCTestCase {
         refresh.succeed(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
         try await fixture.settled()
         let split = fixture.worklogSplit
-        split.open(worklogID: activeWorklog.id)
+        split.open(worklog: activeWorklog)
 
         XCTAssertEqual(split.splitAt, date("2025-01-01T00:00:00.000Z"))
         XCTAssertEqual(split.validationMessage, "No whole minute lies between the start and now yet.")
@@ -268,7 +268,7 @@ final class WorklogSplitTests: XCTestCase {
         page.succeed(HistoryPage(worklogs: [precise], nextCursor: nil, reset: false))
         try await fixture.settled()
         let split = fixture.worklogSplit
-        split.open(worklogID: precise.id)
+        split.open(worklog: precise)
         let completedDialog = ObservationProbe { Self.read(split) }
 
         fixture.advanceClock(by: 60)
@@ -276,7 +276,7 @@ final class WorklogSplitTests: XCTestCase {
 
         XCTAssertFalse(completedDialog.consume())
         split.cancel()
-        split.open(worklogID: running.id)
+        split.open(worklog: running)
         split.cancel()
         let shown = try XCTUnwrap(split.preview)
         let closedDialog = ObservationProbe { Self.read(split) }
@@ -736,7 +736,7 @@ final class WorklogSplitTests: XCTestCase {
             split.setMovesHalf(true)
             let stale = try await fixture.client.next()
             split.cancel()
-            split.open(worklogID: precise.id)
+            split.open(worklog: precise)
             XCTAssertFalse(split.movesHalf)
             XCTAssertFalse(split.isSearching)
 
@@ -977,7 +977,7 @@ final class WorklogSplitTests: XCTestCase {
         XCTAssertEqual(split.query, "other")
         XCTAssertEqual(fixture.client.operations.count, operations)
 
-        split.open(worklogID: log.id)
+        split.open(worklog: log)
 
         XCTAssertTrue(split.isPresented)
         XCTAssertEqual(split.splitAt, date("2024-12-30T09:30:00.000Z"))
@@ -1011,7 +1011,7 @@ final class WorklogSplitTests: XCTestCase {
         await deliverDroppedReply()
         XCTAssertNil(split.searchError)
 
-        split.open(worklogID: precise.id)
+        split.open(worklog: precise)
         split.setMovesHalf(true)
         let third = try await fixture.client.next()
         split.cancel()
@@ -1030,14 +1030,14 @@ final class WorklogSplitTests: XCTestCase {
         split.setSplitAt(date("2024-12-30T09:10:00.000Z"))
         XCTAssertFalse(split.canOpen)
 
-        split.open(worklogID: log.id)
+        split.open(worklog: log)
 
         XCTAssertEqual(split.splitAt, date("2024-12-30T09:10:00.000Z"))
         split.cancel()
         XCTAssertTrue(split.canOpen)
         fixture.taskCreation.open()
         XCTAssertFalse(split.canOpen)
-        split.open(worklogID: log.id)
+        split.open(worklog: log)
         XCTAssertFalse(split.isPresented)
     }
 
@@ -1049,27 +1049,23 @@ final class WorklogSplitTests: XCTestCase {
         fixture.worklogSplit.cancel()
         let zone = try XCTUnwrap(TimeZone(identifier: "Asia/Kathmandu"))
 
-        fixture.worklogSplit.open(worklogID: log.id, timezone: zone)
+        fixture.worklogSplit.open(worklog: log, timezone: zone)
 
         XCTAssertEqual(fixture.worklogSplit.timezone, zone)
         XCTAssertEqual(fixture.worklogSplit.splitAt, date("2024-12-30T09:30:00.000Z"))
     }
 
     @MainActor
-    func testUnconfirmedConnectionAndUnknownWorklogKeepTheDialogClosed() async throws {
+    func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         XCTAssertFalse(fixture.worklogSplit.canOpen)
-        fixture.worklogSplit.open(worklogID: activeWorklog.id)
+        fixture.worklogSplit.open(worklog: activeWorklog)
         XCTAssertFalse(fixture.worklogSplit.isPresented)
         XCTAssertNil(fixture.worklogSplit.validationMessage)
         XCTAssertNil(fixture.worklogSplit.preview)
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
         XCTAssertTrue(fixture.worklogSplit.canOpen)
-        let operations = fixture.client.operations.count
-        fixture.worklogSplit.open(worklogID: "missing")
-        XCTAssertFalse(fixture.worklogSplit.isPresented)
-        XCTAssertEqual(fixture.client.operations.count, operations)
     }
 
     @MainActor
@@ -1086,7 +1082,7 @@ final class WorklogSplitTests: XCTestCase {
             try await fixture.client.next().succeed(HistoryPage(worklogs: [log], nextCursor: nil, reset: false))
             try await fixture.settled()
 
-            fixture.worklogSplit.open(worklogID: log.id)
+            fixture.worklogSplit.open(worklog: log)
 
             XCTAssertFalse(fixture.worklogSplit.isPresented, "\(log.start) to \(log.end ?? "")")
         }
@@ -1099,7 +1095,7 @@ final class WorklogSplitTests: XCTestCase {
         let log = WorklogItem(id: "running", taskId: "gone", start: running.start, end: nil)
         try await fixture.start(TaskListResources(tasks: [firstTask], active: log))
 
-        fixture.worklogSplit.open(worklogID: log.id)
+        fixture.worklogSplit.open(worklog: log)
 
         XCTAssertEqual(fixture.worklogSplit.taskName, "Unknown task")
     }

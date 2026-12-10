@@ -20,6 +20,21 @@ final class TaskArchivingTests: XCTestCase {
     }
 
     @MainActor
+    func testTheArchiveDialogStaysClosedForTheRunningOrAnArchivedTask() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask, archivedTask], active: activeWorklog))
+
+        fixture.taskArchiving.openArchive(task: firstTask)
+        XCTAssertFalse(fixture.taskArchiving.isPresented)
+        fixture.taskArchiving.openArchive(task: archivedTask)
+        XCTAssertFalse(fixture.taskArchiving.isPresented)
+        fixture.taskArchiving.openArchive(task: secondTask)
+        XCTAssertTrue(fixture.taskArchiving.isPresented)
+        XCTAssertEqual(fixture.taskArchiving.taskID, secondTask.id)
+    }
+
+    @MainActor
     func testUnarchiveAvailabilityRequiresAnArchivedTaskWithTheRequestedIdentity() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
@@ -35,9 +50,9 @@ final class TaskArchivingTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         XCTAssertFalse(fixture.taskArchiving.canArchive(taskID: firstTask.id))
-        fixture.taskArchiving.openArchive(taskID: firstTask.id)
+        fixture.taskArchiving.openArchive(task: firstTask)
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask, archivedTask], active: nil))
-        fixture.taskArchiving.openArchive(taskID: secondTask.id)
+        fixture.taskArchiving.openArchive(task: secondTask)
         XCTAssertEqual(fixture.taskArchiving.taskID, secondTask.id)
         XCTAssertEqual(fixture.taskArchiving.taskName, secondTask.name)
         XCTAssertEqual(fixture.taskArchiving.action, .archive)
@@ -58,7 +73,7 @@ final class TaskArchivingTests: XCTestCase {
         XCTAssertFalse(fixture.taskArchiving.canArchive(taskID: firstTask.id))
         XCTAssertFalse(fixture.taskArchiving.canArchive(taskID: "missing"))
         XCTAssertTrue(fixture.taskArchiving.canArchive(taskID: secondTask.id))
-        fixture.taskArchiving.openArchive(taskID: secondTask.id)
+        fixture.taskArchiving.openArchive(task: secondTask)
         fixture.taskArchiving.submit()
         let command = try await fixture.client.next()
         XCTAssertEqual(
@@ -91,7 +106,7 @@ final class TaskArchivingTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
-        fixture.taskArchiving.openArchive(taskID: secondTask.id)
+        fixture.taskArchiving.openArchive(task: secondTask)
         fixture.taskArchiving.submit()
         let command = try await fixture.client.next()
         command.complete(.success(.task(TaskCommandResult(task: archived(secondTask)))))
@@ -110,7 +125,7 @@ final class TaskArchivingTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask, secondTask], active: nil)
         try await fixture.start(resources)
-        fixture.taskArchiving.openArchive(taskID: firstTask.id)
+        fixture.taskArchiving.openArchive(task: firstTask)
         fixture.taskArchiving.submit()
         let command = try await fixture.client.next()
         command.succeed(TaskListResources(tasks: [archived(firstTask), secondTask], active: nil))
@@ -211,7 +226,7 @@ final class TaskArchivingTests: XCTestCase {
         let command = try await fixture.client.next()
         command.complete(.success(.task(TaskCommandResult(task: secondTask))))
         let reload = try await fixture.client.next()
-        fixture.taskArchiving.openArchive(taskID: firstTask.id)
+        fixture.taskArchiving.openArchive(task: firstTask)
         XCTAssertTrue(fixture.taskArchiving.isPresented)
         XCTAssertEqual(fixture.taskArchiving.action, .archive)
         try await fixture.update("the restored task") {
@@ -231,14 +246,14 @@ final class TaskArchivingTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask, secondTask, archivedTask], active: nil)
         try await fixture.start(resources)
-        fixture.taskArchiving.openArchive(taskID: secondTask.id)
+        fixture.taskArchiving.openArchive(task: secondTask)
         fixture.taskArchiving.submit()
         let command = try await fixture.client.next()
         XCTAssertTrue(fixture.taskArchiving.isPresented)
         XCTAssertTrue(fixture.taskArchiving.isSubmitting)
         XCTAssertFalse(fixture.taskArchiving.canSubmit)
         XCTAssertFalse(fixture.taskArchiving.canUnarchive(taskID: archivedTask.id))
-        fixture.taskArchiving.openArchive(taskID: firstTask.id)
+        fixture.taskArchiving.openArchive(task: firstTask)
         XCTAssertEqual(fixture.taskArchiving.taskID, secondTask.id)
         // The open dialog blocks the other dialogs, but tracking stays usable.
         XCTAssertFalse(fixture.taskCreation.canOpen)
@@ -278,7 +293,7 @@ final class TaskArchivingTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask, secondTask], active: nil)
         try await fixture.start(resources)
-        fixture.taskArchiving.openArchive(taskID: secondTask.id)
+        fixture.taskArchiving.openArchive(task: secondTask)
         fixture.taskArchiving.submit()
         let command = try await fixture.client.next()
         command.fail(BridgeFailure(message: "The task changed on another client.", kind: "conflict"))
@@ -324,7 +339,7 @@ final class TaskArchivingTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask, secondTask], active: nil)
         try await fixture.start(resources)
-        fixture.taskArchiving.openArchive(taskID: secondTask.id)
+        fixture.taskArchiving.openArchive(task: secondTask)
         fixture.taskArchiving.submit()
         let command = try await fixture.client.next()
         command.fail(BridgeFailure(message: "Response lost", uncertain: true))
@@ -348,7 +363,7 @@ final class TaskArchivingTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask, secondTask], active: nil)
         try await fixture.start(resources)
-        fixture.taskArchiving.openArchive(taskID: secondTask.id)
+        fixture.taskArchiving.openArchive(task: secondTask)
         fixture.taskArchiving.submit()
         let command = try await fixture.client.next()
         command.fail(BridgeFailure(message: "Archive rejected", kind: "validation"))
@@ -371,7 +386,7 @@ final class TaskArchivingTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask, secondTask], active: nil)
         try await fixture.start(resources)
-        fixture.taskArchiving.openArchive(taskID: secondTask.id)
+        fixture.taskArchiving.openArchive(task: secondTask)
         fixture.taskArchiving.submit()
         let command = try await fixture.client.next()
         try await fixture.update("the reloaded task list") {
@@ -452,7 +467,7 @@ final class TaskArchivingTests: XCTestCase {
         fixture.sync.refresh()
         let poll = try await fixture.client.next()
         XCTAssertTrue(fixture.taskArchiving.canArchive(taskID: secondTask.id))
-        fixture.taskArchiving.openArchive(taskID: secondTask.id)
+        fixture.taskArchiving.openArchive(task: secondTask)
         fixture.taskArchiving.submit()
         let command = try await fixture.client.next()
         XCTAssertEqual(
@@ -479,10 +494,9 @@ final class TaskArchivingTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask, archivedTask], active: nil))
-        fixture.worklogCorrection.open(worklogID: "missing")
         let archive = ObservationProbe { ViewReads.taskArchiving(fixture.features) }
         let content = ObservationProbe { ViewReads.content(fixture.features) }
-        fixture.taskArchiving.openArchive(taskID: secondTask.id)
+        fixture.taskArchiving.openArchive(task: secondTask)
         XCTAssertTrue(archive.consume())
         XCTAssertFalse(fixture.worklogCorrection.canOpen)
         XCTAssertFalse(fixture.worklogMove.canOpen)
@@ -544,7 +558,7 @@ final class TaskArchivingTests: XCTestCase {
         XCTAssertFalse(fixture.taskArchiving.canSubmit)
         fixture.taskArchiving.submit()
         XCTAssertFalse(fixture.taskArchiving.isSubmitting)
-        fixture.taskArchiving.openArchive(taskID: secondTask.id)
+        fixture.taskArchiving.openArchive(task: secondTask)
         fixture.taskArchiving.submit()
         let command = try await fixture.client.next()
         command.fail(BridgeFailure(message: "Rejected", kind: "validation"))
@@ -561,7 +575,7 @@ final class TaskArchivingTests: XCTestCase {
         fixture.taskArchiving.submit()
         XCTAssertFalse(fixture.taskArchiving.isSubmitting)
         XCTAssertEqual(fixture.client.operations.count, operations)
-        fixture.taskArchiving.openArchive(taskID: firstTask.id)
+        fixture.taskArchiving.openArchive(task: firstTask)
         XCTAssertTrue(fixture.taskArchiving.isPresented)
         XCTAssertEqual(fixture.taskArchiving.taskID, firstTask.id)
         XCTAssertEqual(fixture.taskArchiving.taskName, firstTask.name)
@@ -578,7 +592,7 @@ final class TaskArchivingTests: XCTestCase {
             tracking: TrackingStore(), gate: PresentationGate(), reloadAfterWrite: { _ in })
         XCTAssertFalse(archiving.canArchive(taskID: firstTask.id))
         XCTAssertFalse(archiving.canUnarchive(taskID: archivedTask.id))
-        archiving.openArchive(taskID: firstTask.id)
+        archiving.openArchive(task: firstTask)
         XCTAssertFalse(archiving.isPresented)
         archiving.unarchive(taskID: archivedTask.id)
         XCTAssertFalse(archiving.isSubmitting)

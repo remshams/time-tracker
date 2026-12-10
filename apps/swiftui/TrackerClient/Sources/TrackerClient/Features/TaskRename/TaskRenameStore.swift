@@ -19,33 +19,30 @@ public final class TaskRenameStore {
     private let client: any TrackerClient
     private let clock: any TrackerClock
     private let connection: ConnectionStore
-    private let catalog: TaskCatalogStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, connection: ConnectionStore, catalog: TaskCatalogStore,
-        gate: PresentationGate, reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
+        client: any TrackerClient, clock: any TrackerClock, connection: ConnectionStore, gate: PresentationGate,
+        reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
         self.clock = clock
         self.connection = connection
-        self.catalog = catalog
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
     }
 
-    /// Whether the sidebar shows a task to rename. It doesn't need a selected one, because the day overview selects
-    /// none and the task rows' context menus still rename their task.
-    public var canOpen: Bool { connection.confirmed && !gate.isClaimed && !catalog.visibleTasks.isEmpty }
+    public var canOpen: Bool { connection.confirmed && !gate.isClaimed }
 
     public var canSubmit: Bool {
         let desired = TaskNameEditingPolicy.normalized(name)
         return isPresented && !isSubmitting && !desired.isEmpty && desired != originalName
     }
 
-    public func open(taskID: String) {
-        guard canOpen, let task = catalog.tasks.first(where: { $0.id == taskID }) else { return }
+    /// Opens `task` with the name the rename expects, as the sidebar or the task header shows it.
+    public func open(task: TaskItem) {
+        guard canOpen else { return }
         self.taskID = task.id
         originalName = task.name
         name = task.name
