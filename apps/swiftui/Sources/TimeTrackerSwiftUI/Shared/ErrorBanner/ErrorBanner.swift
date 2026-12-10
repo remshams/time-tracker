@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Why a panel's content failed to load or may be out of date, with a button that loads it again when `retry` is set.
-/// The history panel and the day overview show it above, or instead of, their content.
+/// A panel shows it above, or instead of, its content.
 struct ErrorBanner: View {
     let message: String
     /// The accessibility identifier of the message text, which UI tests read.
