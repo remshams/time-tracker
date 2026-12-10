@@ -3,8 +3,10 @@ use std::{sync::mpsc, thread};
 use chrono::{DateTime, TimeDelta, Utc};
 use tempfile::TempDir;
 use tokio::sync::oneshot;
+use tracker_application::worklog_days::LocalDateOutOfRange;
 use tracker_application::{
-    ClearActiveTaskOutcome, SetActiveTaskOutcome, TaskOrdering, TrackerApplication,
+    ApplicationError, ClearActiveTaskOutcome, SetActiveTaskOutcome, TaskOrdering,
+    TrackerApplication,
 };
 use tracker_client::TrackerBackend;
 use tracker_domain::{InactivityPeriod, TaskName, WorklogTimes};
@@ -423,5 +425,106 @@ async fn local_report_results_echo_the_canonical_cutoff() {
             .unwrap()
             .now,
         expected
+    );
+}
+
+/// Seconds from `at(0)`, 08:00 UTC on 15 January 2027, to the next midnight.
+const MIDNIGHT: i64 = 16 * 3600;
+
+#[tokio::test]
+async fn the_day_overview_reads_seven_days_and_keeps_each_whole_worklog() {
+    let server = Server::start();
+    for mut backend in [local(), TrackerBackend::remote(&server.endpoint).unwrap()] {
+        backend.refresh_task_list().await.unwrap();
+        let task = backend
+            .create_task(name("Night shift"), at(0))
+            .await
+            .unwrap();
+        let SetActiveTaskOutcome::Started { worklog: late } = backend
+            .set_active_task(task.id(), at(MIDNIGHT - 1800))
+            .await
+            .unwrap()
+        else {
+            panic!("tracking should start");
+        };
+        backend
+            .clear_active_task(late.id(), at(MIDNIGHT + 1800))
+            .await
+            .unwrap();
+        backend
+            .set_active_task(task.id(), at(MIDNIGHT + 3600))
+            .await
+            .unwrap();
+
+        let days = backend
+            .day_overview(chrono_tz::UTC, at(MIDNIGHT + 7200))
+            .await
+            .unwrap();
+
+        let dates: Vec<String> = days.iter().map(|day| day.date.to_string()).collect();
+        assert_eq!(
+            dates,
+            [
+                "2027-01-10",
+                "2027-01-11",
+                "2027-01-12",
+                "2027-01-13",
+                "2027-01-14",
+                "2027-01-15",
+                "2027-01-16",
+            ]
+        );
+        assert!(days[..5].iter().all(|day| day.segments.is_empty()));
+        assert_eq!(days[5].total_seconds, 1800);
+        assert_eq!(days[6].total_seconds, 1800 + 3600);
+        let whole_late = WorklogTimes::new(at(MIDNIGHT - 1800), Some(at(MIDNIGHT + 1800)));
+        assert_eq!(days[5].segments[0].worklog_times, whole_late);
+        assert_eq!(days[6].segments[0].worklog_times, whole_late);
+        assert_eq!(
+            days[6].segments[1].worklog_times,
+            WorklogTimes::new(at(MIDNIGHT + 3600), None)
+        );
+        assert_eq!(days[6].segments[1].task.id(), task.id());
+    }
+}
+
+#[tokio::test]
+async fn a_day_overview_past_the_supported_dates_is_an_application_error() {
+    let mut server = Server::start();
+    let endpoint = server.endpoint.clone();
+    // The remote backend shows that the range check runs before the read: a
+    // read from the stopped server would fail as unavailable instead.
+    server.stop();
+    let beyond: DateTime<Utc> = "+262142-12-31T23:59:59Z".parse().unwrap();
+    for mut backend in [local(), TrackerBackend::remote(&endpoint).unwrap()] {
+        assert_eq!(
+            backend.day_overview(chrono_tz::Asia::Tokyo, beyond).await,
+            Err(ApplicationError::LocalDateOutOfRange(LocalDateOutOfRange))
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_day_overview_from_a_server_without_the_range_read_asks_for_an_update() {
+    let router = axum::Router::new().route(
+        "/v1/health",
+        axum::routing::get(|| async {
+            axum::Json(tracker_protocol::HealthDto {
+                status: "ok".to_owned(),
+                protocol_version: tracker_protocol::VERSION,
+            })
+        }),
+    );
+    let server = Server::with_router(TempDir::new().unwrap(), router);
+    let mut backend = TrackerBackend::remote(&server.endpoint).unwrap();
+
+    let error = backend
+        .day_overview(chrono_tz::UTC, at(0))
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        error.failure().message(),
+        tracker_remote::SERVER_UPDATE_REQUIRED
     );
 }
