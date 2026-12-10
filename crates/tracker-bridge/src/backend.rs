@@ -1,11 +1,13 @@
 use chrono::{DateTime, Utc};
+use chrono_tz::Tz;
 use tokio::runtime::{Builder, Runtime};
 #[cfg(test)]
 use tracker_application::TaskOrdering;
+use tracker_application::day_overview::OverviewDay;
 use tracker_application::{
     ApplicationError, ApplicationFailureCategory, ApplicationFailureSource, ClearActiveTaskOutcome,
-    MoveCandidate, SetActiveTaskOutcome, TaskListItem, TaskWorklog, TrackerApplication,
-    WorklogCursor, WorklogPage,
+    MoveCandidate, SetActiveTaskOutcome, TaskListItem, TrackerApplication, WorklogCursor,
+    WorklogPage,
 };
 use tracker_client::{ClientReport, RefreshError, TrackerBackend};
 use tracker_domain::{
@@ -465,14 +467,14 @@ impl Backend {
             .block_on(self.application.worklogs_for_task(task_id, cursor))
     }
 
-    /// Every worklog that overlaps `[from, to)`, across all tasks, with its task.
-    pub fn worklogs_in_range(
+    /// The day overview's seven local days of `timezone`, oldest first.
+    pub fn day_overview(
         &mut self,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
-    ) -> Result<Vec<TaskWorklog>, ApplicationError> {
+        timezone: Tz,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<OverviewDay>, ApplicationError> {
         self.runtime
-            .block_on(self.application.worklogs_in_range(from, to))
+            .block_on(self.application.day_overview(timezone, now))
     }
 
     pub fn history_error(&self, error: ApplicationError) -> BridgeError {

@@ -1,14 +1,11 @@
-use std::collections::HashMap;
 use std::ffi::c_char;
 
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use serde::Serialize;
-use tracker_application::day_overview::{
-    OverviewDay, OverviewSegment, TaskTotal, UntrackedGap, day_overview, day_overview_range,
-};
+use tracker_application::day_overview::{OverviewDay, OverviewSegment, TaskTotal, UntrackedGap};
 use tracker_application::{ApplicationError, ApplicationFailureSource};
-use tracker_domain::{Task, WorklogId, WorklogTimes};
+use tracker_domain::Task;
 use tracker_remote::SERVER_UPDATE_REQUIRED;
 
 use crate::Bridge;
@@ -90,16 +87,7 @@ impl From<&Task> for TaskRefJson {
     }
 }
 
-/// The whole worklogs' times by ID.
-type WorklogTimesById = HashMap<WorklogId, WorklogTimes>;
-
-fn overview_json(days: Vec<OverviewDay>, worklogs: &WorklogTimesById) -> OverviewJson {
-    OverviewJson {
-        days: days.iter().map(|day| day_json(day, worklogs)).collect(),
-    }
-}
-
-fn day_json(day: &OverviewDay, worklogs: &WorklogTimesById) -> DayJson {
+fn day_json(day: &OverviewDay) -> DayJson {
     DayJson {
         date: day.date.to_string(),
         total_seconds: day.total_seconds,
@@ -108,25 +96,24 @@ fn day_json(day: &OverviewDay, worklogs: &WorklogTimesById) -> DayJson {
         first_start: day.first_start.map(timestamp),
         last_end: day.last_end.map(timestamp),
         axis: day.axis.into(),
-        segments: day
-            .segments
-            .iter()
-            .map(|segment| overview_segment_json(segment, &worklogs[&segment.segment.worklog_id]))
-            .collect(),
+        segments: day.segments.iter().map(overview_segment_json).collect(),
         gaps: day.gaps.iter().map(gap_json).collect(),
         task_totals: day.task_totals.iter().map(task_total_json).collect(),
     }
 }
 
 fn overview_segment_json(
-    OverviewSegment { task, segment, .. }: &OverviewSegment,
-    worklog: &WorklogTimes,
+    OverviewSegment {
+        task,
+        segment,
+        worklog_times,
+    }: &OverviewSegment,
 ) -> OverviewSegmentJson {
     OverviewSegmentJson {
         segment: segment_json(segment),
         task: task.into(),
-        worklog_start: timestamp(worklog.start()),
-        worklog_end: worklog.end().map(timestamp),
+        worklog_start: timestamp(worklog_times.start()),
+        worklog_end: worklog_times.end().map(timestamp),
     }
 }
 
@@ -169,21 +156,13 @@ fn overview(
     timezone: Tz,
     now: DateTime<Utc>,
 ) -> Result<OverviewJson, BridgeError> {
-    let date_error = |error: tracker_application::worklog_days::LocalDateOutOfRange| {
-        BridgeError::from(error.to_string())
-    };
-    let (from, to) = day_overview_range(timezone, now).map_err(date_error)?;
-    let worklogs = bridge
+    let days = bridge
         .application
-        .worklogs_in_range(from, to)
+        .day_overview(timezone, now)
         .map_err(read_error)?;
-    let times: WorklogTimesById = worklogs
-        .iter()
-        .map(|row| (row.worklog.id(), row.worklog.times()))
-        .collect();
-    day_overview(&worklogs, timezone, now)
-        .map(|days| overview_json(days, &times))
-        .map_err(date_error)
+    Ok(OverviewJson {
+        days: days.iter().map(day_json).collect(),
+    })
 }
 
 /// Returns the day overview: the last seven local days of `time_zone` (an
