@@ -799,11 +799,11 @@ text from <code>TrackingStore</code>, today&#39;s status and task totals from
 <code>DailyTotalsStore</code>, the auto-pause preference and status from
 <code>TrackingAutomationStore</code>, whether tracking can start or stop from
 <code>TrackingAvailability</code>, what the toolbar&#39;s tracking pill shows from
-<code>TrackingPill</code>, and each dialog&#39;s state from its own feature store. The
+<code>TrackingPill</code>, and each dialog&#39;s state from its own feature store
+(<a href="adr/0030-replace-the-session-with-feature-stores.md">ADR 0030</a>). The
 window derives one <code>DetailDestination</code> from <code>TaskCatalogStore</code>, and the
 detail pane, the window title and whether the toolbar shows the tracking
-pill all follow it
-(<a href="adr/0030-replace-the-session-with-feature-stores.md">ADR 0030</a>). The menu
+pill all follow it. The menu
 bar observer reads these stores, the last tracked task from <code>MenuBarStore</code> and
 the start and stop checks from <code>TrackingAvailability</code> through one
 <code>Observations</code> loop, and <code>TrackerMenuSources</code> computes the running task&#39;s name
