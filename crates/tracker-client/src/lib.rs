@@ -79,6 +79,7 @@ impl InactivePreview {
 }
 
 mod daily_notes;
+mod day_overview;
 mod reports;
 mod tasks;
 mod tracking;
