@@ -884,7 +884,7 @@ final class DayOverviewTests: XCTestCase {
         XCTAssertEqual(overviewStore.shownError, "Server offline")
         XCTAssertNil(overviewStore.selectedDay)
 
-        overviewStore.reload()
+        overviewStore.retry()
         let retry = try await fixture.client.next()
         XCTAssertEqual(retry.operation, .refresh(serverSettings))
         retry.succeed(resources)
