@@ -45,7 +45,7 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0030](0030-replace-the-session-with-feature-stores.md) | Replace the session with feature stores | Partially superseded by ADR 0032, ADR 0034, ADR 0035, ADR 0037 and ADR 0039; all other decisions remain accepted. |
 | [0031](0031-remove-server-revisions-from-writes-and-reads.md) | Remove server revisions from writes and reads | Accepted; partially superseded by ADR 0048. |
 | [0032](0032-move-the-dialogs-into-feature-stores.md) | Move the dialogs into feature stores | Partially superseded by ADR 0033, ADR 0034, ADR 0035, ADR 0038, ADR 0039 and ADR 0055; all other decisions remain accepted. |
-| [0033](0033-report-bulk-archive-preview-failures-through-a-closure.md) | Report bulk archive preview failures through a closure | Partially superseded by ADR 0034; all other decisions remain accepted. |
+| [0033](0033-report-bulk-archive-preview-failures-through-a-closure.md) | Report bulk archive preview failures through a closure | Superseded by ADR 0053 |
 | [0034](0034-allow-no-cycles-between-folders-in-a-target.md) | Allow no cycles between folders in a target | Partially superseded by ADR 0035 and ADR 0045; all other decisions remain accepted. |
 | [0035](0035-put-user-actions-on-feature-stores.md) | Put user actions on feature stores | Accepted; partially superseded by ADR 0037, ADR 0038 and ADR 0039. |
 | [0036](0036-let-dialog-stores-claim-a-presentation-gate.md) | Let dialog stores claim a presentation gate | Accepted; partially superseded by ADR 0055. |
@@ -65,4 +65,5 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0050](0050-drop-superseded-replies-through-one-helper-per-client.md) | Drop superseded replies through one helper per client | Proposed |
 | [0051](0051-run-platform-ci-jobs-only-for-the-paths-they-read.md) | Run platform CI jobs only for the paths they read | Accepted |
 | [0052](0052-compute-the-whole-day-overview-in-the-rust-core.md) | Compute the whole day overview in the Rust core | Proposed |
+| [0053](0053-record-read-failures-on-the-connection-store.md) | Record read failures on the connection store | Proposed |
 | [0055](0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md) | Let the presentation gate decide whether a dialog can open | Proposed |

@@ -324,7 +324,8 @@ such as `Features/WorklogCorrection` in both targets.
   another, such as the running worklog before and after the update.
   `WorklogHistoryStore` decides from them whether to reload.
   `DayOverviewStore` reloads when the running worklog changed, and whenever a
-  task list ends a stale connection. `TrackerSync` also tells it
+  task list ends a stale connection. It loads a new connection's overview in
+  its `acceptConnection`. `TrackerSync` also tells it
   whether the Mac is awake and the main window visible, and reloads it after
   task and worklog writes. While the overview shows, it reloads once a minute
   when a worklog runs and at local midnight, so that today moves forward.
@@ -354,7 +355,7 @@ such as `Features/WorklogCorrection` in both targets.
   and passes the
   dialog stores `TrackerSync`'s `reloadAfterTaskWrite(then:)` or
   `reloadAfterWorklogWrite()` as their reload closures. `TaskCreationStore` also
-  gets `TaskCatalogStore.showTask(_:)` and `BulkTaskArchivingStore` gets `recordReadFailure(_:)`.
+  gets `TaskCatalogStore.showTask(_:)`.
   The dialog stores and `TrackingStore` also share one
   `Features/Presentation/PresentationGate`, which a dialog store claims while
   its sheet shows and `TrackingStore` claims while its error alert shows. Its
@@ -379,22 +380,24 @@ such as `Features/WorklogCorrection` in both targets.
   Views change the tab and selection on `TaskCatalogStore`, and retry the
   history and load older pages on `WorklogHistoryStore`. The selection is a
   task or the day overview. A tab or selection
-  change reloads the history through a closure that `TrackerFeatures` points
-  at `WorklogHistoryStore`, and selecting or leaving the overview tells
-  `DayOverviewStore` through a second closure, so `TaskCatalog` doesn't depend
-  on `DayOverview`. The overview opens the worklog dialogs with the segment's
+  change goes through one closure that `TrackerFeatures` points at the
+  history reload and at `DayOverviewStore`, which loads or stops only when the
+  overview was selected or left, so `TaskCatalog` depends on neither. The overview opens the worklog dialogs with the segment's
   whole worklog, whose start and end midnight doesn't cut. In the app, the
   history's row menu and the overview's inspectors and block menu draw one
   `Features/WorklogActions` set, so they list the actions in one order. `WorklogHistoryStore` reads the selection from
   `TaskCatalogStore` and the stale connection from `ConnectionStore`, sends its
-  own page requests, and reports each failure through a closure to
-  `TrackerSync`, which records connection failures that `ConnectionStore`
-  says need recovery. Only `ConnectionStore` keeps the connection failure; the
+  own page requests, and records each failure on `ConnectionStore`. The
+  overview, today's report and the archive preview do the same.
+  `ConnectionStore` keeps the failures that need recovery and schedules the
+  next poll through `TrackerSync`
+  ([ADR 0053](adr/0053-record-read-failures-on-the-connection-store.md)). Only `ConnectionStore` keeps the connection failure; the
   history and the overview show it when they have no read error of their own.
   Views connect and retry
   on `ConnectionStore` and turn the auto-pause on or off on
   `TrackingAutomationStore`. Through closures that `TrackerFeatures` sets,
-  `ConnectionStore` lets `TrackerSync` switch the connection and refresh.
+  `ConnectionStore` lets `TrackerSync` switch the connection, refresh and
+  schedule the next poll.
   Turning the auto-pause on while the screen is locked pauses a running timer.
   No view reads `TrackerSync`.
   User actions live on the store of the feature that owns them. A view reads
