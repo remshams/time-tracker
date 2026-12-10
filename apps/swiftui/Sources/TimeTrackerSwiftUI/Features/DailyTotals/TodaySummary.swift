@@ -43,12 +43,15 @@ struct TodaySummary: View {
         .animation(Motion.standard, value: isSelected)
         .help(dailyTotals.totalsExplanation)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(dailyTotals.status == .cached ? "Today, cached" : "Today")
+        .accessibilityLabel(title)
         .accessibilityHint("Shows the day overview")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { catalog.selectDayOverview() }
         .accessibilityIdentifier("today-summary")
     }
+
+    /// The heading's text, which VoiceOver reads as the summary's name.
+    private var title: String { dailyTotals.status == .cached ? "Today, cached" : "Today" }
 
     private var heading: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
@@ -56,7 +59,7 @@ struct TodaySummary: View {
                 .font(TextRole.heading)
                 .foregroundStyle(Color.accentColor)
                 .accessibilityHidden(true)
-            Text(dailyTotals.status == .cached ? "Today, cached" : "Today")
+            Text(title)
                 .font(TextRole.heading)
                 .foregroundStyle(.secondary)
             total

@@ -39,7 +39,7 @@ uses = []
 uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/DayOverview"]
-uses = ["Features/WorklogActions"]
+uses = ["Features/WorklogActions", "Features/WorklogHistory"]
 
 [targets.TimeTrackerSwiftUI.nodes."Features/GlobalShortcuts"]
 uses = ["Infrastructure/Preferences", "Infrastructure/System"]

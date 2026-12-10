@@ -23,8 +23,7 @@ struct TrackerApplicationMenus: Commands {
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Task") {
-                runtime.installSceneOpener(openWindow)
-                runtime.showTracker()
+                revealTracker()
                 creation.open()
             }
             .keyboardShortcut("n")
@@ -38,8 +37,7 @@ struct TrackerApplicationMenus: Commands {
 
         CommandGroup(before: .sidebar) {
             Button("Day Overview") {
-                runtime.installSceneOpener(openWindow)
-                runtime.showTracker()
+                revealTracker()
                 catalog.selectDayOverview()
             }
             .keyboardShortcut("0")
@@ -59,10 +57,13 @@ struct TrackerApplicationMenus: Commands {
 
         CommandGroup(after: .windowArrangement) {
             // ⌘0 belongs to the day overview, which shows this window too.
-            Button("Show Time Tracker") {
-                runtime.installSceneOpener(openWindow)
-                runtime.showTracker()
-            }
+            Button("Show Time Tracker") { revealTracker() }
         }
+    }
+
+    /// Brings the tracker window to the front, or opens it when it is closed.
+    private func revealTracker() {
+        runtime.installSceneOpener(openWindow)
+        runtime.showTracker()
     }
 }

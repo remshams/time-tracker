@@ -79,28 +79,44 @@ private struct WorklogSegment: View {
     let hatched: Bool
     let highlighted: Bool
 
+    private let hatchSpacing: CGFloat = 5
+    private let hatchWidth: CGFloat = 1.5
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: CornerRadius.small, style: .continuous)
         if hatched {
             shape.fill(color.opacity(Emphasis.runningFill))
                 .overlay {
-                    Canvas { context, size in
-                        var path = Path()
-                        var x = -size.height
-                        while x < size.width {
-                            path.move(to: CGPoint(x: x, y: size.height))
-                            path.addLine(to: CGPoint(x: x + size.height, y: 0))
-                            x += 5
-                        }
-                        context.stroke(path, with: .color(color), lineWidth: 1.5)
-                    }
-                    .clipShape(shape)
+                    RunningHatching(color: color, spacing: hatchSpacing, lineWidth: hatchWidth)
+                        .clipShape(shape)
                 }
                 .overlay {
                     shape.strokeBorder(color, lineWidth: highlighted ? BorderWidth.marker : BorderWidth.hairline)
                 }
         } else {
             shape.fill(color.opacity(highlighted ? 1 : Emphasis.restingBar))
+        }
+    }
+}
+
+/// Diagonal lines from bottom left to top right that mark a running worklog: across its bar in the history and the
+/// dialogs, and across its block in the day overview's timeline.
+struct RunningHatching: View {
+    let color: Color
+    /// The horizontal distance between two lines.
+    let spacing: CGFloat
+    let lineWidth: CGFloat
+
+    var body: some View {
+        Canvas { context, size in
+            var path = Path()
+            var x = -size.height
+            while x < size.width {
+                path.move(to: CGPoint(x: x, y: size.height))
+                path.addLine(to: CGPoint(x: x + size.height, y: 0))
+                x += spacing
+            }
+            context.stroke(path, with: .color(color), lineWidth: lineWidth)
         }
     }
 }

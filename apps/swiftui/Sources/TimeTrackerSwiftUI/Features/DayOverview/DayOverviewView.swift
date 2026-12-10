@@ -23,7 +23,7 @@ struct DayOverviewView: View {
             } else if let day = store.selectedDay {
                 DayOverviewContent(day: day)
             } else if let error = store.shownError {
-                DayOverviewError(error: error)
+                ErrorBanner(message: error, identifier: "day-overview", retry: { store.retry() })
                     .padding(Spacing.xLarge)
             } else {
                 DelayedProgressIndicator(isBusy: store.isLoading, title: "Loading", identifier: "day-overview.loading")
@@ -55,7 +55,9 @@ private struct DayOverviewContent: View {
                             CompactTaskTotals(day: day)
                         }
                     }
-                    if let error = store.shownError { DayOverviewError(error: error) }
+                    if let error = store.shownError {
+                        ErrorBanner(message: error, identifier: "day-overview", retry: { store.retry() })
+                    }
                 }
                 .padding(.horizontal, compact ? Spacing.large : Spacing.xLarge)
                 .padding(.top, compact ? Spacing.xSmall : Spacing.small)
@@ -149,12 +151,12 @@ private struct EmptyDay: View {
     }
 }
 
-/// Why the last load failed, with a button that loads the overview again. The days of an earlier reply stay below it.
-private struct DayOverviewError: View {
-    let error: String
-    @Environment(DayOverviewStore.self) private var store
-
+/// The word "archived" after the name of an archived task.
+struct ArchivedTag: View {
     var body: some View {
-        ErrorBanner(message: error, identifier: "day-overview", retry: { store.retry() })
+        Text("archived")
+            .font(TextRole.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize()
     }
 }
