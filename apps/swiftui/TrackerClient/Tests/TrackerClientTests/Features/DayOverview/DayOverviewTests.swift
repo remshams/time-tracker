@@ -888,6 +888,30 @@ final class DayOverviewTests: XCTestCase {
     }
 
     @MainActor
+    func testAFailedLoadThatEndsWhileTheOverviewIsHiddenLeavesNoError() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        try await open(fixture, reply: overview(worklogs: ["2025-01-01": ["w1"]]))
+        let overviewStore = fixture.features.dayOverview
+
+        overviewStore.reload()
+        let load = try await nextLoad(fixture)
+        try await fixture.update("the failure") {
+            load.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
+        } until: {
+            overviewStore.error != nil
+        }
+        fixture.sync.setWindowVisible(false)
+        fixture.scheduler.poll?.fire()
+        let recovered = try await fixture.client.next()
+        recovered.succeed(resources)
+        try await fixture.settled()
+
+        XCTAssertNil(overviewStore.error, "The hidden overview drops its failed load once the connection recovers.")
+        XCTAssertFalse(fixture.client.hasPendingRequests, "A hidden overview doesn't load.")
+    }
+
+    @MainActor
     func testAFailedPollShowsTheConnectionFailureAndTheRecoveryReloadsTheShownOverview() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
