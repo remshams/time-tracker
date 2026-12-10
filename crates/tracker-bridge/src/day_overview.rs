@@ -119,7 +119,7 @@ fn day_json(day: &OverviewDay, worklogs: &WorklogTimesById) -> DayJson {
 }
 
 fn overview_segment_json(
-    OverviewSegment { task, segment }: &OverviewSegment,
+    OverviewSegment { task, segment, .. }: &OverviewSegment,
     worklog: &WorklogTimes,
 ) -> OverviewSegmentJson {
     OverviewSegmentJson {
