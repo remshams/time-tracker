@@ -50,6 +50,16 @@ private let fixtureHistory: [WorklogItem] = [
     WorklogItem(id: worklogID(9), taskId: "t3", start: stamp(-1 * day + 7 * hour), end: stamp(-1 * day + 10 * hour)),
 ]
 
+/// The fixture task `id`, as a sidebar row hands it to a dialog.
+private func fixtureTask(_ id: String) -> TaskItem {
+    fixtureTasks.first { $0.id == id }!
+}
+
+/// The history's fixture worklog `number`, as a history row hands it to a dialog.
+private func fixtureWorklog(_ number: Int) -> WorklogItem {
+    fixtureHistory.first { $0.id == worklogID(number) }!
+}
+
 private let fixtureTotals: [TaskReportTotal] = [
     TaskReportTotal(taskId: "t1", durationMicroseconds: Int64(3.6 * hour * 1_000_000)),
     TaskReportTotal(taskId: "t2", durationMicroseconds: Int64(0.75 * hour * 1_000_000)),
@@ -234,18 +244,18 @@ private let scenarios: [Scenario] = [
     // The context menu renames a task that isn't selected, so the badge takes t4's color, not t1's.
     Scenario(
         name: "sheet-task-rename", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.taskRename.open(taskID: "t4") }),
+        sheet: { $0.taskRename.open(task: fixtureTask("t4")) }),
     // The fixture client rejects every write, so submitting shows the dialog's error.
     Scenario(
         name: "sheet-task-rename-error", tasks: fixtureTasks, active: fixtureActive, select: "t2",
         sheet: { features in
-            features.taskRename.open(taskID: "t2")
+            features.taskRename.open(task: fixtureTask("t2"))
             features.taskRename.setName("Code review and pairing")
             features.taskRename.submit()
         }),
     Scenario(
         name: "sheet-task-archive", tasks: fixtureTasks, active: fixtureActive, select: "t3",
-        sheet: { $0.taskArchiving.openArchive(taskID: "t3") }),
+        sheet: { $0.taskArchiving.openArchive(task: fixtureTask("t3")) }),
     Scenario(
         name: "sheet-task-unarchive-error", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { $0.taskArchiving.unarchive(taskID: "t8") }),
@@ -260,44 +270,44 @@ private let scenarios: [Scenario] = [
         }),
     Scenario(
         name: "sheet-worklog-edit", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogCorrection.open(worklogID: worklogID(2)) }),
+        sheet: { $0.worklogCorrection.open(worklog: fixtureWorklog(2)) }),
     Scenario(
         name: "sheet-worklog-edit-running", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogCorrection.open(worklogID: fixtureActive.id) }),
+        sheet: { $0.worklogCorrection.open(worklog: fixtureActive) }),
     Scenario(
         name: "sheet-worklog-edit-overnight", tasks: fixtureTasks, active: fixtureActive, select: "t3",
-        sheet: { $0.worklogCorrection.open(worklogID: worklogID(9), timezone: TimeZone(identifier: "UTC")!) }),
+        sheet: { $0.worklogCorrection.open(worklog: fixtureWorklog(9), timezone: TimeZone(identifier: "UTC")!) }),
     Scenario(
         name: "sheet-worklog-delete", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogDeletion.open(worklogID: worklogID(2)) }),
+        sheet: { $0.worklogDeletion.open(worklog: fixtureWorklog(2)) }),
     Scenario(
         name: "sheet-worklog-move", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.worklogMove.open(worklogID: worklogID(2))
+            features.worklogMove.open(worklog: fixtureWorklog(2))
             features.worklogMove.select(taskID: "t2")
         }),
     Scenario(
         name: "sheet-worklog-move-running", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogMove.open(worklogID: fixtureActive.id) }),
+        sheet: { $0.worklogMove.open(worklog: fixtureActive) }),
     Scenario(
         name: "sheet-worklog-split", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogSplit.open(worklogID: worklogID(2)) }, mustFitUITestWindow: true),
+        sheet: { $0.worklogSplit.open(worklog: fixtureWorklog(2)) }, mustFitUITestWindow: true),
     Scenario(
         name: "sheet-worklog-split-move", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.worklogSplit.open(worklogID: worklogID(2))
+            features.worklogSplit.open(worklog: fixtureWorklog(2))
             features.worklogSplit.setMovesHalf(true)
             features.worklogSplit.setMovedHalf(.later)
             features.worklogSplit.select(taskID: "t2")
         }, mustFitUITestWindow: true),
     Scenario(
         name: "sheet-worklog-split-running", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        sheet: { $0.worklogSplit.open(worklogID: fixtureActive.id) }, mustFitUITestWindow: true),
+        sheet: { $0.worklogSplit.open(worklog: fixtureActive) }, mustFitUITestWindow: true),
     // The tallest states: a running worklog with the destination list and the note about the running timer.
     Scenario(
         name: "sheet-worklog-split-running-move", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.worklogSplit.open(worklogID: fixtureActive.id)
+            features.worklogSplit.open(worklog: fixtureActive)
             features.worklogSplit.setMovesHalf(true)
             features.worklogSplit.setMovedHalf(.later)
             features.worklogSplit.select(taskID: "t2")
@@ -306,7 +316,7 @@ private let scenarios: [Scenario] = [
     Scenario(
         name: "sheet-worklog-split-running-move-error", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.worklogSplit.open(worklogID: fixtureActive.id)
+            features.worklogSplit.open(worklog: fixtureActive)
             features.worklogSplit.setMovesHalf(true)
             features.worklogSplit.setMovedHalf(.later)
             // The search selects its first result once it has loaded, and a split needs that selection.
@@ -318,7 +328,7 @@ private let scenarios: [Scenario] = [
     Scenario(
         name: "sheet-worklog-split-running-move-invalid", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.worklogSplit.open(worklogID: fixtureActive.id)
+            features.worklogSplit.open(worklog: fixtureActive)
             features.worklogSplit.setMovesHalf(true)
             features.worklogSplit.setSplitAt(Date().addingTimeInterval(-3 * hour))
         }, mustFitUITestWindow: true),
