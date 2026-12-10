@@ -196,6 +196,8 @@ private struct Scenario {
     /// Also renders the sheet in the window that the native UI tests get on the CI runner, and fails the run when the
     /// sheet's bottom edge comes closer to that window's bottom edge than `sheetFitMargin`.
     var mustFitUITestWindow = false
+    /// Fails the history and day overview reads as an unreachable tracker would, so the panels show their error.
+    var readsFail = false
 }
 
 private let scenarios: [Scenario] = [
@@ -213,6 +215,10 @@ private let scenarios: [Scenario] = [
     Scenario(
         name: "overview-needs-update", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         overview: .needsServerUpdate),
+    Scenario(name: "history-unavailable", tasks: fixtureTasks, active: fixtureActive, select: "t1", readsFail: true),
+    Scenario(
+        name: "overview-unavailable", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        overview: .day(daysAgo: 0), readsFail: true),
     Scenario(
         name: "inspector", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 0),
         selectedWorklog: 2),
@@ -322,12 +328,16 @@ private struct FixtureClient: TrackerClient, ReportClient {
     let tasks: [TaskItem]
     let active: WorklogItem?
     var overviewNeedsServerUpdate = false
+    var readsFail = false
 
     private var resources: TaskListResources {
         TaskListResources(catalog: .init(value: tasks), tracking: .init(value: active))
     }
 
     private func unsupported() -> BridgeFailure { BridgeFailure(message: "The design snapshot is read-only.") }
+    private func unreachable() -> BridgeFailure {
+        BridgeFailure(message: "The tracker server can't be reached.", kind: "unavailable")
+    }
 
     func openConfigured(_ settings: ConnectionSettings) async throws -> TaskListResources { resources }
     func test(_ settings: ConnectionSettings) async throws {}
@@ -385,9 +395,11 @@ private struct FixtureClient: TrackerClient, ReportClient {
         throw unsupported()
     }
     func history(taskID: String, cursor: String?) async throws -> HistoryPage {
-        HistoryPage(worklogs: fixtureHistory.filter { $0.taskId == taskID }, nextCursor: nil, reset: false)
+        if readsFail { throw unreachable() }
+        return HistoryPage(worklogs: fixtureHistory.filter { $0.taskId == taskID }, nextCursor: nil, reset: false)
     }
     func dayOverview(timeZone: String, now: String) async throws -> DayOverview {
+        if readsFail { throw unreachable() }
         guard !overviewNeedsServerUpdate else {
             throw BridgeFailure(message: "The server is too old.", kind: BridgeFailure.serverUpdateRequired)
         }
@@ -442,6 +454,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
 {
     var client = FixtureClient(tasks: scenario.tasks, active: scenario.active)
     if case .needsServerUpdate = scenario.overview { client.overviewNeedsServerUpdate = true }
+    client.readsFail = scenario.readsFail
     let features = TrackerFeatures(
         client: client, rules: RustWorklogRules(), clock: FixedClock(), scheduler: RunLoopTrackerScheduler(),
         settings: MemorySettings(), trackingPreferences: MemoryPreferences(), reports: client, calendar: fixtureCalendar)
