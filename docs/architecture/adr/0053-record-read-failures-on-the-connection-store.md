@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. It supersedes [ADR 0033](0033-report-bulk-archive-preview-failures-through-a-closure.md), and partially supersedes the clauses of ADR 0035, ADR 0037, ADR 0038 and ADR 0039 listed under [Superseded clauses](#superseded-clauses). All other decisions in those records remain accepted.
+Proposed. It supersedes [ADR 0033](0033-report-bulk-archive-preview-failures-through-a-closure.md), and partially supersedes the clauses of ADR 0030, ADR 0035, ADR 0037, ADR 0038 and ADR 0039 listed under [Superseded clauses](#superseded-clauses). All other decisions in those records remain accepted.
 
 ## Date
 
@@ -28,9 +28,11 @@ This record replaces ADR 0033's decision. With it, `TaskCreationStore` is again 
 
 This record replaces these clauses:
 
+- [ADR 0030](0030-replace-the-session-with-feature-stores.md), "Who writes the stores", as amended by ADR 0035: "The store reports it through a closure that `TrackerFeatures` wires to `TrackerSync`. The history store still doesn't call the connection store." The history store records the failure on `ConnectionStore`, which it already holds.
 - [ADR 0035](0035-put-user-actions-on-feature-stores.md), "`TrackerSync` keeps the orchestration", as amended by [ADR 0039](0039-let-the-stores-keep-their-own-values-current.md): "`TrackerSync` keeps loading, failure recovery and polling." `TrackerSync` keeps loading and polling. `ConnectionStore` records connection failures and asks `TrackerSync` for the recovery poll.
 - [ADR 0037](0037-let-daily-totals-load-and-roll-over-in-their-store.md), "Decision", as amended by ADR 0039: "The store hands back the list, read failures and the refresh". The store hands back the list and the refresh, and records read failures on `ConnectionStore`.
 - [ADR 0038](0038-move-the-remaining-feature-rules-out-of-tracker-sync.md), "Connection recovery rule", as amended by ADR 0039: "`TrackerSync` records the failure and schedules polling." `ConnectionStore` records the failure and schedules polling through the closure that `TrackerFeatures` points at `TrackerSync`.
+- ADR 0038, "What stays in TrackerSync": "`TrackerSync` keeps … recording connection failures". `TrackerSync` reports failed task lists to `ConnectionStore`, which records them and the read failures.
 
 ## Consequences
 
