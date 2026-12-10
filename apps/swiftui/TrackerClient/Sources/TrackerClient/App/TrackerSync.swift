@@ -73,7 +73,7 @@ public final class TrackerSync {
                 acceptTaskList(try await client.openConfigured(settings))
                 await dailyTotals.load()
             } catch {
-                recordConnectionFailure(error)
+                connection.recordFailure(error)
             }
             finishRefresh()
         }
@@ -146,7 +146,7 @@ public final class TrackerSync {
             do {
                 acceptTaskList(try await client.refreshTaskList(settings: connection.settings))
             } catch {
-                recordConnectionFailure(error)
+                connection.recordFailure(error)
                 return
             }
         }
@@ -186,11 +186,6 @@ public final class TrackerSync {
         history.acceptTaskList(historyMayHaveChanged: historyMayHaveChanged, connectionWasStale: connectionWasStale)
         dayOverview.acceptTaskList(
             runningChanged: previousActive != tracking.active, connectionWasStale: connectionWasStale)
-    }
-
-    private func recordConnectionFailure(_ failure: Error) {
-        connection.recordFailure(failure)
-        schedulePolling()
     }
 
     /// Schedules the next task list poll, with a backoff that grows with the connection's failures. Does nothing
