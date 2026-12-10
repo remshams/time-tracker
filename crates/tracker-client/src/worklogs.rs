@@ -29,7 +29,7 @@ impl TrackerBackend {
     }
 
     /// Every worklog that overlaps `[from, to)`, across all tasks, with its task.
-    pub async fn worklogs_in_range(
+    pub(crate) async fn worklogs_in_range(
         &mut self,
         from: DateTime<Utc>,
         to: DateTime<Utc>,
