@@ -122,7 +122,7 @@ final class ConnectionStoreTests: XCTestCase {
     @MainActor
     func testOnlyUnavailableAndProtocolReadFailuresMarkTheConnectionAndScheduleAPoll() async {
         let store = ConnectionStore(settings: .local)
-        let polls = ConnectionPolls()
+        let polls = CallCount()
         store.schedulePolling = { polls.count += 1 }
         store.acceptTaskList()
 
@@ -148,11 +148,6 @@ final class ConnectionStoreTests: XCTestCase {
         XCTAssertEqual(store.failures, 2)
         XCTAssertEqual(polls.count, 2)
     }
-}
-
-@MainActor
-private final class ConnectionPolls {
-    var count = 0
 }
 
 private final class ConnectionSwitches {

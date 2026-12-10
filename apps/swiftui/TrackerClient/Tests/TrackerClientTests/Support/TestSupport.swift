@@ -677,3 +677,9 @@ extension TaskListTotalsRefresh {
         self.init(taskList: taskList, report: TrackerReport(rows: rows, now: now))
     }
 }
+
+/// Counts calls to a closure that a store calls, such as a selection or polling closure.
+@MainActor
+final class CallCount {
+    var count = 0
+}
