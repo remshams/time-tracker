@@ -52,7 +52,7 @@ struct WorklogRow: View {
         // history scrolls. The range, the bar's track and the duration cover the row for the double click.
         .onHover { isHovered = $0 }
         .onTapGesture(count: 2) {
-            if correction.canOpen { correction.open(worklogID: row.worklog.id) }
+            if correction.canOpen { correction.open(worklog: row.worklog) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("worklog-history.row.\(row.id)")
@@ -70,15 +70,15 @@ private struct WorklogContextMenu: View {
     @Environment(WorklogCorrectionStore.self) private var correction
 
     var body: some View {
-        Button("Edit times...") { correction.open(worklogID: worklog.id) }
+        Button("Edit times...") { correction.open(worklog: worklog) }
             .disabled(!correction.canOpen)
-        Button("Move to task...") { move.open(worklogID: worklog.id) }
+        Button("Move to task...") { move.open(worklog: worklog) }
             .disabled(!move.canOpen)
-        Button("Split...") { split.open(worklogID: worklog.id) }
+        Button("Split...") { split.open(worklog: worklog) }
             .disabled(!split.canOpen)
         Divider()
         // Running worklogs cannot be deleted. Stop the timer first.
-        Button("Delete...", role: .destructive) { deletion.open(worklogID: worklog.id) }
+        Button("Delete...", role: .destructive) { deletion.open(worklog: worklog) }
             .disabled(!deletion.canOpen || worklog.end == nil)
     }
 }

@@ -2,8 +2,7 @@ import SwiftUI
 import TrackerClient
 
 struct TaskContextMenu: View {
-    let taskID: String?
-    var taskIsArchived = false
+    let task: TaskItem?
     var taskIsRunning = false
     var canStartTracking = false
     @Environment(TrackingStore.self) private var tracking
@@ -14,21 +13,21 @@ struct TaskContextMenu: View {
     var body: some View {
         Button("New task") { creation.open() }
             .disabled(!creation.canOpen)
-        if let taskID {
-            if !taskIsArchived && !taskIsRunning {
-                Button("Start Tracking") { tracking.startTracking(taskID: taskID) }
+        if let task {
+            if !task.archived && !taskIsRunning {
+                Button("Start Tracking") { tracking.startTracking(taskID: task.id) }
                     .disabled(!canStartTracking)
             }
-            Button("Edit name") { rename.open(taskID: taskID) }
+            Button("Edit name") { rename.open(task: task) }
                 .disabled(!rename.canOpen)
 
             Divider()
-            if taskIsArchived {
-                Button("Unarchive task") { archiving.unarchive(taskID: taskID) }
-                    .disabled(!archiving.canUnarchive(taskID: taskID))
+            if task.archived {
+                Button("Unarchive task") { archiving.unarchive(taskID: task.id) }
+                    .disabled(!archiving.canUnarchive(taskID: task.id))
             } else {
-                Button("Archive task...") { archiving.openArchive(taskID: taskID) }
-                    .disabled(!archiving.canArchive(taskID: taskID))
+                Button("Archive task...") { archiving.openArchive(task: task) }
+                    .disabled(!archiving.canArchive(taskID: task.id))
                     .help(taskIsRunning ? "Stop tracking before archiving this task" : "Archive this task")
             }
         }

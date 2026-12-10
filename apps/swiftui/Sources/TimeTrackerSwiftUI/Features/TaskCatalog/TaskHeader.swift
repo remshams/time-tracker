@@ -79,7 +79,7 @@ private struct TaskHeaderActions: View {
             task.archived ? archiving.canUnarchive(taskID: task.id) : archiving.canArchive(taskID: task.id)
         HStack(spacing: Spacing.xSmall) {
             Button {
-                rename.open(taskID: task.id)
+                rename.open(task: task)
             } label: {
                 Label("Edit task name", systemImage: "pencil")
             }
@@ -90,7 +90,7 @@ private struct TaskHeaderActions: View {
                 if task.archived {
                     archiving.unarchive(taskID: task.id)
                 } else {
-                    archiving.openArchive(taskID: task.id)
+                    archiving.openArchive(task: task)
                 }
             } label: {
                 Label(
