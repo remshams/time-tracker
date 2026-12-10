@@ -57,6 +57,19 @@ final class WorklogCorrectionTests: XCTestCase {
     }
 
     @MainActor
+    func testTheDialogExpectsTheWorklogItWasGivenOverTheHistoryCopy() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await openCompleted(fixture)
+        fixture.worklogCorrection.cancel()
+        let shown = WorklogItem(
+            id: preciseLog.id, taskId: preciseLog.taskId, start: "2024-12-30T08:15:00.000000Z", end: preciseLog.end)
+        fixture.worklogCorrection.open(worklog: shown)
+        XCTAssertEqual(fixture.worklogCorrection.original, shown)
+        XCTAssertEqual(fixture.worklogCorrection.start, parseTimestamp(shown.start))
+    }
+
+    @MainActor
     func testCancellationKeepsTheContentUntilAnotherWorklogOpens() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }

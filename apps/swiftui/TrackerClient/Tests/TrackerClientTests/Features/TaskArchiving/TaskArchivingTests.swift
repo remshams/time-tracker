@@ -35,6 +35,22 @@ final class TaskArchivingTests: XCTestCase {
     }
 
     @MainActor
+    func testTheArchiveDialogTakesTheGivenTaskWithoutLookingItUpInTheCatalog() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
+        // The server refuses a task that changed or went away; the dialog doesn't check the catalog.
+        let shown = TaskItem(id: "unlisted-task", name: "Name the row shows", archived: false, latestStart: nil)
+        fixture.taskArchiving.openArchive(task: shown)
+        XCTAssertTrue(fixture.taskArchiving.isPresented)
+        XCTAssertEqual(fixture.taskArchiving.taskName, shown.name)
+        fixture.taskArchiving.submit()
+        let command = try await fixture.client.next()
+        XCTAssertEqual(
+            command.operation, .archive(task: shown.id, expectedName: shown.name, at: "2025-01-01T00:00:00.000Z"))
+    }
+
+    @MainActor
     func testUnarchiveAvailabilityRequiresAnArchivedTaskWithTheRequestedIdentity() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
