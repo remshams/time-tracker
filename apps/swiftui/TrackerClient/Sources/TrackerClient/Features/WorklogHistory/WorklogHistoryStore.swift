@@ -24,10 +24,6 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     @ObservationIgnored private(set) var nextCursor: String?
     @ObservationIgnored private var taskID: String?
     private let pages = LatestRequest()
-    /// Receives a failed page request's error, so that `TrackerSync` can recover the connection. It isn't called for a
-    /// request that a newer request or a selection change superseded. `TrackerFeatures` sets it once, after it creates
-    /// `TrackerSync`, which needs this store.
-    @ObservationIgnored var recordReadFailure: @MainActor (Error) -> Void = { _ in }
     // The last grouping and what it was asked for, so a redraw in the same minute doesn't cross the bridge again.
     @ObservationIgnored private var grouped: (key: GroupingKey, result: Result<WorklogDayGrouping, any Error>)?
     private let client: any TrackerClient
@@ -132,7 +128,7 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
                 accept(page, cursor: cursor)
             case .failure(let failure):
                 fail(failure)
-                recordReadFailure(failure)
+                connection.recordReadFailure(failure)
             }
         }
     }

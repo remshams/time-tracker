@@ -33,13 +33,13 @@ final class WorklogHistoryStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testFailureIsReportedToTheCallerAndKeepsLoadedPages() async throws {
+    func testFailureIsRecordedOnTheConnectionAndKeepsLoadedPages() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let (history, _, connection) = makeStore(client: fixture.client)
         connection.acceptTaskList()
-        let reports = PageReports()
-        history.recordReadFailure = { reports.values.append($0.localizedDescription) }
+        let polls = PollRequests()
+        connection.schedulePolling = { polls.count += 1 }
         history.loadOlder()
 
         history.reload()
@@ -47,7 +47,8 @@ final class WorklogHistoryStoreTests: XCTestCase {
         XCTAssertEqual(first.operation, .history(task: firstTask.id, cursor: nil))
         first.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: "older", reset: false))
         try await settled(fixture, history)
-        XCTAssertEqual(reports.values, [])
+        XCTAssertEqual(polls.count, 0)
+        XCTAssertNil(connection.failure)
 
         history.loadOlder()
         XCTAssertTrue(history.isLoading)
@@ -57,7 +58,9 @@ final class WorklogHistoryStoreTests: XCTestCase {
         older.fail(BridgeFailure(message: "Tracker unavailable", kind: "unavailable"))
         try await settled(fixture, history)
 
-        XCTAssertEqual(reports.values, ["Tracker unavailable"])
+        XCTAssertEqual(polls.count, 1)
+        XCTAssertEqual(connection.failure, "Tracker unavailable")
+        XCTAssertTrue(connection.stale)
         XCTAssertEqual(history.worklogs, [oldWorklog])
         XCTAssertTrue(history.unavailable)
         XCTAssertEqual(history.error, "Tracker unavailable")
@@ -68,9 +71,9 @@ final class WorklogHistoryStoreTests: XCTestCase {
     func testPageOrFailureForATaskNoLongerSelectedIsDroppedWithoutReport() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        let (history, catalog, _) = makeStore(client: fixture.client)
-        let reports = PageReports()
-        history.recordReadFailure = { reports.values.append($0.localizedDescription) }
+        let (history, catalog, connection) = makeStore(client: fixture.client)
+        let polls = PollRequests()
+        connection.schedulePolling = { polls.count += 1 }
         let currentPage = HistoryPage(worklogs: [activeWorklog], nextCursor: nil, reset: false)
 
         history.reload()
@@ -96,7 +99,8 @@ final class WorklogHistoryStoreTests: XCTestCase {
         reloaded.succeed(currentPage)
         try await settled(fixture, history)
 
-        XCTAssertEqual(reports.values, [])
+        XCTAssertEqual(polls.count, 0)
+        XCTAssertNil(connection.failure)
         XCTAssertEqual(history.worklogs, [activeWorklog])
         XCTAssertFalse(history.unavailable)
         XCTAssertNil(history.error)
@@ -243,8 +247,8 @@ final class WorklogHistoryStoreTests: XCTestCase {
     }
 }
 
-/// Records the failures a history store reported to its caller.
+/// Counts the polls that the connection asked for after it recorded a failure.
 @MainActor
-private final class PageReports {
-    var values: [String] = []
+private final class PollRequests {
+    var count = 0
 }

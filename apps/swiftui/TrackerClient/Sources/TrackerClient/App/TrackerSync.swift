@@ -5,7 +5,7 @@ import Foundation
 /// included.
 ///
 /// `TrackerFeatures` creates the stores and passes them in. The stores' closures call the package-internal methods
-/// below, for example to switch the connection, reload the task list or the history and record a failure. Each store
+/// below, for example to switch the connection, reload the task list or schedule the next poll. Each store
 /// keeps its own observed values current; the sync reports visibility, sleep and wake to the `DisplayClock` that
 /// drives the values derived from the clock.
 ///
@@ -193,12 +193,9 @@ public final class TrackerSync {
         schedulePolling()
     }
 
-    /// Recovers the connection when a read failure calls for it.
-    func recordReadFailure(_ error: Error) {
-        if connection.requiresRecovery(after: error) { recordConnectionFailure(error) }
-    }
-
-    private func schedulePolling() {
+    /// Schedules the next task list poll, with a backoff that grows with the connection's failures. Does nothing
+    /// before the start, while the Mac sleeps, while a refresh runs or while an incompatible server blocks polling.
+    func schedulePolling() {
         cancelPolling()
         guard started, !sleeping, !refreshing, !connection.protocolBlocked else { return }
         let interval = TrackerPollingPolicy.interval(visible: uiVisible, failures: connection.failures)

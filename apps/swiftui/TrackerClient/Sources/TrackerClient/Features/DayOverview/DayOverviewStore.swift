@@ -29,8 +29,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
     /// The overview's message: the failed load, or otherwise the connection failure, so that an overview that never
     /// loaded doesn't stay blank.
     public var shownError: String? { error ?? connection.failure }
-    /// Receives a failed load's error, so that `TrackerSync` can recover the connection. `TrackerFeatures` sets it.
-    @ObservationIgnored var recordReadFailure: @MainActor (Error) -> Void = { _ in }
     /// The date the user stepped to, or `nil` for today, so that today moves forward at midnight.
     @ObservationIgnored private var pinnedDate: String?
     @ObservationIgnored private var awake = false
@@ -223,7 +221,7 @@ public final class DayOverviewStore: ChangeGuardedStore {
             set(\.days, [])
         case .failure(let failure):
             set(\.error, failure.localizedDescription)
-            recordReadFailure(failure)
+            connection.recordReadFailure(failure)
         }
         updateSelection()
     }

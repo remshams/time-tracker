@@ -61,8 +61,6 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     /// Takes in the task list that came with a report. `TrackerFeatures` sets it to `TrackerSync`'s task list
     /// handling.
     @ObservationIgnored var acceptReportedTaskList: @MainActor (TaskListResources) -> Void = { _ in }
-    /// Receives a failed report's error, so that `TrackerSync` can recover the connection. `TrackerFeatures` sets it.
-    @ObservationIgnored var recordReadFailure: @MainActor (Error) -> Void = { _ in }
     /// Reloads the task list when a new day starts. `TrackerFeatures` sets it to `TrackerSync`'s refresh.
     @ObservationIgnored var refreshTaskList: @MainActor () -> Void = {}
     private let reports: (any ReportClient)?
@@ -177,7 +175,7 @@ public final class DailyTotalsStore: ChangeGuardedStore {
             acceptReportedTaskList(refreshed.taskList)
         } catch {
             fail(error)
-            recordReadFailure(error)
+            connection.recordReadFailure(error)
             refreshTotals()
         }
     }

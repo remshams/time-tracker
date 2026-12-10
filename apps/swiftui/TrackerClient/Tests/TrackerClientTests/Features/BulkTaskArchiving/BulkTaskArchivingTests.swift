@@ -608,8 +608,8 @@ final class BulkTaskArchivingTests: XCTestCase {
     func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let client = FakeClient()
         let archiving = BulkTaskArchivingStore(
-            client: client, clock: FakeClock(), gate: PresentationGate(),
-            recordPreviewFailure: { _ in }, reloadAfterWrite: { _ in })
+            client: client, clock: FakeClock(), connection: ConnectionStore(settings: .local), gate: PresentationGate(),
+            reloadAfterWrite: { _ in })
         archiving.open()
         XCTAssertFalse(archiving.isPresented)
         XCTAssertTrue(client.operations.isEmpty)
