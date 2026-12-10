@@ -152,8 +152,9 @@ public final class DayOverviewStore: ChangeGuardedStore {
 
     /// Takes in a loaded task list. Reloads the overview when the running worklog changed, when this task list ends a
     /// stale connection, or when the local day changed since the last load without the midnight timer, for example
-    /// after a time zone change. The first task list after the start ends a stale connection, and after a connection
-    /// change `acceptConnection()` already loaded. `TrackerSync` calls this after the tracking store took in the list.
+    /// after a time zone change. The first task list after the start ends a stale connection. After a connection change,
+    /// `acceptConnection()` already loaded when an earlier connection was confirmed; otherwise the connection is still
+    /// stale and this task list loads. `TrackerSync` calls this after the tracking store took in the list.
     func acceptTaskList(runningChanged: Bool, connectionWasStale: Bool) {
         updateMinuteTimer()
         // A hidden overview doesn't load, so it drops a failed load's error that this task list may have ended.
@@ -165,7 +166,8 @@ public final class DayOverviewStore: ChangeGuardedStore {
     }
 
     /// Drops the previous connection's days, errors and outstanding reply, goes back to today and loads the new
-    /// connection's overview while it is shown. `TrackerSync` calls this after the client switched to the new
+    /// connection's overview while it is shown and an earlier connection was confirmed. Before any connection was
+    /// confirmed, the new connection's first task list loads it. `TrackerSync` calls this after the client switched to the new
     /// connection and before the connection's first task list.
     func acceptConnection() {
         loads.reset()
