@@ -120,8 +120,7 @@ struct WorklogHistoryError: View {
     var body: some View {
         if let error = history.shownError {
             ErrorBanner(
-                message: error, identifier: "worklog-history.error", retryIdentifier: "worklog-history.retry",
-                retry: history.unavailable ? { history.reload() } : nil)
+                message: error, identifier: "worklog-history", retry: history.unavailable ? { history.reload() } : nil)
         }
     }
 }
