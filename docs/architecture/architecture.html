@@ -830,7 +830,8 @@ It hands a loaded task list to the stores in a fixed order through their
 another, such as the running worklog before and after the update.
 <code>WorklogHistoryStore</code> decides from them whether to reload.
 <code>DayOverviewStore</code> reloads when the running worklog changed, and whenever a
-task list ends a stale connection. <code>TrackerSync</code> also tells it
+task list ends a stale connection. It loads a new connection&#39;s overview in
+its <code>acceptConnection</code>. <code>TrackerSync</code> also tells it
 whether the Mac is awake and the main window visible, and reloads it after
 task and worklog writes. While the overview shows, it reloads once a minute
 when a worklog runs and at local midnight, so that today moves forward.
@@ -860,7 +861,7 @@ test fixture create, creates and holds the stores, <code>TrackingAvailability</c
 and passes the
 dialog stores <code>TrackerSync</code>&#39;s <code>reloadAfterTaskWrite(then:)</code> or
 <code>reloadAfterWorklogWrite()</code> as their reload closures. <code>TaskCreationStore</code> also
-gets <code>TaskCatalogStore.showTask(_:)</code> and <code>BulkTaskArchivingStore</code> gets <code>recordReadFailure(_:)</code>.
+gets <code>TaskCatalogStore.showTask(_:)</code>.
 The dialog stores and <code>TrackingStore</code> also share one
 <code>Features/Presentation/PresentationGate</code>, which a dialog store claims while
 its sheet shows and <code>TrackingStore</code> claims while its error alert shows. Its
@@ -885,22 +886,24 @@ function, which leaves the current connection unchanged.
 Views change the tab and selection on <code>TaskCatalogStore</code>, and retry the
 history and load older pages on <code>WorklogHistoryStore</code>. The selection is a
 task or the day overview. A tab or selection
-change reloads the history through a closure that <code>TrackerFeatures</code> points
-at <code>WorklogHistoryStore</code>, and selecting or leaving the overview tells
-<code>DayOverviewStore</code> through a second closure, so <code>TaskCatalog</code> doesn&#39;t depend
-on <code>DayOverview</code>. The overview opens the worklog dialogs with the segment&#39;s
+change goes through one closure that <code>TrackerFeatures</code> points at the
+history reload and at <code>DayOverviewStore</code>, which loads or stops only when the
+overview was selected or left, so <code>TaskCatalog</code> depends on neither. The overview opens the worklog dialogs with the segment&#39;s
 whole worklog, whose start and end midnight doesn&#39;t cut. In the app, the
 history&#39;s row menu and the overview&#39;s inspectors and block menu draw one
 <code>Features/WorklogActions</code> set, so they list the actions in one order. <code>WorklogHistoryStore</code> reads the selection from
 <code>TaskCatalogStore</code> and the stale connection from <code>ConnectionStore</code>, sends its
-own page requests, and reports each failure through a closure to
-<code>TrackerSync</code>, which records connection failures that <code>ConnectionStore</code>
-says need recovery. Only <code>ConnectionStore</code> keeps the connection failure; the
+own page requests, and records each failure on <code>ConnectionStore</code>. The
+overview, today&#39;s report and the archive preview do the same.
+<code>ConnectionStore</code> keeps the failures that need recovery and schedules the
+next poll through <code>TrackerSync</code>
+(<a href="adr/0053-record-read-failures-on-the-connection-store.md">ADR 0053</a>). Only <code>ConnectionStore</code> keeps the connection failure; the
 history and the overview show it when they have no read error of their own.
 Views connect and retry
 on <code>ConnectionStore</code> and turn the auto-pause on or off on
 <code>TrackingAutomationStore</code>. Through closures that <code>TrackerFeatures</code> sets,
-<code>ConnectionStore</code> lets <code>TrackerSync</code> switch the connection and refresh.
+<code>ConnectionStore</code> lets <code>TrackerSync</code> switch the connection, refresh and
+schedule the next poll.
 Turning the auto-pause on while the screen is locked pauses a running timer.
 No view reads <code>TrackerSync</code>.
 User actions live on the store of the feature that owns them. A view reads

@@ -6,6 +6,8 @@ Accepted. It partially supersedes the clause of ADR 0032 listed under [Supersede
 
 Partially superseded by [ADR 0034](0034-allow-no-cycles-between-folders-in-a-target.md) for the context statement that features can't call `TrackerSync`; all other decisions remain accepted.
 
+Superseded by [ADR 0053](0053-record-read-failures-on-the-connection-store.md): the stores record read failures on `ConnectionStore`, and `BulkTaskArchivingStore` no longer takes `recordPreviewFailure`.
+
 ## Date
 
 2026-11-09
