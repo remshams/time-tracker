@@ -153,7 +153,7 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testUserTabAndSelectionChangesAreReportedOnlyWhenTheyChangeSomething() async {
         let state = TaskCatalogStore()
-        let changes = SelectionChanges()
+        let changes = CallCount()
         state.selectionChanged = { changes.count += 1 }
         XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
 
@@ -176,7 +176,7 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testShowingACreatedTaskIsReportedOnlyWhenTheTabOrSelectionChanges() async {
         let state = TaskCatalogStore()
-        let changes = SelectionChanges()
+        let changes = CallCount()
         state.selectionChanged = { changes.count += 1 }
         XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
 
@@ -194,7 +194,7 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testShowingACreatedTaskTakesItsTabFromTheCatalogAndOtherwiseFromTheCreatedTask() async {
         let state = TaskCatalogStore()
-        let changes = SelectionChanges()
+        let changes = CallCount()
         state.selectionChanged = { changes.count += 1 }
         XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
         let outdated = TaskItem(id: archivedTask.id, name: archivedTask.name, archived: false, latestStart: nil)
@@ -214,7 +214,7 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testShowingATaskByIDSwitchesToItsTabAndIgnoresUnknownTasks() async {
         let state = TaskCatalogStore()
-        let changes = SelectionChanges()
+        let changes = CallCount()
         state.selectionChanged = { changes.count += 1 }
         XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
 
@@ -387,7 +387,7 @@ final class TaskCatalogTests: XCTestCase {
     func testChangingTheOrderSortsTheTasksKeepsTheSelectionAndSavesTheOrderOnce() async {
         let saved = MemoryTaskOrder(.name)
         let state = TaskCatalogStore(orderRepository: saved)
-        let changes = SelectionChanges()
+        let changes = CallCount()
         state.selectionChanged = { changes.count += 1 }
         let older = TaskItem(id: "task-older", name: "Older", archived: false, latestStart: "2024-12-30T09:00:00.000Z")
         let newer = TaskItem(id: "task-newer", name: "Newer", archived: false, latestStart: "2024-12-31T09:00:00.000Z")
@@ -430,10 +430,4 @@ private final class CatalogProbes {
     }
 
     func changed() -> [String] { probes.filter { $0.1.consume() }.map(\.0) }
-}
-
-/// Counts the tab and selection changes a catalog reported.
-@MainActor
-private final class SelectionChanges {
-    var count = 0
 }

@@ -3,9 +3,9 @@ import XCTest
 
 final class TaskCatalogSelectionTests: XCTestCase {
     @MainActor
-    private func catalog() -> (TaskCatalogStore, SelectionCalls) {
+    private func catalog() -> (TaskCatalogStore, CallCount) {
         let store = TaskCatalogStore()
-        let calls = SelectionCalls()
+        let calls = CallCount()
         store.selectionChanged = { calls.count += 1 }
         _ = store.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil)
         return (store, calls)
@@ -102,9 +102,4 @@ final class TaskCatalogSelectionTests: XCTestCase {
         XCTAssertTrue(store.showsDayOverview)
         XCTAssertNil(store.selectedTaskID)
     }
-}
-
-@MainActor
-private final class SelectionCalls {
-    var count = 0
 }

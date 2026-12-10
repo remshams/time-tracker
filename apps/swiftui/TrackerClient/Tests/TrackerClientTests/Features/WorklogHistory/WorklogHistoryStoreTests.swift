@@ -38,7 +38,7 @@ final class WorklogHistoryStoreTests: XCTestCase {
         defer { fixture.cleanup() }
         let (history, _, connection) = makeStore(client: fixture.client)
         connection.acceptTaskList()
-        let polls = PollRequests()
+        let polls = CallCount()
         connection.schedulePolling = { polls.count += 1 }
         history.loadOlder()
 
@@ -72,7 +72,7 @@ final class WorklogHistoryStoreTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let (history, catalog, connection) = makeStore(client: fixture.client)
-        let polls = PollRequests()
+        let polls = CallCount()
         connection.schedulePolling = { polls.count += 1 }
         let currentPage = HistoryPage(worklogs: [activeWorklog], nextCursor: nil, reset: false)
 
@@ -245,10 +245,4 @@ final class WorklogHistoryStoreTests: XCTestCase {
         }
         try await fixture.taskValue(finished)
     }
-}
-
-/// Counts the polls that the connection asked for after it recorded a failure.
-@MainActor
-private final class PollRequests {
-    var count = 0
 }
