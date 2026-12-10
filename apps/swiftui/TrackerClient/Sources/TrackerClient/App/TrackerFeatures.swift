@@ -98,10 +98,12 @@ public final class TrackerFeatures {
             client: client, scheduler: scheduler, catalog: taskCatalog, history: worklogHistory,
             dayOverview: dayOverview, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
             menuBar: menuBar, automation: trackingAutomation, settings: settings, displayClock: displayClock)
-        // The history needs the catalog and the sync needs the history, so these closures are set once both exist.
-        // The captures are weak because the history holds the catalog and the sync holds the history.
-        taskCatalog.reloadHistory = { [weak worklogHistory] in worklogHistory?.reload() }
-        taskCatalog.dayOverviewSelectionChanged = { [weak dayOverview] in dayOverview?.selectionChanged() }
+        // The history and the overview need the catalog, so this closure is set once they exist. The captures are
+        // weak because both hold the catalog.
+        taskCatalog.selectionChanged = { [weak worklogHistory, weak dayOverview] in
+            worklogHistory?.reload()
+            dayOverview?.selectionChanged()
+        }
         // The sync holds the connection store, so these captures are weak too.
         connection.switchConnection = { [weak sync] settings in try await sync?.switchConnection(to: settings) }
         connection.refreshTaskList = { [weak sync] in sync?.refresh() }

@@ -6,8 +6,7 @@ final class TaskCatalogSelectionTests: XCTestCase {
     private func catalog() -> (TaskCatalogStore, SelectionCalls) {
         let store = TaskCatalogStore()
         let calls = SelectionCalls()
-        store.reloadHistory = { calls.history += 1 }
-        store.dayOverviewSelectionChanged = { calls.overview += 1 }
+        store.selectionChanged = { calls.count += 1 }
         _ = store.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil)
         return (store, calls)
     }
@@ -18,25 +17,25 @@ final class TaskCatalogSelectionTests: XCTestCase {
         store.select(secondTask.id)
         XCTAssertFalse(store.showsDayOverview)
         XCTAssertEqual(store.selectedTaskID, secondTask.id)
-        calls.history = 0
+        calls.count = 0
 
         store.selectDayOverview()
         XCTAssertTrue(store.showsDayOverview)
         XCTAssertNil(store.selectedTaskID)
         XCTAssertNil(store.selectedTask)
-        XCTAssertEqual(calls.history, 1, "The history drops the task it showed.")
-        XCTAssertEqual(calls.overview, 1)
+        XCTAssertEqual(calls.count, 1, "The history drops the task it showed and the overview loads.")
 
         store.selectDayOverview()
         store.select(nil)
         XCTAssertTrue(store.showsDayOverview)
-        XCTAssertEqual(calls.overview, 1)
+        XCTAssertEqual(calls.count, 1)
 
         store.changeTab(.archived)
         XCTAssertTrue(store.showsDayOverview, "The overview belongs to neither tab.")
         XCTAssertNil(store.selectedTaskID)
         store.changeTab(.active)
         XCTAssertTrue(store.showsDayOverview)
+        XCTAssertEqual(calls.count, 3)
 
         XCTAssertFalse(store.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
         XCTAssertTrue(store.showsDayOverview, "A reload doesn't select the first task.")
@@ -44,7 +43,7 @@ final class TaskCatalogSelectionTests: XCTestCase {
         store.select(secondTask.id)
         XCTAssertFalse(store.showsDayOverview)
         XCTAssertEqual(store.selectedTaskID, secondTask.id)
-        XCTAssertEqual(calls.overview, 2)
+        XCTAssertEqual(calls.count, 4)
 
         store.selectDayOverview()
         store.changeTab(.archived)
@@ -61,13 +60,13 @@ final class TaskCatalogSelectionTests: XCTestCase {
         store.select(firstTask.id)
         XCTAssertFalse(store.showsDayOverview)
         XCTAssertEqual(store.selectedTaskID, firstTask.id)
-        XCTAssertEqual(calls.overview, 2)
+        XCTAssertEqual(calls.count, 2)
 
         store.select("missing")
         store.select(archivedTask.id)
         XCTAssertFalse(store.showsDayOverview)
         XCTAssertEqual(store.selectedTaskID, firstTask.id)
-        XCTAssertEqual(calls.overview, 2)
+        XCTAssertEqual(calls.count, 2)
     }
 
     @MainActor
@@ -78,19 +77,19 @@ final class TaskCatalogSelectionTests: XCTestCase {
         XCTAssertFalse(store.showsDayOverview)
         XCTAssertEqual(store.selectedTaskID, archivedTask.id)
         XCTAssertEqual(store.tab, .archived)
-        XCTAssertEqual(calls.overview, 2)
+        XCTAssertEqual(calls.count, 2, "The tab and the selection change together and report once.")
 
         store.selectDayOverview()
         store.showTask(id: archivedTask.id)
         XCTAssertFalse(store.showsDayOverview)
         XCTAssertEqual(store.selectedTaskID, archivedTask.id)
-        XCTAssertEqual(calls.overview, 4)
+        XCTAssertEqual(calls.count, 4)
 
         store.selectDayOverview()
         store.showTask(TaskItem(id: "unloaded", name: "Unloaded", archived: false, latestStart: nil))
         XCTAssertTrue(store.showsDayOverview, "A task the catalog doesn't hold can't replace the overview.")
         XCTAssertEqual(store.tab, .active)
-        XCTAssertEqual(calls.overview, 5)
+        XCTAssertEqual(calls.count, 6, "The change to the created task's tab is reported.")
     }
 
     @MainActor
@@ -107,6 +106,5 @@ final class TaskCatalogSelectionTests: XCTestCase {
 
 @MainActor
 private final class SelectionCalls {
-    var history = 0
-    var overview = 0
+    var count = 0
 }

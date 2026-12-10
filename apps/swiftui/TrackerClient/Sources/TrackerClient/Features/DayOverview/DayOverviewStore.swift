@@ -153,7 +153,8 @@ public final class DayOverviewStore: ChangeGuardedStore {
     }
 
     /// Loads the overview when the user selects it, and stops its timers when the user leaves it. The task catalog
-    /// calls this through `TaskCatalogStore.dayOverviewSelectionChanged`.
+    /// calls this through `TaskCatalogStore.selectionChanged` after every selection change, so it does nothing while
+    /// the overview stays selected or unselected.
     func selectionChanged() { updateShown() }
 
     /// Takes in a loaded task list. Reloads the overview when the running worklog changed, when no load started yet
