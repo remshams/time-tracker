@@ -45,7 +45,7 @@ struct TrackerSidebar: View {
                 .listStyle(.sidebar)
                 .accessibilityIdentifier("task-sidebar.list")
                 .contextMenu {
-                    TaskContextMenu(taskID: nil)
+                    TaskContextMenu(task: nil)
                 }
                 .overlay {
                     if catalog.visibleTasks.isEmpty {
@@ -123,8 +123,7 @@ private struct TrackerSidebarRow: View {
             }
         }
         .contextMenu {
-            TaskContextMenu(
-                taskID: task.id, taskIsArchived: task.archived, taskIsRunning: isRunning, canStartTracking: canStart)
+            TaskContextMenu(task: task, taskIsRunning: isRunning, canStartTracking: canStart)
         }
     }
 
