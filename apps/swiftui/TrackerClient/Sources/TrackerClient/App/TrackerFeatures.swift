@@ -102,12 +102,10 @@ public final class TrackerFeatures {
         // The captures are weak because the history holds the catalog and the sync holds the history.
         taskCatalog.reloadHistory = { [weak worklogHistory] in worklogHistory?.reload() }
         taskCatalog.dayOverviewSelectionChanged = { [weak dayOverview] in dayOverview?.selectionChanged() }
-        // A failed page only needs the connection recovered.
-        worklogHistory.recordReadFailure = { [weak sync] failure in sync?.recordReadFailure(failure) }
-        dayOverview.recordReadFailure = { [weak sync] failure in sync?.recordReadFailure(failure) }
         // The sync holds the connection store, so these captures are weak too.
         connection.switchConnection = { [weak sync] settings in try await sync?.switchConnection(to: settings) }
         connection.refreshTaskList = { [weak sync] in sync?.refresh() }
+        connection.schedulePolling = { [weak sync] in sync?.schedulePolling() }
         // A manual tracking request wins over a pending automatic resume. The auto-pause store holds the tracking
         // store, so this capture is weak.
         tracking.cancelAutoResume = { [weak trackingAutomation] in trackingAutomation?.cancel() }
@@ -115,7 +113,6 @@ public final class TrackerFeatures {
         tracking.reloadTaskList = { [weak sync] in await sync?.reloadTaskList() }
         trackingAutomation.reloadTaskList = { [weak sync] in await sync?.reloadTaskList() }
         dailyTotals.acceptReportedTaskList = { [weak sync] resources in sync?.acceptReportedTaskList(resources) }
-        dailyTotals.recordReadFailure = { [weak sync] failure in sync?.recordReadFailure(failure) }
         dailyTotals.refreshTaskList = { [weak sync] in sync?.refresh() }
         quickTrack = QuickTrackStore(
             client: client, clock: clock,
@@ -141,8 +138,7 @@ public final class TrackerFeatures {
             client: client, catalog: taskCatalog, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterWorklogWrite)
         bulkTaskArchiving = BulkTaskArchivingStore(
-            client: client, clock: clock, gate: presentationGate,
-            recordPreviewFailure: sync.recordReadFailure,
+            client: client, clock: clock, connection: connection, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         worklogCorrection = WorklogCorrectionStore(
             client: client, rules: rules, clock: clock, catalog: taskCatalog,

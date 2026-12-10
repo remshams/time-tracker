@@ -120,15 +120,39 @@ final class ConnectionStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testOnlyUnavailableAndProtocolFailuresRequireRecovery() async {
+    func testOnlyUnavailableAndProtocolReadFailuresMarkTheConnectionAndScheduleAPoll() async {
         let store = ConnectionStore(settings: .local)
+        let polls = ConnectionPolls()
+        store.schedulePolling = { polls.count += 1 }
+        store.acceptTaskList()
 
-        XCTAssertTrue(store.requiresRecovery(after: BridgeFailure(message: "Offline", kind: "unavailable")))
-        XCTAssertTrue(store.requiresRecovery(after: BridgeFailure(message: "Unsupported", kind: "protocol")))
-        XCTAssertFalse(store.requiresRecovery(after: BridgeFailure(message: "Rejected", kind: "validation")))
-        XCTAssertFalse(store.requiresRecovery(after: BridgeFailure(message: "Failed")))
-        XCTAssertFalse(store.requiresRecovery(after: CancellationError()))
+        store.recordReadFailure(BridgeFailure(message: "Rejected", kind: "validation"))
+        store.recordReadFailure(BridgeFailure(message: "Failed"))
+        store.recordReadFailure(CancellationError())
+        XCTAssertFalse(store.stale)
+        XCTAssertNil(store.failure)
+        XCTAssertEqual(store.failures, 0)
+        XCTAssertEqual(polls.count, 0)
+
+        store.recordReadFailure(BridgeFailure(message: "Offline", kind: "unavailable"))
+        XCTAssertTrue(store.stale)
+        XCTAssertEqual(store.failure, "Offline")
+        XCTAssertEqual(store.statusText, "Unavailable")
+        XCTAssertEqual(store.failures, 1)
+        XCTAssertEqual(polls.count, 1, "The poll is scheduled after the failure counts, so its backoff grows.")
+
+        store.recordReadFailure(BridgeFailure(message: "Unsupported", kind: "protocol"))
+        XCTAssertTrue(store.protocolBlocked)
+        XCTAssertEqual(store.failure, "Unsupported")
+        XCTAssertEqual(store.statusText, "Incompatible server")
+        XCTAssertEqual(store.failures, 2)
+        XCTAssertEqual(polls.count, 2)
     }
+}
+
+@MainActor
+private final class ConnectionPolls {
+    var count = 0
 }
 
 private final class ConnectionSwitches {

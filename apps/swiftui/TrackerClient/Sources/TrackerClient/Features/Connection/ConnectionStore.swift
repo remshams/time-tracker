@@ -28,6 +28,9 @@ public final class ConnectionStore: ChangeGuardedStore {
     @ObservationIgnored var switchConnection: @MainActor (ConnectionSettings) async throws -> Void = { _ in }
     /// Reloads the task list now. `TrackerFeatures` sets it to `TrackerSync`'s refresh.
     @ObservationIgnored var refreshTaskList: @MainActor () -> Void = {}
+    /// Schedules the next task list poll after a recorded failure, so that its backoff counts the failure.
+    /// `TrackerFeatures` sets it to `TrackerSync`'s polling.
+    @ObservationIgnored var schedulePolling: @MainActor () -> Void = {}
 
     init(settings: ConnectionSettings) { self.settings = settings }
 
@@ -82,9 +85,18 @@ public final class ConnectionStore: ChangeGuardedStore {
         set(\.failure, failure.localizedDescription)
     }
 
+    /// Records a failed read, such as a history page or today's report, when the tracker is unavailable or speaks
+    /// another protocol, and schedules the poll that recovers the connection. Other failures leave the connection
+    /// alone.
+    func recordReadFailure(_ failure: Error) {
+        guard requiresRecovery(after: failure) else { return }
+        recordFailure(failure)
+        schedulePolling()
+    }
+
     /// Whether a read failure marks the connection as failed: the tracker is unavailable or speaks another
     /// protocol. Callers pass read failures, which the bridge never marks as uncertain.
-    func requiresRecovery(after failure: Error) -> Bool {
+    private func requiresRecovery(after failure: Error) -> Bool {
         guard let failure = failure as? BridgeFailure else { return false }
         return failure.kind == "unavailable" || failure.kind == "protocol"
     }
