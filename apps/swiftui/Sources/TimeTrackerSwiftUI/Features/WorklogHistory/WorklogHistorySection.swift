@@ -18,7 +18,7 @@ struct WorklogHistorySection: View {
                             isBusy: history.isLoading, title: "Loading worklogs...",
                             identifier: "worklog-history.loading"
                         )
-                    } else if history.error == nil {
+                    } else if history.shownError == nil {
                         Label("No worklogs yet", systemImage: "clock")
                             .accessibilityIdentifier("worklog-history.empty")
                             .foregroundStyle(.secondary)
@@ -118,28 +118,10 @@ struct WorklogHistoryError: View {
     @Environment(WorklogHistoryStore.self) private var history
 
     var body: some View {
-        if let error = history.error {
-            VStack(alignment: .leading, spacing: Spacing.small) {
-                Label {
-                    Text(error).textSelection(.enabled)
-                        .accessibilityIdentifier("worklog-history.error")
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(ColorRole.error)
-                }
-                .foregroundStyle(.primary)
-                if history.unavailable {
-                    Button("Retry") { history.reload() }
-                        .accessibilityIdentifier("worklog-history.retry")
-                }
-            }
-            .padding(Spacing.medium)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: CornerRadius.medium))
-            .overlay {
-                RoundedRectangle(cornerRadius: CornerRadius.medium)
-                    .stroke(.quaternary, lineWidth: BorderWidth.hairline)
-            }
+        if let error = history.shownError {
+            ErrorBanner(
+                message: error, identifier: "worklog-history.error", retryIdentifier: "worklog-history.retry",
+                retry: history.unavailable ? { history.reload() } : nil)
         }
     }
 }

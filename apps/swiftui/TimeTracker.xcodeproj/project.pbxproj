@@ -105,6 +105,7 @@
 		745BDF4445457BB07CA3C29C /* WorklogUITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32D251D129980236EBE71C01 /* WorklogUITestSupport.swift */; };
 		B7C4923B11B8BB1AF3B416C2 /* TrackerUITestAssertions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEC884A44C0C6D93268EC277 /* TrackerUITestAssertions.swift */; };
 		F70000000000000000000001 /* DelayedProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000002 /* DelayedProgress.swift */; };
+		F71000000000000000000001 /* ErrorBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = F71000000000000000000002 /* ErrorBanner.swift */; };
 		000987FB1764E22ABAD0069E /* QuickTrackPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA625FA8C96FB30D6FA14CA /* QuickTrackPanelController.swift */; };
 		687268B1AB9067BF07B092E5 /* QuickTrackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0929D1921BFC2DEDF29FD74F /* QuickTrackView.swift */; };
 		4D50977E08157471786035FA /* QuickTrackUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35EE6E540A78BCF6AF143CD6 /* QuickTrackUITests.swift */; };
@@ -236,6 +237,7 @@
 		32D251D129980236EBE71C01 /* WorklogUITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogUITestSupport.swift; sourceTree = "<group>"; };
 		CEC884A44C0C6D93268EC277 /* TrackerUITestAssertions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerUITestAssertions.swift; sourceTree = "<group>"; };
 		F70000000000000000000002 /* DelayedProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DelayedProgress.swift; sourceTree = "<group>"; };
+		F71000000000000000000002 /* ErrorBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorBanner.swift; sourceTree = "<group>"; };
 		0BA625FA8C96FB30D6FA14CA /* QuickTrackPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTrackPanelController.swift; sourceTree = "<group>"; };
 		0929D1921BFC2DEDF29FD74F /* QuickTrackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTrackView.swift; sourceTree = "<group>"; };
 		35EE6E540A78BCF6AF143CD6 /* QuickTrackUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTrackUITests.swift; sourceTree = "<group>"; };
@@ -361,6 +363,7 @@
 				7A1C0E5B2F4D8A6E9B3C1D72 /* IconButtons */,
 				AB152630AD047C1EBC9B65BC /* TaskIndicators */,
 				F70000000000000000000003 /* ProgressPresentation */,
+				F71000000000000000000003 /* ErrorBanner */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -813,6 +816,12 @@
 			path = ProgressPresentation;
 			sourceTree = "<group>";
 		};
+		F71000000000000000000003 /* ErrorBanner */ = {
+			isa = PBXGroup;
+			children = (F71000000000000000000002 /* ErrorBanner.swift */);
+			path = ErrorBanner;
+			sourceTree = "<group>";
+		};
 		EA3138C5593D2DCAFEBE7DF2 /* QuickTrack */ = {
 			isa = PBXGroup;
 			children = (
@@ -1036,6 +1045,7 @@
 				D2317EF3D3102BB20A00689F /* TaskCreationView.swift in Sources */,
 				571C4049FF3FE8699EB2B9C6 /* TaskNameSheet.swift in Sources */,
 				F70000000000000000000001 /* DelayedProgress.swift in Sources */,
+				F71000000000000000000001 /* ErrorBanner.swift in Sources */,
 				42154AF4C0A191DE0462478B /* TaskRenameView.swift in Sources */,
 				2507B5FE7BE977C63473174B /* TaskArchivingView.swift in Sources */,
 				BD73674A963DDEAA117CE004 /* BulkTaskArchivingView.swift in Sources */,
