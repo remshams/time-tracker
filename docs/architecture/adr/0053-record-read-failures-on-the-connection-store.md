@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. It supersedes [ADR 0033](0033-report-bulk-archive-preview-failures-through-a-closure.md).
+Proposed. It supersedes [ADR 0033](0033-report-bulk-archive-preview-failures-through-a-closure.md), and partially supersedes the clauses of ADR 0035, ADR 0037, ADR 0038 and ADR 0039 listed under [Superseded clauses](#superseded-clauses). All other decisions in those records remain accepted.
 
 ## Date
 
@@ -24,8 +24,16 @@ Each of these stores already holds `ConnectionStore`.
 
 This record replaces ADR 0033's decision. With it, `TaskCreationStore` is again the one dialog store with a second closure, as [ADR 0032](0032-move-the-dialogs-into-feature-stores.md) said before ADR 0033 changed that clause.
 
+### Superseded clauses
+
+This record replaces these clauses:
+
+- [ADR 0035](0035-put-user-actions-on-feature-stores.md), "`TrackerSync` keeps the orchestration", as amended by [ADR 0039](0039-let-the-stores-keep-their-own-values-current.md): "`TrackerSync` keeps loading, failure recovery and polling." `TrackerSync` keeps loading and polling. `ConnectionStore` records connection failures and asks `TrackerSync` for the recovery poll.
+- [ADR 0037](0037-let-daily-totals-load-and-roll-over-in-their-store.md), "Decision", as amended by ADR 0039: "The store hands back the list, read failures and the refresh". The store hands back the list and the refresh, and records read failures on `ConnectionStore`.
+- [ADR 0038](0038-move-the-remaining-feature-rules-out-of-tracker-sync.md), "Connection recovery rule", as amended by ADR 0039: "`TrackerSync` records the failure and schedules polling." `ConnectionStore` records the failure and schedules polling through the closure that `TrackerFeatures` points at `TrackerSync`.
+
 ## Consequences
 
-- The recovery rule lives next to the connection state it changes, and `TrackerSync` only schedules polls.
+- The recovery rule and the recorded failure live next to the connection state they change. `TrackerSync` reports failed task lists to `ConnectionStore` and schedules the polls.
 - `ConnectionStore` has one more closure to `TrackerSync`, next to `switchConnection` and `refreshTaskList`, and four closures go away.
 - A new store that reads in the background records its failures through the connection store it already holds.
