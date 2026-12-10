@@ -34,8 +34,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
     @ObservationIgnored private var awake = false
     @ObservationIgnored private var windowVisible = false
     @ObservationIgnored private var shown = false
-    /// Whether a load started for this connection. Until then, a loaded task list starts one.
-    @ObservationIgnored private var loadStarted = false
     // The scheduler runs no callback after cancel(), so the callbacks need no staleness check.
     @ObservationIgnored private var minuteTimer: (any TrackerCancellation)?
     @ObservationIgnored private var midnightTimer: (any TrackerCancellation)?
@@ -124,20 +122,15 @@ public final class DayOverviewStore: ChangeGuardedStore {
         set(\.selectedWorklogID, segments[index].worklogId)
     }
 
-    /// Loads the overview again while it is shown, for example after a failed load or a worklog write. Before the
-    /// tracker confirmed a connection, it asks for the task list instead, which loads the overview once it arrives.
-    public func reload() {
-        if connection.confirmed {
-            load()
-        } else if shown {
-            connection.refresh()
-        }
-    }
+    /// Loads the overview again while it is shown, for example after a worklog write or when the user checks again
+    /// whether the server was updated. Both follow a confirmed connection, because the dialogs need one and the update
+    /// request needs a reply.
+    public func reload() { load() }
 
     /// Retries the failed overview. While the connection is stale, it asks for the task list instead: only a task list
     /// clears the connection failure that the overview shows, and its arrival reloads the shown overview.
     public func retry() {
-        if connection.stale, shown { connection.refresh() } else { reload() }
+        if connection.stale { connection.refresh() } else { load() }
     }
 
     /// Whether the Mac is awake and the sync has started. `TrackerSync` reports it.
@@ -157,10 +150,10 @@ public final class DayOverviewStore: ChangeGuardedStore {
     /// the overview stays selected or unselected.
     func selectionChanged() { updateShown() }
 
-    /// Takes in a loaded task list. Reloads the overview when the running worklog changed, when no load started yet
-    /// for this connection, when this task list ends a stale connection, or when the local day
-    /// changed since the last load without the midnight timer, for example after a time zone change. `TrackerSync`
-    /// calls this after the tracking store took in the list.
+    /// Takes in a loaded task list. Reloads the overview when the running worklog changed, when this task list ends a
+    /// stale connection, or when the local day changed since the last load without the midnight timer, for example
+    /// after a time zone change. The first task list always ends a stale connection, because a connection is stale
+    /// until its first task list. `TrackerSync` calls this after the tracking store took in the list.
     func acceptTaskList(runningChanged: Bool, connectionWasStale: Bool) {
         updateMinuteTimer()
         // A hidden overview doesn't load, so it drops a failed load's error that this task list may have ended.
@@ -168,19 +161,21 @@ public final class DayOverviewStore: ChangeGuardedStore {
         let dayChanged =
             shown && loadedDay != nil && calendar.dateInterval(of: .day, for: clock.now) != loadedDay
         if dayChanged { scheduleMidnight() }
-        if runningChanged || dayChanged || !loadStarted || connectionWasStale { load() }
+        if runningChanged || dayChanged || connectionWasStale { load() }
     }
 
-    /// Drops the previous connection's days, errors and outstanding reply, and goes back to today.
+    /// Drops the previous connection's days, errors and outstanding reply, goes back to today and loads the new
+    /// connection's overview while it is shown. `TrackerSync` calls this after the client switched to the new
+    /// connection and before the connection's first task list.
     func acceptConnection() {
         loads.reset()
-        loadStarted = false
         pinnedDate = nil
         set(\.days, [])
         set(\.needsServerUpdate, false)
         set(\.error, nil)
         set(\.isLoading, false)
         updateSelection()
+        load()
     }
 
     private var selectedIndex: Int? {
@@ -199,7 +194,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
 
     private func load() {
         guard shown, connection.confirmed else { return }
-        loadStarted = true
         loadedDay = calendar.dateInterval(of: .day, for: clock.now)
         if days.isEmpty && !needsServerUpdate { set(\.isLoading, true) }
         let timeZone = calendar.timeZone.identifier
