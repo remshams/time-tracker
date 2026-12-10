@@ -305,7 +305,11 @@ private struct WorklogBlock: View {
             shape.fill(.background)
             shape.fill(color.opacity(isSelected ? Emphasis.selectedTimelineBlock : Emphasis.timelineBlock))
             if segment.running {
-                Hatching(color: color).clipShape(shape)
+                RunningHatching(
+                    color: color.opacity(Emphasis.halo), spacing: TimelineMetrics.hatchSpacing,
+                    lineWidth: BorderWidth.hairline
+                )
+                .clipShape(shape)
             }
             // Inset like a calendar event's bar, so the edges of two blocks that meet stay visible.
             Capsule().fill(color)
@@ -399,12 +403,7 @@ private struct WorklogBlock: View {
                 .font(TextRole.captionEmphasis)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            if segment.taskArchived {
-                Text("archived")
-                    .font(TextRole.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-            }
+            if segment.taskArchived { ArchivedTag() }
         }
     }
 
@@ -422,24 +421,6 @@ private struct WorklogBlock: View {
             .fontWeight(segment.running ? .semibold : .regular)
             .foregroundStyle(segment.running ? color : Color.secondary)
             .lineLimit(1)
-    }
-}
-
-/// Diagonal lines over the running block, as the history bar draws its running worklog.
-private struct Hatching: View {
-    let color: Color
-
-    var body: some View {
-        Canvas { context, size in
-            var path = Path()
-            var x = -size.height
-            while x < size.width {
-                path.move(to: CGPoint(x: x, y: size.height))
-                path.addLine(to: CGPoint(x: x + size.height, y: 0))
-                x += TimelineMetrics.hatchSpacing
-            }
-            context.stroke(path, with: .color(color.opacity(Emphasis.halo)), lineWidth: BorderWidth.hairline)
-        }
     }
 }
 

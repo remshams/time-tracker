@@ -87,11 +87,7 @@ private struct TaskTotalRow: View {
                     Text(total.taskName)
                         .font(TextRole.detailEmphasis)
                         .lineLimit(2)
-                    if total.taskArchived {
-                        Text("archived")
-                            .font(TextRole.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                    if total.taskArchived { ArchivedTag() }
                 }
                 Spacer(minLength: Spacing.xSmall)
                 DurationLabel(duration: DurationText(seconds: seconds))
@@ -115,9 +111,7 @@ private struct TaskTotalRow: View {
             .accessibilityHidden(true)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(
-            "\(total.taskName)\(total.taskArchived ? ", archived task" : ""), \(spokenDuration(seconds))"
-        )
+        .accessibilityLabel(spokenTotal(total, seconds: seconds))
         .accessibilityIdentifier("day-overview.task-total.\(total.taskId)")
     }
 }
@@ -143,9 +137,7 @@ struct CompactTaskTotals: View {
                         HStack(spacing: Spacing.xSmall) {
                             Circle().fill(color).frame(width: IconSize.marker, height: IconSize.marker)
                             Text(total.taskName).lineLimit(1).truncationMode(.tail)
-                            if total.taskArchived {
-                                Text("archived").foregroundStyle(.secondary).fixedSize()
-                            }
+                            if total.taskArchived { ArchivedTag() }
                             Text(DurationText(seconds: seconds).hoursAndMinutes)
                                 .monospacedDigit()
                                 .fontWeight(.semibold)
@@ -155,9 +147,7 @@ struct CompactTaskTotals: View {
                         .font(TextRole.caption)
                         .help("\(total.taskName), \(format.shortDuration(seconds))")
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(
-                            "\(total.taskName)\(total.taskArchived ? ", archived task" : ""), \(spokenDuration(seconds))"
-                        )
+                        .accessibilityLabel(spokenTotal(total, seconds: seconds))
                         .accessibilityIdentifier("day-overview.task-total.\(total.taskId)")
                     }
                 }
@@ -170,6 +160,11 @@ struct CompactTaskTotals: View {
         }
         .accessibilityIdentifier("day-overview.compact-totals")
     }
+}
+
+/// What VoiceOver reads for a task's time on the day, in the column and in the narrow totals.
+private func spokenTotal(_ total: DayOverviewTaskTotal, seconds: Int) -> String {
+    "\(total.taskName)\(total.taskArchived ? ", archived task" : ""), \(spokenDuration(seconds))"
 }
 
 /// Offers its content the visible width, so the content can shorten to fit it, and grows past that width when the

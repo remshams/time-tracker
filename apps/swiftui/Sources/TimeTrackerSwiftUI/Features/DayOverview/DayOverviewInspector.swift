@@ -105,12 +105,7 @@ private struct InspectorTaskName: View {
             Text(segment.taskName)
                 .lineLimit(2)
                 .truncationMode(.tail)
-            if segment.taskArchived {
-                Text("archived")
-                    .font(TextRole.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-            }
+            if segment.taskArchived { ArchivedTag() }
         }
     }
 }
