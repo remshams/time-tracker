@@ -31,7 +31,6 @@ struct DayOverviewView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.background)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("day-overview")
     }
