@@ -41,8 +41,9 @@ struct TrackerApplicationMenus: Commands {
                 catalog.selectDayOverview()
             }
             .keyboardShortcut("0")
-            // A sheet over the overview keeps its worklog, so the days don't change behind it.
-            let stepsDays = catalog.showsDayOverview && !presentationGate.showsSheet
+            // Only the shown overview steps its days: the empty state can hide a selected overview. A sheet over the
+            // overview keeps its worklog, so the days don't change behind it.
+            let stepsDays = DetailDestination(catalog: catalog) == .dayOverview && !presentationGate.showsSheet
             Button("Previous Day") { dayOverview.selectPreviousDay() }
                 .keyboardShortcut("[")
                 .disabled(!stepsDays || !dayOverview.canSelectPreviousDay)
