@@ -10,6 +10,7 @@ class TrackerUITestCase: XCTestCase {
     let timeout: TimeInterval = 15
     var additionalLaunchArguments: [String] = []
     private var fixturePreparationStarted: TimeInterval?
+    private var restoresWindowSize = false
 
     override func setUpWithError() throws {
         fixturePreparationStarted = ProcessInfo.processInfo.systemUptime
@@ -154,7 +155,17 @@ extension TrackerUITestCase {
     var trackerWindow: XCUIElement { app.windows.containing(.button, identifier: "bulk-archive.open").firstMatch }
 
     /// Resizes the tracker window through the app's test hook and waits until it has the width, or the screen's.
+    /// macOS saves the window frame for the app, so a test that leaves the window small would start the next test
+    /// small too. The teardown block restores the app's default size before the app quits.
     func resizeWindow(to size: CGSize) {
+        if !restoresWindowSize {
+            restoresWindowSize = true
+            addTeardownBlock { @MainActor in
+                guard let app = self.app, app.state == .runningForeground else { return }
+                app.activate()
+                self.resizeWindow(to: CGSize(width: 1100, height: 760))
+            }
+        }
         DistributedNotificationCenter.default().postNotificationName(
             Notification.Name("\(fixture.defaultsSuite).resize"), object: nil,
             userInfo: ["width": size.width, "height": size.height], deliverImmediately: true
