@@ -26,6 +26,9 @@ public final class DayOverviewStore: ChangeGuardedStore {
     public private(set) var needsServerUpdate = false
     /// Why the last load failed. The days of an earlier reply stay.
     public private(set) var error: String?
+    /// The overview's message: the failed load, or otherwise the connection failure, so that an overview that never
+    /// loaded doesn't stay blank.
+    public var shownError: String? { error ?? connection.failure }
     /// Receives a failed load's error, so that `TrackerSync` can recover the connection. `TrackerFeatures` sets it.
     @ObservationIgnored var recordReadFailure: @MainActor (Error) -> Void = { _ in }
     /// The date the user stepped to, or `nil` for today, so that today moves forward at midnight.
@@ -133,12 +136,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
         }
     }
 
-    /// Shows why the tracker can't be reached, so that an overview that never loaded doesn't stay blank. The next
-    /// successful load clears it. `TrackerSync` calls this when it records a connection failure.
-    func showConnectionFailure(_ message: String) {
-        set(\.error, message)
-    }
-
     /// Whether the Mac is awake and the sync has started. `TrackerSync` reports it.
     func setAwake(_ awake: Bool) {
         self.awake = awake
@@ -156,17 +153,17 @@ public final class DayOverviewStore: ChangeGuardedStore {
     func selectionChanged() { updateShown() }
 
     /// Takes in a loaded task list. Reloads the overview when the running worklog changed, when no load started yet
-    /// for this connection, when this task list ends a stale connection after a failed load, or when the local day
+    /// for this connection, when this task list ends a stale connection, or when the local day
     /// changed since the last load without the midnight timer, for example after a time zone change. `TrackerSync`
     /// calls this after the tracking store took in the list.
     func acceptTaskList(runningChanged: Bool, connectionWasStale: Bool) {
         updateMinuteTimer()
-        // A hidden overview doesn't load, so it drops a connection failure that this task list ended.
+        // A hidden overview doesn't load, so it drops a failed load's error that this task list may have ended.
         if connectionWasStale && !shown { set(\.error, nil) }
         let dayChanged =
             shown && loadedDay != nil && calendar.dateInterval(of: .day, for: clock.now) != loadedDay
         if dayChanged { scheduleMidnight() }
-        if runningChanged || dayChanged || !loadStarted || (connectionWasStale && error != nil) { load() }
+        if runningChanged || dayChanged || !loadStarted || connectionWasStale { load() }
     }
 
     /// Drops the previous connection's days, errors and outstanding reply, and goes back to today.

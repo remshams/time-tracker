@@ -191,8 +191,6 @@ public final class TrackerSync {
     private func recordConnectionFailure(_ failure: Error) {
         connection.recordFailure(failure)
         schedulePolling()
-        history.showError(failure.localizedDescription)
-        dayOverview.showConnectionFailure(failure.localizedDescription)
     }
 
     /// Recovers the connection when a read failure calls for it.

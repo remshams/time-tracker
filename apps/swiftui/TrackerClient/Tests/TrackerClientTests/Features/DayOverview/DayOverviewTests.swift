@@ -854,7 +854,7 @@ final class DayOverviewTests: XCTestCase {
         try await fixture.settled()
 
         XCTAssertFalse(fixture.client.hasPendingRequests, "Nothing loads without a confirmed connection.")
-        XCTAssertEqual(overviewStore.error, "Server offline")
+        XCTAssertEqual(overviewStore.shownError, "Server offline")
         XCTAssertNil(overviewStore.selectedDay)
 
         overviewStore.reload()
@@ -862,7 +862,7 @@ final class DayOverviewTests: XCTestCase {
         XCTAssertEqual(retry.operation, .refresh(serverSettings))
         retry.succeed(resources)
         try await answer(fixture, try await nextLoad(fixture), with: overview())
-        XCTAssertNil(overviewStore.error)
+        XCTAssertNil(overviewStore.shownError)
         XCTAssertEqual(overviewStore.selectedDay?.date, "2025-01-01")
     }
 
@@ -877,14 +877,38 @@ final class DayOverviewTests: XCTestCase {
         let failed = try await fixture.client.next()
         failed.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
         try await fixture.settled()
-        XCTAssertEqual(overviewStore.error, "Server offline")
+        XCTAssertEqual(overviewStore.shownError, "Server offline")
 
         fixture.scheduler.poll?.fire()
         let recovered = try await fixture.client.next()
         recovered.succeed(resources)
         try await fixture.settled()
-        XCTAssertNil(overviewStore.error, "The overview opens without the failure that already ended.")
+        XCTAssertNil(overviewStore.shownError, "The overview opens without the failure that already ended.")
         XCTAssertFalse(fixture.client.hasPendingRequests)
+    }
+
+    @MainActor
+    func testAFailedPollShowsTheConnectionFailureAndTheRecoveryReloadsTheShownOverview() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        let days = overview(worklogs: ["2025-01-01": ["w1"]])
+        try await open(fixture, reply: days)
+        let overviewStore = fixture.features.dayOverview
+
+        fixture.scheduler.poll?.fire()
+        let failed = try await fixture.client.next()
+        failed.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
+        try await fixture.settled()
+        XCTAssertNil(overviewStore.error, "The overview's own load didn't fail.")
+        XCTAssertEqual(overviewStore.shownError, "Server offline")
+        XCTAssertEqual(overviewStore.days, days.days)
+
+        fixture.scheduler.poll?.fire()
+        let recovered = try await fixture.client.next()
+        recovered.succeed(resources)
+        try await answer(fixture, try await nextLoad(fixture), with: overview())
+        XCTAssertNil(overviewStore.shownError)
+        XCTAssertEqual(overviewStore.days, overview().days, "The overview reloads after the outage.")
     }
 
     @MainActor

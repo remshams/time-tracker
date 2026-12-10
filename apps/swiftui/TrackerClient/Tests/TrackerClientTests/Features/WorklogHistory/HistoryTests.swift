@@ -500,24 +500,28 @@ final class HistoryTests: XCTestCase {
     }
 
     @MainActor
-    func testConnectionFailureAndRecoveryNotifyOnlyErrorReaders() async throws {
+    func testConnectionFailureAndRecoveryNotifyOnlyShownErrorReaders() async throws {
         let fixture = Fixture(saved: serverSettings)
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask], active: nil)
         try await fixture.start(resources)
-        let probes = HistoryProbes(fixture.features.worklogHistory)
+        let history = fixture.features.worklogHistory
+        let probes = HistoryProbes(history)
+        let shownError = ObservationProbe { _ = history.shownError }
 
         fixture.scheduler.poll?.fire()
         try await fixture.client.next().fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
         try await fixture.settled()
-        XCTAssertEqual(probes.changed(), ["error"])
-        XCTAssertEqual(fixture.features.worklogHistory.error, "Server offline")
+        XCTAssertEqual(probes.changed(), [], "The connection keeps the failure; the history's own state stays.")
+        XCTAssertTrue(shownError.consume())
+        XCTAssertEqual(history.shownError, "Server offline")
         XCTAssertTrue(fixture.features.connection.stale)
         fixture.scheduler.poll?.fire()
         try await fixture.client.next().succeed(resources)
         try await fixture.settled()
-        XCTAssertEqual(probes.changed(), ["error"])
-        XCTAssertNil(fixture.features.worklogHistory.error)
+        XCTAssertEqual(probes.changed(), [])
+        XCTAssertTrue(shownError.consume())
+        XCTAssertNil(history.shownError)
         XCTAssertFalse(fixture.features.connection.stale)
     }
 }

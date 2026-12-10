@@ -64,6 +64,18 @@ final class ConnectionStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testARejectedChangeKeepsTheFailureThatPanelsShow() async {
+        let store = ConnectionStore(settings: serverSettings)
+        store.switchConnection = { _ in throw BridgeFailure(message: "Other server unavailable") }
+        store.recordFailure(BridgeFailure(message: "Tracker unavailable", kind: "unavailable"))
+
+        _ = await store.connect(ConnectionSettings(mode: .server, serverURL: "https://other.example"))
+
+        XCTAssertEqual(store.message, "Connection unchanged. Other server unavailable")
+        XCTAssertEqual(store.failure, "Tracker unavailable")
+    }
+
+    @MainActor
     func testRefreshReloadsTheTaskList() async {
         let store = ConnectionStore(settings: .local)
         let calls = ConnectionSwitches()
@@ -81,6 +93,7 @@ final class ConnectionStoreTests: XCTestCase {
         store.recordFailure(BridgeFailure(message: "Incompatible server", kind: "protocol"))
         XCTAssertEqual(store.failures, 2)
         XCTAssertTrue(store.protocolBlocked)
+        XCTAssertEqual(store.failure, "Incompatible server")
 
         store.acceptTaskList()
 
@@ -90,6 +103,7 @@ final class ConnectionStoreTests: XCTestCase {
         XCTAssertFalse(store.protocolBlocked)
         XCTAssertEqual(store.statusText, "Connected")
         XCTAssertNil(store.message)
+        XCTAssertNil(store.failure)
 
         let local = ConnectionStore(settings: .local)
         local.acceptTaskList()
