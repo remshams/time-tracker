@@ -293,7 +293,10 @@ such as `Features/WorklogCorrection` in both targets.
   `DailyTotalsStore`, the auto-pause preference and status from
   `TrackingAutomationStore`, whether tracking can start or stop from
   `TrackingAvailability`, what the toolbar's tracking pill shows from
-  `TrackingPill`, and each dialog's state from its own feature store
+  `TrackingPill`, and each dialog's state from its own feature store. The
+  window derives one `DetailDestination` from `TaskCatalogStore`, and the
+  detail pane, the window title and whether the toolbar shows the tracking
+  pill all follow it
   ([ADR 0030](adr/0030-replace-the-session-with-feature-stores.md)). The menu
   bar observer reads these stores, the last tracked task from `MenuBarStore` and
   the start and stop checks from `TrackingAvailability` through one

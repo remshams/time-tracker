@@ -8,6 +8,8 @@ Implemented by #383.
 
 Partially superseded by [ADR 0039](0039-let-the-stores-keep-their-own-values-current.md) for `DailyTotalsStore` publishing through a closure and for the display timer staying in `TrackerSync`; all other decisions remain accepted.
 
+Partially superseded by [ADR 0053](0053-record-read-failures-on-the-connection-store.md) for `DailyTotalsStore` handing read failures back to `TrackerSync`; all other decisions remain accepted.
+
 ## Date
 
 2026-11-10

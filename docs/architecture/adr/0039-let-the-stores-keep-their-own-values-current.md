@@ -6,6 +6,8 @@ Accepted. It partially supersedes the clauses of ADR 0030, ADR 0032, ADR 0035, A
 
 Implemented by #395.
 
+Partially superseded by [ADR 0053](0053-record-read-failures-on-the-connection-store.md) for its amended wording of who records connection failures in ADR 0035, ADR 0037 and ADR 0038; all other decisions remain accepted.
+
 ## Date
 
 2026-11-11

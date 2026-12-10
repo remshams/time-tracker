@@ -47,11 +47,11 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0032](0032-move-the-dialogs-into-feature-stores.md) | Move the dialogs into feature stores | Partially superseded by ADR 0033, ADR 0034, ADR 0035, ADR 0038, ADR 0039 and ADR 0055; all other decisions remain accepted. |
 | [0033](0033-report-bulk-archive-preview-failures-through-a-closure.md) | Report bulk archive preview failures through a closure | Superseded by ADR 0053 |
 | [0034](0034-allow-no-cycles-between-folders-in-a-target.md) | Allow no cycles between folders in a target | Partially superseded by ADR 0035 and ADR 0045; all other decisions remain accepted. |
-| [0035](0035-put-user-actions-on-feature-stores.md) | Put user actions on feature stores | Accepted; partially superseded by ADR 0037, ADR 0038 and ADR 0039. |
+| [0035](0035-put-user-actions-on-feature-stores.md) | Put user actions on feature stores | Accepted; partially superseded by ADR 0037, ADR 0038, ADR 0039 and ADR 0053. |
 | [0036](0036-let-dialog-stores-claim-a-presentation-gate.md) | Let dialog stores claim a presentation gate | Accepted; partially superseded by ADR 0055. |
-| [0037](0037-let-daily-totals-load-and-roll-over-in-their-store.md) | Let daily totals load and roll over in their store | Accepted; partially superseded by ADR 0039. |
-| [0038](0038-move-the-remaining-feature-rules-out-of-tracker-sync.md) | Move the remaining feature rules out of TrackerSync | Accepted; partially superseded by ADR 0039. |
-| [0039](0039-let-the-stores-keep-their-own-values-current.md) | Let the stores keep their own values current | Accepted |
+| [0037](0037-let-daily-totals-load-and-roll-over-in-their-store.md) | Let daily totals load and roll over in their store | Accepted; partially superseded by ADR 0039 and ADR 0053. |
+| [0038](0038-move-the-remaining-feature-rules-out-of-tracker-sync.md) | Move the remaining feature rules out of TrackerSync | Accepted; partially superseded by ADR 0039 and ADR 0053. |
+| [0039](0039-let-the-stores-keep-their-own-values-current.md) | Let the stores keep their own values current | Accepted; partially superseded by ADR 0053. |
 | [0040](0040-use-design-tokens-for-spacing-type-and-color-in-the-macos-app.md) | Use design tokens for spacing, type and color in the macOS app | Accepted; partially superseded by ADR 0041. |
 | [0041](0041-add-icon-border-and-motion-tokens-for-the-tracking-pill.md) | Add icon, border and motion tokens for the tracking pill | Accepted |
 | [0042](0042-build-the-omarchy-client-with-qt-quick-on-the-shared-c-bridge.md) | Build the Omarchy client with Qt Quick on the shared C bridge | Proposed |
