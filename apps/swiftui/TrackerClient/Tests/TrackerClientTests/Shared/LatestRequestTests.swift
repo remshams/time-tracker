@@ -30,8 +30,21 @@ private final class PendingReplies {
     }
 }
 
+/// Gives a reply that the test expects not to arrive a chance to arrive anyway.
 private func settle() async {
     for _ in 0..<20 { await Task.yield() }
+}
+
+/// Waits for a reply that the test expects. A fixed number of yields isn't always enough when many test workers run.
+@MainActor
+private func waitUntil(
+    _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
+) async throws {
+    let deadline = Date().addingTimeInterval(5)
+    while !condition() {
+        guard Date() < deadline else { throw TestTimeout(description: "Timed out at \(file):\(line)") }
+        await Task.yield()
+    }
 }
 
 final class LatestRequestTests: XCTestCase {
@@ -45,7 +58,7 @@ final class LatestRequestTests: XCTestCase {
         }
         try await replies.waitUntilSent(2)
         replies.answer(1, with: "newer")
-        await settle()
+        try await waitUntil { !delivered.isEmpty }
         replies.answer(0, with: "older")
         await settle()
         XCTAssertEqual(delivered, ["newer"])
@@ -61,7 +74,7 @@ final class LatestRequestTests: XCTestCase {
         }
         try await replies.waitUntilSent(1)
         replies.fail(0, with: BridgeFailure(message: "Offline"))
-        await settle()
+        try await waitUntil { !delivered.isEmpty }
         XCTAssertEqual(delivered, ["Offline"])
     }
 
