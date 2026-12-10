@@ -3,7 +3,7 @@ import XCTest
 
 final class DetailDestinationTests: XCTestCase {
     @MainActor
-    func testBeforeTheFirstTaskListNothingIsSelectedAndThePillShows() {
+    func testBeforeTheFirstTaskListNothingIsSelectedAndThePillShows() async {
         let catalog = TaskCatalogStore()
 
         let destination = DetailDestination(catalog: catalog)
@@ -14,7 +14,7 @@ final class DetailDestinationTests: XCTestCase {
     }
 
     @MainActor
-    func testTheSelectedTaskNamesTheWindow() {
+    func testTheSelectedTaskNamesTheWindow() async {
         let catalog = TaskCatalogStore()
         _ = catalog.acceptTaskList([firstTask, secondTask], previousActive: nil, active: nil)
 
@@ -26,7 +26,7 @@ final class DetailDestinationTests: XCTestCase {
     }
 
     @MainActor
-    func testAnEmptyTabSelectsNothing() {
+    func testAnEmptyTabSelectsNothing() async {
         let catalog = TaskCatalogStore()
         _ = catalog.acceptTaskList([firstTask], previousActive: nil, active: nil)
         catalog.changeTab(.archived)
@@ -39,7 +39,7 @@ final class DetailDestinationTests: XCTestCase {
     }
 
     @MainActor
-    func testTheSelectedOverviewNamesTheWindow() {
+    func testTheSelectedOverviewNamesTheWindow() async {
         let catalog = TaskCatalogStore()
         _ = catalog.acceptTaskList([firstTask], previousActive: nil, active: nil)
         catalog.selectDayOverview()
@@ -52,7 +52,7 @@ final class DetailDestinationTests: XCTestCase {
     }
 
     @MainActor
-    func testWithoutTasksTheEmptyStateReplacesTheSelectedOverviewAndItsTitle() {
+    func testWithoutTasksTheEmptyStateReplacesTheSelectedOverviewAndItsTitle() async {
         let catalog = TaskCatalogStore()
         catalog.selectDayOverview()
         _ = catalog.acceptTaskList([], previousActive: nil, active: nil)
@@ -65,7 +65,7 @@ final class DetailDestinationTests: XCTestCase {
     }
 
     @MainActor
-    func testTheFirstTaskBringsBackTheSelectedOverview() {
+    func testTheFirstTaskBringsBackTheSelectedOverview() async {
         let catalog = TaskCatalogStore()
         catalog.selectDayOverview()
         _ = catalog.acceptTaskList([], previousActive: nil, active: nil)
