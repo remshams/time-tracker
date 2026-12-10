@@ -63,4 +63,18 @@ final class DetailDestinationTests: XCTestCase {
         XCTAssertEqual(destination.title, "Time Tracker", "The title follows the empty state, not the overview.")
         XCTAssertFalse(destination.showsTrackingPill)
     }
+
+    @MainActor
+    func testTheFirstTaskBringsBackTheSelectedOverview() {
+        let catalog = TaskCatalogStore()
+        catalog.selectDayOverview()
+        _ = catalog.acceptTaskList([], previousActive: nil, active: nil)
+        _ = catalog.acceptTaskList([firstTask], previousActive: nil, active: nil)
+
+        let destination = DetailDestination(catalog: catalog)
+
+        XCTAssertEqual(destination, .dayOverview)
+        XCTAssertEqual(destination.title, "Day Overview")
+        XCTAssertTrue(destination.showsTrackingPill)
+    }
 }
