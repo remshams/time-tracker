@@ -61,11 +61,15 @@ pub struct OverviewDay {
     pub untracked_seconds: i64,
 }
 
-/// A worklog's part on one day and the task it belongs to.
+/// A worklog's part on one day, the task it belongs to and the whole
+/// worklog's times.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OverviewSegment {
     pub task: Task,
     pub segment: WorklogSegment,
+    /// The whole worklog's start and end, which midnight doesn't cut: the
+    /// reviewed values that correction, split, move and deletion expect.
+    pub worklog_times: WorklogTimes,
 }
 
 /// Untracked time between two worklogs.
@@ -121,10 +125,8 @@ pub fn day_overview(
         .iter()
         .map(|row| (row.worklog.id(), row.worklog.times()))
         .collect();
-    let tasks: HashMap<WorklogId, &Task> = worklogs
-        .iter()
-        .map(|row| (row.worklog.id(), &row.task))
-        .collect();
+    let rows: HashMap<WorklogId, &TaskWorklog> =
+        worklogs.iter().map(|row| (row.worklog.id(), row)).collect();
     let mut segments_by_date: HashMap<NaiveDate, Vec<WorklogSegment>> = HashMap::new();
     for segment in segments_on_dates(&times, timezone, now, oldest..=today)? {
         segments_by_date
@@ -139,7 +141,7 @@ pub fn day_overview(
                 .checked_sub_days(Days::new(days_ago))
                 .ok_or(LocalDateOutOfRange)?;
             let segments = segments_by_date.remove(&date).unwrap_or_default();
-            Ok(overview_day(date, segments, &tasks, timezone))
+            Ok(overview_day(date, segments, &rows, timezone))
         })
         .collect()
 }
@@ -147,16 +149,20 @@ pub fn day_overview(
 fn overview_day(
     date: NaiveDate,
     mut segments: Vec<WorklogSegment>,
-    tasks: &HashMap<WorklogId, &Task>,
+    rows: &HashMap<WorklogId, &TaskWorklog>,
     timezone: Tz,
 ) -> OverviewDay {
     // A stable sort, so segments that start together keep the read order.
     segments.sort_by_key(|segment| segment.start);
     let segments: Vec<OverviewSegment> = segments
         .into_iter()
-        .map(|segment| OverviewSegment {
-            task: tasks[&segment.worklog_id].clone(),
-            segment,
+        .map(|segment| {
+            let row = rows[&segment.worklog_id];
+            OverviewSegment {
+                task: row.task.clone(),
+                worklog_times: row.worklog.times(),
+                segment,
+            }
         })
         .collect();
     let total_seconds = segments.iter().map(|part| part.segment.seconds).sum();
@@ -242,7 +248,7 @@ fn untracked_gap(
 
 fn task_totals(segments: &[OverviewSegment]) -> Vec<TaskTotal> {
     let mut totals: Vec<TaskTotal> = Vec::new();
-    for OverviewSegment { task, segment } in segments {
+    for OverviewSegment { task, segment, .. } in segments {
         match totals.iter_mut().find(|total| total.task.id() == task.id()) {
             Some(total) => total.seconds += segment.seconds,
             None => totals.push(TaskTotal {

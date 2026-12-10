@@ -239,6 +239,9 @@ fn a_worklog_over_midnight_counts_its_own_part_on_each_day() {
     assert_eq!(axis(monday), (8, 24));
     assert_eq!(axis(tuesday), (0, 18));
     assert_eq!(totals(tuesday), [("alpha", 7200)]);
+    let whole = WorklogTimes::new(at("2026-11-16T22:00:00Z"), Some(at("2026-11-17T02:00:00Z")));
+    assert_eq!(monday.segments[0].worklog_times, whole);
+    assert_eq!(tuesday.segments[0].worklog_times, whole);
 }
 
 #[test]
@@ -299,6 +302,10 @@ fn the_running_worklog_ends_now_and_counts_up_to_now() {
     let running = &day.segments[1].segment;
     assert!(running.running);
     assert_eq!(running.end, at("2026-11-18T12:00:00Z"));
+    assert_eq!(
+        day.segments[1].worklog_times,
+        WorklogTimes::new(at("2026-11-18T10:00:00Z"), None)
+    );
     assert_eq!(day.last_end, Some(at("2026-11-18T12:00:00Z")));
     assert_eq!(day.total_seconds, 3600 + 7200);
     assert_eq!(totals(&day), [("beta", 7200), ("alpha", 3600)]);
