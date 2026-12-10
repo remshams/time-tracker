@@ -4,16 +4,16 @@ import SwiftUI
 /// A panel shows it above, or instead of, its content.
 struct ErrorBanner: View {
     let message: String
-    /// The accessibility identifier of the message text, which UI tests read.
+    /// The prefix of the accessibility identifiers that UI tests read: `<identifier>.error` for the message and
+    /// `<identifier>.retry` for the button.
     let identifier: String
-    let retryIdentifier: String
     let retry: (() -> Void)?
 
     var body: some View {
         HStack(spacing: Spacing.medium) {
             Label {
                 Text(message).textSelection(.enabled)
-                    .accessibilityIdentifier(identifier)
+                    .accessibilityIdentifier("\(identifier).error")
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(ColorRole.error)
@@ -21,7 +21,7 @@ struct ErrorBanner: View {
             Spacer(minLength: Spacing.small)
             if let retry {
                 Button("Retry", action: retry)
-                    .accessibilityIdentifier(retryIdentifier)
+                    .accessibilityIdentifier("\(identifier).retry")
             }
         }
         .font(TextRole.detail)

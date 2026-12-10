@@ -155,8 +155,6 @@ private struct DayOverviewError: View {
     @Environment(DayOverviewStore.self) private var store
 
     var body: some View {
-        ErrorBanner(
-            message: error, identifier: "day-overview.error", retryIdentifier: "day-overview.retry",
-            retry: { store.reload() })
+        ErrorBanner(message: error, identifier: "day-overview", retry: { store.reload() })
     }
 }
