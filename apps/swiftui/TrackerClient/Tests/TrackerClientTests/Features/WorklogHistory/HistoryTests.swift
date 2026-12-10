@@ -535,7 +535,6 @@ private final class HistoryProbes {
         probes = [
             ("worklogs", ObservationProbe { _ = store.worklogs }),
             ("hasMore", ObservationProbe { _ = store.hasMore }),
-            ("unavailable", ObservationProbe { _ = store.unavailable }),
             ("isLoading", ObservationProbe { _ = store.isLoading }),
             ("error", ObservationProbe { _ = store.error }),
         ]
