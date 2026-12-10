@@ -251,7 +251,8 @@ such as `Features/WorklogCorrection` in both targets.
 - [tracker-client](../../crates/tracker-client/src/lib.rs): the `TrackerBackend`
   enum, which dispatches task, tracking, history, worklog range, report,
   archive and daily note operations to the local application or
-  `RemoteApplication`.
+  `RemoteApplication`. `TrackerBackend::day_overview` reads the worklog range
+  and builds the day overview from it, so every client can use it.
 - [tracker-tui](../../apps/tui/src/app.rs): the `tt` client. One event loop
   handles input, redraw ticks and request completions; a monotonic clock drives
   the elapsed timer
@@ -529,36 +530,41 @@ sequenceDiagram
     actor User
     participant App as Desktop app
     participant Bridge as tracker-bridge
+    participant Backend as tracker-client
     participant Application as tracker-application
     participant Remote as tracker-remote
     participant Server as tracker-server
     participant Storage as tracker-storage
     User->>App: opens the day overview
     App->>Bridge: tt_bridge_day_overview, time zone and now
-    Bridge->>Application: day_overview_range
-    Application-->>Bridge: start of the oldest day to tomorrow
-    Bridge->>Remote: worklogs in range through TrackerBackend
+    Bridge->>Backend: day_overview, time zone and now
+    Backend->>Application: day_overview_range
+    Application-->>Backend: start of the oldest day to tomorrow
+    Backend->>Remote: worklogs in range
     Remote->>Server: GET /v1/state/worklog-range
     alt the server has no range route
         Server--xRemote: bare 404
-        Remote--xBridge: server needs an update
+        Remote--xBackend: server needs an update
+        Backend--xBridge: server needs an update
         Bridge--xApp: kind server_update_required
     else route exists
         Server->>Storage: worklogs and tasks, one query
         Storage-->>Server: rows by start
         Server-->>Remote: bounds, tasks and worklogs
-        Remote-->>Bridge: worklogs with their tasks
-        Bridge->>Application: day_overview
-        Application-->>Bridge: seven days
+        Remote-->>Backend: worklogs with their tasks
+        Backend->>Application: day_overview
+        Application-->>Backend: seven days
+        Backend-->>Bridge: seven days
         Bridge-->>App: days as JSON
     end
 ```
 
 The server lane also covers `tracker-application`, which passes the read to
 storage under the operation lock. In local mode `TrackerBackend` reads the
-same rows from `tracker-storage` without HTTP. The bridge asks
+same rows from `tracker-storage` without HTTP. `tracker-client` asks
 `tracker-application` for the days on the client, where the time zone is
-known, because the server never learns it.
+known, because the server never learns it. The bridge only converts the days
+to JSON, so the TUI and CLI can call the same `TrackerBackend::day_overview`.
 
 ## Revisions and concurrency
 
