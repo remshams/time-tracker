@@ -67,7 +67,7 @@ enum ViewReads {
         _ = features.worklogHistory.worklogs
         _ = features.worklogHistory.hasMore
         _ = features.worklogHistory.isLoading
-        _ = features.worklogHistory.error
+        _ = features.worklogHistory.shownError
         _ = features.trackingAutomation.statusText
     }
 

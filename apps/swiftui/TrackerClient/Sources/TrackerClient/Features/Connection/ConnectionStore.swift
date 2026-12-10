@@ -14,9 +14,10 @@ public final class ConnectionStore: ChangeGuardedStore {
     public private(set) var changing = false
     public private(set) var stale = true
     public private(set) var confirmed = false
-    /// Why the tracker can't be reached, from the last read that failed because it is unavailable or speaks another
-    /// protocol. Panels such as the history and the day overview show it when they have no error of their own. The next
-    /// task list clears it. Unlike `message`, a rejected connection change doesn't replace it.
+    /// Why the tracker can't be reached: the last failed task list, or the last read that failed because the tracker is
+    /// unavailable or speaks another protocol. Panels such as the history and the day overview show it when they have no
+    /// error of their own. The next task list clears it. Unlike `message`, a rejected connection change doesn't replace
+    /// it.
     public private(set) var failure: String?
     // Only polling and refresh read these.
     @ObservationIgnored private(set) var failures = 0
