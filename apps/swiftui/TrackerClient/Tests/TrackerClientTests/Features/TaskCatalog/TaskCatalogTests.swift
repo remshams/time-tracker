@@ -432,7 +432,7 @@ private final class CatalogProbes {
     func changed() -> [String] { probes.filter { $0.1.consume() }.map(\.0) }
 }
 
-/// Counts the history reloads a catalog asked for.
+/// Counts the tab and selection changes a catalog reported.
 @MainActor
 private final class SelectionChanges {
     var count = 0

@@ -29,7 +29,7 @@ public final class ConnectionStore: ChangeGuardedStore {
     /// Reloads the task list now. `TrackerFeatures` sets it to `TrackerSync`'s refresh.
     @ObservationIgnored var refreshTaskList: @MainActor () -> Void = {}
     /// Schedules the next task list poll after a recorded failure, so that its backoff counts the failure.
-    /// `TrackerFeatures` sets it to `TrackerSync`'s polling.
+    /// `TrackerFeatures` sets it to `TrackerSync`'s polling, which waits while a refresh runs.
     @ObservationIgnored var schedulePolling: @MainActor () -> Void = {}
 
     init(settings: ConnectionSettings) { self.settings = settings }
@@ -76,6 +76,7 @@ public final class ConnectionStore: ChangeGuardedStore {
         set(\.failure, nil)
     }
 
+    /// Marks the connection as failed, counts the failure and schedules the poll that recovers the connection.
     func recordFailure(_ failure: Error) {
         set(\.stale, true)
         failures += 1
@@ -83,6 +84,7 @@ public final class ConnectionStore: ChangeGuardedStore {
         set(\.statusText, protocolBlocked ? "Incompatible server" : "Unavailable")
         set(\.message, failure.localizedDescription)
         set(\.failure, failure.localizedDescription)
+        schedulePolling()
     }
 
     /// Records a failed read, such as a history page or today's report, when the tracker is unavailable or speaks
@@ -91,7 +93,6 @@ public final class ConnectionStore: ChangeGuardedStore {
     func recordReadFailure(_ failure: Error) {
         guard requiresRecovery(after: failure) else { return }
         recordFailure(failure)
-        schedulePolling()
     }
 
     /// Whether a read failure marks the connection as failed: the tracker is unavailable or speaks another

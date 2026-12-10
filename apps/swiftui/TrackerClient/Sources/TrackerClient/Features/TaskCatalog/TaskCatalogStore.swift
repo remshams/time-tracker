@@ -20,12 +20,12 @@ public final class TaskCatalogStore: ChangeGuardedStore {
     public private(set) var showsDayOverview = false
     public private(set) var tab: TaskTab = .active
     public private(set) var visibleTasks: [TaskItem] = []
-    public private(set) var selectedTask: TaskItem?
+    private(set) var selectedTask: TaskItem?
     /// Whether the tasks come from a task list the current connection sent. Before that, an empty list means nothing.
     public private(set) var loaded = false
     /// Whether the tracker confirmed that it has no tasks, active or archived. The window then invites the user to
     /// create the first one; while the list loads or after a failed first load, it doesn't.
-    public private(set) var isConfirmedEmpty = false
+    private(set) var isConfirmedEmpty = false
     // Each tab's last selection, restored when the user switches back to that tab.
     @ObservationIgnored private var activeSelection: String?
     @ObservationIgnored private var archivedSelection: String?
@@ -88,8 +88,8 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         if changedTab || changedSelection { selectionChanged() }
     }
 
-    /// Changes the tab without reporting the selection. Returns whether the tab changed. The day overview stays selected,
-    /// because it belongs to neither tab.
+    /// Changes the tab without reporting the selection. Returns whether the tab changed. The day overview stays
+    /// selected, because it belongs to neither tab.
     func switchTab(to newTab: TaskTab) -> Bool {
         guard tab != newTab else { return false }
         tab = newTab
