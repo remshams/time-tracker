@@ -136,6 +136,12 @@ public final class DayOverviewStore: ChangeGuardedStore {
         }
     }
 
+    /// Retries the failed overview. While the connection is stale, it asks for the task list instead: only a task list
+    /// clears the connection failure that the overview shows, and its arrival reloads the shown overview.
+    public func retry() {
+        if connection.stale, shown { connection.refresh() } else { reload() }
+    }
+
     /// Whether the Mac is awake and the sync has started. `TrackerSync` reports it.
     func setAwake(_ awake: Bool) {
         self.awake = awake

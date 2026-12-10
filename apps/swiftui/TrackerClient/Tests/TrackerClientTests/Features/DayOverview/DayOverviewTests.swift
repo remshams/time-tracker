@@ -835,6 +835,33 @@ final class DayOverviewTests: XCTestCase {
     }
 
     @MainActor
+    func testRetryAfterAnUnavailableTrackerAsksForTheTaskListAndClearsTheBanner() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        try await open(fixture, reply: overview(worklogs: ["2025-01-01": ["w1"]]))
+        let overviewStore = fixture.features.dayOverview
+        overviewStore.reload()
+        let load = try await nextLoad(fixture)
+        try await fixture.update("the failure") {
+            load.fail(BridgeFailure(message: "The tracker is unavailable.", kind: "unavailable"))
+        } until: {
+            overviewStore.error != nil
+        }
+
+        overviewStore.retry()
+        let refresh = try await fixture.client.next()
+        XCTAssertEqual(refresh.operation, .refresh(fixture.features.connection.settings))
+        refresh.succeed(resources)
+        try await answer(fixture, try await nextLoad(fixture), with: overview())
+        XCTAssertNil(overviewStore.shownError, "The banner goes once the task list and the reloaded overview arrive.")
+
+        overviewStore.retry()
+        let reloaded = try await nextLoad(fixture)
+        try await answer(fixture, reloaded, with: overview())
+        XCTAssertNil(overviewStore.shownError, "A current connection reloads the overview.")
+    }
+
+    @MainActor
     func testAnOverviewWithoutAConnectionShowsWhyAndItsRetryAsksForTheTaskList() async throws {
         let fixture = Fixture(saved: serverSettings, calendar: berlin)
         defer { fixture.cleanup() }

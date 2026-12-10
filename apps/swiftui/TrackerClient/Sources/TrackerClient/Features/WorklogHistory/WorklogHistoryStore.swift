@@ -78,6 +78,12 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         load(taskID: selectedTaskID, cursor: nil)
     }
 
+    /// Retries the failed history. While the connection is stale, it asks for the task list instead: only a task list
+    /// clears the connection failure that the panel shows, and its arrival reloads the failed history.
+    public func retry() {
+        if connection.stale { connection.refresh() } else { reload() }
+    }
+
     /// Requests the page after the loaded ones. Does nothing while the connection is stale, a page is loading or none
     /// is left.
     public func loadOlder() {
