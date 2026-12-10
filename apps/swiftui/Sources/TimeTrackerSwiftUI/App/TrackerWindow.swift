@@ -31,7 +31,8 @@ struct TrackerWindow: View {
     }
 
     private var content: some View {
-        TrackerSplitLayout(columnVisibility: $columnVisibility) {
+        let destination = DetailDestination(catalog: catalog)
+        return TrackerSplitLayout(columnVisibility: $columnVisibility) {
             TrackerSidebar(availability: runtime.features.trackingAvailability)
                 .toolbar {
                     ToolbarItemGroup(placement: .automatic) {
@@ -46,10 +47,9 @@ struct TrackerWindow: View {
                     }
                 }
         } detail: {
-            TrackerDetailPresentation()
+            TrackerDetailPresentation(destination: destination)
                 .toolbar {
-                    // Without tasks, the empty state's button is the only action.
-                    if !catalog.isConfirmedEmpty {
+                    if destination.showsTrackingPill {
                         ToolbarItem(placement: .principal) {
                             TrackingPillView()
                         }
@@ -60,7 +60,7 @@ struct TrackerWindow: View {
         // The detail header shows the task name or the day, so the toolbar leaves its room to the tracking pill. The
         // window keeps the title for the Window menu and VoiceOver.
         .toolbar(removing: .title)
-        .navigationTitle(catalog.showsDayOverview ? "Day Overview" : catalog.selectedTask?.name ?? "Time Tracker")
+        .navigationTitle(destination.title)
         .frame(minWidth: 760, minHeight: 480)
         .onAppear { runtime.installSceneOpener(openWindow) }
     }
