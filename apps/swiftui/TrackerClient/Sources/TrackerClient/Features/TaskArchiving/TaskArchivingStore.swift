@@ -54,8 +54,7 @@ public final class TaskArchivingStore {
         canBegin && task(withID: taskID)?.archived == true
     }
 
-    /// Opens the archive dialog for `task` with the name the archive expects, as the sidebar or the task header shows
-    /// it.
+    /// Opens `task` with the name the archive expects, as the sidebar or the task header shows it.
     public func openArchive(task: TaskItem) {
         guard canArchive(task) else { return }
         capture(task, action: .archive)
