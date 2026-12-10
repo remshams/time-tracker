@@ -322,9 +322,9 @@ such as `Features/WorklogCorrection` in both targets.
   It hands a loaded task list to the stores in a fixed order through their
   `acceptTaskList` methods and passes the values one store needs from
   another, such as the running worklog before and after the update.
-  `WorklogHistoryStore` decides from them whether to reload or clear its error.
-  `DayOverviewStore` reloads when the running worklog changed, and after a
-  failed load once the connection recovers. `TrackerSync` also tells it
+  `WorklogHistoryStore` decides from them whether to reload.
+  `DayOverviewStore` reloads when the running worklog changed, and whenever a
+  task list ends a stale connection. `TrackerSync` also tells it
   whether the Mac is awake and the main window visible, and reloads it after
   task and worklog writes. While the overview shows, it reloads once a minute
   when a worklog runs and at local midnight, so that today moves forward.
