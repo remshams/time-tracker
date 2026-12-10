@@ -82,13 +82,18 @@ struct TrackerDetailPresentation: View {
 }
 
 extension TrackerDetailPresentation {
-    @ViewBuilder fileprivate var detail: some View {
-        switch destination {
-        case .noTasks: EmptyTasksView()
-        case .dayOverview: DayOverviewView()
-        case .task(let task): TaskDetails(task: task)
-        case .nothingSelected: NoTaskSelected()
+    /// Each destination fills the detail from its top leading corner, on the window's background.
+    fileprivate var detail: some View {
+        Group {
+            switch destination {
+            case .noTasks: EmptyTasksView()
+            case .dayOverview: DayOverviewView()
+            case .task(let task): TaskDetails(task: task)
+            case .nothingSelected: NoTaskSelected()
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(.background)
     }
 }
 

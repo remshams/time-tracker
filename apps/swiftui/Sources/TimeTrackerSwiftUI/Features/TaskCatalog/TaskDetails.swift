@@ -11,7 +11,6 @@ struct TaskDetails: View {
             Divider()
             WorklogHistorySection(taskID: task.id)
         }
-        .detailPane()
     }
 }
 
@@ -29,14 +28,5 @@ struct NoTaskSelected: View {
             }
         }
         .padding(Spacing.xLarge)
-        .detailPane()
-    }
-}
-
-extension View {
-    /// Fills the detail from its top leading corner, on the window's background.
-    func detailPane() -> some View {
-        frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(.background)
     }
 }

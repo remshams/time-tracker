@@ -13,7 +13,6 @@ struct EmptyTasksView: View {
                 .padding([.horizontal, .top], Spacing.xLarge)
             invitation
         }
-        .detailPane()
     }
 
     private var invitation: some View {
