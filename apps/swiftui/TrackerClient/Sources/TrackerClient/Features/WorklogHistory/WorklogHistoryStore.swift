@@ -12,11 +12,14 @@ import Observation
 public final class WorklogHistoryStore: ChangeGuardedStore {
     public private(set) var worklogs: [WorklogItem] = []
     public private(set) var hasMore = false
-    public private(set) var unavailable = false
     public private(set) var isLoading = false
-    /// The history panel's message. It also shows connection failures, which tell the user why the list may be
-    /// out of date.
+    /// Why the last page request failed.
     public private(set) var error: String?
+    /// Whether the last page request failed, so the panel offers to retry it.
+    public var unavailable: Bool { error != nil }
+    /// The history panel's message: the failed page request, or otherwise the connection failure, which tells the user
+    /// why the list may be out of date.
+    public var shownError: String? { error ?? connection.failure }
     // Only the page requests read the cursor and the requested task, so views don't observe them.
     @ObservationIgnored private(set) var nextCursor: String?
     @ObservationIgnored private var taskID: String?
@@ -92,7 +95,6 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
             setCursor(nil)
         }
         taskID = selectedTaskID
-        set(\.unavailable, false)
         set(\.error, nil)
         set(\.isLoading, selectedTaskID != nil)
     }
@@ -103,7 +105,6 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
 
     func fail(_ failure: Error) {
         set(\.isLoading, false)
-        set(\.unavailable, true)
         set(\.error, failure.localizedDescription)
     }
 
@@ -111,25 +112,14 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         set(\.isLoading, false)
         set(\.worklogs, cursor == nil || page.reset ? page.worklogs : worklogs + page.worklogs)
         setCursor(page.nextCursor)
-        set(\.unavailable, false)
         set(\.error, nil)
     }
 
     /// Takes in a loaded task list. Reloads the history when `historyMayHaveChanged`, which the catalog reports when
     /// the selected task, its latest start or its running worklog changed. When this task list ends a stale connection,
-    /// also reloads the history if its last page request failed, for whatever reason. Otherwise clears a connection
-    /// error, unless a failed page request shows its own error.
+    /// also reloads the history if its last page request failed, for whatever reason.
     func acceptTaskList(historyMayHaveChanged: Bool, connectionWasStale: Bool) {
-        if historyMayHaveChanged || (connectionWasStale && unavailable) {
-            reload()
-        } else if !unavailable {
-            set(\.error, nil)
-        }
-    }
-
-    /// Shows a connection failure in the history panel, which tells the user why the list may be out of date.
-    func showError(_ message: String) {
-        set(\.error, message)
+        if historyMayHaveChanged || (connectionWasStale && unavailable) { reload() }
     }
 
     private func load(taskID: String, cursor: String?) {

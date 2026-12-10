@@ -182,13 +182,21 @@ final class WorklogHistoryStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testAcceptedTaskListClearsAConnectionErrorWithoutReloading() async {
-        let history = makeStore(client: FakeClient()).history
-        history.showError("Tracker unavailable")
-
-        history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: true)
+    func testTheHistoryShowsTheConnectionFailureUnlessAPageRequestFailedAndAcceptsATaskListWithoutReloading() async {
+        let (history, _, connection) = makeStore(client: FakeClient())
+        connection.recordFailure(BridgeFailure(message: "Tracker unavailable", kind: "unavailable"))
 
         XCTAssertNil(history.error)
+        XCTAssertFalse(history.unavailable, "Only a failed page request offers to retry the history.")
+        XCTAssertEqual(history.shownError, "Tracker unavailable")
+        history.fail(BridgeFailure(message: "History unavailable"))
+        XCTAssertEqual(history.shownError, "History unavailable", "The page request's own error comes first.")
+
+        history.accept(emptyPage, cursor: nil)
+        connection.acceptTaskList()
+        history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: true)
+
+        XCTAssertNil(history.shownError)
         // A reload would mark the history as loading before it sends the request.
         XCTAssertFalse(history.isLoading)
     }

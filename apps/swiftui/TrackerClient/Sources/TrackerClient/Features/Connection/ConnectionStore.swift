@@ -14,6 +14,10 @@ public final class ConnectionStore: ChangeGuardedStore {
     public private(set) var changing = false
     public private(set) var stale = true
     public private(set) var confirmed = false
+    /// Why the tracker can't be reached, from the last read that failed because it is unavailable or speaks another
+    /// protocol. Panels such as the history and the day overview show it when they have no error of their own. The next
+    /// task list clears it. Unlike `message`, a rejected connection change doesn't replace it.
+    public private(set) var failure: String?
     // Only polling and refresh read these.
     @ObservationIgnored private(set) var failures = 0
     @ObservationIgnored private(set) var protocolBlocked = false
@@ -65,6 +69,7 @@ public final class ConnectionStore: ChangeGuardedStore {
         protocolBlocked = false
         set(\.statusText, settings.mode == .local ? "Local database" : "Connected")
         set(\.message, nil)
+        set(\.failure, nil)
     }
 
     func recordFailure(_ failure: Error) {
@@ -73,6 +78,7 @@ public final class ConnectionStore: ChangeGuardedStore {
         protocolBlocked = (failure as? BridgeFailure)?.kind == "protocol"
         set(\.statusText, protocolBlocked ? "Incompatible server" : "Unavailable")
         set(\.message, failure.localizedDescription)
+        set(\.failure, failure.localizedDescription)
     }
 
     /// Whether a read failure marks the connection as failed: the tracker is unavailable or speaks another
