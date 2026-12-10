@@ -18,19 +18,16 @@ public final class WorklogDeletionStore {
     private let client: any TrackerClient
     private let connection: ConnectionStore
     private let catalog: TaskCatalogStore
-    private let history: WorklogHistoryStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor () async -> Void
 
     init(
         client: any TrackerClient, connection: ConnectionStore, catalog: TaskCatalogStore,
-        history: WorklogHistoryStore, gate: PresentationGate,
-        reloadAfterWrite: @escaping @MainActor () async -> Void
+        gate: PresentationGate, reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
         self.connection = connection
         self.catalog = catalog
-        self.history = history
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
     }
@@ -39,13 +36,7 @@ public final class WorklogDeletionStore {
 
     public var canSubmit: Bool { isPresented && !isSubmitting }
 
-    /// Opens a worklog from the shown history.
-    public func open(worklogID: String) {
-        guard let worklog = history.worklogs.first(where: { $0.id == worklogID }) else { return }
-        open(worklog: worklog)
-    }
-
-    /// Opens `worklog` with the times the deletion expects, such as a worklog the day overview shows.
+    /// Opens `worklog` with the times the deletion expects, as the history or the day overview shows it.
     public func open(worklog: WorklogItem) {
         // Running worklogs cannot be deleted. Stop the timer first.
         guard canOpen, worklog.end != nil else { return }

@@ -199,7 +199,7 @@ uses = []
 uses = []
 
 [targets.TrackerClient.nodes."Features/TaskRename"]
-uses = ["Features/Connection", "Features/TaskCatalog", "Features/TaskEditing"]
+uses = ["Features/Connection", "Features/TaskEditing"]
 
 [targets.TrackerClient.nodes."Features/Tracking"]
 uses = ["Features/Connection", "Features/TaskCatalog"]
@@ -208,15 +208,10 @@ uses = ["Features/Connection", "Features/TaskCatalog"]
 uses = ["Features/Tracking"]
 
 [targets.TrackerClient.nodes."Features/WorklogCorrection"]
-uses = [
-    "Features/Connection",
-    "Features/TaskCatalog",
-    "Features/Tracking",
-    "Features/WorklogHistory",
-]
+uses = ["Features/Connection", "Features/TaskCatalog"]
 
 [targets.TrackerClient.nodes."Features/WorklogDeletion"]
-uses = ["Features/Connection", "Features/TaskCatalog", "Features/WorklogHistory"]
+uses = ["Features/Connection", "Features/TaskCatalog"]
 
 [targets.TrackerClient.nodes."Features/WorklogHistory"]
 uses = [
@@ -227,21 +222,10 @@ uses = [
 ]
 
 [targets.TrackerClient.nodes."Features/WorklogMove"]
-uses = [
-    "Features/Connection",
-    "Features/TaskCatalog",
-    "Features/Tracking",
-    "Features/WorklogHistory",
-]
+uses = ["Features/Connection", "Features/TaskCatalog"]
 
 [targets.TrackerClient.nodes."Features/WorklogSplit"]
-uses = [
-    "Features/Connection",
-    "Features/TaskCatalog",
-    "Features/Tracking",
-    "Features/WorklogHistory",
-    "Features/WorklogMove",
-]
+uses = ["Features/Connection", "Features/TaskCatalog", "Features/WorklogMove"]
 
 [targets.TrackerClient.nodes."Shared"]
 uses = []

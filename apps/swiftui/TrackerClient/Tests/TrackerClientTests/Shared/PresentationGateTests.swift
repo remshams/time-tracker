@@ -110,7 +110,7 @@ final class PresentationGateTests: XCTestCase {
                 open: { features.taskCreation.open() }, cancel: { features.taskCreation.cancel() }),
             Dialog(
                 name: "Task rename", canOpen: { features.taskRename.canOpen },
-                open: { features.taskRename.open(taskID: firstTask.id) }, cancel: { features.taskRename.cancel() }),
+                open: { features.taskRename.open(task: firstTask) }, cancel: { features.taskRename.cancel() }),
             // Unarchiving shows no dialog, but it is blocked like one.
             Dialog(
                 name: "Task archive",
@@ -118,22 +118,22 @@ final class PresentationGateTests: XCTestCase {
                     features.taskArchiving.canArchive(taskID: firstTask.id)
                         && features.taskArchiving.canUnarchive(taskID: archivedTask.id)
                 },
-                open: { features.taskArchiving.openArchive(taskID: firstTask.id) },
+                open: { features.taskArchiving.openArchive(task: firstTask) },
                 cancel: { features.taskArchiving.cancel() }),
             Dialog(
                 name: "Bulk archive", canOpen: { features.bulkTaskArchiving.canOpen },
                 open: { features.bulkTaskArchiving.open() }, cancel: { features.bulkTaskArchiving.cancel() }),
             Dialog(
                 name: "Worklog correction", canOpen: { features.worklogCorrection.canOpen },
-                open: { features.worklogCorrection.open(worklogID: oldWorklog.id) },
+                open: { features.worklogCorrection.open(worklog: oldWorklog) },
                 cancel: { features.worklogCorrection.cancel() }),
             Dialog(
                 name: "Worklog move", canOpen: { features.worklogMove.canOpen },
-                open: { features.worklogMove.open(worklogID: oldWorklog.id) },
+                open: { features.worklogMove.open(worklog: oldWorklog) },
                 cancel: { features.worklogMove.cancel() }),
             Dialog(
                 name: "Worklog deletion", canOpen: { features.worklogDeletion.canOpen },
-                open: { features.worklogDeletion.open(worklogID: oldWorklog.id) },
+                open: { features.worklogDeletion.open(worklog: oldWorklog) },
                 cancel: { features.worklogDeletion.cancel() }),
         ]
     }

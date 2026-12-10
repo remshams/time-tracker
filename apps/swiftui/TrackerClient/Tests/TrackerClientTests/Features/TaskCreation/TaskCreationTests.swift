@@ -294,7 +294,7 @@ final class TaskCreationTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Renamed task")
         fixture.taskRename.submit()
         let rename = try await fixture.client.next()

@@ -21,7 +21,7 @@ final class WorklogMoveTests: XCTestCase {
             page.succeed(HistoryPage(worklogs: [log], nextCursor: "older", reset: false))
             try await fixture.settled()
         }
-        fixture.worklogMove.open(worklogID: log.id)
+        fixture.worklogMove.open(worklog: log)
         XCTAssertEqual(fixture.worklogMove.sourceTaskName, firstTask.name)
         XCTAssertTrue(fixture.worklogMove.isSearching)
         let search = try await fixture.client.next()
@@ -217,7 +217,7 @@ final class WorklogMoveTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
-        fixture.worklogMove.open(worklogID: activeWorklog.id)
+        fixture.worklogMove.open(worklog: activeWorklog)
         let opening = try await fixture.client.next()
         XCTAssertEqual(opening.operation, .candidates(source: firstTask.id, query: ""))
         fixture.worklogMove.setQuery("latest")
@@ -269,7 +269,7 @@ final class WorklogMoveTests: XCTestCase {
         fixture.sync.refresh()
         let poll = try await fixture.client.next()
         XCTAssertTrue(fixture.worklogMove.canOpen)
-        fixture.worklogMove.open(worklogID: activeWorklog.id)
+        fixture.worklogMove.open(worklog: activeWorklog)
         let search = try await fixture.client.next()
         XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: ""))
         XCTAssertEqual(fixture.client.maximumOutstandingRequests, 2)
@@ -423,7 +423,7 @@ final class WorklogMoveTests: XCTestCase {
         XCTAssertTrue(fixture.trackingAvailability.canStop)
         XCTAssertFalse(fixture.worklogCorrection.canOpen)
         XCTAssertFalse(fixture.worklogDeletion.canOpen)
-        fixture.worklogCorrection.open(worklogID: precise.id)
+        fixture.worklogCorrection.open(worklog: precise)
         XCTAssertFalse(fixture.worklogCorrection.isPresented)
 
         let moved = WorklogItem(id: log.id, taskId: secondTask.id, start: log.start, end: nil)
@@ -434,7 +434,7 @@ final class WorklogMoveTests: XCTestCase {
         XCTAssertEqual(fixture.features.tracking.active, moved)
         XCTAssertEqual(moves(fixture), 1)
         XCTAssertTrue(fixture.worklogCorrection.canOpen)
-        fixture.worklogCorrection.open(worklogID: precise.id)
+        fixture.worklogCorrection.open(worklog: precise)
         XCTAssertTrue(fixture.worklogCorrection.isPresented)
     }
 
@@ -450,8 +450,8 @@ final class WorklogMoveTests: XCTestCase {
         fixture.worklogMove.select(taskID: third.id)
         let operations = fixture.client.operations.count
 
-        fixture.worklogMove.open(worklogID: log.id)
-        fixture.worklogMove.open(worklogID: oldWorklog.id)
+        fixture.worklogMove.open(worklog: log)
+        fixture.worklogMove.open(worklog: oldWorklog)
 
         XCTAssertEqual(fixture.client.operations.count, operations)
         XCTAssertEqual(fixture.worklogMove.original, log)
@@ -521,7 +521,7 @@ final class WorklogMoveTests: XCTestCase {
         XCTAssertEqual(fixture.worklogMove.query, "second")
         XCTAssertEqual(fixture.client.operations.count, operations)
 
-        fixture.worklogMove.open(worklogID: log.id)
+        fixture.worklogMove.open(worklog: log)
 
         XCTAssertTrue(fixture.worklogMove.isPresented)
         XCTAssertEqual(fixture.worklogMove.query, "")
@@ -533,18 +533,14 @@ final class WorklogMoveTests: XCTestCase {
     }
 
     @MainActor
-    func testUnconfirmedConnectionAndUnknownWorklogKeepTheDialogClosed() async throws {
+    func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         XCTAssertFalse(fixture.worklogMove.canOpen)
-        fixture.worklogMove.open(worklogID: activeWorklog.id)
+        fixture.worklogMove.open(worklog: activeWorklog)
         XCTAssertFalse(fixture.worklogMove.isPresented)
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
         XCTAssertTrue(fixture.worklogMove.canOpen)
-        let operations = fixture.client.operations.count
-        fixture.worklogMove.open(worklogID: "missing")
-        XCTAssertFalse(fixture.worklogMove.isPresented)
-        XCTAssertEqual(fixture.client.operations.count, operations)
     }
 
     @MainActor
@@ -553,7 +549,7 @@ final class WorklogMoveTests: XCTestCase {
         defer { fixture.cleanup() }
         let running = WorklogItem(id: "running", taskId: "gone", start: activeWorklog.start, end: nil)
         try await fixture.start(TaskListResources(tasks: [firstTask], active: running))
-        fixture.worklogMove.open(worklogID: running.id)
+        fixture.worklogMove.open(worklog: running)
         XCTAssertEqual(fixture.worklogMove.sourceTaskName, "Unknown task")
         let search = try await fixture.client.next()
         XCTAssertEqual(search.operation, .candidates(source: "gone", query: ""))
@@ -720,14 +716,14 @@ final class WorklogMoveTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
-        fixture.worklogMove.open(worklogID: activeWorklog.id)
+        fixture.worklogMove.open(worklog: activeWorklog)
         let opening = try await fixture.client.next()
         fixture.worklogMove.cancel()
         opening.candidates([candidate])
         await deliverDroppedReply()
         XCTAssertFalse(fixture.worklogMove.isPresented)
         XCTAssertEqual(fixture.worklogMove.candidates, [])
-        fixture.worklogMove.open(worklogID: activeWorklog.id)
+        fixture.worklogMove.open(worklog: activeWorklog)
         let search = try await fixture.client.next()
         XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: ""))
         try await loadCandidates(fixture, search)
@@ -739,10 +735,10 @@ final class WorklogMoveTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
-        fixture.worklogMove.open(worklogID: activeWorklog.id)
+        fixture.worklogMove.open(worklog: activeWorklog)
         let first = try await fixture.client.next()
         fixture.worklogMove.cancel()
-        fixture.worklogMove.open(worklogID: activeWorklog.id)
+        fixture.worklogMove.open(worklog: activeWorklog)
         let second = try await fixture.client.next()
 
         first.candidates([WorklogMoveCandidate(id: "obsolete", name: "Obsolete")])
@@ -760,7 +756,7 @@ final class WorklogMoveTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
-        fixture.worklogMove.open(worklogID: activeWorklog.id)
+        fixture.worklogMove.open(worklog: activeWorklog)
         let opening = try await fixture.client.next()
         fixture.worklogMove.cancel()
         opening.fail(BridgeFailure(message: "Late failure"))

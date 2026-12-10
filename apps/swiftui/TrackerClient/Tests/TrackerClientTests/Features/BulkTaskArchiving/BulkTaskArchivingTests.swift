@@ -462,7 +462,7 @@ final class BulkTaskArchivingTests: XCTestCase {
         XCTAssertFalse(fixture.taskArchiving.canUnarchive(taskID: archivedTask.id))
         XCTAssertTrue(fixture.trackingAvailability.canStart(taskID: secondTask.id))
         XCTAssertTrue(fixture.trackingAvailability.canStop)
-        fixture.taskArchiving.openArchive(taskID: secondTask.id)
+        fixture.taskArchiving.openArchive(task: secondTask)
         XCTAssertFalse(fixture.taskArchiving.isPresented)
         XCTAssertTrue(fixture.bulkTaskArchiving.isPresented)
 
@@ -687,7 +687,7 @@ final class BulkTaskArchivingTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
-        fixture.worklogCorrection.open(worklogID: activeWorklog.id)
+        fixture.worklogCorrection.open(worklog: activeWorklog)
         XCTAssertTrue(fixture.worklogCorrection.isPresented)
         XCTAssertFalse(fixture.bulkTaskArchiving.canOpen)
         let requests = fixture.client.operations.count

@@ -19,7 +19,7 @@ final class WorklogDeletionTests: XCTestCase {
         let page = try await fixture.client.next()
         page.succeed(HistoryPage(worklogs: rows ?? [precise, oldWorklog], nextCursor: "older", reset: false))
         try await fixture.settled()
-        fixture.worklogDeletion.open(worklogID: precise.id)
+        fixture.worklogDeletion.open(worklog: precise)
     }
 
     @MainActor
@@ -61,7 +61,7 @@ final class WorklogDeletionTests: XCTestCase {
     // MARK: - Opening and gates
 
     @MainActor
-    func testOpeningShowsTheCompletedWorklogAndIgnoresRunningOrUnknownEntries() async throws {
+    func testOpeningShowsTheCompletedWorklogAndIgnoresTheRunningOne() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let running = TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog)
@@ -71,12 +71,10 @@ final class WorklogDeletionTests: XCTestCase {
         page.succeed(HistoryPage(worklogs: [activeWorklog, oldWorklog], nextCursor: nil, reset: false))
         try await fixture.settled()
 
-        fixture.worklogDeletion.open(worklogID: activeWorklog.id)
-        XCTAssertFalse(fixture.worklogDeletion.isPresented)
-        fixture.worklogDeletion.open(worklogID: "missing")
+        fixture.worklogDeletion.open(worklog: activeWorklog)
         XCTAssertFalse(fixture.worklogDeletion.isPresented)
 
-        fixture.worklogDeletion.open(worklogID: oldWorklog.id)
+        fixture.worklogDeletion.open(worklog: oldWorklog)
         XCTAssertTrue(fixture.worklogDeletion.isPresented)
         XCTAssertEqual(fixture.worklogDeletion.original, oldWorklog)
         XCTAssertEqual(fixture.worklogDeletion.taskName, firstTask.name)
@@ -92,15 +90,15 @@ final class WorklogDeletionTests: XCTestCase {
         try await open(fixture)
         fixture.worklogDeletion.cancel()
 
-        fixture.worklogCorrection.open(worklogID: precise.id)
+        fixture.worklogCorrection.open(worklog: precise)
         XCTAssertTrue(fixture.worklogCorrection.isPresented)
         XCTAssertFalse(fixture.worklogDeletion.canOpen)
-        fixture.worklogDeletion.open(worklogID: oldWorklog.id)
+        fixture.worklogDeletion.open(worklog: oldWorklog)
         XCTAssertFalse(fixture.worklogDeletion.isPresented)
         XCTAssertEqual(fixture.worklogDeletion.original, precise)
 
         fixture.worklogCorrection.cancel()
-        fixture.worklogDeletion.open(worklogID: oldWorklog.id)
+        fixture.worklogDeletion.open(worklog: oldWorklog)
         XCTAssertTrue(fixture.worklogDeletion.isPresented)
         XCTAssertEqual(fixture.worklogDeletion.original, oldWorklog)
     }
@@ -193,7 +191,7 @@ final class WorklogDeletionTests: XCTestCase {
         try await fixture.settled()
         fixture.sync.refresh()
         let poll = try await fixture.client.next()
-        fixture.worklogDeletion.open(worklogID: precise.id)
+        fixture.worklogDeletion.open(worklog: precise)
 
         fixture.worklogDeletion.submit()
 
@@ -245,7 +243,7 @@ final class WorklogDeletionTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await open(fixture)
-        fixture.worklogDeletion.open(worklogID: oldWorklog.id)
+        fixture.worklogDeletion.open(worklog: oldWorklog)
         XCTAssertEqual(fixture.worklogDeletion.original, precise)
         XCTAssertEqual(fixture.worklogDeletion.taskName, firstTask.name)
         XCTAssertTrue(fixture.worklogDeletion.canSubmit)
@@ -418,7 +416,7 @@ final class WorklogDeletionTests: XCTestCase {
         fixture.worklogDeletion.submit()
         XCTAssertFalse(fixture.worklogDeletion.isSubmitting)
 
-        fixture.worklogDeletion.open(worklogID: otherTaskWorklog.id)
+        fixture.worklogDeletion.open(worklog: otherTaskWorklog)
 
         XCTAssertTrue(fixture.worklogDeletion.isPresented)
         XCTAssertEqual(fixture.worklogDeletion.original, otherTaskWorklog)
@@ -460,26 +458,20 @@ final class WorklogDeletionTests: XCTestCase {
         page.succeed(HistoryPage(worklogs: [orphan], nextCursor: nil, reset: false))
         try await fixture.settled()
 
-        fixture.worklogDeletion.open(worklogID: orphan.id)
+        fixture.worklogDeletion.open(worklog: orphan)
 
         XCTAssertEqual(fixture.worklogDeletion.original, orphan)
         XCTAssertEqual(fixture.worklogDeletion.taskName, "Unknown task")
     }
 
     @MainActor
-    func testUnconfirmedConnectionKeepsTheDialogClosedEvenWithALoadedWorklog() async throws {
-        let client = FakeClient()
-        let connection = ConnectionStore(settings: .local)
-        let catalog = TaskCatalogStore()
-        let history = WorklogHistoryStore(
-            client: client, rules: FakeWorklogRules(), clock: FakeClock(), catalog: catalog, connection: connection)
-        history.accept(HistoryPage(worklogs: [oldWorklog], nextCursor: nil, reset: false), cursor: nil)
+    func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let deletion = WorklogDeletionStore(
-            client: client, connection: connection, catalog: catalog, history: history, gate: PresentationGate(),
-            reloadAfterWrite: {})
+            client: FakeClient(), connection: ConnectionStore(settings: .local), catalog: TaskCatalogStore(),
+            gate: PresentationGate(), reloadAfterWrite: {})
         XCTAssertFalse(deletion.canOpen)
 
-        deletion.open(worklogID: oldWorklog.id)
+        deletion.open(worklog: oldWorklog)
 
         XCTAssertFalse(deletion.isPresented)
         XCTAssertNil(deletion.original)
@@ -523,14 +515,14 @@ final class WorklogDeletionTests: XCTestCase {
         XCTAssertFalse(sheet.consume())
 
         // Another dialog changes only whether this one can open.
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         XCTAssertTrue(sheet.consume())
         fixture.taskRename.setName("Draft")
         XCTAssertFalse(sheet.consume())
         fixture.taskRename.cancel()
         XCTAssertTrue(sheet.consume())
 
-        fixture.worklogDeletion.open(worklogID: oldWorklog.id)
+        fixture.worklogDeletion.open(worklog: oldWorklog)
         XCTAssertTrue(sheet.consume())
         XCTAssertEqual(fixture.worklogDeletion.original, oldWorklog)
     }

@@ -44,7 +44,7 @@ final class TaskNameEditingPolicyTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        fixture.taskRename.open(taskID: firstTask.id)
+        fixture.taskRename.open(task: firstTask)
         let rawName = " \u{200b}Renamed task\u{200b}\u{00a0}"
         fixture.taskRename.setName(rawName)
         fixture.taskRename.submit()
