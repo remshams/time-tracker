@@ -33,6 +33,7 @@ This record replaces these clauses:
 - [ADR 0037](0037-let-daily-totals-load-and-roll-over-in-their-store.md), "Decision", as amended by ADR 0039: "The store hands back the list, read failures and the refresh". The store hands back the list and the refresh, and records read failures on `ConnectionStore`.
 - [ADR 0038](0038-move-the-remaining-feature-rules-out-of-tracker-sync.md), "Connection recovery rule", as amended by ADR 0039: "`TrackerSync` records the failure and schedules polling." `ConnectionStore` records the failure and schedules polling through the closure that `TrackerFeatures` points at `TrackerSync`.
 - ADR 0038, "What stays in TrackerSync": "`TrackerSync` keeps … recording connection failures". `TrackerSync` reports failed task lists to `ConnectionStore`, which records them and the read failures.
+- ADR 0038, "Showing a created task", and its clause on ADR 0035 under "Superseded clauses": "the catalog's existing `reloadHistory` closure". The catalog reports each tab or selection change through one `selectionChanged` closure, which `TrackerFeatures` points at the history reload and the day overview. The same change dropped the catalog's second closure for the overview, so this record names the clause that still mentions the old one.
 
 ## Consequences
 
