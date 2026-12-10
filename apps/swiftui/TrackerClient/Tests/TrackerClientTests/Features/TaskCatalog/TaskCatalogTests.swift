@@ -151,42 +151,42 @@ final class TaskCatalogTests: XCTestCase {
     }
 
     @MainActor
-    func testUserTabAndSelectionChangesReloadTheHistoryOnlyWhenTheyChangeSomething() async {
+    func testUserTabAndSelectionChangesAreReportedOnlyWhenTheyChangeSomething() async {
         let state = TaskCatalogStore()
-        let reloads = HistoryReloads()
-        state.reloadHistory = { reloads.count += 1 }
+        let changes = SelectionChanges()
+        state.selectionChanged = { changes.count += 1 }
         XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
 
         state.select(firstTask.id)
         state.select(nil)
         state.select(archivedTask.id)
         state.changeTab(.active)
-        XCTAssertEqual(reloads.count, 0)
+        XCTAssertEqual(changes.count, 0)
         XCTAssertEqual(state.selectedTaskID, firstTask.id)
 
         state.select(secondTask.id)
-        XCTAssertEqual(reloads.count, 1)
+        XCTAssertEqual(changes.count, 1)
         XCTAssertEqual(state.selectedTaskID, secondTask.id)
         state.changeTab(.archived)
-        XCTAssertEqual(reloads.count, 2)
+        XCTAssertEqual(changes.count, 2)
         XCTAssertEqual(state.tab, .archived)
         XCTAssertEqual(state.selectedTaskID, archivedTask.id)
     }
 
     @MainActor
-    func testShowingACreatedTaskReloadsTheHistoryOnlyWhenTheTabOrSelectionChanges() async {
+    func testShowingACreatedTaskIsReportedOnlyWhenTheTabOrSelectionChanges() async {
         let state = TaskCatalogStore()
-        let reloads = HistoryReloads()
-        state.reloadHistory = { reloads.count += 1 }
+        let changes = SelectionChanges()
+        state.selectionChanged = { changes.count += 1 }
         XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
 
         state.showTask(firstTask)
-        XCTAssertEqual(reloads.count, 0)
+        XCTAssertEqual(changes.count, 0)
         XCTAssertEqual(state.tab, .active)
         XCTAssertEqual(state.selectedTaskID, firstTask.id)
 
         state.showTask(secondTask)
-        XCTAssertEqual(reloads.count, 1, "A new selection in the same tab reloads the history.")
+        XCTAssertEqual(changes.count, 1, "A new selection in the same tab is reported.")
         XCTAssertEqual(state.tab, .active)
         XCTAssertEqual(state.selectedTaskID, secondTask.id)
     }
@@ -194,19 +194,19 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testShowingACreatedTaskTakesItsTabFromTheCatalogAndOtherwiseFromTheCreatedTask() async {
         let state = TaskCatalogStore()
-        let reloads = HistoryReloads()
-        state.reloadHistory = { reloads.count += 1 }
+        let changes = SelectionChanges()
+        state.selectionChanged = { changes.count += 1 }
         XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
         let outdated = TaskItem(id: archivedTask.id, name: archivedTask.name, archived: false, latestStart: nil)
 
         state.showTask(outdated)
-        XCTAssertEqual(reloads.count, 1)
+        XCTAssertEqual(changes.count, 1)
         XCTAssertEqual(state.tab, .archived, "The catalog's copy of the task decides the tab.")
         XCTAssertEqual(state.selectedTaskID, archivedTask.id)
 
         let missing = TaskItem(id: "missing-task", name: "Missing task", archived: false, latestStart: nil)
         state.showTask(missing)
-        XCTAssertEqual(reloads.count, 2)
+        XCTAssertEqual(changes.count, 2)
         XCTAssertEqual(state.tab, .active, "Without a catalog copy, the created task decides the tab.")
         XCTAssertEqual(state.selectedTaskID, firstTask.id, "The tab restores its remembered selection.")
     }
@@ -214,17 +214,17 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testShowingATaskByIDSwitchesToItsTabAndIgnoresUnknownTasks() async {
         let state = TaskCatalogStore()
-        let reloads = HistoryReloads()
-        state.reloadHistory = { reloads.count += 1 }
+        let changes = SelectionChanges()
+        state.selectionChanged = { changes.count += 1 }
         XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
 
         state.showTask(id: "missing-task")
-        XCTAssertEqual(reloads.count, 0, "A task the catalog doesn't hold changes nothing.")
+        XCTAssertEqual(changes.count, 0, "A task the catalog doesn't hold changes nothing.")
         XCTAssertEqual(state.tab, .active)
         XCTAssertEqual(state.selectedTaskID, firstTask.id)
 
         state.showTask(id: archivedTask.id)
-        XCTAssertEqual(reloads.count, 1)
+        XCTAssertEqual(changes.count, 1)
         XCTAssertEqual(state.tab, .archived)
         XCTAssertEqual(state.selectedTaskID, archivedTask.id)
     }
@@ -387,8 +387,8 @@ final class TaskCatalogTests: XCTestCase {
     func testChangingTheOrderSortsTheTasksKeepsTheSelectionAndSavesTheOrderOnce() async {
         let saved = MemoryTaskOrder(.name)
         let state = TaskCatalogStore(orderRepository: saved)
-        let reloads = HistoryReloads()
-        state.reloadHistory = { reloads.count += 1 }
+        let changes = SelectionChanges()
+        state.selectionChanged = { changes.count += 1 }
         let older = TaskItem(id: "task-older", name: "Older", archived: false, latestStart: "2024-12-30T09:00:00.000Z")
         let newer = TaskItem(id: "task-newer", name: "Newer", archived: false, latestStart: "2024-12-31T09:00:00.000Z")
         let unlogged = TaskItem(id: "task-unlogged", name: "Another", archived: false, latestStart: nil)
@@ -405,7 +405,7 @@ final class TaskCatalogTests: XCTestCase {
         XCTAssertEqual(state.selectedTask, older)
         state.setTaskOrder(.oldestFirst)
         XCTAssertEqual(saved.writes, [.oldestFirst])
-        XCTAssertEqual(reloads.count, 0)
+        XCTAssertEqual(changes.count, 0)
 
         XCTAssertFalse(state.acceptTaskList([unlogged, newer, older], previousActive: nil, active: nil))
         XCTAssertEqual(state.visibleTasks, [older, newer, unlogged])
@@ -434,6 +434,6 @@ private final class CatalogProbes {
 
 /// Counts the history reloads a catalog asked for.
 @MainActor
-private final class HistoryReloads {
+private final class SelectionChanges {
     var count = 0
 }
