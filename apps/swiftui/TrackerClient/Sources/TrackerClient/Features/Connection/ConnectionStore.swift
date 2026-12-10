@@ -4,9 +4,9 @@ import Observation
 /// Holds the connection settings and status for the whole app.
 ///
 /// Views read the public properties, connect to other settings and retry a failed connection; `TrackerSync` writes the
-/// properties too. The stores that read in the background, such as the history and the day overview, record their read
-/// failures here (ADR 0053). Each property is assigned only when its value changes, so an unchanged poll redraws no connection
-/// reader.
+/// properties too. The stores that read in the background, such as the history and the day overview, record their
+/// read failures here (ADR 0053). Each property is assigned only when its value changes, so an unchanged poll redraws
+/// no connection reader.
 @Observable
 public final class ConnectionStore: ChangeGuardedStore {
     public private(set) var settings: ConnectionSettings
