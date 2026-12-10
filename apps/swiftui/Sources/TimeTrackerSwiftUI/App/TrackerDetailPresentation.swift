@@ -2,7 +2,7 @@ import SwiftUI
 import TrackerClient
 
 struct TrackerDetailPresentation: View {
-    @Environment(TaskCatalogStore.self) private var catalog
+    let destination: DetailDestination
     @Environment(TrackingStore.self) private var tracking
     @Environment(TaskCreationStore.self) private var taskCreation
     @Environment(TaskRenameStore.self) private var taskRename
@@ -82,13 +82,12 @@ struct TrackerDetailPresentation: View {
 }
 
 extension TrackerDetailPresentation {
-    /// The day overview while it is selected, or the selected task. Without tasks, the empty state invites the user to
-    /// create one either way.
     @ViewBuilder fileprivate var detail: some View {
-        if catalog.showsDayOverview && !catalog.isConfirmedEmpty {
-            DayOverviewView()
-        } else {
-            TaskDetails()
+        switch destination {
+        case .noTasks: EmptyTasksView()
+        case .dayOverview: DayOverviewView()
+        case .task(let task): TaskDetails(task: task)
+        case .nothingSelected: NoTaskSelected()
         }
     }
 }

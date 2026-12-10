@@ -1,35 +1,42 @@
 import SwiftUI
 import TrackerClient
 
-/// The selected task's header and worklogs. Without a selection it shows "Select a task", or the empty state once the
-/// tracker confirmed it has no tasks. While the first task list loads, it shows neither.
+/// The selected task's header and worklogs.
 struct TaskDetails: View {
-    @Environment(TaskCatalogStore.self) private var catalog
+    let task: TaskItem
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let task = catalog.selectedTask {
-                TaskHeader(task: task)
-                Divider()
-                WorklogHistorySection(taskID: task.id)
-            } else if catalog.isConfirmedEmpty {
-                // A later failed load keeps the empty list, so its error shows above the invitation.
-                WorklogHistoryError()
-                    .padding([.horizontal, .top], Spacing.xLarge)
-                EmptyTasksView()
-            } else {
-                VStack(alignment: .leading, spacing: Spacing.large) {
-                    WorklogHistoryError()
-                    if catalog.loaded {
-                        Label("Select a task", systemImage: "checklist")
-                            .font(TextRole.placeholder)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(Spacing.xLarge)
+            TaskHeader(task: task)
+            Divider()
+            WorklogHistorySection(taskID: task.id)
+        }
+        .detailPane()
+    }
+}
+
+/// The detail while no task is selected: "Select a task" once the task list arrived, and nothing while it loads.
+struct NoTaskSelected: View {
+    @Environment(TaskCatalogStore.self) private var catalog
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.large) {
+            WorklogHistoryError()
+            if catalog.loaded {
+                Label("Select a task", systemImage: "checklist")
+                    .font(TextRole.placeholder)
+                    .foregroundStyle(.secondary)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.background)
+        .padding(Spacing.xLarge)
+        .detailPane()
+    }
+}
+
+extension View {
+    /// Fills the detail from its top leading corner, on the window's background.
+    func detailPane() -> some View {
+        frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(.background)
     }
 }

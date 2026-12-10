@@ -7,6 +7,16 @@ struct EmptyTasksView: View {
     @Environment(PresentationGate.self) private var gate
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // A later failed load keeps the empty list, so its error shows above the invitation.
+            WorklogHistoryError()
+                .padding([.horizontal, .top], Spacing.xLarge)
+            invitation
+        }
+        .detailPane()
+    }
+
+    private var invitation: some View {
         VStack(spacing: Spacing.medium) {
             Image(systemName: "timer")
                 .font(TextRole.display)
