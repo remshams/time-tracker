@@ -25,6 +25,7 @@ TRACKING_PILL = "Features/Tracking/TrackingPill.swift"
 CATALOG = "Features/TaskCatalog/TaskCatalogStore.swift"
 TASK_ORDER = "Features/TaskCatalog/TaskOrder.swift"
 LAST_TRACKED = "Features/TaskCatalog/LastTracked.swift"
+DETAIL_DESTINATION = "Features/TaskCatalog/DetailDestination.swift"
 HISTORY = "Features/WorklogHistory/WorklogHistoryStore.swift"
 SPLIT_DURATION = "Features/WorklogSplit/WorklogSplitDuration.swift"
 WORKLOG_DAYS = "Features/WorklogHistory/WorklogDays.swift"
@@ -148,6 +149,7 @@ TEST_PRODUCTION = {
         FEATURES, SYNC, TRACKING_AVAILABILITY, ARCHIVING, CATALOG, TRACKING, HISTORY, CREATION, RENAME, CORRECTION,
         MOVE, CONNECTION, DELETION, BULK_ARCHIVING,
     ],
+    "Features/TaskCatalog/DetailDestinationTests.swift": [DETAIL_DESTINATION, CATALOG],
     "Features/TaskCatalog/LastTrackedTests.swift": [LAST_TRACKED, TIME_FORMATTING],
     "Features/TaskCatalog/TaskCatalogSelectionTests.swift": [CATALOG],
     "Features/TaskCatalog/TaskCatalogTests.swift": [CATALOG, TASK_ORDER],
