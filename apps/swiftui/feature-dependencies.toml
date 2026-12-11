@@ -148,7 +148,7 @@ uses = [
 uses = []
 
 [targets.TrackerClient.nodes."Features/BulkTaskArchiving"]
-uses = ["Features/Presentation"]
+uses = ["Features/Connection", "Features/Presentation"]
 
 [targets.TrackerClient.nodes."Features/Connection"]
 uses = []
