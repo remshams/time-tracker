@@ -177,10 +177,12 @@ class SwiftStyleTests(unittest.TestCase):
                          ["CatalogStore.swift:2: public var isShown: Bool? {"])
 
     def test_owned_state_check_finds_observers_after_comments_and_blank_lines(self):
-        store = ("final class CatalogStore {\n    public var isShown: Bool? {\n\n        // Redraws the pane.\n"
-                 "        didSet { update() }\n    }\n}")
-        self.assertEqual(self.owned_state_violations({"CatalogStore.swift": store}),
-                         ["CatalogStore.swift:2: public var isShown: Bool? {"])
+        for opening in ("{", "{ // Updates the pane.", "{ /* Updates the pane. */"):
+            store = (f"final class CatalogStore {{\n    public var isShown: Bool? {opening}\n\n"
+                     "        // Redraws the pane.\n        didSet { update() }\n    }\n}")
+            with self.subTest(opening=opening):
+                self.assertEqual(self.owned_state_violations({"CatalogStore.swift": store}),
+                                 [f"CatalogStore.swift:2: public var isShown: Bool? {opening}"])
 
     def test_owned_state_check_covers_a_store_nested_in_a_store_but_no_other_nested_type(self):
         store = ("final class OuterStore {\n    final class InnerStore {\n        var rows = 0\n    }\n"
