@@ -176,6 +176,32 @@ class SwiftStyleTests(unittest.TestCase):
         self.assertEqual(self.owned_state_violations({"CatalogStore.swift": store}),
                          ["CatalogStore.swift:2: public var isShown: Bool? {"])
 
+    def test_owned_state_check_finds_observers_after_comments_and_blank_lines(self):
+        store = ("final class CatalogStore {\n    public var isShown: Bool? {\n\n        // Redraws the pane.\n"
+                 "        didSet { update() }\n    }\n}")
+        self.assertEqual(self.owned_state_violations({"CatalogStore.swift": store}),
+                         ["CatalogStore.swift:2: public var isShown: Bool? {"])
+
+    def test_owned_state_check_covers_a_store_nested_in_a_store_but_no_other_nested_type(self):
+        store = ("final class OuterStore {\n    final class InnerStore {\n        var rows = 0\n    }\n"
+                 "    struct Draft {\n        var title = \"\"\n    }\n    var tasks = 0\n}")
+        self.assertEqual(self.owned_state_violations({"OuterStore.swift": store}),
+                         ["OuterStore.swift:3: var rows = 0", "OuterStore.swift:8: var tasks = 0"])
+
+    def test_owned_state_check_skips_multiline_strings_and_block_comments(self):
+        store = ('final class CatalogStore {\n    let sample = """\n        var rows = 0 {\n        """\n'
+                 "    /* var hidden = 0 {\n       } */\n    var tasks = 0\n}")
+        self.assertEqual(self.owned_state_violations({"CatalogStore.swift": store}),
+                         ["CatalogStore.swift:7: var tasks = 0"])
+
+    def test_code_lines_drop_strings_and_comments_but_keep_the_code_around_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "Sample.swift"
+            path.write_text('let a = "x // y" // note\nlet b = """\n{ text\n""" + c /* d */ + e\n/* f\ng */ let h = 1\n',
+                            encoding="utf-8")
+            self.assertEqual([code for _, _, code in STYLE.code_lines(path)],
+                             ['let a = "" ', "let b = ", "", " + c  + e", "", " let h = 1"])
+
     def test_owned_state_check_needs_a_reason_in_the_exception(self):
         store = "final class CatalogStore {\n    var hook: () -> Void = {} // owned-state-exception:\n}"
         self.assertEqual(self.owned_state_violations({"CatalogStore.swift": store}),
