@@ -468,6 +468,19 @@ REVIEWED_SUPPORT_ADAPTATIONS: tuple = (
         ("Features/DayOverview/DayOverviewTests.swift",),
         ("Features/DayOverview/DayOverviewTests.swift",),
     ),
+    (
+        "The fixture's tracking store builds its presentation gate with an unconfirmed tracker",
+        (
+            (
+                "            catalog: TaskCatalogStore(), gate: PresentationGate(),\n",
+                "            catalog: TaskCatalogStore(), gate: PresentationGate(isTrackerConfirmed: { false }),\n",
+            ),
+        ),
+        None,
+        None,
+        ("Shared/PresentationGateTests.swift",),
+        ("Shared/PresentationGateTests.swift", "Features/Tracking/TrackingStoreTests.swift"),
+    ),
 )
 # Test support with its own assertions selects the production files it asserts.
 SUPPORT_PRODUCTION = {
