@@ -14,11 +14,11 @@ Four package stores send reads that can show the tracker is gone: the history pa
 
 [ADR 0033](0033-report-bulk-archive-preview-failures-through-a-closure.md) gave `BulkTaskArchivingStore` a `recordPreviewFailure` closure that pointed at `TrackerSync.recordReadFailure(_:)`. The history, the overview and today's totals later got the same closure as a late-bound property. All four closures did the same thing: ask `ConnectionStore` whether the failure needs recovery, record it there, and schedule the poll.
 
-Each of these stores already holds `ConnectionStore`.
+The history, the overview and today's totals already hold `ConnectionStore`. `BulkTaskArchivingStore` dropped it when [ADR 0055](0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md) moved dialog availability into `PresentationGate`.
 
 ## Decision
 
-`ConnectionStore.recordReadFailure(_:)` records a read failure. It keeps the check for failures that need recovery and passes those to `ConnectionStore.recordFailure(_:)`. The stores call it directly and no longer take a closure for it.
+`ConnectionStore.recordReadFailure(_:)` records a read failure. It keeps the check for failures that need recovery and passes those to `ConnectionStore.recordFailure(_:)`. The stores call it directly and no longer take a closure for it. `BulkTaskArchivingStore` takes `ConnectionStore` again for this call only; whether a dialog can open still comes from the gate.
 
 `recordFailure(_:)` marks the connection failed, counts the failure and then calls one closure, `schedulePolling`, which `TrackerFeatures` points at `TrackerSync.schedulePolling()`. For a protocol failure it also sets `protocolBlocked`, so `schedulePolling()` cancels the pending poll and schedules none. A failed task list goes through the same method, so `TrackerSync` no longer pairs the two calls itself. The poll is scheduled after the failure counts, as before, so the backoff stays the same.
 
@@ -40,3 +40,4 @@ This record replaces these clauses:
 - The recovery rule and the recorded failure live next to the connection state they change. `TrackerSync` reports failed task lists to `ConnectionStore` and schedules the polls.
 - `ConnectionStore` has one more closure to `TrackerSync`, next to `switchConnection` and `refreshTaskList`, and four closures go away.
 - A new store that reads in the background records its failures through the connection store it already holds.
+- `Features/BulkTaskArchiving` depends on `Features/Connection` again, next to `Features/Presentation`.
