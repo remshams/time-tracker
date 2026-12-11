@@ -150,7 +150,7 @@ def is_assignable_stored_var(code: str, following: str) -> bool:
     brace, equals = declaration.find("{"), declaration.find("=")
     if brace == -1 or (equals != -1 and equals < brace):
         return True
-    return bool(PROPERTY_OBSERVER.match(declaration[brace + 1:] or following))
+    return bool(PROPERTY_OBSERVER.match(declaration[brace + 1:].strip() or following))
 
 
 def tool(name: str, version: str) -> str:
