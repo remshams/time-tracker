@@ -1,9 +1,10 @@
 import SwiftUI
 import TrackerClient
 
-/// What the user can do with one worklog. Each action opens its dialog with the worklog.
-enum WorklogAction {
-    case editTimes
+/// What the user can do with one worklog. Each action opens its dialog with the worklog, and its raw value names it in
+/// accessibility identifiers.
+enum WorklogAction: String {
+    case editTimes = "edit-times"
     case move
     case split
     case delete
@@ -25,20 +26,11 @@ enum WorklogAction {
         case .delete: "trash"
         }
     }
-
-    var identifier: String {
-        switch self {
-        case .editTimes: "edit-times"
-        case .move: "move"
-        case .split: "split"
-        case .delete: "delete"
-        }
-    }
 }
 
-/// The actions of one worklog as buttons, with a divider before Delete. The task
-/// history's row menu, the day overview's inspectors and a block's menu draw them with their own labels. The dialogs
-/// get the whole worklog with its uncut times, which their writes expect.
+/// The actions of one worklog as buttons, with a divider before Delete. The task history's row menu, the day overview's
+/// inspectors and a block's menu draw them with their own labels. The dialogs get the whole worklog with its uncut
+/// times, which their writes expect.
 struct WorklogActions<ActionLabel: View>: View {
     let worklog: WorklogItem
     let identifierPrefix: String
@@ -66,7 +58,7 @@ struct WorklogActions<ActionLabel: View>: View {
         .disabled(!canPerform(action))
         .help(action.title)
         .accessibilityLabel(action.title)
-        .accessibilityIdentifier("\(identifierPrefix).\(action.identifier)")
+        .accessibilityIdentifier("\(identifierPrefix).\(action.rawValue)")
     }
 
     private func canPerform(_ action: WorklogAction) -> Bool {
