@@ -48,6 +48,19 @@ final class PresentationGateTests: XCTestCase {
         XCTAssertTrue(gate.canPresent)
     }
 
+    func testTheDialogsNotifyObserversWhenTheTrackerIsConfirmed() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let creation = fixture.features.taskCreation
+        let probe = ObservationProbe { _ = creation.canOpen }
+        XCTAssertFalse(creation.canOpen)
+
+        try await fixture.start(resources)
+
+        XCTAssertTrue(probe.consume())
+        XCTAssertTrue(creation.canOpen)
+    }
+
     func testAnUnchangedClaimDoesNotNotifyObservers() async {
         let gate = PresentationGate(isTrackerConfirmed: { true })
         let holder = NSObject()
