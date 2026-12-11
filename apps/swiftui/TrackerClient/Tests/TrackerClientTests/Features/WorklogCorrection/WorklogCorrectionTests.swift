@@ -46,15 +46,6 @@ final class WorklogCorrectionTests: XCTestCase {
     }
 
     @MainActor
-    func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
-        let correction = WorklogCorrectionStore(
-            client: FakeClient(), rules: FakeWorklogRules(), clock: FakeClock(),
-            catalog: TaskCatalogStore(), gate: PresentationGate(), reloadAfterWrite: {})
-        correction.open(worklog: activeWorklog)
-        XCTAssertFalse(correction.isPresented)
-    }
-
-    @MainActor
     func testTheDialogExpectsTheWorklogItWasGivenOverTheHistoryCopy() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }

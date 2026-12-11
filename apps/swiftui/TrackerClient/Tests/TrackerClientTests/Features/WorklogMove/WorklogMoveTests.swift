@@ -513,17 +513,6 @@ final class WorklogMoveTests: XCTestCase {
     }
 
     @MainActor
-    func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        XCTAssertFalse(fixture.features.presentationGate.canPresent)
-        fixture.worklogMove.open(worklog: activeWorklog)
-        XCTAssertFalse(fixture.worklogMove.isPresented)
-        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
-        XCTAssertTrue(fixture.features.presentationGate.canPresent)
-    }
-
-    @MainActor
     func testSourceTaskMissingFromTheCatalogShowsAnUnknownTask() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }

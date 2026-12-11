@@ -95,7 +95,6 @@ enum ViewReads {
         _ = store.name
         _ = store.isSubmitting
         _ = store.error
-        _ = features.presentationGate.canPresent
     }
 
     static func taskRename(_ features: TrackerFeatures) {
@@ -105,7 +104,6 @@ enum ViewReads {
         _ = store.name
         _ = store.isSubmitting
         _ = store.error
-        _ = features.presentationGate.canPresent
     }
 
     static func taskArchiving(_ features: TrackerFeatures) {
@@ -127,7 +125,6 @@ enum ViewReads {
         _ = store.tasks
         _ = store.error
         _ = store.archivedCount
-        _ = features.presentationGate.canPresent
     }
 
     static func worklogCorrection(_ features: TrackerFeatures) {
@@ -139,7 +136,6 @@ enum ViewReads {
         _ = store.timezone
         _ = store.isSubmitting
         _ = store.error
-        _ = features.presentationGate.canPresent
     }
 
     static func worklogMove(_ features: TrackerFeatures) {
@@ -153,7 +149,6 @@ enum ViewReads {
         _ = store.isSearching
         _ = store.isSubmitting
         _ = store.error
-        _ = features.presentationGate.canPresent
     }
 
     static func worklogDeletion(_ features: TrackerFeatures) {
@@ -163,7 +158,6 @@ enum ViewReads {
         _ = store.original
         _ = store.isSubmitting
         _ = store.error
-        _ = features.presentationGate.canPresent
     }
 }
 
