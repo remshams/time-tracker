@@ -4,8 +4,9 @@
 /// page of a task that is no longer selected, a preview for other days or a report for another connection. The request
 /// closure captures what it asks for, such as the task, the day or the query, so the store compares no keys when the
 /// reply arrives. The worklog history is the one exception: it reacts to a newly shown task a turn later, so it also
-/// drops a reply that arrives in between (ADR 0054). `reset` supersedes the running read without starting another, for example when a dialog closes or
-/// the connection changes. Requests are never cancelled; only their replies are dropped. See ADR 0050.
+/// drops a reply that arrives in between (ADR 0054). `reset` supersedes the running read without starting another, for
+/// example when a dialog closes or the connection changes. Requests are never cancelled; only their replies are
+/// dropped. See ADR 0050.
 final class LatestRequest {
     /// Counts the reads that `start` sent and the resets. A `start` reply is current while it is unchanged.
     private var latest = 0
