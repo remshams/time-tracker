@@ -268,7 +268,7 @@ final class WorklogMoveTests: XCTestCase {
         try await fixture.start(running)
         fixture.sync.refresh()
         let poll = try await fixture.client.next()
-        XCTAssertTrue(fixture.presentationGate.canPresent)
+        XCTAssertTrue(fixture.features.presentationGate.canPresent)
         fixture.worklogMove.open(worklog: activeWorklog)
         let search = try await fixture.client.next()
         XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: ""))
@@ -421,7 +421,7 @@ final class WorklogMoveTests: XCTestCase {
         fixture.worklogMove.cancel()
         XCTAssertTrue(fixture.worklogMove.isPresented)
         XCTAssertTrue(fixture.trackingAvailability.canStop)
-        XCTAssertFalse(fixture.presentationGate.canPresent)
+        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         fixture.worklogCorrection.open(worklog: precise)
         XCTAssertFalse(fixture.worklogCorrection.isPresented)
 
@@ -432,7 +432,7 @@ final class WorklogMoveTests: XCTestCase {
         XCTAssertFalse(fixture.worklogMove.isPresented)
         XCTAssertEqual(fixture.features.tracking.active, moved)
         XCTAssertEqual(moves(fixture), 1)
-        XCTAssertTrue(fixture.presentationGate.canPresent)
+        XCTAssertTrue(fixture.features.presentationGate.canPresent)
         fixture.worklogCorrection.open(worklog: precise)
         XCTAssertTrue(fixture.worklogCorrection.isPresented)
     }
@@ -516,11 +516,11 @@ final class WorklogMoveTests: XCTestCase {
     func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        XCTAssertFalse(fixture.presentationGate.canPresent)
+        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         fixture.worklogMove.open(worklog: activeWorklog)
         XCTAssertFalse(fixture.worklogMove.isPresented)
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
-        XCTAssertTrue(fixture.presentationGate.canPresent)
+        XCTAssertTrue(fixture.features.presentationGate.canPresent)
     }
 
     @MainActor

@@ -209,7 +209,7 @@ final class TrackingTests: XCTestCase {
         XCTAssertEqual(fixture.features.tracking.recordedError, "The active timer changed")
         XCTAssertFalse(fixture.trackingAvailability.canStart(taskID: secondTask.id))
         XCTAssertFalse(fixture.trackingAvailability.canStop)
-        XCTAssertTrue(fixture.presentationGate.canPresent)
+        XCTAssertTrue(fixture.features.presentationGate.canPresent)
         reload.succeed(resources)
         try await fixture.settled()
         XCTAssertTrue(fixture.trackingAvailability.canStart(taskID: secondTask.id))

@@ -85,7 +85,7 @@ final class WorklogCorrectionTests: XCTestCase {
         XCTAssertEqual(fixture.worklogCorrection.taskName, firstTask.name)
         XCTAssertEqual(fixture.worklogCorrection.start, draft)
         XCTAssertEqual(fixture.worklogCorrection.error, "End must be after Start.")
-        XCTAssertTrue(fixture.presentationGate.canPresent)
+        XCTAssertTrue(fixture.features.presentationGate.canPresent)
 
         let operations = fixture.client.operations.count
         fixture.worklogCorrection.setStart(fixture.clock.now)
@@ -369,7 +369,7 @@ final class WorklogCorrectionTests: XCTestCase {
         XCTAssertTrue(fixture.worklogCorrection.isPresented)
         XCTAssertEqual(fixture.worklogCorrection.start, draft)
         // The open dialog blocks the other dialogs, but tracking stays usable.
-        XCTAssertFalse(fixture.presentationGate.canPresent)
+        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         XCTAssertTrue(fixture.trackingAvailability.canStart(taskID: secondTask.id))
         fixture.taskCreation.open()
         XCTAssertFalse(fixture.taskCreation.isPresented)
@@ -380,7 +380,7 @@ final class WorklogCorrectionTests: XCTestCase {
         try await finishHistory(fixture, rows: [corrected])
         XCTAssertFalse(fixture.worklogCorrection.isPresented)
         XCTAssertEqual(corrections(fixture), 1)
-        XCTAssertTrue(fixture.presentationGate.canPresent)
+        XCTAssertTrue(fixture.features.presentationGate.canPresent)
     }
 
     @MainActor

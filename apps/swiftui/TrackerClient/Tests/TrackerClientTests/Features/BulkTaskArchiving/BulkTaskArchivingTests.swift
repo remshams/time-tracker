@@ -113,7 +113,7 @@ final class BulkTaskArchivingTests: XCTestCase {
     func testDefaultPreviewWithNoSelectedTaskAndCancel() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        XCTAssertFalse(fixture.presentationGate.canPresent)
+        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         try await fixture.start()
         XCTAssertNil(fixture.features.taskCatalog.selectedTaskID)
         fixture.bulkTaskArchiving.open()
@@ -351,7 +351,7 @@ final class BulkTaskArchivingTests: XCTestCase {
         XCTAssertEqual(fixture.bulkTaskArchiving.daysText, "14")
         XCTAssertTrue(fixture.bulkTaskArchiving.isPresented)
         // The open dialog blocks the other dialogs, but tracking stays usable.
-        XCTAssertFalse(fixture.presentationGate.canPresent)
+        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         XCTAssertFalse(fixture.taskArchiving.canArchive(taskID: secondTask.id))
         XCTAssertFalse(fixture.taskArchiving.canUnarchive(taskID: archivedTask.id))
         XCTAssertTrue(fixture.trackingAvailability.canStart(taskID: firstTask.id))
@@ -450,7 +450,7 @@ final class BulkTaskArchivingTests: XCTestCase {
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask, archivedTask], active: activeWorklog))
         try await openPreview(fixture)
-        XCTAssertFalse(fixture.presentationGate.canPresent)
+        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         XCTAssertFalse(fixture.taskArchiving.canArchive(taskID: secondTask.id))
         XCTAssertFalse(fixture.taskArchiving.canUnarchive(taskID: archivedTask.id))
         XCTAssertTrue(fixture.trackingAvailability.canStart(taskID: secondTask.id))
@@ -662,7 +662,7 @@ final class BulkTaskArchivingTests: XCTestCase {
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
         fixture.worklogCorrection.open(worklog: activeWorklog)
         XCTAssertTrue(fixture.worklogCorrection.isPresented)
-        XCTAssertFalse(fixture.presentationGate.canPresent)
+        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         let requests = fixture.client.operations.count
         fixture.bulkTaskArchiving.open()
         XCTAssertFalse(fixture.bulkTaskArchiving.isPresented)
