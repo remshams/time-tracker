@@ -97,11 +97,12 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     /// Requests the page after the loaded ones. Does nothing while the connection is stale, a page is loading or none
     /// is left.
     public func loadOlder() {
-        guard !connection.stale, !isLoading, holdsShownTask, let taskID, let nextCursor else { return }
+        guard !connection.stale, !isLoading, let taskID, let nextCursor else { return }
         load(taskID: taskID, cursor: nextCursor)
     }
 
-    /// Drops the previous connection's pages, cursor and errors.
+    /// Drops the previous connection's pages, cursor and errors. Called after the catalog cleared its selection, so no
+    /// task shows and the history doesn't report a load that the observation would never send.
     func acceptConnection() { request(shownTaskID: nil) }
 
     func request(shownTaskID: String?) {
