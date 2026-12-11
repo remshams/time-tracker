@@ -43,21 +43,19 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         updateDerivedValues()
     }
 
-    /// Switches to `newTab`, which restores its remembered selection or its first task.
-    public func changeTab(_ newTab: TaskTab) { switchTab(to: newTab) }
-
     /// Changes to the tab and selection of `task`. The reload before a created task shows may have failed. The catalog
     /// then doesn't hold the task, so `task` decides the tab, and that tab restores its remembered selection or its
     /// first task.
     func selectTask(_ task: TaskItem) {
         let confirmed = tasks.first { $0.id == task.id } ?? task
-        switchTab(to: confirmed.archived ? .archived : .active)
+        changeTab(confirmed.archived ? .archived : .active)
         switchSelection(to: task.id)
     }
 
-    /// Changes the tab. Returns whether the tab changed.
+    /// Switches to `newTab`, which restores its remembered selection or its first task. Returns whether the tab
+    /// changed.
     @discardableResult
-    func switchTab(to newTab: TaskTab) -> Bool {
+    public func changeTab(_ newTab: TaskTab) -> Bool {
         guard tab != newTab else { return false }
         tab = newTab
         set(\.selectedTaskID, selection(for: newTab) ?? firstTaskID(in: newTab))
