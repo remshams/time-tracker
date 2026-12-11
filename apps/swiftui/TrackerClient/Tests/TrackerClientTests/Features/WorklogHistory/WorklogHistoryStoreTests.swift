@@ -5,10 +5,10 @@ final class WorklogHistoryStoreTests: XCTestCase {
     @MainActor
     func testReloadForTheSameTaskKeepsShownRowsUntilTheNextPageArrives() async {
         let history = makeStore(client: FakeClient()).history
-        history.request(selectedTaskID: firstTask.id)
+        history.request(shownTaskID: firstTask.id)
         history.accept(HistoryPage(worklogs: [oldWorklog], nextCursor: "old-cursor", reset: false), cursor: nil)
 
-        history.request(selectedTaskID: firstTask.id)
+        history.request(shownTaskID: firstTask.id)
 
         XCTAssertEqual(history.worklogs, [oldWorklog])
         XCTAssertEqual(history.nextCursor, "old-cursor")
@@ -22,10 +22,10 @@ final class WorklogHistoryStoreTests: XCTestCase {
     @MainActor
     func testRequestForAnotherTaskClearsShownRows() async {
         let history = makeStore(client: FakeClient()).history
-        history.request(selectedTaskID: firstTask.id)
+        history.request(shownTaskID: firstTask.id)
         history.accept(HistoryPage(worklogs: [oldWorklog], nextCursor: "old-cursor", reset: false), cursor: nil)
 
-        history.request(selectedTaskID: secondTask.id)
+        history.request(shownTaskID: secondTask.id)
 
         XCTAssertEqual(history.worklogs, [])
         XCTAssertNil(history.nextCursor)
