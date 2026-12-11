@@ -12,6 +12,8 @@ Partially superseded by [ADR 0053](0053-record-read-failures-on-the-connection-s
 
 Partially superseded by [ADR 0038](0038-move-the-remaining-feature-rules-out-of-tracker-sync.md) for the menu bar clock setting going to `TrackerSync`, `TrackerSync` owning the menu bar timer and the rule for which failures need recovery, `TrackerSync` resetting the other stores on a connection change, and `showTask` staying in `TrackerSync`; all other decisions remain accepted.
 
+Partially superseded by [ADR 0054](0054-keep-shared-state-in-one-owning-store.md) for the history reloading through a closure after the selection changes; all other decisions remain accepted.
+
 Partially superseded by [ADR 0039](0039-let-the-stores-keep-their-own-values-current.md) for publishing through closures and `TrackerSync` publishing and owning the display timer; all other decisions remain accepted.
 
 ## Date

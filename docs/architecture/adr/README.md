@@ -47,10 +47,10 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0032](0032-move-the-dialogs-into-feature-stores.md) | Move the dialogs into feature stores | Partially superseded by ADR 0033, ADR 0034, ADR 0035, ADR 0038, ADR 0039 and ADR 0055; all other decisions remain accepted. |
 | [0033](0033-report-bulk-archive-preview-failures-through-a-closure.md) | Report bulk archive preview failures through a closure | Superseded by ADR 0053 |
 | [0034](0034-allow-no-cycles-between-folders-in-a-target.md) | Allow no cycles between folders in a target | Partially superseded by ADR 0035 and ADR 0045; all other decisions remain accepted. |
-| [0035](0035-put-user-actions-on-feature-stores.md) | Put user actions on feature stores | Accepted; partially superseded by ADR 0037, ADR 0038, ADR 0039 and ADR 0053. |
+| [0035](0035-put-user-actions-on-feature-stores.md) | Put user actions on feature stores | Accepted; partially superseded by ADR 0037, ADR 0038, ADR 0039, ADR 0053 and ADR 0054. |
 | [0036](0036-let-dialog-stores-claim-a-presentation-gate.md) | Let dialog stores claim a presentation gate | Accepted; partially superseded by ADR 0055. |
 | [0037](0037-let-daily-totals-load-and-roll-over-in-their-store.md) | Let daily totals load and roll over in their store | Accepted; partially superseded by ADR 0039 and ADR 0053. |
-| [0038](0038-move-the-remaining-feature-rules-out-of-tracker-sync.md) | Move the remaining feature rules out of TrackerSync | Accepted; partially superseded by ADR 0039 and ADR 0053. |
+| [0038](0038-move-the-remaining-feature-rules-out-of-tracker-sync.md) | Move the remaining feature rules out of TrackerSync | Accepted; partially superseded by ADR 0039, ADR 0053 and ADR 0054. |
 | [0039](0039-let-the-stores-keep-their-own-values-current.md) | Let the stores keep their own values current | Accepted; partially superseded by ADR 0053. |
 | [0040](0040-use-design-tokens-for-spacing-type-and-color-in-the-macos-app.md) | Use design tokens for spacing, type and color in the macOS app | Accepted; partially superseded by ADR 0041. |
 | [0041](0041-add-icon-border-and-motion-tokens-for-the-tracking-pill.md) | Add icon, border and motion tokens for the tracking pill | Accepted |
@@ -65,5 +65,6 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0050](0050-drop-superseded-replies-through-one-helper-per-client.md) | Drop superseded replies through one helper per client | Proposed |
 | [0051](0051-run-platform-ci-jobs-only-for-the-paths-they-read.md) | Run platform CI jobs only for the paths they read | Accepted |
 | [0052](0052-compute-the-whole-day-overview-in-the-rust-core.md) | Compute the whole day overview in the Rust core | Proposed |
-| [0053](0053-record-read-failures-on-the-connection-store.md) | Record read failures on the connection store | Proposed |
+| [0053](0053-record-read-failures-on-the-connection-store.md) | Record read failures on the connection store | Proposed; partially superseded by ADR 0054. |
+| [0054](0054-keep-shared-state-in-one-owning-store.md) | Keep shared state in one owning store | Proposed |
 | [0055](0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md) | Let the presentation gate decide whether a dialog can open | Proposed |

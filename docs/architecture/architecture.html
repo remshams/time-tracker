@@ -791,8 +791,9 @@ report, clock, scheduler and settings interfaces. Each action sends its request 
 disables only its own controls while a request runs
 (<a href="adr/0026-use-swift-observation-for-native-presentation.md">ADR 0026</a>,
 <a href="adr/0029-send-native-requests-directly.md">ADR 0029</a>). Views read the task
-list, tab and selection from the observable <code>TaskCatalogStore</code>, the selected
-task&#39;s worklogs from <code>WorklogHistoryStore</code>, the last seven days, the
+list, tab and each tab&#39;s selected task from the observable <code>TaskCatalogStore</code>,
+whether the detail pane shows the day overview or that task from
+<code>NavigationStore</code>, the shown task&#39;s worklogs from <code>WorklogHistoryStore</code>, the last seven days, the
 selected day and the selected worklog from <code>DayOverviewStore</code>, the
 connection settings and status from <code>ConnectionStore</code>, the running worklog, tracking error and timer
 text from <code>TrackingStore</code>, today&#39;s status and task totals from
@@ -801,7 +802,7 @@ text from <code>TrackingStore</code>, today&#39;s status and task totals from
 <code>TrackingAvailability</code>, what the toolbar&#39;s tracking pill shows from
 <code>TrackingPill</code>, and each dialog&#39;s state from its own feature store
 (<a href="adr/0030-replace-the-session-with-feature-stores.md">ADR 0030</a>). The
-window derives one <code>DetailDestination</code> from <code>TaskCatalogStore</code>, and the
+window reads one <code>DetailDestination</code> from <code>NavigationStore</code>, and the
 detail pane, the window title and whether the toolbar shows the tracking
 pill all follow it. The menu
 bar observer reads these stores, the last tracked task from <code>MenuBarStore</code> and
@@ -864,15 +865,12 @@ test fixture create, creates and holds the stores, <code>TrackingAvailability</c
 and passes the
 dialog stores <code>TrackerSync</code>&#39;s <code>reloadAfterTaskWrite(then:)</code> or
 <code>reloadAfterWorklogWrite()</code> as their reload closures. <code>TaskCreationStore</code> also
-gets <code>TaskCatalogStore.showTask(_:)</code>.
-The dialog stores and <code>TrackingStore</code> also share one
-<code>Features/Presentation/PresentationGate</code>, which a dialog store claims while
-its sheet shows and <code>TrackingStore</code> claims while its error alert shows. Its
-<code>canPresent</code> is the one rule for whether a dialog can open: the connection is
-confirmed and nothing is claimed. Views and each store&#39;s <code>open</code> read it, and
-a store adds only a condition of its own, such as a deletion&#39;s ended worklog
-(<a href="adr/0036-let-dialog-stores-claim-a-presentation-gate.md">ADR 0036</a>,
-<a href="adr/0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md">ADR 0055</a>).
+gets <code>NavigationStore.show(_:)</code>.
+The dialog stores and <code>TrackingStore</code> also share one <code>Shared/PresentationGate</code>,
+which a dialog store claims while its sheet shows and <code>TrackingStore</code> claims
+while its error alert shows. A dialog store&#39;s <code>canOpen</code> is false while the
+gate is claimed, so a person can&#39;t open a second dialog
+(<a href="adr/0036-let-dialog-stores-claim-a-presentation-gate.md">ADR 0036</a>).
 A store that reopens its own dialog after a failed write, such as a failed
 unarchive, doesn&#39;t check the gate, so that dialog can still show behind
 another one.
@@ -884,18 +882,22 @@ a dialog closes or the connection changes. A read that <code>TrackerSync</code> 
 for, today&#39;s report, is dropped only on a reset. <code>scripts/swift-style.py</code>
 rejects hand-written <code>generation</code> and <code>revision</code> counters in the package
 (<a href="adr/0050-drop-superseded-replies-through-one-helper-per-client.md">ADR 0050</a>).
+It also rejects a <code>*Store</code> class&#39;s stored <code>var</code> that other types can
+assign, unless it is <code>private(set)</code> or carries an <code>owned-state-exception</code>
+comment with a reason (<a href="adr/0054-keep-shared-state-in-one-owning-store.md">ADR 0054</a>).
 Settings checks a connection with the stateless <code>testConnectionSettings</code>
 function, which leaves the current connection unchanged.
-Views change the tab and selection on <code>TaskCatalogStore</code>, and retry the
-history and load older pages on <code>WorklogHistoryStore</code>. The selection is a
-task or the day overview. A tab or selection
-change goes through one closure that <code>TrackerFeatures</code> points at the
-history reload and at <code>DayOverviewStore</code>, which loads or stops only when the
-overview was selected or left, so <code>TaskCatalog</code> depends on neither. The overview opens the worklog dialogs with the segment&#39;s
-whole worklog, whose start and end midnight doesn&#39;t cut. In the app, the
-history&#39;s row menu and the overview&#39;s inspectors and block menu draw one
-<code>Features/WorklogActions</code> set, so they list the actions in one order. <code>WorklogHistoryStore</code> reads the selection from
-<code>TaskCatalogStore</code> and the stale connection from <code>ConnectionStore</code>, sends its
+Views change the tab on <code>TaskCatalogStore</code>, show the day overview or a task
+on <code>NavigationStore</code>, and retry the history and load older pages on
+<code>WorklogHistoryStore</code>. Each piece of shared state has one owning store,
+which holds it as <code>private(set)</code> and changes it through its own methods.
+<code>NavigationStore</code> owns what the detail pane shows; <code>TaskCatalogStore</code> keeps
+each tab&#39;s selected task. <code>WorklogHistoryStore</code> and <code>DayOverviewStore</code>
+observe <code>NavigationStore</code> through one <code>Observations</code> loop each and load on
+their own, so no store calls them after a tab or selection change
+(<a href="adr/0054-keep-shared-state-in-one-owning-store.md">ADR 0054</a>). The overview opens the worklog dialogs with the segment&#39;s
+whole worklog, whose start and end midnight doesn&#39;t cut. <code>WorklogHistoryStore</code> reads the shown task from
+<code>NavigationStore</code> and the stale connection from <code>ConnectionStore</code>, sends its
 own page requests, and records each failure on <code>ConnectionStore</code>. The
 overview, today&#39;s report and the archive preview do the same.
 <code>ConnectionStore</code> keeps the failures that need recovery and schedules the
