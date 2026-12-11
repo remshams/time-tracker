@@ -7,14 +7,14 @@ import TrackerClient
 /// on it, shows its task, on the other tab if needed.
 struct TodaySummary: View {
     @Environment(DailyTotalsStore.self) private var dailyTotals
-    @Environment(TaskCatalogStore.self) private var catalog
+    @Environment(NavigationStore.self) private var navigation
     @State private var hovered: String?
     @State private var isHovered = false
 
     var body: some View {
         let shares = dailyTotals.shares
-        let selected = catalog.selectedTaskID
-        let isSelected = catalog.showsDayOverview
+        let selected = navigation.selectedTaskID
+        let isSelected = navigation.showsDayOverview
         // The bar and the readout keep their place without shares, so the list doesn't move when the first time
         // arrives.
         VStack(alignment: .leading, spacing: Spacing.small) {
@@ -32,12 +32,12 @@ struct TodaySummary: View {
         .contentShape(RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous))
         .contentShape(.focusEffect, RoundedRectangle(cornerRadius: CornerRadius.medium, style: .continuous))
         .onHover { isHovered = $0 }
-        .onTapGesture { catalog.selectDayOverview() }
+        .onTapGesture { navigation.showDayOverview() }
         // Not a Button, because a button's label would hide the segments' own buttons from VoiceOver. Keyboard
         // navigation still reaches it like a button, and Space or Return shows the day overview.
         .focusable(interactions: .activate)
         .onKeyPress(keys: [.space, .return]) { _ in
-            catalog.selectDayOverview()
+            navigation.showDayOverview()
             return .handled
         }
         .animation(Motion.standard, value: isSelected)
@@ -46,7 +46,7 @@ struct TodaySummary: View {
         .accessibilityLabel(title)
         .accessibilityHint("Shows the day overview")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { catalog.selectDayOverview() }
+        .accessibilityAction { navigation.showDayOverview() }
         .accessibilityIdentifier("today-summary")
     }
 
@@ -118,7 +118,7 @@ private struct DailyTotalsBar: View {
     let shares: [DailyTotalShare]
     let selected: String?
     @Binding var hovered: String?
-    @Environment(TaskCatalogStore.self) private var catalog
+    @Environment(NavigationStore.self) private var navigation
 
     private static let height: CGFloat = 8
     /// The selected task's segment. The bar keeps this height, so selecting a task doesn't move the list.
@@ -151,7 +151,7 @@ private struct DailyTotalsBar: View {
         let color = ColorRole.task(TaskColor.forTaskID(share.taskID))
         let isSelected = share.id == selected
         return Button {
-            catalog.showTask(id: share.taskID)
+            navigation.showTask(id: share.taskID)
         } label: {
             RoundedRectangle(cornerRadius: CornerRadius.small, style: .continuous)
                 .fill(color)
@@ -163,7 +163,7 @@ private struct DailyTotalsBar: View {
         .buttonStyle(.plain)
         // A focused button takes Space but not Return, which would reach the summary and show the day overview.
         .onKeyPress(.return) {
-            catalog.showTask(id: share.taskID)
+            navigation.showTask(id: share.taskID)
             return .handled
         }
         .onHover { inside in

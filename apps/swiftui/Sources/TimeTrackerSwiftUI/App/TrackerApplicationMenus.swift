@@ -7,7 +7,7 @@ import TrackerClient
 struct TrackerApplicationMenus: Commands {
     let runtime: TrackerAppRuntime
     private let creation: TaskCreationStore
-    private let catalog: TaskCatalogStore
+    private let navigation: NavigationStore
     private let dayOverview: DayOverviewStore
     private let presentationGate: PresentationGate
     @Environment(\.openWindow) private var openWindow
@@ -15,7 +15,7 @@ struct TrackerApplicationMenus: Commands {
     init(runtime: TrackerAppRuntime) {
         self.runtime = runtime
         creation = runtime.features.taskCreation
-        catalog = runtime.features.taskCatalog
+        navigation = runtime.features.navigation
         dayOverview = runtime.features.dayOverview
         presentationGate = runtime.features.presentationGate
     }
@@ -38,12 +38,12 @@ struct TrackerApplicationMenus: Commands {
         CommandGroup(before: .sidebar) {
             Button("Day Overview") {
                 revealTracker()
-                catalog.selectDayOverview()
+                navigation.showDayOverview()
             }
             .keyboardShortcut("0")
             // Only the shown overview steps its days: the empty state can hide a selected overview. A sheet over the
             // overview keeps its worklog, so the days don't change behind it.
-            let stepsDays = DetailDestination(catalog: catalog) == .dayOverview && !presentationGate.showsSheet
+            let stepsDays = navigation.destination == .dayOverview && !presentationGate.showsSheet
             Button("Previous Day") { dayOverview.selectPreviousDay() }
                 .keyboardShortcut("[")
                 .disabled(!stepsDays || !dayOverview.canSelectPreviousDay)

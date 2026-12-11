@@ -9,6 +9,7 @@ final class ConnectionDraftStore {
     // Connection tests go straight to the client; they don't touch the stores.
     private let client: any TrackerClient
 
+    // owned-state-exception: the Settings form edits this unsaved draft through bindings; only connect adopts it.
     var settings: ConnectionSettings
     private(set) var operationPending = false
     private(set) var resultMessage: String?

@@ -472,10 +472,10 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     features.sync.start()
     features.sync.setWindowVisible(true)
     spinRunLoop(0.5)
-    if let select = scenario.select { features.taskCatalog.select(select) }
+    if let select = scenario.select { features.navigation.showTask(id: select) }
     spinRunLoop(0.5)
     if let overview = scenario.overview {
-        features.taskCatalog.selectDayOverview()
+        features.navigation.showDayOverview()
         spinRunLoop(0.5)
         if case .day(let daysAgo) = overview {
             for _ in 0..<daysAgo { features.dayOverview.selectPreviousDay() }
@@ -486,6 +486,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
 
     let root = TrackerWindow(runtime: runtime)
         .environment(features.taskCatalog)
+        .environment(features.navigation)
         .environment(features.worklogHistory)
         .environment(features.connection)
         .environment(features.tracking)
