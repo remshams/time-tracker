@@ -362,7 +362,7 @@ such as `Features/WorklogCorrection` in both targets.
   confirmed and nothing is claimed. Views and each store's `open` read it, and
   a store adds only a condition of its own, such as a deletion's ended worklog
   ([ADR 0036](adr/0036-let-dialog-stores-claim-a-presentation-gate.md),
-  [ADR 0054](adr/0054-let-the-presentation-gate-decide-whether-a-dialog-can-open.md)).
+  [ADR 0055](adr/0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md)).
   A store that reopens its own dialog after a failed write, such as a failed
   unarchive, doesn't check the gate, so that dialog can still show behind
   another one.
