@@ -14,7 +14,7 @@ public final class TaskCatalogStore: ChangeGuardedStore {
     public private(set) var tasks: [TaskItem] = []
     public private(set) var taskOrder: TaskOrder
     /// The current tab's selected task, also while the day overview hides it, or `nil` while the tab has none.
-    public private(set) var selectedTaskID: String?
+    private(set) var selectedTaskID: String?
     public private(set) var tab: TaskTab = .active
     public private(set) var visibleTasks: [TaskItem] = []
     private(set) var selectedTask: TaskItem?
@@ -49,7 +49,7 @@ public final class TaskCatalogStore: ChangeGuardedStore {
     /// Changes to the tab and selection of `task`. The reload before a created task shows may have failed. The catalog
     /// then doesn't hold the task, so `task` decides the tab, and that tab restores its remembered selection or its
     /// first task.
-    func showTask(_ task: TaskItem) {
+    func selectTask(_ task: TaskItem) {
         let confirmed = tasks.first { $0.id == task.id } ?? task
         switchTab(to: confirmed.archived ? .archived : .active)
         switchSelection(to: task.id)
@@ -91,8 +91,9 @@ public final class TaskCatalogStore: ChangeGuardedStore {
     }
 
     /// Takes in the tasks of a loaded task list and keeps the selection while it exists in the tab. Returns whether the
-    /// selected task's history may have changed: the selection, its latest start, or its running worklog before
-    /// (`previousActive`) and after (`active`) the update.
+    /// history of a selected task that stays selected may have changed: its latest start, or its running worklog before
+    /// (`previousActive`) and after (`active`) the update. A new selection isn't reported, because the history observes
+    /// the task that `NavigationStore` shows.
     func acceptTaskList(_ newTasks: [TaskItem], previousActive: WorklogItem?, active: WorklogItem?) -> Bool {
         let previousTask = selectedTaskID
         let previousLatest = selectedTask?.latestStart
@@ -106,7 +107,7 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         let selectedActiveChanged =
             (previousActive?.taskId == selectedTaskID || active?.taskId == selectedTaskID)
             && (previousActive?.id != active?.id || previousActive?.start != active?.start)
-        return previousTask != selectedTaskID || previousLatest != selectedTask?.latestStart || selectedActiveChanged
+        return previousTask == selectedTaskID && (previousLatest != selectedTask?.latestStart || selectedActiveChanged)
     }
 
     private func selection(for tab: TaskTab) -> String? {

@@ -45,7 +45,7 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         // A task list that `TrackerSync` took in may have reloaded the shown task already, so a change reloads only
         // when the history holds another task. The loop ends at the first change after the store is released.
         Task { [weak self, navigation] in
-            for await shownTaskID in Observations({ navigation.selectedTaskID }) {
+            for await shownTaskID in Observations({ navigation.shownTaskID }) {
                 guard let self else { return }
                 if shownTaskID != taskID { reload() }
             }
@@ -73,7 +73,7 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     /// Starts over with the shown task's first page, or drops the pages while no task shows. The reply of an earlier
     /// page request is dropped.
     public func reload() {
-        let selectedTaskID = navigation.selectedTaskID
+        let selectedTaskID = navigation.shownTaskID
         request(selectedTaskID: selectedTaskID)
         guard let selectedTaskID else { return }
         load(taskID: selectedTaskID, cursor: nil)
@@ -122,11 +122,12 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         set(\.error, nil)
     }
 
-    /// Takes in a loaded task list. Reloads the history when `historyMayHaveChanged`, which the catalog reports when
-    /// the selected task, its latest start or its running worklog changed. While the overview hides the task, the
-    /// reload only drops the pages again. When this task list ends a stale connection,
-    /// also reloads the history if its last page request failed, for whatever reason.
+    /// Takes in a loaded task list while a task shows. Reloads the history when `historyMayHaveChanged`, which the
+    /// catalog reports when the selected task's latest start or running worklog changed. When this task list ends a
+    /// stale connection, also reloads the history if its last page request failed, for whatever reason. A change of
+    /// the shown task reloads through the observation instead.
     func acceptTaskList(historyMayHaveChanged: Bool, connectionWasStale: Bool) {
+        guard navigation.shownTaskID != nil else { return }
         if historyMayHaveChanged || (connectionWasStale && unavailable) { reload() }
     }
 

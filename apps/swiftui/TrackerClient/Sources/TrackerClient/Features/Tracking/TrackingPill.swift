@@ -124,7 +124,7 @@ public final class TrackingPill {
 
     /// The shown task while it's active, which the pill offers while nothing runs. The day overview shows none.
     private var idleTask: TaskItem? {
-        guard let task = navigation.selectedTask, !task.archived else { return nil }
+        guard let task = navigation.shownTask, !task.archived else { return nil }
         return task
     }
 

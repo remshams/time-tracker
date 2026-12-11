@@ -615,7 +615,7 @@ final class DayOverviewTests: XCTestCase {
             ),
         ]
         for write in writes {
-            if fixture.features.navigation.selectedTaskID == firstTask.id {
+            if fixture.features.navigation.shownTaskID == firstTask.id {
                 fixture.features.worklogHistory.reload()
             } else {
                 fixture.features.navigation.showTask(id: firstTask.id)
@@ -1019,8 +1019,8 @@ final class DayOverviewTests: XCTestCase {
         let catalog = fixture.features.taskCatalog
         let navigation = fixture.features.navigation
         XCTAssertTrue(navigation.showsDayOverview)
-        XCTAssertNil(navigation.selectedTaskID)
-        XCTAssertNil(navigation.selectedTask)
+        XCTAssertNil(navigation.shownTaskID)
+        XCTAssertNil(navigation.shownTask)
 
         fixture.sync.setWindowVisible(false)
         fixture.sync.setWindowVisible(true)
@@ -1037,11 +1037,11 @@ final class DayOverviewTests: XCTestCase {
         _ = try await fixture.taskValue(connecting)
         try await answer(fixture, try await nextLoad(fixture), with: overview())
         XCTAssertTrue(navigation.showsDayOverview)
-        XCTAssertNil(navigation.selectedTaskID)
+        XCTAssertNil(navigation.shownTaskID)
 
         navigation.showTask(id: secondTask.id)
         XCTAssertFalse(navigation.showsDayOverview)
-        XCTAssertEqual(navigation.selectedTaskID, secondTask.id)
+        XCTAssertEqual(navigation.shownTaskID, secondTask.id)
         let history = try await fixture.client.next()
         XCTAssertEqual(history.operation, .history(task: secondTask.id, cursor: nil))
         history.succeed(emptyPage)

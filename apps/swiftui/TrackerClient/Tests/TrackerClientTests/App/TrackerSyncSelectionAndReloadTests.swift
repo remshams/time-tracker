@@ -84,7 +84,7 @@ final class TrackerSyncSelectionAndReloadTests: XCTestCase {
         archivedHistory.succeed(emptyPage)
         try await fixture.settled()
 
-        fixture.features.taskCatalog.showTask(secondTask)
+        fixture.features.navigation.show(secondTask)
 
         XCTAssertEqual(fixture.features.taskCatalog.tab, .active)
         XCTAssertEqual(fixture.features.taskCatalog.selectedTaskID, secondTask.id)
