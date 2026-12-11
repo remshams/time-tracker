@@ -112,7 +112,7 @@ final class ConnectionTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask, secondTask], active: nil)
         try await fixture.start(resources)
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let previousHistory = try await fixture.client.next()
         previousHistory.succeed(emptyPage)
         try await fixture.settled()
@@ -307,7 +307,7 @@ final class ConnectionTests: XCTestCase {
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
         let connection = fixture.features.connection
 
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let history = try await fixture.client.next()
         history.fail(BridgeFailure(message: "History unavailable", kind: "unavailable"))
         try await fixture.settled()

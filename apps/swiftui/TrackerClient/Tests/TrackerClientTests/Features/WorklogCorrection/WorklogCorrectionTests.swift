@@ -607,7 +607,7 @@ final class WorklogCorrectionTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let log = try await openCompleted(fixture)
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let other = WorklogItem(
             id: "other-log", taskId: secondTask.id,
             start: log.start, end: log.end)

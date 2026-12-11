@@ -231,7 +231,8 @@ final class WorklogHistoryStoreTests: XCTestCase {
         let connection = ConnectionStore(settings: .local)
         return (
             WorklogHistoryStore(
-                client: client, rules: FakeWorklogRules(), clock: FakeClock(), catalog: catalog, connection: connection),
+                client: client, rules: FakeWorklogRules(), clock: FakeClock(),
+                navigation: NavigationStore(catalog: catalog), connection: connection),
             catalog, connection
         )
     }

@@ -10,14 +10,16 @@ public final class TrackerFeatures {
     public let trackingAvailability: TrackingAvailability
     /// The toolbar's start and stop control.
     public let trackingPill: TrackingPill
-    /// Views read the task list, its order, tab and selection here and change the order, tab and selection; the sync
+    /// Views read the task list, its order, tab and each tab's selection here and change the order and tab; the sync
     /// writes the task list too.
     public let taskCatalog: TaskCatalogStore
-    /// Views read the selected task's worklog pages and the history panel's state here, retry and load older pages;
-    /// the store loads the first page when the sync or a selection change asks it to.
+    /// Views read what the detail pane shows here and show the day overview or a task.
+    public let navigation: NavigationStore
+    /// Views read the shown task's worklog pages and the history panel's state here, retry and load older pages;
+    /// the store loads the first page when a task shows and when the sync asks it to.
     public let worklogHistory: WorklogHistoryStore
     /// Views read the overview's days, the selected day and the selected worklog here and step through the days; the
-    /// store loads the overview while the catalog selects it and the window shows it.
+    /// store loads the overview while the navigation shows it and the window is visible.
     public let dayOverview: DayOverviewStore
     /// Views read the connection settings and status here, connect and retry; the sync writes the settings and status.
     public let connection: ConnectionStore
@@ -69,15 +71,16 @@ public final class TrackerFeatures {
         // Ticks while the app shows a running worklog's time. The stores and the sync that use it hold it.
         let displayClock = DisplayClock(scheduler: scheduler)
         taskCatalog = TaskCatalogStore(orderRepository: taskOrder)
+        navigation = NavigationStore(catalog: taskCatalog)
         connection = ConnectionStore(settings: settings.load() ?? .local)
         presentationGate = PresentationGate(connection: connection)
         worklogHistory = WorklogHistoryStore(
-            client: client, rules: rules, clock: clock, catalog: taskCatalog, connection: connection)
+            client: client, rules: rules, clock: clock, navigation: navigation, connection: connection)
         tracking = TrackingStore(
             client: client, clock: clock, connection: connection, catalog: taskCatalog, gate: presentationGate,
             displayClock: displayClock)
         dayOverview = DayOverviewStore(
-            client: client, clock: clock, scheduler: scheduler, calendar: calendar, catalog: taskCatalog,
+            client: client, clock: clock, scheduler: scheduler, calendar: calendar, navigation: navigation,
             tracking: tracking, connection: connection)
         dailyTotals = DailyTotalsStore(
             reports: reports, connection: connection, catalog: taskCatalog, tracking: tracking, clock: clock,
@@ -86,7 +89,8 @@ public final class TrackerFeatures {
             repository: trackingPreferences, client: client, clock: clock, tracking: tracking)
         trackingAvailability = TrackingAvailability(connection: connection, catalog: taskCatalog, tracking: tracking)
         trackingPill = TrackingPill(
-            tracking: tracking, catalog: taskCatalog, connection: connection, availability: trackingAvailability)
+            tracking: tracking, catalog: taskCatalog, navigation: navigation, connection: connection,
+            availability: trackingAvailability)
         taskCopying = TaskCopying(catalog: taskCatalog, dailyTotals: dailyTotals, tracking: tracking)
         menuBar = MenuBarStore(
             repository: lastTrackedTasks, connection: connection, catalog: taskCatalog, tracking: tracking,
@@ -98,12 +102,6 @@ public final class TrackerFeatures {
             client: client, scheduler: scheduler, catalog: taskCatalog, history: worklogHistory,
             dayOverview: dayOverview, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
             menuBar: menuBar, automation: trackingAutomation, settings: settings, displayClock: displayClock)
-        // The history and the overview need the catalog, so this closure is set once they exist. The captures are
-        // weak because both hold the catalog.
-        taskCatalog.selectionChanged = { [weak worklogHistory, weak dayOverview] in
-            worklogHistory?.reload()
-            dayOverview?.selectionChanged()
-        }
         // The sync holds the connection store, so these captures are weak too.
         connection.switchConnection = { [weak sync] settings in try await sync?.switchConnection(to: settings) }
         connection.refreshTaskList = { [weak sync] in sync?.refresh() }
@@ -132,7 +130,7 @@ public final class TrackerFeatures {
             gate: presentationGate, reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         taskCreation = TaskCreationStore(
             client: client, clock: clock, gate: presentationGate,
-            showTask: taskCatalog.showTask(_:), reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
+            showTask: navigation.show(_:), reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         worklogDeletion = WorklogDeletionStore(
             client: client, catalog: taskCatalog, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterWorklogWrite)

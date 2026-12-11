@@ -3,9 +3,10 @@ import Observation
 
 /// Holds the selected task's worklog pages and the history panel's loading and error state.
 ///
-/// Views read the properties, retry the selected task's first page and load older pages. The task catalog, after a
-/// selection change or a created task, and `TrackerSync`, after a worklog write, ask the store to reload.
-/// `acceptTaskList` decides whether a task list that `TrackerSync` loaded reloads it. The store sends those page
+/// Views read the properties, retry the selected task's first page and load older pages. The store observes the task
+/// that `NavigationStore` shows and starts over when it changes: it drops the pages while the day overview or no task
+/// shows, and loads the first page once when a task shows again. `TrackerSync` asks it to reload after a worklog write,
+/// and `acceptTaskList` decides whether a task list that `TrackerSync` loaded reloads it. The store sends those page
 /// requests itself. Each property is assigned only when its value changes, so an unchanged poll redraws nothing and
 /// loading another page leaves the "Load older" button alone unless more pages appear or run out.
 @Observable
@@ -29,18 +30,26 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     private let client: any TrackerClient
     private let rules: any WorklogRules
     private let clock: any TrackerClock
-    private let catalog: TaskCatalogStore
+    private let navigation: NavigationStore
     private let connection: ConnectionStore
 
     init(
-        client: any TrackerClient, rules: any WorklogRules, clock: any TrackerClock, catalog: TaskCatalogStore,
+        client: any TrackerClient, rules: any WorklogRules, clock: any TrackerClock, navigation: NavigationStore,
         connection: ConnectionStore
     ) {
         self.client = client
         self.rules = rules
         self.clock = clock
-        self.catalog = catalog
+        self.navigation = navigation
         self.connection = connection
+        // A task list that `TrackerSync` took in may have reloaded the shown task already, so a change reloads only
+        // when the history holds another task. The loop ends at the first change after the store is released.
+        Task { [weak self, navigation] in
+            for await shownTaskID in Observations({ navigation.selectedTaskID }) {
+                guard let self else { return }
+                if shownTaskID != taskID { reload() }
+            }
+        }
     }
 
     /// The loaded worklogs grouped into local days of `timeZone` by the Rust core. A running worklog ends at
@@ -61,9 +70,10 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         return result
     }
 
-    /// Starts over with the selected task's first page. The reply of an earlier page request is dropped.
+    /// Starts over with the shown task's first page, or drops the pages while no task shows. The reply of an earlier
+    /// page request is dropped.
     public func reload() {
-        let selectedTaskID = catalog.selectedTaskID
+        let selectedTaskID = navigation.selectedTaskID
         request(selectedTaskID: selectedTaskID)
         guard let selectedTaskID else { return }
         load(taskID: selectedTaskID, cursor: nil)
@@ -113,7 +123,8 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     }
 
     /// Takes in a loaded task list. Reloads the history when `historyMayHaveChanged`, which the catalog reports when
-    /// the selected task, its latest start or its running worklog changed. When this task list ends a stale connection,
+    /// the selected task, its latest start or its running worklog changed. While the overview hides the task, the
+    /// reload only drops the pages again. When this task list ends a stale connection,
     /// also reloads the history if its last page request failed, for whatever reason.
     func acceptTaskList(historyMayHaveChanged: Bool, connectionWasStale: Bool) {
         if historyMayHaveChanged || (connectionWasStale && unavailable) { reload() }

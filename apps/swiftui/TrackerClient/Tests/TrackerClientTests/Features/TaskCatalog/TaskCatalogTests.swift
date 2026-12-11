@@ -151,82 +151,40 @@ final class TaskCatalogTests: XCTestCase {
     }
 
     @MainActor
-    func testUserTabAndSelectionChangesAreReportedOnlyWhenTheyChangeSomething() async {
+    func testTabAndSelectionChangesReportOnlyWhenTheyChangeSomething() async {
         let state = TaskCatalogStore()
-        let changes = CallCount()
-        state.selectionChanged = { changes.count += 1 }
         XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
 
-        state.select(firstTask.id)
-        state.select(nil)
-        state.select(archivedTask.id)
+        XCTAssertFalse(state.switchSelection(to: firstTask.id))
+        XCTAssertFalse(state.switchSelection(to: nil))
+        XCTAssertFalse(state.switchSelection(to: archivedTask.id))
         state.changeTab(.active)
-        XCTAssertEqual(changes.count, 0)
         XCTAssertEqual(state.selectedTaskID, firstTask.id)
 
-        state.select(secondTask.id)
-        XCTAssertEqual(changes.count, 1)
+        XCTAssertTrue(state.switchSelection(to: secondTask.id))
         XCTAssertEqual(state.selectedTaskID, secondTask.id)
         state.changeTab(.archived)
-        XCTAssertEqual(changes.count, 2)
         XCTAssertEqual(state.tab, .archived)
         XCTAssertEqual(state.selectedTaskID, archivedTask.id)
-    }
-
-    @MainActor
-    func testShowingACreatedTaskIsReportedOnlyWhenTheTabOrSelectionChanges() async {
-        let state = TaskCatalogStore()
-        let changes = CallCount()
-        state.selectionChanged = { changes.count += 1 }
-        XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
-
-        state.showTask(firstTask)
-        XCTAssertEqual(changes.count, 0)
-        XCTAssertEqual(state.tab, .active)
-        XCTAssertEqual(state.selectedTaskID, firstTask.id)
-
-        state.showTask(secondTask)
-        XCTAssertEqual(changes.count, 1, "A new selection in the same tab is reported.")
-        XCTAssertEqual(state.tab, .active)
-        XCTAssertEqual(state.selectedTaskID, secondTask.id)
     }
 
     @MainActor
     func testShowingACreatedTaskTakesItsTabFromTheCatalogAndOtherwiseFromTheCreatedTask() async {
         let state = TaskCatalogStore()
-        let changes = CallCount()
-        state.selectionChanged = { changes.count += 1 }
         XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
-        let outdated = TaskItem(id: archivedTask.id, name: archivedTask.name, archived: false, latestStart: nil)
+        state.showTask(secondTask)
+        XCTAssertEqual(state.tab, .active)
+        XCTAssertEqual(state.selectedTaskID, secondTask.id)
 
+        let outdated = TaskItem(id: archivedTask.id, name: archivedTask.name, archived: false, latestStart: nil)
         state.showTask(outdated)
-        XCTAssertEqual(changes.count, 1)
         XCTAssertEqual(state.tab, .archived, "The catalog's copy of the task decides the tab.")
         XCTAssertEqual(state.selectedTaskID, archivedTask.id)
 
         let missing = TaskItem(id: "missing-task", name: "Missing task", archived: false, latestStart: nil)
         state.showTask(missing)
-        XCTAssertEqual(changes.count, 2)
         XCTAssertEqual(state.tab, .active, "Without a catalog copy, the created task decides the tab.")
-        XCTAssertEqual(state.selectedTaskID, firstTask.id, "The tab restores its remembered selection.")
-    }
-
-    @MainActor
-    func testShowingATaskByIDSwitchesToItsTabAndIgnoresUnknownTasks() async {
-        let state = TaskCatalogStore()
-        let changes = CallCount()
-        state.selectionChanged = { changes.count += 1 }
-        XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
-
-        state.showTask(id: "missing-task")
-        XCTAssertEqual(changes.count, 0, "A task the catalog doesn't hold changes nothing.")
-        XCTAssertEqual(state.tab, .active)
-        XCTAssertEqual(state.selectedTaskID, firstTask.id)
-
-        state.showTask(id: archivedTask.id)
-        XCTAssertEqual(changes.count, 1)
-        XCTAssertEqual(state.tab, .archived)
-        XCTAssertEqual(state.selectedTaskID, archivedTask.id)
+        XCTAssertEqual(state.selectedTaskID, secondTask.id, "The tab restores its remembered selection.")
     }
 
     @MainActor
@@ -387,8 +345,6 @@ final class TaskCatalogTests: XCTestCase {
     func testChangingTheOrderSortsTheTasksKeepsTheSelectionAndSavesTheOrderOnce() async {
         let saved = MemoryTaskOrder(.name)
         let state = TaskCatalogStore(orderRepository: saved)
-        let changes = CallCount()
-        state.selectionChanged = { changes.count += 1 }
         let older = TaskItem(id: "task-older", name: "Older", archived: false, latestStart: "2024-12-30T09:00:00.000Z")
         let newer = TaskItem(id: "task-newer", name: "Newer", archived: false, latestStart: "2024-12-31T09:00:00.000Z")
         let unlogged = TaskItem(id: "task-unlogged", name: "Another", archived: false, latestStart: nil)
@@ -405,7 +361,6 @@ final class TaskCatalogTests: XCTestCase {
         XCTAssertEqual(state.selectedTask, older)
         state.setTaskOrder(.oldestFirst)
         XCTAssertEqual(saved.writes, [.oldestFirst])
-        XCTAssertEqual(changes.count, 0)
 
         XCTAssertFalse(state.acceptTaskList([unlogged, newer, older], previousActive: nil, active: nil))
         XCTAssertEqual(state.visibleTasks, [older, newer, unlogged])
