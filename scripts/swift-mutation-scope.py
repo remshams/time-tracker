@@ -470,6 +470,34 @@ REVIEWED_SUPPORT_ADAPTATIONS: tuple = (
         ("Features/DayOverview/DayOverviewTests.swift",),
         ("Features/DayOverview/DayOverviewTests.swift",),
     ),
+    (
+        "The shared CallCount counts calls to the selection and polling closures that the stores get",
+        (
+            (
+                "        self.init(taskList: taskList, report: TrackerReport(rows: rows, now: now))\n    }\n}\n",
+                "        self.init(taskList: taskList, report: TrackerReport(rows: rows, now: now))\n    }\n}\n\n"
+                "/// Counts calls to a closure that a store calls, such as a selection or polling closure.\n"
+                "@MainActor\n"
+                "final class CallCount {\n"
+                "    var count = 0\n"
+                "}\n",
+            ),
+        ),
+        None,
+        None,
+        (
+            "Features/Connection/ConnectionStoreTests.swift",
+            "Features/TaskCatalog/TaskCatalogSelectionTests.swift",
+            "Features/TaskCatalog/TaskCatalogTests.swift",
+            "Features/WorklogHistory/WorklogHistoryStoreTests.swift",
+        ),
+        (
+            "Features/Connection/ConnectionStoreTests.swift",
+            "Features/TaskCatalog/TaskCatalogSelectionTests.swift",
+            "Features/TaskCatalog/TaskCatalogTests.swift",
+            "Features/WorklogHistory/WorklogHistoryStoreTests.swift",
+        ),
+    ),
 )
 # Test support with its own assertions selects the production files it asserts.
 SUPPORT_PRODUCTION = {
