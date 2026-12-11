@@ -861,11 +861,14 @@ and passes the
 dialog stores <code>TrackerSync</code>&#39;s <code>reloadAfterTaskWrite(then:)</code> or
 <code>reloadAfterWorklogWrite()</code> as their reload closures. <code>TaskCreationStore</code> also
 gets <code>TaskCatalogStore.showTask(_:)</code> and <code>BulkTaskArchivingStore</code> gets <code>recordReadFailure(_:)</code>.
-The dialog stores and <code>TrackingStore</code> also share one <code>Shared/PresentationGate</code>,
-which a dialog store claims while its sheet shows and <code>TrackingStore</code> claims
-while its error alert shows. A dialog store&#39;s <code>canOpen</code> is false while the
-gate is claimed, so a person can&#39;t open a second dialog
-(<a href="adr/0036-let-dialog-stores-claim-a-presentation-gate.md">ADR 0036</a>).
+The dialog stores and <code>TrackingStore</code> also share one
+<code>Features/Presentation/PresentationGate</code>, which a dialog store claims while
+its sheet shows and <code>TrackingStore</code> claims while its error alert shows. Its
+<code>canPresent</code> is the one rule for whether a dialog can open: the connection is
+confirmed and nothing is claimed. Views and each store&#39;s <code>open</code> read it, and
+a store adds only a condition of its own, such as a deletion&#39;s ended worklog
+(<a href="adr/0036-let-dialog-stores-claim-a-presentation-gate.md">ADR 0036</a>,
+<a href="adr/0054-let-the-presentation-gate-decide-whether-a-dialog-can-open.md">ADR 0054</a>).
 A store that reopens its own dialog after a failed write, such as a failed
 unarchive, doesn&#39;t check the gate, so that dialog can still show behind
 another one.
@@ -886,7 +889,9 @@ change reloads the history through a closure that <code>TrackerFeatures</code> p
 at <code>WorklogHistoryStore</code>, and selecting or leaving the overview tells
 <code>DayOverviewStore</code> through a second closure, so <code>TaskCatalog</code> doesn&#39;t depend
 on <code>DayOverview</code>. The overview opens the worklog dialogs with the segment&#39;s
-whole worklog, whose start and end midnight doesn&#39;t cut. <code>WorklogHistoryStore</code> reads the selection from
+whole worklog, whose start and end midnight doesn&#39;t cut. In the app, the
+history&#39;s row menu and the overview&#39;s inspectors and block menu draw one
+<code>Features/WorklogActions</code> set, so they list the actions in one order. <code>WorklogHistoryStore</code> reads the selection from
 <code>TaskCatalogStore</code> and the stale connection from <code>ConnectionStore</code>, sends its
 own page requests, and reports each failure through a closure to
 <code>TrackerSync</code>, which records connection failures that <code>ConnectionStore</code>
