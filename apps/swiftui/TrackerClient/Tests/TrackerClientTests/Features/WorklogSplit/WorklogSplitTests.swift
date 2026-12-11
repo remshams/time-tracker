@@ -132,7 +132,6 @@ final class WorklogSplitTests: XCTestCase {
         _ = store.validationMessage
         _ = store.preview
         _ = store.canSubmit
-        _ = store.canOpen
     }
 
     @MainActor
@@ -903,9 +902,7 @@ final class WorklogSplitTests: XCTestCase {
         let log = try await open(fixture)
         try await enableMove(fixture)
         let split = fixture.worklogSplit
-        XCTAssertFalse(fixture.worklogMove.canOpen)
-        XCTAssertFalse(fixture.worklogCorrection.canOpen)
-        XCTAssertFalse(fixture.worklogDeletion.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         XCTAssertTrue(fixture.features.presentationGate.showsSheet)
         split.submit()
         let command = try await fixture.client.next()
@@ -934,7 +931,7 @@ final class WorklogSplitTests: XCTestCase {
 
         command.divided(halves(of: log, at: "2024-12-30T09:30:00.000000Z"), resources: resources)
         try await finishHistory(fixture, rows: [log])
-        XCTAssertTrue(fixture.worklogMove.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         XCTAssertFalse(fixture.features.presentationGate.showsSheet)
     }
 
@@ -1028,15 +1025,15 @@ final class WorklogSplitTests: XCTestCase {
         let log = try await open(fixture)
         let split = fixture.worklogSplit
         split.setSplitAt(date("2024-12-30T09:10:00.000Z"))
-        XCTAssertFalse(split.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
 
         split.open(worklog: log)
 
         XCTAssertEqual(split.splitAt, date("2024-12-30T09:10:00.000Z"))
         split.cancel()
-        XCTAssertTrue(split.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         fixture.taskCreation.open()
-        XCTAssertFalse(split.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         split.open(worklog: log)
         XCTAssertFalse(split.isPresented)
     }
@@ -1059,13 +1056,13 @@ final class WorklogSplitTests: XCTestCase {
     func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        XCTAssertFalse(fixture.worklogSplit.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         fixture.worklogSplit.open(worklog: activeWorklog)
         XCTAssertFalse(fixture.worklogSplit.isPresented)
         XCTAssertNil(fixture.worklogSplit.validationMessage)
         XCTAssertNil(fixture.worklogSplit.preview)
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
-        XCTAssertTrue(fixture.worklogSplit.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
     }
 
     @MainActor
@@ -1098,22 +1095,6 @@ final class WorklogSplitTests: XCTestCase {
         fixture.worklogSplit.open(worklog: log)
 
         XCTAssertEqual(fixture.worklogSplit.taskName, "Unknown task")
-    }
-
-    @MainActor
-    func testAvailabilityNotifiesOnlyWhenItChanges() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        let split = ObservationProbe { Self.read(fixture.features.worklogSplit) }
-        XCTAssertFalse(fixture.worklogSplit.canOpen)
-        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        XCTAssertTrue(split.consume())
-        XCTAssertTrue(fixture.worklogSplit.canOpen)
-        fixture.taskCreation.open()
-        XCTAssertTrue(split.consume())
-        XCTAssertFalse(fixture.worklogSplit.canOpen)
-        fixture.taskCreation.setName("Draft")
-        XCTAssertFalse(split.consume())
     }
 
     @MainActor

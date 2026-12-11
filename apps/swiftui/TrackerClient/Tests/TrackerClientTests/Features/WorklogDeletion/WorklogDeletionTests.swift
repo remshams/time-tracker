@@ -70,6 +70,8 @@ final class WorklogDeletionTests: XCTestCase {
         let page = try await fixture.client.next()
         page.succeed(HistoryPage(worklogs: [activeWorklog, oldWorklog], nextCursor: nil, reset: false))
         try await fixture.settled()
+        XCTAssertFalse(fixture.worklogDeletion.canOpen(worklog: activeWorklog))
+        XCTAssertTrue(fixture.worklogDeletion.canOpen(worklog: oldWorklog))
 
         fixture.worklogDeletion.open(worklog: activeWorklog)
         XCTAssertFalse(fixture.worklogDeletion.isPresented)
@@ -92,7 +94,7 @@ final class WorklogDeletionTests: XCTestCase {
 
         fixture.worklogCorrection.open(worklog: precise)
         XCTAssertTrue(fixture.worklogCorrection.isPresented)
-        XCTAssertFalse(fixture.worklogDeletion.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         fixture.worklogDeletion.open(worklog: oldWorklog)
         XCTAssertFalse(fixture.worklogDeletion.isPresented)
         XCTAssertEqual(fixture.worklogDeletion.original, precise)
@@ -109,16 +111,12 @@ final class WorklogDeletionTests: XCTestCase {
         defer { fixture.cleanup() }
         fixture.sync.start()
         let opening = try await fixture.client.next()
-        XCTAssertFalse(fixture.worklogDeletion.canOpen)
-        XCTAssertFalse(fixture.worklogCorrection.canOpen)
-        XCTAssertFalse(fixture.worklogMove.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         opening.succeed(resources)
         let history = try await fixture.client.next()
         history.succeed(HistoryPage(worklogs: [precise], nextCursor: nil, reset: false))
         try await fixture.settled()
-        XCTAssertTrue(fixture.worklogDeletion.canOpen)
-        XCTAssertTrue(fixture.worklogCorrection.canOpen)
-        XCTAssertTrue(fixture.worklogMove.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
     }
 
     // MARK: - Successful deletion
@@ -203,8 +201,7 @@ final class WorklogDeletionTests: XCTestCase {
         XCTAssertTrue(fixture.worklogDeletion.isPresented)
         XCTAssertEqual(deletions(fixture), 1)
         XCTAssertTrue(fixture.trackingAvailability.canStop)
-        XCTAssertFalse(fixture.worklogCorrection.canOpen)
-        XCTAssertFalse(fixture.worklogMove.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         try await fixture.update("the poll result") { poll.succeed(running) }
 
         fixture.features.tracking.stopTracking(worklogID: activeWorklog.id)
@@ -467,9 +464,7 @@ final class WorklogDeletionTests: XCTestCase {
     @MainActor
     func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let deletion = WorklogDeletionStore(
-            client: FakeClient(), connection: ConnectionStore(settings: .local), catalog: TaskCatalogStore(),
-            gate: PresentationGate(), reloadAfterWrite: {})
-        XCTAssertFalse(deletion.canOpen)
+            client: FakeClient(), catalog: TaskCatalogStore(), gate: PresentationGate(), reloadAfterWrite: {})
 
         deletion.open(worklog: oldWorklog)
 
@@ -478,25 +473,6 @@ final class WorklogDeletionTests: XCTestCase {
     }
 
     // MARK: - Redraws
-
-    @MainActor
-    func testAvailabilityNotifiesOnlyWhenItChanges() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        let sheet = ObservationProbe { ViewReads.worklogDeletion(fixture.features) }
-        XCTAssertFalse(fixture.worklogDeletion.canOpen)
-        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        XCTAssertTrue(sheet.consume())
-        XCTAssertTrue(fixture.worklogDeletion.canOpen)
-        fixture.taskCreation.open()
-        XCTAssertTrue(sheet.consume())
-        XCTAssertFalse(fixture.worklogDeletion.canOpen)
-        fixture.taskCreation.setName("Draft")
-        XCTAssertFalse(sheet.consume())
-        fixture.taskCreation.cancel()
-        XCTAssertTrue(sheet.consume())
-        XCTAssertTrue(fixture.worklogDeletion.canOpen)
-    }
 
     @MainActor
     func testOnlyDialogChangesRedrawTheSheet() async throws {

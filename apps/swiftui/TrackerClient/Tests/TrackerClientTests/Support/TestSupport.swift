@@ -442,6 +442,14 @@ final class MemorySettings: ConnectionSettingsRepository {
 }
 
 @MainActor
+extension PresentationGate {
+    /// Builds a gate whose connection is never confirmed, so no dialog can open.
+    convenience init() {
+        self.init(connection: ConnectionStore(settings: .local))
+    }
+}
+
+@MainActor
 extension TrackingStore {
     /// Builds the store for tests of its state, which send no tracking request.
     convenience init() {
@@ -515,6 +523,7 @@ final class Fixture {
     var worklogSplit: WorklogSplitStore { features.worklogSplit }
     var bulkTaskArchiving: BulkTaskArchivingStore { features.bulkTaskArchiving }
     var worklogCorrection: WorklogCorrectionStore { features.worklogCorrection }
+    var presentationGate: PresentationGate { features.presentationGate }
     var canStartSelectedTask: Bool {
         guard let taskID = features.taskCatalog.selectedTaskID else { return false }
         return trackingAvailability.canStart(taskID: taskID)
