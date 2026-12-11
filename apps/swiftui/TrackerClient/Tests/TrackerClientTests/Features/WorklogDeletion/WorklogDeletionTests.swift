@@ -467,8 +467,8 @@ final class WorklogDeletionTests: XCTestCase {
     @MainActor
     func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let deletion = WorklogDeletionStore(
-            client: FakeClient(), connection: ConnectionStore(settings: .local), catalog: TaskCatalogStore(),
-            gate: PresentationGate(), reloadAfterWrite: {})
+            client: FakeClient(), catalog: TaskCatalogStore(), gate: PresentationGate(isTrackerConfirmed: { false }),
+            reloadAfterWrite: {})
         XCTAssertFalse(deletion.canOpen)
 
         deletion.open(worklog: oldWorklog)

@@ -14,7 +14,7 @@ final class PresentationGateTests: XCTestCase {
     private let resources = TaskListResources(tasks: [firstTask, secondTask, archivedTask], active: nil)
 
     func testEachHolderKeepsTheGateClaimedUntilItReleasesIt() async {
-        let gate = PresentationGate()
+        let gate = PresentationGate(isTrackerConfirmed: { true })
         let sheet = NSObject()
         let alert = NSObject()
 
@@ -32,8 +32,24 @@ final class PresentationGateTests: XCTestCase {
         XCTAssertFalse(gate.showsSheet)
     }
 
+    func testADialogMayOpenOnlyWhileTheTrackerIsConfirmedAndNothingShows() async {
+        var confirmed = false
+        let gate = PresentationGate(isTrackerConfirmed: { confirmed })
+        let holder = NSObject()
+        XCTAssertFalse(gate.canPresent)
+
+        confirmed = true
+        XCTAssertTrue(gate.canPresent)
+
+        gate.update(holder, kind: .alert, isShown: true)
+        XCTAssertFalse(gate.canPresent)
+
+        gate.update(holder, kind: .alert, isShown: false)
+        XCTAssertTrue(gate.canPresent)
+    }
+
     func testAnUnchangedClaimDoesNotNotifyObservers() async {
-        let gate = PresentationGate()
+        let gate = PresentationGate(isTrackerConfirmed: { true })
         let holder = NSObject()
         let probe = ObservationProbe { _ = gate.isClaimed }
 

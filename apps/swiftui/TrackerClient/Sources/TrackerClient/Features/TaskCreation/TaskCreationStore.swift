@@ -16,25 +16,23 @@ public final class TaskCreationStore {
 
     private let client: any TrackerClient
     private let clock: any TrackerClock
-    private let connection: ConnectionStore
     private let gate: PresentationGate
     private let showTask: @MainActor (TaskItem) -> Void
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, connection: ConnectionStore,
-        gate: PresentationGate, showTask: @escaping @MainActor (TaskItem) -> Void,
+        client: any TrackerClient, clock: any TrackerClock, gate: PresentationGate,
+        showTask: @escaping @MainActor (TaskItem) -> Void,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
         self.clock = clock
-        self.connection = connection
         self.gate = gate
         self.showTask = showTask
         self.reloadAfterWrite = reloadAfterWrite
     }
 
-    public var canOpen: Bool { connection.confirmed && !gate.isClaimed }
+    public var canOpen: Bool { gate.canPresent }
 
     public var canSubmit: Bool {
         isPresented && !isSubmitting && !TaskNameEditingPolicy.normalized(name).isEmpty

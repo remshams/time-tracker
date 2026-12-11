@@ -30,19 +30,17 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     private let search: WorklogDestinationSearch
     private let client: any TrackerClient
     private let clock: any TrackerClock
-    private let connection: ConnectionStore
     private let catalog: TaskCatalogStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor () async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, connection: ConnectionStore, catalog: TaskCatalogStore,
+        client: any TrackerClient, clock: any TrackerClock, catalog: TaskCatalogStore,
         gate: PresentationGate, displayClock: DisplayClock, reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
         search = WorklogDestinationSearch(client: client)
         self.clock = clock
-        self.connection = connection
         self.catalog = catalog
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
@@ -55,7 +53,7 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     public var isSearching: Bool { search.isSearching }
     public var searchError: String? { search.error }
 
-    public var canOpen: Bool { connection.confirmed && !gate.isClaimed }
+    public var canOpen: Bool { gate.canPresent }
     public var canEdit: Bool { isPresented && !isSubmitting }
 
     /// A moved half needs a destination. A running search has no selection yet.

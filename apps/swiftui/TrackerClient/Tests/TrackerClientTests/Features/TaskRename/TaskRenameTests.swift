@@ -78,8 +78,8 @@ final class TaskRenameTests: XCTestCase {
     @MainActor
     func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let rename = TaskRenameStore(
-            client: FakeClient(), clock: FakeClock(), connection: ConnectionStore(settings: .local),
-            gate: PresentationGate(), reloadAfterWrite: { _ in })
+            client: FakeClient(), clock: FakeClock(), gate: PresentationGate(isTrackerConfirmed: { false }),
+            reloadAfterWrite: { _ in })
         XCTAssertFalse(rename.canOpen)
         rename.open(task: firstTask)
         XCTAssertFalse(rename.isPresented)

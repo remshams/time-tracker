@@ -144,7 +144,7 @@ uses = [
 uses = []
 
 [targets.TrackerClient.nodes."Features/BulkTaskArchiving"]
-uses = ["Features/Connection"]
+uses = []
 
 [targets.TrackerClient.nodes."Features/Connection"]
 uses = []
@@ -181,7 +181,7 @@ uses = [
 ]
 
 [targets.TrackerClient.nodes."Features/TaskArchiving"]
-uses = ["Features/Connection", "Features/TaskCatalog", "Features/Tracking"]
+uses = ["Features/TaskCatalog", "Features/Tracking"]
 
 [targets.TrackerClient.nodes."Features/TaskCatalog"]
 uses = []
@@ -190,7 +190,7 @@ uses = []
 uses = ["Features/DailyTotals", "Features/TaskCatalog", "Features/Tracking"]
 
 [targets.TrackerClient.nodes."Features/TaskCreation"]
-uses = ["Features/Connection", "Features/TaskEditing"]
+uses = ["Features/TaskEditing"]
 
 [targets.TrackerClient.nodes."Features/TaskEditing"]
 uses = []
@@ -199,7 +199,7 @@ uses = []
 uses = []
 
 [targets.TrackerClient.nodes."Features/TaskRename"]
-uses = ["Features/Connection", "Features/TaskEditing"]
+uses = ["Features/TaskEditing"]
 
 [targets.TrackerClient.nodes."Features/Tracking"]
 uses = ["Features/Connection", "Features/TaskCatalog"]
@@ -208,10 +208,10 @@ uses = ["Features/Connection", "Features/TaskCatalog"]
 uses = ["Features/Tracking"]
 
 [targets.TrackerClient.nodes."Features/WorklogCorrection"]
-uses = ["Features/Connection", "Features/TaskCatalog"]
+uses = ["Features/TaskCatalog"]
 
 [targets.TrackerClient.nodes."Features/WorklogDeletion"]
-uses = ["Features/Connection", "Features/TaskCatalog"]
+uses = ["Features/TaskCatalog"]
 
 [targets.TrackerClient.nodes."Features/WorklogHistory"]
 uses = [
@@ -222,10 +222,10 @@ uses = [
 ]
 
 [targets.TrackerClient.nodes."Features/WorklogMove"]
-uses = ["Features/Connection", "Features/TaskCatalog"]
+uses = ["Features/TaskCatalog"]
 
 [targets.TrackerClient.nodes."Features/WorklogSplit"]
-uses = ["Features/Connection", "Features/TaskCatalog", "Features/WorklogMove"]
+uses = ["Features/TaskCatalog", "Features/WorklogMove"]
 
 [targets.TrackerClient.nodes."Shared"]
 uses = []

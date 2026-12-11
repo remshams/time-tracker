@@ -604,8 +604,8 @@ final class TaskArchivingTests: XCTestCase {
         _ = catalog.acceptTaskList([firstTask, archivedTask], previousActive: nil, active: nil)
         let client = FakeClient()
         let archiving = TaskArchivingStore(
-            client: client, clock: FakeClock(), connection: ConnectionStore(settings: .local), catalog: catalog,
-            tracking: TrackingStore(), gate: PresentationGate(), reloadAfterWrite: { _ in })
+            client: client, clock: FakeClock(), catalog: catalog, tracking: TrackingStore(),
+            gate: PresentationGate(isTrackerConfirmed: { false }), reloadAfterWrite: { _ in })
         XCTAssertFalse(archiving.canArchive(taskID: firstTask.id))
         XCTAssertFalse(archiving.canUnarchive(taskID: archivedTask.id))
         archiving.openArchive(task: firstTask)

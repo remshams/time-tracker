@@ -18,22 +18,20 @@ public final class TaskRenameStore {
 
     private let client: any TrackerClient
     private let clock: any TrackerClock
-    private let connection: ConnectionStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, connection: ConnectionStore, gate: PresentationGate,
+        client: any TrackerClient, clock: any TrackerClock, gate: PresentationGate,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
         self.clock = clock
-        self.connection = connection
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
     }
 
-    public var canOpen: Bool { connection.confirmed && !gate.isClaimed }
+    public var canOpen: Bool { gate.canPresent }
 
     public var canSubmit: Bool {
         let desired = TaskNameEditingPolicy.normalized(name)

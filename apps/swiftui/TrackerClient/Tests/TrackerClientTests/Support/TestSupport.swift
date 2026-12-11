@@ -447,7 +447,7 @@ extension TrackingStore {
     convenience init() {
         self.init(
             client: FakeClient(), clock: FakeClock(), connection: ConnectionStore(settings: .local),
-            catalog: TaskCatalogStore(), gate: PresentationGate(),
+            catalog: TaskCatalogStore(), gate: PresentationGate(isTrackerConfirmed: { false }),
             displayClock: DisplayClock(scheduler: FakeScheduler()))
     }
 }

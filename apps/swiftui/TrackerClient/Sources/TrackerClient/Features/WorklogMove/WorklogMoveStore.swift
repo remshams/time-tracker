@@ -20,24 +20,22 @@ public final class WorklogMoveStore {
 
     private let search: WorklogDestinationSearch
     private let client: any TrackerClient
-    private let connection: ConnectionStore
     private let catalog: TaskCatalogStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor () async -> Void
 
     init(
-        client: any TrackerClient, connection: ConnectionStore, catalog: TaskCatalogStore,
+        client: any TrackerClient, catalog: TaskCatalogStore,
         gate: PresentationGate, reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
         search = WorklogDestinationSearch(client: client)
-        self.connection = connection
         self.catalog = catalog
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
     }
 
-    public var canOpen: Bool { connection.confirmed && !gate.isClaimed }
+    public var canOpen: Bool { gate.canPresent }
     public var canEdit: Bool { isPresented && !isSubmitting }
     public var canSubmit: Bool { canEdit && !isSearching && selectedTaskID != nil }
 

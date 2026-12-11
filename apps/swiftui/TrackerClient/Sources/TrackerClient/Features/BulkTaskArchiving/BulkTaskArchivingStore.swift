@@ -20,25 +20,23 @@ public final class BulkTaskArchivingStore {
 
     private let client: any TrackerClient
     private let clock: any TrackerClock
-    private let connection: ConnectionStore
     private let gate: PresentationGate
     private let recordPreviewFailure: @MainActor (Error) -> Void
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, connection: ConnectionStore,
-        gate: PresentationGate, recordPreviewFailure: @escaping @MainActor (Error) -> Void,
+        client: any TrackerClient, clock: any TrackerClock, gate: PresentationGate,
+        recordPreviewFailure: @escaping @MainActor (Error) -> Void,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
         self.clock = clock
-        self.connection = connection
         self.gate = gate
         self.recordPreviewFailure = recordPreviewFailure
         self.reloadAfterWrite = reloadAfterWrite
     }
 
-    public var canOpen: Bool { connection.confirmed && !gate.isClaimed }
+    public var canOpen: Bool { gate.canPresent }
     public var hasPreview: Bool { preview != nil }
     public var tasks: [TaskItem] { preview?.tasks ?? [] }
 

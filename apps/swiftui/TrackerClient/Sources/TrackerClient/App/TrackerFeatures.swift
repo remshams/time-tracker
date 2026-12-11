@@ -56,7 +56,7 @@ public final class TrackerFeatures {
     public let worklogSplit: WorklogSplitStore
     /// The dialog stores and the tracking error claim this while their sheet or alert shows. The app reveals the
     /// tracker window from it.
-    public let presentationGate = PresentationGate()
+    public let presentationGate: PresentationGate
 
     public init(
         client: any TrackerClient, rules: any WorklogRules, clock: any TrackerClock,
@@ -70,6 +70,7 @@ public final class TrackerFeatures {
         let displayClock = DisplayClock(scheduler: scheduler)
         taskCatalog = TaskCatalogStore(orderRepository: taskOrder)
         connection = ConnectionStore(settings: settings.load() ?? .local)
+        presentationGate = PresentationGate(isTrackerConfirmed: { [connection] in connection.confirmed })
         worklogHistory = WorklogHistoryStore(
             client: client, rules: rules, clock: clock, catalog: taskCatalog, connection: connection)
         tracking = TrackingStore(
@@ -125,29 +126,29 @@ public final class TrackerFeatures {
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         quickTrack.setVisible = sync.setQuickTrackVisible(_:)
         taskRename = TaskRenameStore(
-            client: client, clock: clock, connection: connection, gate: presentationGate,
+            client: client, clock: clock, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         taskArchiving = TaskArchivingStore(
-            client: client, clock: clock, connection: connection, catalog: taskCatalog, tracking: tracking,
+            client: client, clock: clock, catalog: taskCatalog, tracking: tracking,
             gate: presentationGate, reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         taskCreation = TaskCreationStore(
-            client: client, clock: clock, connection: connection, gate: presentationGate,
+            client: client, clock: clock, gate: presentationGate,
             showTask: taskCatalog.showTask(_:), reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         worklogDeletion = WorklogDeletionStore(
-            client: client, connection: connection, catalog: taskCatalog, gate: presentationGate,
+            client: client, catalog: taskCatalog, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterWorklogWrite)
         worklogMove = WorklogMoveStore(
-            client: client, connection: connection, catalog: taskCatalog, gate: presentationGate,
+            client: client, catalog: taskCatalog, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterWorklogWrite)
         bulkTaskArchiving = BulkTaskArchivingStore(
-            client: client, clock: clock, connection: connection, gate: presentationGate,
+            client: client, clock: clock, gate: presentationGate,
             recordPreviewFailure: sync.recordReadFailure,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         worklogCorrection = WorklogCorrectionStore(
-            client: client, rules: rules, clock: clock, connection: connection, catalog: taskCatalog,
+            client: client, rules: rules, clock: clock, catalog: taskCatalog,
             gate: presentationGate, reloadAfterWrite: sync.reloadAfterWorklogWrite)
         worklogSplit = WorklogSplitStore(
-            client: client, clock: clock, connection: connection, catalog: taskCatalog, gate: presentationGate,
+            client: client, clock: clock, catalog: taskCatalog, gate: presentationGate,
             displayClock: displayClock, reloadAfterWrite: sync.reloadAfterWorklogWrite)
     }
 }

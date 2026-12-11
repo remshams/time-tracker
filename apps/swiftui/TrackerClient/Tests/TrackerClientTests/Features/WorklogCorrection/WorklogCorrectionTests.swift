@@ -49,7 +49,7 @@ final class WorklogCorrectionTests: XCTestCase {
     func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let correction = WorklogCorrectionStore(
             client: FakeClient(), rules: FakeWorklogRules(), clock: FakeClock(),
-            connection: ConnectionStore(settings: .local), catalog: TaskCatalogStore(), gate: PresentationGate(),
+            catalog: TaskCatalogStore(), gate: PresentationGate(isTrackerConfirmed: { false }),
             reloadAfterWrite: {})
         XCTAssertFalse(correction.canOpen)
         correction.open(worklog: activeWorklog)
