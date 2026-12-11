@@ -4,6 +4,8 @@
 
 Accepted. It partially supersedes the clauses of ADR 0029 listed under [Superseded clauses](#superseded-clauses). All other decisions in that record remain accepted.
 
+Partially superseded by [ADR 0054](0054-let-the-presentation-gate-decide-whether-a-dialog-can-open.md) for where the gate lives and where the rule lives: `PresentationGate.canPresent` in `Features/Presentation` decides whether a dialog can open.
+
 Implemented by #385.
 
 ## Date

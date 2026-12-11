@@ -355,11 +355,14 @@ such as `Features/WorklogCorrection` in both targets.
   dialog stores `TrackerSync`'s `reloadAfterTaskWrite(then:)` or
   `reloadAfterWorklogWrite()` as their reload closures. `TaskCreationStore` also
   gets `TaskCatalogStore.showTask(_:)` and `BulkTaskArchivingStore` gets `recordReadFailure(_:)`.
-  The dialog stores and `TrackingStore` also share one `Shared/PresentationGate`,
-  which a dialog store claims while its sheet shows and `TrackingStore` claims
-  while its error alert shows. A dialog store's `canOpen` is false while the
-  gate is claimed, so a person can't open a second dialog
-  ([ADR 0036](adr/0036-let-dialog-stores-claim-a-presentation-gate.md)).
+  The dialog stores and `TrackingStore` also share one
+  `Features/Presentation/PresentationGate`, which a dialog store claims while
+  its sheet shows and `TrackingStore` claims while its error alert shows. Its
+  `canPresent` is the one rule for whether a dialog can open: the connection is
+  confirmed and nothing is claimed. Views and each store's `open` read it, and
+  a store adds only a condition of its own, such as a deletion's ended worklog
+  ([ADR 0036](adr/0036-let-dialog-stores-claim-a-presentation-gate.md),
+  [ADR 0054](adr/0054-let-the-presentation-gate-decide-whether-a-dialog-can-open.md)).
   A store that reopens its own dialog after a failed write, such as a failed
   unarchive, doesn't check the gate, so that dialog can still show behind
   another one.
@@ -380,7 +383,9 @@ such as `Features/WorklogCorrection` in both targets.
   at `WorklogHistoryStore`, and selecting or leaving the overview tells
   `DayOverviewStore` through a second closure, so `TaskCatalog` doesn't depend
   on `DayOverview`. The overview opens the worklog dialogs with the segment's
-  whole worklog, whose start and end midnight doesn't cut. `WorklogHistoryStore` reads the selection from
+  whole worklog, whose start and end midnight doesn't cut. In the app, the
+  history's row menu and the overview's inspectors and block menu draw one
+  `Features/WorklogActions` set, so they list the actions in one order. `WorklogHistoryStore` reads the selection from
   `TaskCatalogStore` and the stale connection from `ConnectionStore`, sends its
   own page requests, and reports each failure through a closure to
   `TrackerSync`, which records connection failures that `ConnectionStore`
