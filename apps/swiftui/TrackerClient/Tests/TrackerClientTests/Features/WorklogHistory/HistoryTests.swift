@@ -135,6 +135,43 @@ final class HistoryTests: XCTestCase {
     }
 
     @MainActor
+    func testAReplyForTheHiddenTaskIsDroppedBeforeTheHistoryReacts() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
+        fixture.features.worklogHistory.reload()
+        let oldRequest = try await fixture.client.next()
+
+        // The reply is handled before the history reacts to the newly shown task.
+        oldRequest.fail(BridgeFailure(message: "Old selection failed", kind: "unavailable"))
+        fixture.features.navigation.showTask(id: secondTask.id)
+        let newRequest = try await fixture.client.next()
+        XCTAssertEqual(newRequest.operation, .history(task: secondTask.id, cursor: nil))
+        XCTAssertFalse(fixture.features.connection.stale)
+        XCTAssertNil(fixture.features.connection.failure)
+        newRequest.succeed(emptyPage)
+        try await fixture.settled()
+        XCTAssertNil(fixture.features.connection.failure)
+    }
+
+    @MainActor
+    func testAFailedHistoryHidesItsErrorOnceAnotherTaskShows() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
+        fixture.features.worklogHistory.reload()
+        try await fixture.client.next().fail(BridgeFailure(message: "History unreadable"))
+        try await fixture.settled()
+        XCTAssertTrue(fixture.features.worklogHistory.unavailable)
+
+        fixture.features.navigation.showTask(id: secondTask.id)
+        XCTAssertNil(fixture.features.worklogHistory.error)
+        XCTAssertFalse(fixture.features.worklogHistory.unavailable)
+        try await fixture.client.next().succeed(emptyPage)
+        try await fixture.settled()
+    }
+
+    @MainActor
     func testPollingKeepsExistingRowsWhileSameTaskHistoryRefreshes() async throws {
         let fixture = Fixture(saved: serverSettings)
         defer { fixture.cleanup() }
