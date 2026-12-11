@@ -4,6 +4,8 @@
 
 Proposed. It supersedes [ADR 0033](0033-report-bulk-archive-preview-failures-through-a-closure.md), and partially supersedes the clauses of ADR 0030, ADR 0035, ADR 0037, ADR 0038 and ADR 0039 listed under [Superseded clauses](#superseded-clauses). All other decisions in those records remain accepted.
 
+Partially superseded by [ADR 0054](0054-keep-shared-state-in-one-owning-store.md) for the catalog's `selectionChanged` closure; all other decisions remain accepted.
+
 ## Date
 
 2026-12-10
