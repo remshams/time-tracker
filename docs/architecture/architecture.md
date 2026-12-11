@@ -357,9 +357,14 @@ such as `Features/WorklogCorrection` in both targets.
   gets `TaskCatalogStore.showTask(_:)` and `BulkTaskArchivingStore` gets `recordReadFailure(_:)`.
   The dialog stores and `TrackingStore` also share one `Shared/PresentationGate`,
   which a dialog store claims while its sheet shows and `TrackingStore` claims
-  while its error alert shows. A dialog store's `canOpen` is false while the
-  gate is claimed, so a person can't open a second dialog
+  while its error alert shows. A dialog store's `canOpen` reads the gate's
+  `canPresent`, which is false while the gate is claimed, so a person can't
+  open a second dialog
   ([ADR 0036](adr/0036-let-dialog-stores-claim-a-presentation-gate.md)).
+  `canPresent` is also false until `ConnectionStore` confirms the tracker
+  state. `TrackerFeatures` passes that check to the gate as a closure, so the
+  gate in `Shared/` reads no feature and the dialog stores don't depend on
+  `Features/Connection`.
   A store that reopens its own dialog after a failed write, such as a failed
   unarchive, doesn't check the gate, so that dialog can still show behind
   another one.
