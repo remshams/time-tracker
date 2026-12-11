@@ -538,6 +538,10 @@ REVIEWED_REPLACEMENTS: dict[str, str] = {
         "Sources/TrackerClient/Features/Presentation/PresentationGate.swift",
     "Tests/TrackerClientTests/Shared/PresentationGateTests.swift":
         "Tests/TrackerClientTests/Features/Presentation/PresentationGateTests.swift",
+    "Tests/TrackerClientTests/Features/TaskCatalog/DetailDestinationTests.swift":
+        "Tests/TrackerClientTests/Features/Navigation/DetailDestinationTests.swift",
+    "Tests/TrackerClientTests/Features/TaskCatalog/TaskCatalogSelectionTests.swift":
+        "Tests/TrackerClientTests/Features/Navigation/NavigationStoreTests.swift",
 }
 # A PR that deletes a production file or test suite without a successor can list its
 # package-relative path here after review, so the deletion selects no mutants. Remove the
