@@ -26,6 +26,7 @@ public final class TrackingAutomationStore: ChangeGuardedStore {
     @ObservationIgnored private var pauseMayResume = false
     @ObservationIgnored private var unlockedAt: Date?
     /// Reloads the task list after a pause or resume. `TrackerFeatures` sets it to `TrackerSync`'s reload.
+    // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var reloadTaskList: @MainActor () async -> Void = {}
     private let repository: any TrackingPreferencesRepository
     private let client: any TrackerClient

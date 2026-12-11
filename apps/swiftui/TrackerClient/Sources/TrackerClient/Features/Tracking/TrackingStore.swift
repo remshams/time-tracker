@@ -34,8 +34,10 @@ public final class TrackingStore: ChangeGuardedStore {
     @ObservationIgnored private var timerAnchor: TimeInterval = 0
     /// Cancels a pending auto-resume before a tracking request. `TrackerFeatures` sets it to
     /// `TrackingAutomationStore`'s cancel.
+    // owned-state-exception: `TrackerFeatures` points this command at the auto-pause store once, which needs this store.
     @ObservationIgnored var cancelAutoResume: @MainActor () -> Void = {}
     /// Reloads the task list after a tracking request. `TrackerFeatures` sets it to `TrackerSync`'s reload.
+    // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var reloadTaskList: @MainActor () async -> Void = {}
     private let client: any TrackerClient
     private let clock: any TrackerClock

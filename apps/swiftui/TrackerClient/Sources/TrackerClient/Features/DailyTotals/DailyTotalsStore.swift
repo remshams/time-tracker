@@ -60,8 +60,10 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     public private(set) var day: DateInterval?
     /// Takes in the task list that came with a report. `TrackerFeatures` sets it to `TrackerSync`'s task list
     /// handling.
+    // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var acceptReportedTaskList: @MainActor (TaskListResources) -> Void = { _ in }
     /// Reloads the task list when a new day starts. `TrackerFeatures` sets it to `TrackerSync`'s refresh.
+    // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var refreshTaskList: @MainActor () -> Void = {}
     private let reports: (any ReportClient)?
     private let connection: ConnectionStore

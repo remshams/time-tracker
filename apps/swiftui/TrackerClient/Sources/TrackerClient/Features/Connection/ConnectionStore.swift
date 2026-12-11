@@ -26,11 +26,14 @@ public final class ConnectionStore: ChangeGuardedStore {
     /// Opens the given settings, saves them and resets and reloads the stores, so that `TrackerSync` can switch the
     /// connection. Throws when the tracker rejects the settings. `TrackerFeatures` sets it once, after it creates
     /// `TrackerSync`, which needs this store.
+    // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var switchConnection: @MainActor (ConnectionSettings) async throws -> Void = { _ in }
     /// Reloads the task list now. `TrackerFeatures` sets it to `TrackerSync`'s refresh.
+    // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var refreshTaskList: @MainActor () -> Void = {}
     /// Schedules the next task list poll after a recorded failure, so that its backoff counts the failure.
     /// `TrackerFeatures` sets it to `TrackerSync`'s polling, which waits while a refresh runs.
+    // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var schedulePolling: @MainActor () -> Void = {}
 
     init(settings: ConnectionSettings) { self.settings = settings }
