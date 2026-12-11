@@ -138,7 +138,7 @@ final class WorklogMoveTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let log = try await open(fixture, worklog: activeWorklog)
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let destination = try await fixture.client.next()
         let retained = WorklogItem(
             id: "destination-history", taskId: secondTask.id,
@@ -660,7 +660,7 @@ final class WorklogMoveTests: XCTestCase {
         let refresh = try await fixture.client.next()
         refresh.succeed(TaskListResources(tasks: tasks, active: nil))
         try await fixture.settled()
-        fixture.features.taskCatalog.select(third.id)
+        fixture.features.navigation.showTask(id: third.id)
         let selectedHistory = try await fixture.client.next()
         let unrelated = WorklogItem(id: "unrelated", taskId: third.id, start: log.start, end: log.end)
         selectedHistory.succeed(HistoryPage(worklogs: [unrelated], nextCursor: "older-third", reset: false))

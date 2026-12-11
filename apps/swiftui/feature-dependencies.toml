@@ -128,6 +128,7 @@ uses = [
     "Features/DailyTotals",
     "Features/DayOverview",
     "Features/MenuBar",
+    "Features/Navigation",
     "Features/Presentation",
     "Features/QuickTrack",
     "Features/TaskArchiving",
@@ -157,7 +158,7 @@ uses = []
 uses = ["Features/Connection", "Features/TaskCatalog", "Features/Tracking"]
 
 [targets.TrackerClient.nodes."Features/DayOverview"]
-uses = ["Features/Connection", "Features/TaskCatalog", "Features/Tracking"]
+uses = ["Features/Connection", "Features/Navigation", "Features/Tracking"]
 
 [targets.TrackerClient.nodes."Features/GlobalShortcuts"]
 uses = []
@@ -172,6 +173,9 @@ uses = [
     "Features/Tracking",
     "Features/TrackingAutomation",
 ]
+
+[targets.TrackerClient.nodes."Features/Navigation"]
+uses = ["Features/TaskCatalog"]
 
 [targets.TrackerClient.nodes."Features/Presentation"]
 uses = ["Features/Connection"]
@@ -209,7 +213,7 @@ uses = []
 uses = ["Features/Presentation", "Features/TaskEditing"]
 
 [targets.TrackerClient.nodes."Features/Tracking"]
-uses = ["Features/Connection", "Features/Presentation", "Features/TaskCatalog"]
+uses = ["Features/Connection", "Features/Navigation", "Features/Presentation", "Features/TaskCatalog"]
 
 [targets.TrackerClient.nodes."Features/TrackingAutomation"]
 uses = ["Features/Tracking"]
@@ -224,7 +228,7 @@ uses = ["Features/Presentation", "Features/TaskCatalog"]
 uses = [
     "Features/Connection",
     "Features/DailyTotals",
-    "Features/TaskCatalog",
+    "Features/Navigation",
     "Features/Tracking",
 ]
 

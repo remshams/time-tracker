@@ -82,7 +82,7 @@ final class DayOverviewTests: XCTestCase {
         _ fixture: Fixture, _ start: TaskListResources = resources, reply: DayOverview = overview()
     ) async throws {
         try await showWindow(fixture, start)
-        fixture.features.taskCatalog.selectDayOverview()
+        fixture.features.navigation.showDayOverview()
         try await answer(fixture, try await nextLoad(fixture), with: reply)
     }
 
@@ -127,7 +127,7 @@ final class DayOverviewTests: XCTestCase {
         XCTAssertNil(overviewStore.selectedDay)
         XCTAssertFalse(overviewStore.isLoading)
 
-        fixture.features.taskCatalog.selectDayOverview()
+        fixture.features.navigation.showDayOverview()
         let load = try await nextLoad(fixture)
         XCTAssertEqual(
             load.operation, .dayOverview(timeZone: "Europe/Berlin", now: formatTimestamp(fixture.clock.now)))
@@ -149,7 +149,7 @@ final class DayOverviewTests: XCTestCase {
         defer { fixture.cleanup() }
         try await fixture.start(resources)
 
-        fixture.features.taskCatalog.selectDayOverview()
+        fixture.features.navigation.showDayOverview()
         try await fixture.settled()
         XCTAssertFalse(fixture.client.operations.contains { if case .dayOverview = $0 { true } else { false } })
 
@@ -163,7 +163,7 @@ final class DayOverviewTests: XCTestCase {
         fixture.sync.setWindowVisible(true)
         try await answer(fixture, try await loadAndRefresh(fixture), with: overview(worklogs: ["2025-01-01": ["w1"]]))
 
-        fixture.features.taskCatalog.select(firstTask.id)
+        fixture.features.navigation.showTask(id: firstTask.id)
         let history = try await fixture.client.next()
         XCTAssertEqual(history.operation, .history(task: firstTask.id, cursor: nil))
         history.succeed(emptyPage)
@@ -177,7 +177,7 @@ final class DayOverviewTests: XCTestCase {
     func testNothingLoadsBeforeTheFirstTaskListConfirmsTheConnection() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
-        fixture.features.taskCatalog.selectDayOverview()
+        fixture.features.navigation.showDayOverview()
         fixture.sync.setWindowVisible(true)
         fixture.sync.start()
         let open = try await fixture.client.next()
@@ -529,9 +529,9 @@ final class DayOverviewTests: XCTestCase {
         try await answer(fixture, shown, with: overview(worklogs: ["2025-01-01": ["w1"]]))
         XCTAssertNotNil(minuteTimer(fixture))
 
-        fixture.features.taskCatalog.select(secondTask.id)
-        XCTAssertNil(minuteTimer(fixture), "Leaving the overview stops the reloads.")
+        fixture.features.navigation.showTask(id: secondTask.id)
         let secondHistory = try await fixture.client.next()
+        XCTAssertNil(minuteTimer(fixture), "Leaving the overview stops the reloads.")
         secondHistory.succeed(emptyPage)
         try await fixture.settled()
     }
@@ -615,10 +615,10 @@ final class DayOverviewTests: XCTestCase {
             ),
         ]
         for write in writes {
-            if fixture.features.taskCatalog.selectedTaskID == firstTask.id {
+            if fixture.features.navigation.selectedTaskID == firstTask.id {
                 fixture.features.worklogHistory.reload()
             } else {
-                fixture.features.taskCatalog.select(firstTask.id)
+                fixture.features.navigation.showTask(id: firstTask.id)
             }
             let history = try await fixture.client.next()
             XCTAssertEqual(history.operation, .history(task: firstTask.id, cursor: nil), write.name)
@@ -637,7 +637,7 @@ final class DayOverviewTests: XCTestCase {
     /// Selects the overview while a dialog is open and answers its load.
     @MainActor
     private func chooseOverview(_ fixture: Fixture) async throws {
-        fixture.features.taskCatalog.selectDayOverview()
+        fixture.features.navigation.showDayOverview()
         try await answer(fixture, try await nextLoad(fixture), with: overview())
     }
 
@@ -661,7 +661,7 @@ final class DayOverviewTests: XCTestCase {
         defer { fixture.cleanup() }
         try await showWindow(fixture)
         let overviewStore = fixture.features.dayOverview
-        fixture.features.taskCatalog.selectDayOverview()
+        fixture.features.navigation.showDayOverview()
         let failed = try await nextLoad(fixture)
         try await fixture.update("the failure") {
             failed.fail(BridgeFailure(message: "Invalid time zone."))
@@ -771,7 +771,7 @@ final class DayOverviewTests: XCTestCase {
 
         try await answer(fixture, fresh, with: overview(worklogs: ["2025-01-01": ["remote"]]))
         XCTAssertEqual(overviewStore.selectedDay?.date, "2025-01-01", "A new connection starts on today.")
-        XCTAssertTrue(fixture.features.taskCatalog.showsDayOverview)
+        XCTAssertTrue(fixture.features.navigation.showsDayOverview)
     }
 
     // MARK: - Errors
@@ -782,7 +782,7 @@ final class DayOverviewTests: XCTestCase {
         defer { fixture.cleanup() }
         try await showWindow(fixture)
         let overviewStore = fixture.features.dayOverview
-        fixture.features.taskCatalog.selectDayOverview()
+        fixture.features.navigation.showDayOverview()
         let load = try await nextLoad(fixture)
         try await fixture.update("the update failure") {
             load.fail(
@@ -877,7 +877,7 @@ final class DayOverviewTests: XCTestCase {
         overviewStore.reload()
         try await fixture.settled()
         XCTAssertFalse(fixture.client.hasPendingRequests, "A hidden overview doesn't ask for the task list.")
-        fixture.features.taskCatalog.selectDayOverview()
+        fixture.features.navigation.showDayOverview()
         try await fixture.settled()
 
         XCTAssertFalse(fixture.client.hasPendingRequests, "Nothing loads without a confirmed connection.")
@@ -1017,30 +1017,31 @@ final class DayOverviewTests: XCTestCase {
         defer { fixture.cleanup() }
         try await open(fixture)
         let catalog = fixture.features.taskCatalog
-        XCTAssertTrue(catalog.showsDayOverview)
-        XCTAssertNil(catalog.selectedTaskID)
-        XCTAssertNil(catalog.selectedTask)
+        let navigation = fixture.features.navigation
+        XCTAssertTrue(navigation.showsDayOverview)
+        XCTAssertNil(navigation.selectedTaskID)
+        XCTAssertNil(navigation.selectedTask)
 
         fixture.sync.setWindowVisible(false)
         fixture.sync.setWindowVisible(true)
         try await answer(fixture, try await loadAndRefresh(fixture), with: overview())
-        XCTAssertTrue(catalog.showsDayOverview, "The reopened window restores the overview.")
+        XCTAssertTrue(navigation.showsDayOverview, "The reopened window restores the overview.")
 
         catalog.changeTab(.archived)
         catalog.changeTab(.active)
-        XCTAssertTrue(catalog.showsDayOverview)
+        XCTAssertTrue(navigation.showsDayOverview)
 
         let connecting = Task { await fixture.features.connection.connect(serverSettings) }
         let connect = try await fixture.client.next()
         connect.succeed(resources)
         _ = try await fixture.taskValue(connecting)
         try await answer(fixture, try await nextLoad(fixture), with: overview())
-        XCTAssertTrue(catalog.showsDayOverview)
-        XCTAssertNil(catalog.selectedTaskID)
+        XCTAssertTrue(navigation.showsDayOverview)
+        XCTAssertNil(navigation.selectedTaskID)
 
-        catalog.select(secondTask.id)
-        XCTAssertFalse(catalog.showsDayOverview)
-        XCTAssertEqual(catalog.selectedTaskID, secondTask.id)
+        navigation.showTask(id: secondTask.id)
+        XCTAssertFalse(navigation.showsDayOverview)
+        XCTAssertEqual(navigation.selectedTaskID, secondTask.id)
         let history = try await fixture.client.next()
         XCTAssertEqual(history.operation, .history(task: secondTask.id, cursor: nil))
         history.succeed(emptyPage)

@@ -7,7 +7,7 @@ final class TrackingPillTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let pill = fixture.features.trackingPill
 
         let shown = try XCTUnwrap(pill.shown)
@@ -30,7 +30,7 @@ final class TrackingPillTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let pill = fixture.features.trackingPill
 
         let shown = try XCTUnwrap(pill.shown)
@@ -110,7 +110,7 @@ final class TrackingPillTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let history = try await fixture.client.next()
         history.succeed(emptyPage)
         try await fixture.settled()
@@ -277,7 +277,7 @@ final class TrackingPillTests: XCTestCase {
         let recovery = try await fixture.client.next()
         recovery.succeed(TaskListResources(tasks: [firstTask, secondTask], active: nil))
         try await fixture.settled()
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let history = try await fixture.client.next()
         history.succeed(emptyPage)
         try await fixture.settled()

@@ -4,9 +4,9 @@ import Observation
 /// Holds the day overview: the last 7 local days from the Rust core, the selected day and the selected worklog.
 ///
 /// Views read the properties, step through the days and select a worklog. The store loads the overview itself while
-/// it is shown: when the user selects it in the task catalog, when the window becomes visible, when the selected day
+/// it is shown: when `NavigationStore` shows it, when the window becomes visible, when the selected day
 /// changes, once a minute while a worklog runs, at midnight, and when `TrackerSync` reports a write or a change of the
-/// running worklog. It reads the selection from `TaskCatalogStore` and the running worklog from `TrackingStore`.
+/// running worklog. It observes the pane of `NavigationStore` and reads the running worklog from `TrackingStore`.
 /// Each property is assigned only when its value changes, so a reload with the same days redraws nothing.
 @Observable
 public final class DayOverviewStore: ChangeGuardedStore {
@@ -46,21 +46,30 @@ public final class DayOverviewStore: ChangeGuardedStore {
     private let scheduler: any TrackerScheduler
     /// The calendar and time zone the days are loaded in. `DayOverviewFormat` names them in it.
     let calendar: Calendar
-    private let catalog: TaskCatalogStore
+    private let navigation: NavigationStore
     private let tracking: TrackingStore
     private let connection: ConnectionStore
 
     init(
         client: any TrackerClient, clock: any TrackerClock, scheduler: any TrackerScheduler, calendar: Calendar,
-        catalog: TaskCatalogStore, tracking: TrackingStore, connection: ConnectionStore
+        navigation: NavigationStore, tracking: TrackingStore, connection: ConnectionStore
     ) {
         self.client = client
         self.clock = clock
         self.scheduler = scheduler
         self.calendar = calendar
-        self.catalog = catalog
+        self.navigation = navigation
         self.tracking = tracking
         self.connection = connection
+        // Loads when the user shows the overview and stops the timers when the user leaves it. `updateShown()` does
+        // nothing while the overview stays shown or hidden. The loop ends at the first change after the store is
+        // released.
+        Task { [weak self, navigation] in
+            for await _ in Observations({ navigation.showsDayOverview }) {
+                guard let self else { return }
+                updateShown()
+            }
+        }
     }
 
     isolated deinit {
@@ -145,11 +154,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
         updateShown()
     }
 
-    /// Loads the overview when the user selects it, and stops its timers when the user leaves it. The task catalog
-    /// calls this through `TaskCatalogStore.selectionChanged` after every selection change, so it does nothing while
-    /// the overview stays selected or unselected.
-    func selectionChanged() { updateShown() }
-
     /// Takes in a loaded task list. Reloads the overview when the running worklog changed, when this task list ends a
     /// stale connection, or when the local day changed since the last load without the midnight timer, for example
     /// after a time zone change. The first task list after the start ends a stale connection. After a connection change,
@@ -186,7 +190,7 @@ public final class DayOverviewStore: ChangeGuardedStore {
     }
 
     private func updateShown() {
-        let nowShown = awake && windowVisible && catalog.showsDayOverview
+        let nowShown = awake && windowVisible && navigation.showsDayOverview
         guard nowShown != shown else { return }
         shown = nowShown
         updateMinuteTimer()
