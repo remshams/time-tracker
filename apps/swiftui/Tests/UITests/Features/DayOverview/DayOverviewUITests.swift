@@ -105,8 +105,11 @@ class DayOverviewUITests: TrackerUITestCase {
 
         select(task)
         openWorklogMenu(log, until: titles[0])
-        assertTopToBottom(titles.map { app.menuItems[$0] }, in: "The history's worklog menu")
+        let historyItems = titles.map { app.menuItems[$0] }
+        assertTopToBottom(historyItems, in: "The history's worklog menu")
         app.typeKey(.escape, modifierFlags: [])
+        // A click while the menu closes would only dismiss it.
+        waitUntil("The history's worklog menu closes") { !historyItems[0].exists }
 
         element("today-summary.total").click()
         let block = element("day-overview.block.\(log.id)@\(localDate(day.start))")
@@ -116,6 +119,7 @@ class DayOverviewUITests: TrackerUITestCase {
         XCTAssertTrue(blockItems[0].waitForExistence(timeout: timeout))
         assertTopToBottom(blockItems, in: "The block's menu")
         app.typeKey(.escape, modifierFlags: [])
+        waitUntil("The block's menu closes") { !blockItems[0].exists }
 
         block.click()
         let inspector = ["edit-times", "move", "split", "delete"].map { element("day-overview.inspector.\($0)") }
@@ -176,7 +180,9 @@ class DayOverviewUITests: TrackerUITestCase {
             XCTAssertTrue(item.exists, "\(place) misses action \(index + 1).", line: line)
         }
         let tops = items.map(\.frame.minY)
-        XCTAssertEqual(tops, tops.sorted(), "\(place) lists the actions out of order.", line: line)
+        XCTAssertTrue(
+            zip(tops, tops.dropFirst()).allSatisfy { $0 < $1 },
+            "\(place) doesn't list the actions top to bottom: \(tops).", line: line)
     }
 
     private func displayed(_ element: XCUIElement) -> String {
