@@ -6,12 +6,12 @@ final class TaskCatalogTests: XCTestCase {
     func testRememberedRestoredTaskIgnoresMissingAndArchivedTasks() async {
         let state = TaskCatalogStore()
         XCTAssertFalse(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
-        XCTAssertTrue(state.switchTab(to: .archived))
+        XCTAssertTrue(state.changeTab(.archived))
         state.rememberRestoredTask(secondTask.id)
         state.rememberRestoredTask("missing-task")
         state.rememberRestoredTask(archivedTask.id)
 
-        XCTAssertTrue(state.switchTab(to: .active))
+        XCTAssertTrue(state.changeTab(.active))
         XCTAssertEqual(state.selectedTaskID, secondTask.id)
     }
 
@@ -113,11 +113,11 @@ final class TaskCatalogTests: XCTestCase {
         XCTAssertFalse(state.switchSelection(to: "missing-task"))
         XCTAssertFalse(state.switchSelection(to: archivedTask.id))
         XCTAssertFalse(state.switchSelection(to: firstTask.id))
-        XCTAssertFalse(state.switchTab(to: .active))
+        XCTAssertFalse(state.changeTab(.active))
         XCTAssertEqual(state.selectedTaskID, firstTask.id)
         XCTAssertTrue(state.switchSelection(to: secondTask.id))
         XCTAssertEqual(state.selectedTaskID, secondTask.id)
-        XCTAssertTrue(state.switchTab(to: .archived))
+        XCTAssertTrue(state.changeTab(.archived))
         XCTAssertFalse(state.switchSelection(to: firstTask.id))
         XCTAssertEqual(state.selectedTaskID, archivedTask.id)
         XCTAssertEqual(state.visibleTasks, [archivedTask])
@@ -132,17 +132,17 @@ final class TaskCatalogTests: XCTestCase {
         let tasks = [firstTask, secondTask, archivedTask, otherArchived]
         XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
         XCTAssertTrue(state.switchSelection(to: secondTask.id))
-        XCTAssertTrue(state.switchTab(to: .archived))
+        XCTAssertTrue(state.changeTab(.archived))
         XCTAssertTrue(state.switchSelection(to: otherArchived.id))
-        XCTAssertTrue(state.switchTab(to: .active))
+        XCTAssertTrue(state.changeTab(.active))
         XCTAssertEqual(state.selectedTaskID, secondTask.id)
-        XCTAssertTrue(state.switchTab(to: .archived))
+        XCTAssertTrue(state.changeTab(.archived))
         XCTAssertEqual(state.selectedTaskID, otherArchived.id)
-        XCTAssertTrue(state.switchTab(to: .active))
+        XCTAssertTrue(state.changeTab(.active))
 
         XCTAssertFalse(state.acceptTaskList([firstTask, archivedTask], previousActive: nil, active: nil))
         XCTAssertEqual(state.selectedTaskID, firstTask.id)
-        XCTAssertTrue(state.switchTab(to: .archived))
+        XCTAssertTrue(state.changeTab(.archived))
         XCTAssertEqual(state.selectedTaskID, archivedTask.id)
         XCTAssertFalse(state.acceptTaskList([firstTask], previousActive: nil, active: nil))
         XCTAssertNil(state.selectedTaskID)
@@ -196,7 +196,7 @@ final class TaskCatalogTests: XCTestCase {
         let tasks = [firstTask, secondTask, archivedTask, otherArchived]
         XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
         XCTAssertTrue(state.switchSelection(to: secondTask.id))
-        XCTAssertTrue(state.switchTab(to: .archived))
+        XCTAssertTrue(state.changeTab(.archived))
         XCTAssertTrue(state.switchSelection(to: otherArchived.id))
 
         state.acceptConnection()
@@ -204,7 +204,7 @@ final class TaskCatalogTests: XCTestCase {
         XCTAssertEqual(state.tab, .archived)
         XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
         XCTAssertEqual(state.selectedTaskID, archivedTask.id)
-        XCTAssertTrue(state.switchTab(to: .active))
+        XCTAssertTrue(state.changeTab(.active))
         XCTAssertEqual(state.selectedTaskID, firstTask.id)
     }
 
@@ -216,10 +216,10 @@ final class TaskCatalogTests: XCTestCase {
         XCTAssertTrue(state.switchSelection(to: secondTask.id))
         XCTAssertFalse(state.acceptTaskList([firstTask, archivedTask], previousActive: nil, active: nil))
         XCTAssertEqual(state.selectedTaskID, firstTask.id)
-        XCTAssertTrue(state.switchTab(to: .archived))
+        XCTAssertTrue(state.changeTab(.archived))
 
         XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
-        XCTAssertTrue(state.switchTab(to: .active))
+        XCTAssertTrue(state.changeTab(.active))
         XCTAssertEqual(state.selectedTaskID, firstTask.id)
     }
 
@@ -232,7 +232,7 @@ final class TaskCatalogTests: XCTestCase {
 
         XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
         XCTAssertFalse(state.switchSelection(to: firstTask.id))
-        XCTAssertFalse(state.switchTab(to: .active))
+        XCTAssertFalse(state.changeTab(.active))
         state.rememberRestoredTask(secondTask.id)
         XCTAssertEqual(probes.changed(), [])
     }
@@ -295,7 +295,7 @@ final class TaskCatalogTests: XCTestCase {
         XCTAssertTrue(state.switchSelection(to: secondTask.id))
         XCTAssertEqual(probes.changed(), ["selectedTaskID", "selectedTask"])
         XCTAssertEqual(state.selectedTask, secondTask)
-        XCTAssertTrue(state.switchTab(to: .archived))
+        XCTAssertTrue(state.changeTab(.archived))
         XCTAssertEqual(probes.changed(), ["tab", "visibleTasks", "selectedTaskID", "selectedTask"])
         XCTAssertEqual(state.visibleTasks, [archivedTask])
         XCTAssertEqual(state.selectedTask, archivedTask)
@@ -336,7 +336,7 @@ final class TaskCatalogTests: XCTestCase {
         XCTAssertEqual(state.tasks, [newer, older, archivedNewer, archivedOlder, unlogged])
         XCTAssertEqual(state.visibleTasks, [newer, older, unlogged])
         XCTAssertEqual(state.selectedTaskID, newer.id)
-        XCTAssertTrue(state.switchTab(to: .archived))
+        XCTAssertTrue(state.changeTab(.archived))
         XCTAssertEqual(state.visibleTasks, [archivedNewer, archivedOlder])
         XCTAssertEqual(state.selectedTaskID, archivedNewer.id)
     }
