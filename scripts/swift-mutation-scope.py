@@ -68,7 +68,7 @@ INDICATOR = "Features/TaskIndicators/TaskIndicator.swift"
 TIME_FORMATTING = "Shared/TimeFormatting.swift"
 CHANGE_GUARD = "Shared/ChangeGuardedStore.swift"
 WRITE_FAILURE = "Shared/WriteFailure.swift"
-PRESENTATION_GATE = "Shared/PresentationGate.swift"
+PRESENTATION_GATE = "Features/Presentation/PresentationGate.swift"
 DISPLAY_CLOCK = "Shared/DisplayClock.swift"
 LATEST_REQUEST = "Shared/LatestRequest.swift"
 QUICK_TRACK_STORE = "Features/QuickTrack/QuickTrackStore.swift"
@@ -226,9 +226,9 @@ TEST_PRODUCTION = {
         CORRECTION, ARCHIVING, MOVE,
     ],
     "Shared/DurationLineTextTests.swift": [DURATION_LINE, TIME_FORMATTING],
-    "Shared/PresentationGateTests.swift": [
+    "Features/Presentation/PresentationGateTests.swift": [
         PRESENTATION_GATE, FEATURES, SYNC, TRACKING_AVAILABILITY, CREATION, RENAME, ARCHIVING, BULK_ARCHIVING,
-        CORRECTION, MOVE, DELETION, TRACKING, CATALOG, HISTORY, CONNECTION,
+        CORRECTION, MOVE, SPLIT, DELETION, TRACKING, CATALOG, HISTORY, CONNECTION,
     ],
     "Shared/DisplayClockTests.swift": [DISPLAY_CLOCK],
     "Shared/LatestRequestTests.swift": [LATEST_REQUEST],
@@ -500,6 +500,10 @@ REVIEWED_REPLACEMENTS: dict[str, str] = {
         "Sources/TrackerClient/Features/GlobalShortcuts/GlobalShortcuts.swift",
     "Tests/TrackerClientTests/Features/MenuBar/MenuKeyboardShortcutsTests.swift":
         "Tests/TrackerClientTests/Features/GlobalShortcuts/GlobalShortcutsTests.swift",
+    "Sources/TrackerClient/Shared/PresentationGate.swift":
+        "Sources/TrackerClient/Features/Presentation/PresentationGate.swift",
+    "Tests/TrackerClientTests/Shared/PresentationGateTests.swift":
+        "Tests/TrackerClientTests/Features/Presentation/PresentationGateTests.swift",
 }
 # A PR that deletes a production file or test suite without a successor can list its
 # package-relative path here after review, so the deletion selects no mutants. Remove the
