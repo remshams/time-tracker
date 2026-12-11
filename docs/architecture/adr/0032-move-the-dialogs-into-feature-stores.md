@@ -14,7 +14,7 @@ Partially superseded by [ADR 0038](0038-move-the-remaining-feature-rules-out-of-
 
 Partially superseded by [ADR 0039](0039-let-the-stores-keep-their-own-values-current.md) for `publish()` staying; all other decisions remain accepted.
 
-Partially superseded by [ADR 0054](0054-let-the-presentation-gate-decide-whether-a-dialog-can-open.md) for `canOpen...` moving to the dialog store: whether a dialog can open is `PresentationGate.canPresent`, and a store keeps only a check of its own, such as `WorklogDeletionStore.canOpen(worklog:)`; all other decisions remain accepted.
+Partially superseded by [ADR 0055](0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md) for `canOpen...` moving to the dialog store: whether a dialog can open is `PresentationGate.canPresent`, and a store keeps only a check of its own, such as `WorklogDeletionStore.canOpen(worklog:)`; all other decisions remain accepted.
 
 ## Date
 

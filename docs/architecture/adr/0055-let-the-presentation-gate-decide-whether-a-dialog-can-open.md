@@ -1,4 +1,4 @@
-# 0054: let the presentation gate decide whether a dialog can open
+# 0055: let the presentation gate decide whether a dialog can open
 
 ## Status
 
