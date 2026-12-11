@@ -145,6 +145,88 @@ class SwiftStyleTests(unittest.TestCase):
     def test_request_counter_check_passes_on_the_package(self):
         self.assertEqual(STYLE.request_counter_violations(STYLE.ROOT), [])
 
+    def test_owned_state_check_rejects_assignable_store_state_and_hooks(self):
+        store = "@Observable\npublic final class CatalogStore: ChangeGuardedStore {\n"
+        for line in ("    public var tasks: [TaskItem] = []", "    var showsDayOverview = false",
+                     "    @ObservationIgnored var selectionChanged: @MainActor () -> Void = {}",
+                     "    @ObservationIgnored public var onReject: @MainActor () -> Void = {}",
+                     "    fileprivate var draft = \"\"", "    internal var count: Int",
+                     "    public var name: String = \"{}\""):
+            with self.subTest(line=line):
+                self.assertEqual(self.owned_state_violations({"Features/Catalog/CatalogStore.swift": store + line + "\n}"}),
+                                 [f"Features/Catalog/CatalogStore.swift:3: {line.strip()}"])
+
+    def test_owned_state_check_allows_private_computed_and_excepted_state(self):
+        store = "@Observable\nfinal class CatalogStore {\n"
+        for lines in ("    public private(set) var tasks: [TaskItem] = []", "    private var session = 0",
+                      "    @ObservationIgnored private(set) var failures = 0", "    let catalog: TaskCatalogStore",
+                      "    public var unavailable: Bool { error != nil }",
+                      "    public var shownError: String? {\n        error\n    }",
+                      "    func select() {\n        var candidate = shortcuts\n    }",
+                      "    var hook: () -> Void = {} // owned-state-exception: the app sets it once",
+                      "    // owned-state-exception: the Settings form edits this draft\n    var settings: Settings",
+                      "    // var commented = 0", "    private struct Key {\n        var minute: Int\n    }"):
+            with self.subTest(lines=lines):
+                self.assertEqual(self.owned_state_violations({"Features/Catalog/CatalogStore.swift": store + lines + "\n}"}),
+                                 [])
+
+    def test_owned_state_check_needs_a_reason_in_the_exception(self):
+        store = "final class CatalogStore {\n    var hook: () -> Void = {} // owned-state-exception:\n}"
+        self.assertEqual(self.owned_state_violations({"CatalogStore.swift": store}),
+                         ["CatalogStore.swift:2: var hook: () -> Void = {} // owned-state-exception:"])
+
+    def test_owned_state_exception_on_a_declaration_covers_only_that_line(self):
+        store = ("final class CatalogStore {\n    var hook: () -> Void = {} // owned-state-exception: set once\n"
+                 "    var tasks = 0\n}")
+        self.assertEqual(self.owned_state_violations({"CatalogStore.swift": store}),
+                         ["CatalogStore.swift:3: var tasks = 0"])
+
+    def test_owned_state_check_covers_only_store_classes_in_both_source_folders(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            files = {
+                "apps/swiftui/Sources/App/DraftStore.swift": "final class DraftStore {\n    var settings = 0\n}",
+                "apps/swiftui/TrackerClient/Sources/TrackerClient/Pill.swift":
+                    "final class TrackingPill {\n    public var announce: () -> Void = {}\n}",
+                "apps/swiftui/TrackerClient/Sources/TrackerClient/Gate.swift":
+                    "final class Gate {\n}\nfinal class CatalogStore {\n}\nvar loose = 0",
+                "apps/swiftui/TrackerClient/Tests/TrackerClientTests/FakeStore.swift":
+                    "final class FakeStore {\n    var saved = 0\n}",
+                "apps/swiftui/TrackerClient/Sources/TrackerClient/Order.swift":
+                    "final class OrderStore {\n    private let x = 0\n}\n"
+                    "final class TaskStore {\n    var tasks = 0\n}",
+            }
+            for path, content in files.items():
+                file = root / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(content, encoding="utf-8")
+            self.assertEqual(STYLE.owned_state_violations(root),
+                             ["apps/swiftui/Sources/App/DraftStore.swift:2: var settings = 0",
+                              "apps/swiftui/TrackerClient/Sources/TrackerClient/Order.swift:5: var tasks = 0"])
+
+    def test_check_fails_with_assignable_store_state_and_names_the_owner_rule(self):
+        with patch.object(STYLE, "tool", return_value="tool"), patch.object(STYLE.subprocess, "run"), \
+                patch.object(STYLE, "token_literal_violations", return_value=[]), \
+                patch.object(STYLE, "request_counter_violations", return_value=[]), \
+                patch.object(STYLE, "owned_state_violations", return_value=["Store.swift:3: var hook = {}"]):
+            with self.assertRaisesRegex(ValueError, r"keep the state private\(set\) in its owning store and change it "
+                                                    r"through a method:\nStore\.swift:3: var hook = \{\}"):
+                STYLE.check(format_files=False, format_only=False)
+            STYLE.check(format_files=False, format_only=True)
+
+    def test_owned_state_check_passes_on_the_app_and_the_package(self):
+        self.assertEqual(STYLE.owned_state_violations(STYLE.ROOT), [])
+
+    def owned_state_violations(self, files):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scope = STYLE.OWNED_STATE_SCOPES[1]
+            for path, content in files.items():
+                file = root / scope / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(content, encoding="utf-8")
+            return [violation.removeprefix(scope + "/") for violation in STYLE.owned_state_violations(root)]
+
     def counter_violations(self, files):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
