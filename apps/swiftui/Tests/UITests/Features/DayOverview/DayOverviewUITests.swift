@@ -92,6 +92,37 @@ class DayOverviewUITests: TrackerUITestCase {
         XCTAssertEqual(try fixture.worklogs(keptTask), [kept])
     }
 
+    func testTheHistoryAndTheOverviewListTheWorklogActionsInOneOrder() throws {
+        // The fixture, the overview and the test must share one local day.
+        let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: Date()))
+        try XCTSkipIf(
+            Date().timeIntervalSince(day.start) < 1800 || day.end.timeIntervalSince(Date()) < 300,
+            "The test doesn't run within 30 minutes after or 5 minutes before midnight.")
+        let task = try fixture.create("Overview actions")
+        let log = try completedToday(task, duration: 600)
+        let titles = ["Edit times...", "Move to task...", "Split...", "Delete..."]
+        launch()
+
+        select(task)
+        openWorklogMenu(log, until: titles[0])
+        assertTopToBottom(titles.map { app.menuItems[$0] }, in: "The history's worklog menu")
+        app.typeKey(.escape, modifierFlags: [])
+
+        element("today-summary.total").click()
+        let block = element("day-overview.block.\(log.id)@\(localDate(day.start))")
+        waitUntil("Today's worklog shows as a block") { block.exists }
+        block.rightClick()
+        let blockItems = titles.map { app.menuItems[$0] }
+        XCTAssertTrue(blockItems[0].waitForExistence(timeout: timeout))
+        assertTopToBottom(blockItems, in: "The block's menu")
+        app.typeKey(.escape, modifierFlags: [])
+
+        block.click()
+        let inspector = ["edit-times", "move", "split", "delete"].map { element("day-overview.inspector.\($0)") }
+        waitUntil("Clicking the block shows its actions") { inspector[0].exists }
+        assertTopToBottom(inspector, in: "The inspector")
+    }
+
     func testEveryTaskTotalIsReachableAtTheMinimumWindowSize() throws {
         // The fixture, the overview and the test must share one local day.
         let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: Date()))
@@ -138,6 +169,14 @@ class DayOverviewUITests: TrackerUITestCase {
 
         select(task)
         waitUntil("Selecting a task leaves the overview") { !overview.exists }
+    }
+
+    private func assertTopToBottom(_ items: [XCUIElement], in place: String, line: UInt = #line) {
+        for (index, item) in items.enumerated() {
+            XCTAssertTrue(item.exists, "\(place) misses action \(index + 1).", line: line)
+        }
+        let tops = items.map(\.frame.minY)
+        XCTAssertEqual(tops, tops.sorted(), "\(place) lists the actions out of order.", line: line)
     }
 
     private func displayed(_ element: XCUIElement) -> String {
