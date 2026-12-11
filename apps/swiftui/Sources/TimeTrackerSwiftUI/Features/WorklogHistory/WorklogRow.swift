@@ -40,7 +40,9 @@ struct WorklogRow: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(row.accessibilityLabel)
             .accessibilityIdentifier("worklog-history.summary.\(row.id)")
-            .accessibilityActions { WorklogContextMenu(worklog: row.worklog) }
+            .accessibilityActions {
+                WorklogActions(worklog: row.worklog, identifierPrefix: "worklog-history.row-action") { Text($0.title) }
+            }
         }
         .frame(minHeight: HistoryColumns.rowHeight)
         .background {
@@ -55,28 +57,7 @@ struct WorklogRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("worklog-history.row.\(row.id)")
         .contextMenu {
-            WorklogContextMenu(worklog: row.worklog)
+            WorklogActions(worklog: row.worklog, identifierPrefix: "worklog-history.row-menu") { Text($0.title) }
         }
-    }
-}
-
-private struct WorklogContextMenu: View {
-    let worklog: WorklogItem
-    @Environment(WorklogMoveStore.self) private var move
-    @Environment(WorklogSplitStore.self) private var split
-    @Environment(WorklogDeletionStore.self) private var deletion
-    @Environment(WorklogCorrectionStore.self) private var correction
-
-    var body: some View {
-        Button("Edit times...") { correction.open(worklog: worklog) }
-            .disabled(!correction.canOpen)
-        Button("Move to task...") { move.open(worklog: worklog) }
-            .disabled(!move.canOpen)
-        Button("Split...") { split.open(worklog: worklog) }
-            .disabled(!split.canOpen)
-        Divider()
-        // Running worklogs cannot be deleted. Stop the timer first.
-        Button("Delete...", role: .destructive) { deletion.open(worklog: worklog) }
-            .disabled(!deletion.canOpen || worklog.end == nil)
     }
 }

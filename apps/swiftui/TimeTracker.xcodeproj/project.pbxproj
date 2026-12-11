@@ -42,6 +42,7 @@
 		9E82F3064B92340F13818E35 /* WorklogFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = E786E1D879C1F865A5C80932 /* WorklogFormatting.swift */; };
 		D1A1000000000000000000B2 /* WorklogSpanPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1000000000000000000A2 /* WorklogSpanPanel.swift */; };
 		7A1C40E1B2D3F40712A9C6E1 /* WorklogBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C40E1B2D3F40712A9C6E2 /* WorklogBar.swift */; };
+		D1A1000000000000000000C8 /* WorklogActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1000000000000000000C7 /* WorklogActions.swift */; };
 		03AE7C3AD5CD0D43404779AE /* WorklogRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C44057A177E810540FF857 /* WorklogRow.swift */; };
 		009EBA51983FB90E73062414 /* WorklogHistorySection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E88F31ABB81368020A616CB8 /* WorklogHistorySection.swift */; };
 		99855A0370850FBEBEE64BE3 /* MacLifecycleObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 804BDC861428BC8E9824862D /* MacLifecycleObserver.swift */; };
@@ -174,6 +175,7 @@
 		E786E1D879C1F865A5C80932 /* WorklogFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogFormatting.swift; sourceTree = "<group>"; };
 		D1A1000000000000000000A2 /* WorklogSpanPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogSpanPanel.swift; sourceTree = "<group>"; };
 		7A1C40E1B2D3F40712A9C6E2 /* WorklogBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogBar.swift; sourceTree = "<group>"; };
+		D1A1000000000000000000C7 /* WorklogActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogActions.swift; sourceTree = "<group>"; };
 		A8C44057A177E810540FF857 /* WorklogRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogRow.swift; sourceTree = "<group>"; };
 		E88F31ABB81368020A616CB8 /* WorklogHistorySection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogHistorySection.swift; sourceTree = "<group>"; };
 		804BDC861428BC8E9824862D /* MacLifecycleObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLifecycleObserver.swift; sourceTree = "<group>"; };
@@ -509,6 +511,7 @@
 				E786E1D879C1F865A5C80932 /* WorklogFormatting.swift */,
 				D1A1000000000000000000A2 /* WorklogSpanPanel.swift */,
 				7A1C40E1B2D3F40712A9C6E2 /* WorklogBar.swift */,
+				D1A1000000000000000000C7 /* WorklogActions.swift */,
 				A8C44057A177E810540FF857 /* WorklogRow.swift */,
 				E88F31ABB81368020A616CB8 /* WorklogHistorySection.swift */,
 			);
@@ -1059,6 +1062,7 @@
 				9E82F3064B92340F13818E35 /* WorklogFormatting.swift in Sources */,
 				D1A1000000000000000000B2 /* WorklogSpanPanel.swift in Sources */,
 				7A1C40E1B2D3F40712A9C6E1 /* WorklogBar.swift in Sources */,
+				D1A1000000000000000000C8 /* WorklogActions.swift in Sources */,
 				03AE7C3AD5CD0D43404779AE /* WorklogRow.swift in Sources */,
 				009EBA51983FB90E73062414 /* WorklogHistorySection.swift in Sources */,
 				99855A0370850FBEBEE64BE3 /* MacLifecycleObserver.swift in Sources */,
