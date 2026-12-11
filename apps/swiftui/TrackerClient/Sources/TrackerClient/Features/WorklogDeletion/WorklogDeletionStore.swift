@@ -16,30 +16,28 @@ public final class WorklogDeletionStore {
     public private(set) var error: String?
 
     private let client: any TrackerClient
-    private let connection: ConnectionStore
     private let catalog: TaskCatalogStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor () async -> Void
 
     init(
-        client: any TrackerClient, connection: ConnectionStore, catalog: TaskCatalogStore,
+        client: any TrackerClient, catalog: TaskCatalogStore,
         gate: PresentationGate, reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
-        self.connection = connection
         self.catalog = catalog
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
     }
 
-    public var canOpen: Bool { connection.confirmed && !gate.isClaimed }
-
     public var canSubmit: Bool { isPresented && !isSubmitting }
+
+    /// Whether the dialog can open for `worklog`. Running worklogs cannot be deleted: the user stops the timer first.
+    public func canOpen(worklog: WorklogItem) -> Bool { gate.canPresent && worklog.end != nil }
 
     /// Opens `worklog` with the times the deletion expects, as the history or the day overview shows it.
     public func open(worklog: WorklogItem) {
-        // Running worklogs cannot be deleted. Stop the timer first.
-        guard canOpen, worklog.end != nil else { return }
+        guard canOpen(worklog: worklog) else { return }
         original = worklog
         taskName = catalog.tasks.first(where: { $0.id == worklog.taskId })?.name ?? "Unknown task"
         error = nil

@@ -24,20 +24,18 @@ public final class TaskArchivingStore {
 
     private let client: any TrackerClient
     private let clock: any TrackerClock
-    private let connection: ConnectionStore
     private let catalog: TaskCatalogStore
     private let tracking: TrackingStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, connection: ConnectionStore, catalog: TaskCatalogStore,
+        client: any TrackerClient, clock: any TrackerClock, catalog: TaskCatalogStore,
         tracking: TrackingStore, gate: PresentationGate,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
         self.clock = clock
-        self.connection = connection
         self.catalog = catalog
         self.tracking = tracking
         self.gate = gate
@@ -77,7 +75,7 @@ public final class TaskArchivingStore {
         send()
     }
 
-    private var canBegin: Bool { connection.confirmed && !gate.isClaimed && !isSubmitting }
+    private var canBegin: Bool { gate.canPresent && !isSubmitting }
 
     private func canArchive(_ task: TaskItem) -> Bool {
         canBegin && tracking.active?.taskId != task.id && !task.archived

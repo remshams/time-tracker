@@ -268,7 +268,7 @@ final class WorklogMoveTests: XCTestCase {
         try await fixture.start(running)
         fixture.sync.refresh()
         let poll = try await fixture.client.next()
-        XCTAssertTrue(fixture.worklogMove.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         fixture.worklogMove.open(worklog: activeWorklog)
         let search = try await fixture.client.next()
         XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: ""))
@@ -421,8 +421,7 @@ final class WorklogMoveTests: XCTestCase {
         fixture.worklogMove.cancel()
         XCTAssertTrue(fixture.worklogMove.isPresented)
         XCTAssertTrue(fixture.trackingAvailability.canStop)
-        XCTAssertFalse(fixture.worklogCorrection.canOpen)
-        XCTAssertFalse(fixture.worklogDeletion.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         fixture.worklogCorrection.open(worklog: precise)
         XCTAssertFalse(fixture.worklogCorrection.isPresented)
 
@@ -433,7 +432,7 @@ final class WorklogMoveTests: XCTestCase {
         XCTAssertFalse(fixture.worklogMove.isPresented)
         XCTAssertEqual(fixture.features.tracking.active, moved)
         XCTAssertEqual(moves(fixture), 1)
-        XCTAssertTrue(fixture.worklogCorrection.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         fixture.worklogCorrection.open(worklog: precise)
         XCTAssertTrue(fixture.worklogCorrection.isPresented)
     }
@@ -459,25 +458,6 @@ final class WorklogMoveTests: XCTestCase {
         XCTAssertEqual(fixture.worklogMove.candidates, [candidate, third])
         XCTAssertEqual(fixture.worklogMove.selectedTaskID, third.id)
         XCTAssertTrue(fixture.worklogMove.canSubmit)
-    }
-
-    @MainActor
-    func testAvailabilityNotifiesOnlyWhenItChanges() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        let move = ObservationProbe { ViewReads.worklogMove(fixture.features) }
-        XCTAssertFalse(fixture.worklogMove.canOpen)
-        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        XCTAssertTrue(move.consume())
-        XCTAssertTrue(fixture.worklogMove.canOpen)
-        fixture.taskCreation.open()
-        XCTAssertTrue(move.consume())
-        XCTAssertFalse(fixture.worklogMove.canOpen)
-        fixture.taskCreation.setName("Draft")
-        XCTAssertFalse(move.consume())
-        fixture.taskCreation.cancel()
-        XCTAssertTrue(move.consume())
-        XCTAssertTrue(fixture.worklogMove.canOpen)
     }
 
     @MainActor
@@ -536,11 +516,11 @@ final class WorklogMoveTests: XCTestCase {
     func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        XCTAssertFalse(fixture.worklogMove.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         fixture.worklogMove.open(worklog: activeWorklog)
         XCTAssertFalse(fixture.worklogMove.isPresented)
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
-        XCTAssertTrue(fixture.worklogMove.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
     }
 
     @MainActor

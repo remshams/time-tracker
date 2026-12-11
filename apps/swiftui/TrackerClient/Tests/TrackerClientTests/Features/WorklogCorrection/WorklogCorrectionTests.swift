@@ -49,9 +49,7 @@ final class WorklogCorrectionTests: XCTestCase {
     func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let correction = WorklogCorrectionStore(
             client: FakeClient(), rules: FakeWorklogRules(), clock: FakeClock(),
-            connection: ConnectionStore(settings: .local), catalog: TaskCatalogStore(), gate: PresentationGate(),
-            reloadAfterWrite: {})
-        XCTAssertFalse(correction.canOpen)
+            catalog: TaskCatalogStore(), gate: PresentationGate(), reloadAfterWrite: {})
         correction.open(worklog: activeWorklog)
         XCTAssertFalse(correction.isPresented)
     }
@@ -87,7 +85,7 @@ final class WorklogCorrectionTests: XCTestCase {
         XCTAssertEqual(fixture.worklogCorrection.taskName, firstTask.name)
         XCTAssertEqual(fixture.worklogCorrection.start, draft)
         XCTAssertEqual(fixture.worklogCorrection.error, "End must be after Start.")
-        XCTAssertTrue(fixture.taskCreation.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
 
         let operations = fixture.client.operations.count
         fixture.worklogCorrection.setStart(fixture.clock.now)
@@ -371,9 +369,7 @@ final class WorklogCorrectionTests: XCTestCase {
         XCTAssertTrue(fixture.worklogCorrection.isPresented)
         XCTAssertEqual(fixture.worklogCorrection.start, draft)
         // The open dialog blocks the other dialogs, but tracking stays usable.
-        XCTAssertFalse(fixture.taskCreation.canOpen)
-        XCTAssertFalse(fixture.worklogMove.canOpen)
-        XCTAssertFalse(fixture.worklogDeletion.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         XCTAssertTrue(fixture.trackingAvailability.canStart(taskID: secondTask.id))
         fixture.taskCreation.open()
         XCTAssertFalse(fixture.taskCreation.isPresented)
@@ -384,7 +380,7 @@ final class WorklogCorrectionTests: XCTestCase {
         try await finishHistory(fixture, rows: [corrected])
         XCTAssertFalse(fixture.worklogCorrection.isPresented)
         XCTAssertEqual(corrections(fixture), 1)
-        XCTAssertTrue(fixture.taskCreation.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
     }
 
     @MainActor

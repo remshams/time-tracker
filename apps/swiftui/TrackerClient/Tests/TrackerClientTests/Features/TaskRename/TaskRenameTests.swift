@@ -8,7 +8,7 @@ final class TaskRenameTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         fixture.taskRename.open(task: firstTask)
-        XCTAssertFalse(fixture.taskRename.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         XCTAssertFalse(fixture.taskRename.isPresented)
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
         fixture.taskRename.open(task: firstTask)
@@ -30,7 +30,7 @@ final class TaskRenameTests: XCTestCase {
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
         fixture.features.taskCatalog.selectDayOverview()
         XCTAssertNil(fixture.features.taskCatalog.selectedTask)
-        XCTAssertTrue(fixture.taskRename.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         fixture.taskRename.open(task: secondTask)
         XCTAssertTrue(fixture.taskRename.isPresented)
         XCTAssertEqual(fixture.taskRename.taskID, secondTask.id)
@@ -78,9 +78,7 @@ final class TaskRenameTests: XCTestCase {
     @MainActor
     func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
         let rename = TaskRenameStore(
-            client: FakeClient(), clock: FakeClock(), connection: ConnectionStore(settings: .local),
-            gate: PresentationGate(), reloadAfterWrite: { _ in })
-        XCTAssertFalse(rename.canOpen)
+            client: FakeClient(), clock: FakeClock(), gate: PresentationGate(), reloadAfterWrite: { _ in })
         rename.open(task: firstTask)
         XCTAssertFalse(rename.isPresented)
     }
@@ -312,10 +310,7 @@ final class TaskRenameTests: XCTestCase {
         fixture.taskRename.submit()
         let rename = try await fixture.client.next()
         XCTAssertTrue(fixture.taskRename.isSubmitting)
-        XCTAssertFalse(fixture.taskCreation.canOpen)
-        XCTAssertFalse(fixture.worklogCorrection.canOpen)
-        XCTAssertFalse(fixture.worklogMove.canOpen)
-        XCTAssertFalse(fixture.worklogDeletion.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         XCTAssertTrue(fixture.trackingAvailability.canStop)
         XCTAssertTrue(fixture.trackingAvailability.canStart(taskID: secondTask.id))
         fixture.features.tracking.stopTracking(worklogID: activeWorklog.id)
@@ -361,14 +356,14 @@ final class TaskRenameTests: XCTestCase {
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
         fixture.taskCreation.open()
-        XCTAssertFalse(fixture.taskRename.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         fixture.taskRename.open(task: firstTask)
         XCTAssertFalse(fixture.taskRename.isPresented)
         fixture.taskCreation.cancel()
         fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Old server draft")
         XCTAssertTrue(fixture.taskRename.isPresented)
-        XCTAssertFalse(fixture.taskCreation.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         let connect = Task { await fixture.features.connection.connect(serverSettings) }
         let connection = try await fixture.client.next()
         connection.succeed(emptyTaskListResources)
@@ -489,12 +484,12 @@ final class TaskRenameTests: XCTestCase {
         let content = ObservationProbe { ViewReads.content(fixture.features) }
         fixture.taskCreation.open()
         XCTAssertTrue(rename.consume())
-        XCTAssertFalse(fixture.taskRename.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         fixture.taskCreation.setName("Draft")
         XCTAssertFalse(rename.consume())
         fixture.taskCreation.cancel()
         XCTAssertTrue(rename.consume())
-        XCTAssertTrue(fixture.taskRename.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         XCTAssertFalse(fixture.taskRename.isPresented)
         XCTAssertFalse(content.consume())
     }

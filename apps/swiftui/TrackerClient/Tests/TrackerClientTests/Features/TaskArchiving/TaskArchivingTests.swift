@@ -164,7 +164,7 @@ final class TaskArchivingTests: XCTestCase {
         XCTAssertEqual(unarchive.operation, .unarchive(task: archivedTask.id, at: "2025-01-01T00:00:00.000Z"))
         XCTAssertFalse(fixture.taskArchiving.isPresented)
         // An unarchive shows no dialog, so another dialog can open and send while it runs.
-        XCTAssertTrue(fixture.taskCreation.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         fixture.taskCreation.open()
         fixture.taskCreation.setName(secondTask.name)
         fixture.taskCreation.submit()
@@ -272,12 +272,7 @@ final class TaskArchivingTests: XCTestCase {
         fixture.taskArchiving.openArchive(task: firstTask)
         XCTAssertEqual(fixture.taskArchiving.taskID, secondTask.id)
         // The open dialog blocks the other dialogs, but tracking stays usable.
-        XCTAssertFalse(fixture.taskCreation.canOpen)
-        XCTAssertFalse(fixture.taskRename.canOpen)
-        XCTAssertFalse(fixture.worklogCorrection.canOpen)
-        XCTAssertFalse(fixture.worklogMove.canOpen)
-        XCTAssertFalse(fixture.worklogDeletion.canOpen)
-        XCTAssertFalse(fixture.bulkTaskArchiving.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         XCTAssertTrue(fixture.trackingAvailability.canStart(taskID: firstTask.id))
         fixture.taskCreation.open()
         XCTAssertFalse(fixture.taskCreation.isPresented)
@@ -298,7 +293,7 @@ final class TaskArchivingTests: XCTestCase {
             !fixture.taskArchiving.isSubmitting
         }
         XCTAssertFalse(fixture.taskArchiving.isPresented)
-        XCTAssertTrue(fixture.taskCreation.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         XCTAssertEqual(fixture.features.tracking.active, activeWorklog)
         XCTAssertTrue(fixture.taskArchiving.canUnarchive(taskID: archivedTask.id))
     }
@@ -514,17 +509,11 @@ final class TaskArchivingTests: XCTestCase {
         let content = ObservationProbe { ViewReads.content(fixture.features) }
         fixture.taskArchiving.openArchive(task: secondTask)
         XCTAssertTrue(archive.consume())
-        XCTAssertFalse(fixture.worklogCorrection.canOpen)
-        XCTAssertFalse(fixture.worklogMove.canOpen)
-        XCTAssertFalse(fixture.taskCreation.canOpen)
-        XCTAssertFalse(fixture.bulkTaskArchiving.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         XCTAssertFalse(fixture.taskArchiving.canArchive(taskID: firstTask.id))
         fixture.taskArchiving.cancel()
         XCTAssertTrue(archive.consume())
-        XCTAssertTrue(fixture.worklogCorrection.canOpen)
-        XCTAssertTrue(fixture.worklogMove.canOpen)
-        XCTAssertTrue(fixture.taskCreation.canOpen)
-        XCTAssertTrue(fixture.bulkTaskArchiving.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         XCTAssertFalse(fixture.taskArchiving.isPresented)
         XCTAssertEqual(fixture.taskArchiving.taskName, secondTask.name)
         XCTAssertFalse(content.consume())
@@ -604,7 +593,7 @@ final class TaskArchivingTests: XCTestCase {
         _ = catalog.acceptTaskList([firstTask, archivedTask], previousActive: nil, active: nil)
         let client = FakeClient()
         let archiving = TaskArchivingStore(
-            client: client, clock: FakeClock(), connection: ConnectionStore(settings: .local), catalog: catalog,
+            client: client, clock: FakeClock(), catalog: catalog,
             tracking: TrackingStore(), gate: PresentationGate(), reloadAfterWrite: { _ in })
         XCTAssertFalse(archiving.canArchive(taskID: firstTask.id))
         XCTAssertFalse(archiving.canUnarchive(taskID: archivedTask.id))

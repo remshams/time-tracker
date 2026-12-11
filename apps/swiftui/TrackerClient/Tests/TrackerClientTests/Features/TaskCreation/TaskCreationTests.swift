@@ -126,11 +126,11 @@ final class TaskCreationTests: XCTestCase {
     func testDraftCancellationMakesNoWriteAndEmptyNamesCannotSubmit() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        XCTAssertFalse(fixture.taskCreation.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         fixture.taskCreation.open()
         XCTAssertFalse(fixture.taskCreation.isPresented)
         try await fixture.start()
-        XCTAssertTrue(fixture.taskCreation.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         fixture.taskCreation.open()
         XCTAssertFalse(fixture.taskCreation.canSubmit)
         fixture.taskCreation.setName(" \n\t ")
@@ -195,7 +195,7 @@ final class TaskCreationTests: XCTestCase {
         try await fixture.start()
         fixture.sync.refresh()
         let poll = try await fixture.client.next()
-        XCTAssertTrue(fixture.taskCreation.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         fixture.taskCreation.open()
         fixture.taskCreation.setName("  Task draft  ")
         fixture.taskCreation.submit()
@@ -304,7 +304,7 @@ final class TaskCreationTests: XCTestCase {
                 task: firstTask.id, expectedName: firstTask.name, name: "Renamed task",
                 at: "2025-01-01T00:00:00.000Z"))
         XCTAssertTrue(fixture.taskRename.isSubmitting)
-        XCTAssertFalse(fixture.taskCreation.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         fixture.taskCreation.open()
         XCTAssertFalse(fixture.taskCreation.isPresented)
         let renamed = TaskItem(id: firstTask.id, name: "Renamed task", archived: false, latestStart: nil)
@@ -313,7 +313,7 @@ final class TaskCreationTests: XCTestCase {
         } until: {
             !fixture.taskRename.isPresented
         }
-        XCTAssertTrue(fixture.taskCreation.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         fixture.taskCreation.open()
         XCTAssertTrue(fixture.taskCreation.isPresented)
     }
@@ -329,10 +329,7 @@ final class TaskCreationTests: XCTestCase {
         fixture.taskCreation.submit()
         let creation = try await fixture.client.next()
         XCTAssertTrue(fixture.taskCreation.isSubmitting)
-        XCTAssertFalse(fixture.taskRename.canOpen)
-        XCTAssertFalse(fixture.worklogCorrection.canOpen)
-        XCTAssertFalse(fixture.worklogMove.canOpen)
-        XCTAssertFalse(fixture.worklogDeletion.canOpen)
+        XCTAssertFalse(fixture.presentationGate.canPresent)
         XCTAssertTrue(fixture.trackingAvailability.canStart(taskID: secondTask.id))
         fixture.features.tracking.startTracking(taskID: secondTask.id)
         let start = try await fixture.client.next()

@@ -1,11 +1,12 @@
 import Observation
 
-/// The tracker window shows one sheet or alert at a time.
+/// Decides whether a dialog can open. The tracker window shows one sheet or alert at a time, and only while the
+/// connection is confirmed.
 ///
 /// A dialog store claims the gate while its sheet shows, and `TrackingStore` claims it while its error alert shows.
-/// Each dialog store's `canOpen` checks `isClaimed`, so a dialog doesn't open behind another one. The main menu isn't
-/// blocked by a sheet, so the New Task command relies on this check. The app reveals the tracker window when a sheet
-/// opens.
+/// Each dialog store's `open` checks `canPresent`, and the views disable the actions that open a dialog from it, so a
+/// dialog doesn't open behind another one. The main menu isn't blocked by a sheet, so the New Task command relies on
+/// this check. The app reveals the tracker window when a sheet opens.
 @Observable
 public final class PresentationGate {
     enum Kind {
@@ -13,10 +14,15 @@ public final class PresentationGate {
         case alert
     }
 
+    private let connection: ConnectionStore
     private var claims: [ObjectIdentifier: Kind] = [:]
 
-    /// True while a sheet or alert shows.
-    var isClaimed: Bool { !claims.isEmpty }
+    init(connection: ConnectionStore) {
+        self.connection = connection
+    }
+
+    /// True when a dialog can open: the connection is confirmed and no sheet or alert shows.
+    public var canPresent: Bool { connection.confirmed && claims.isEmpty }
 
     /// True while a sheet shows. A tracking error alert alone doesn't count.
     public var showsSheet: Bool { claims.values.contains(.sheet) }

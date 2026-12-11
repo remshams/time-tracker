@@ -18,22 +18,18 @@ public final class TaskRenameStore {
 
     private let client: any TrackerClient
     private let clock: any TrackerClock
-    private let connection: ConnectionStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, connection: ConnectionStore, gate: PresentationGate,
+        client: any TrackerClient, clock: any TrackerClock, gate: PresentationGate,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
         self.clock = clock
-        self.connection = connection
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
     }
-
-    public var canOpen: Bool { connection.confirmed && !gate.isClaimed }
 
     public var canSubmit: Bool {
         let desired = TaskNameEditingPolicy.normalized(name)
@@ -42,7 +38,7 @@ public final class TaskRenameStore {
 
     /// Opens `task` with the name the rename expects, as the sidebar or the task header shows it.
     public func open(task: TaskItem) {
-        guard canOpen else { return }
+        guard gate.canPresent else { return }
         self.taskID = task.id
         originalName = task.name
         name = task.name

@@ -20,7 +20,7 @@ final class BackgroundRefreshInteractionTests: XCTestCase {
             .start(task: secondTask.id, expected: activeWorklog.id, at: "2025-01-01T00:00:00.000Z"))
         XCTAssertFalse(fixture.trackingAvailability.canStart(taskID: secondTask.id))
         XCTAssertFalse(fixture.trackingAvailability.canStop)
-        XCTAssertTrue(fixture.taskCreation.canOpen)
+        XCTAssertTrue(fixture.presentationGate.canPresent)
         fixture.taskCreation.open()
         fixture.taskCreation.setName("Independent task")
         fixture.taskCreation.submit()
