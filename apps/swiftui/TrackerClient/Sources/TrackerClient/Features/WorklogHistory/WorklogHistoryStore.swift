@@ -143,18 +143,22 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     private func load(taskID: String, cursor: String?) {
         beginLoading()
         pages.start({ [client] in try await client.history(taskID: taskID, cursor: cursor) }) { [weak self] outcome in
-            guard let self else { return }
-            // A reply that arrives after another task showed, but before the observation reset the request, is
-            // dropped. The history then forgets its task, so the observation reloads whichever task shows next, even
-            // when the user went back to this one and the observation never saw the other.
-            guard holdsShownTask else { return request(shownTaskID: nil) }
-            switch outcome {
-            case .success(let page):
-                accept(page, cursor: cursor)
-            case .failure(let failure):
-                fail(failure)
-                connection.recordReadFailure(failure)
-            }
+            self?.receive(outcome, cursor: cursor)
+        }
+    }
+
+    /// Takes in the reply of the current page request.
+    func receive(_ outcome: Result<HistoryPage, any Error>, cursor: String?) {
+        // A reply that arrives after another task showed, but before the observation reset the request, is dropped.
+        // The history then forgets its task, so the observation reloads whichever task shows next, even when the user
+        // went back to this one and the observation never saw the other.
+        guard holdsShownTask else { return request(shownTaskID: nil) }
+        switch outcome {
+        case .success(let page):
+            accept(page, cursor: cursor)
+        case .failure(let failure):
+            fail(failure)
+            connection.recordReadFailure(failure)
         }
     }
 
