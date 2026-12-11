@@ -44,7 +44,7 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0029](0029-send-native-requests-directly.md) | Send native requests directly | Accepted; partially superseded by ADR 0031, ADR 0036 and ADR 0048. |
 | [0030](0030-replace-the-session-with-feature-stores.md) | Replace the session with feature stores | Partially superseded by ADR 0032, ADR 0034, ADR 0035, ADR 0037 and ADR 0039; all other decisions remain accepted. |
 | [0031](0031-remove-server-revisions-from-writes-and-reads.md) | Remove server revisions from writes and reads | Accepted; partially superseded by ADR 0048. |
-| [0032](0032-move-the-dialogs-into-feature-stores.md) | Move the dialogs into feature stores | Partially superseded by ADR 0033, ADR 0034, ADR 0035, ADR 0038 and ADR 0039; all other decisions remain accepted. |
+| [0032](0032-move-the-dialogs-into-feature-stores.md) | Move the dialogs into feature stores | Partially superseded by ADR 0033, ADR 0034, ADR 0035, ADR 0038, ADR 0039 and ADR 0054; all other decisions remain accepted. |
 | [0033](0033-report-bulk-archive-preview-failures-through-a-closure.md) | Report bulk archive preview failures through a closure | Partially superseded by ADR 0034; all other decisions remain accepted. |
 | [0034](0034-allow-no-cycles-between-folders-in-a-target.md) | Allow no cycles between folders in a target | Partially superseded by ADR 0035 and ADR 0045; all other decisions remain accepted. |
 | [0035](0035-put-user-actions-on-feature-stores.md) | Put user actions on feature stores | Accepted; partially superseded by ADR 0037, ADR 0038 and ADR 0039. |

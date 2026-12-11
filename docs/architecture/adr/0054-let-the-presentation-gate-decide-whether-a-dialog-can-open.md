@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. It partially supersedes the clauses of ADR 0036 listed under [Superseded clauses](#superseded-clauses). All other decisions in that record remain accepted.
+Proposed. It partially supersedes the clauses of ADR 0032 and ADR 0036 listed under [Superseded clauses](#superseded-clauses). All other decisions in those records remain accepted.
 
 ## Date
 
@@ -35,7 +35,11 @@ Views and the New Task command read `canPresent` from the gate, which the app pu
 
 ### Superseded clauses
 
-This record replaces these clauses of ADR 0036:
+This record replaces this clause of ADR 0032:
+
+- "Decision": "`canOpen...` and per-task checks such as `canArchive(taskID:)` move to the dialog store." Whether a dialog can open moves to the gate; per-task checks stay on the store.
+
+It replaces these clauses of ADR 0036:
 
 - "A presentation gate in `Shared/`": the gate lives in `Features/Presentation` and depends on `Features/Connection`.
 - "The rule lives in each store's `canOpen`": the rule lives in `PresentationGate.canPresent`.
