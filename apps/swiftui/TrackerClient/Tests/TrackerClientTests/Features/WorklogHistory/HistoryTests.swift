@@ -99,8 +99,14 @@ final class HistoryTests: XCTestCase {
 
         fixture.features.navigation.showTask(id: firstTask.id)
         fixture.features.taskCatalog.changeTab(.active)
-
         XCTAssertFalse(fixture.client.hasPendingRequests)
+
+        // The history reacts a turn later, so showing another task proves no load for the kept task is queued first.
+        fixture.features.navigation.showTask(id: secondTask.id)
+        let next = try await fixture.client.next()
+        XCTAssertEqual(next.operation, .history(task: secondTask.id, cursor: nil))
+        next.succeed(emptyPage)
+        try await fixture.settled()
     }
 
     @MainActor
@@ -114,6 +120,10 @@ final class HistoryTests: XCTestCase {
         try await fixture.settled()
 
         fixture.features.navigation.showTask(id: secondTask.id)
+        // Before the history reacts, it already hides the first task's rows and reports a load.
+        XCTAssertTrue(fixture.features.worklogHistory.isLoading)
+        XCTAssertTrue(fixture.features.worklogHistory.worklogs.isEmpty)
+        XCTAssertFalse(fixture.features.worklogHistory.hasMore)
         let selected = try await fixture.client.next()
         XCTAssertEqual(selected.operation, .history(task: secondTask.id, cursor: nil))
         XCTAssertTrue(fixture.features.worklogHistory.isLoading)
