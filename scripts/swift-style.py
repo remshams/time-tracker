@@ -44,7 +44,8 @@ REQUEST_COUNTER = re.compile(r"\bvar\s+(?:generation|revision)\b")
 OWNED_STATE_SCOPES = ("apps/swiftui/Sources", "apps/swiftui/TrackerClient/Sources")
 OWNED_STATE_MESSAGE = "keep the state private(set) in its owning store and change it through a method"
 STORE_CLASS = re.compile(r"\bclass\s+\w+Store\b")
-STORED_VAR = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?P<modifiers>(?:\w+(?:\(set\))?\s+)*)var\s+\w+")
+STORED_VAR = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?P<modifiers>(?:\w+(?:\(\w+\))?\s+)*)var\s+\w+")
+PROPERTY_OBSERVER = re.compile(r"^\s*(?:willSet|didSet)\b")
 OWNED_STATE_EXCEPTION = re.compile(r"//.*\bowned-state-exception:\s*\S")
 
 
@@ -96,10 +97,12 @@ def owned_state_violations(root: Path) -> list[str]:
             depth = 0
             store_depth = None
             previous = ""
-            for number, line, code in code_lines(path):
+            lines = list(code_lines(path))
+            for index, (number, line, code) in enumerate(lines):
+                following = lines[index + 1][2] if index + 1 < len(lines) else ""
                 if store_depth is None and STORE_CLASS.search(code):
                     store_depth = depth
-                elif store_depth is not None and depth == store_depth + 1 and is_assignable_stored_var(code):
+                elif store_depth is not None and depth == store_depth + 1 and is_assignable_stored_var(code, following):
                     excepted_above = previous.lstrip().startswith("//") and OWNED_STATE_EXCEPTION.search(previous)
                     if not OWNED_STATE_EXCEPTION.search(line) and not excepted_above:
                         violations.append(f"{path.relative_to(root)}:{number}: {line.strip()}")
@@ -110,7 +113,7 @@ def owned_state_violations(root: Path) -> list[str]:
     return violations
 
 
-def is_assignable_stored_var(code: str) -> bool:
+def is_assignable_stored_var(code: str, following: str = "") -> bool:
     match = STORED_VAR.match(code)
     if not match:
         return False
@@ -118,9 +121,12 @@ def is_assignable_stored_var(code: str) -> bool:
     if "private" in modifiers or "private(set)" in modifiers:
         return False
     declaration = code[match.end():]
-    # A computed property opens its body before any initial value; a stored one has a type or a value.
+    # A computed property opens its body before any initial value; a stored one has a type or a value, or opens
+    # willSet or didSet observers.
     brace, equals = declaration.find("{"), declaration.find("=")
-    return brace == -1 or (equals != -1 and equals < brace)
+    if brace == -1 or (equals != -1 and equals < brace):
+        return True
+    return bool(PROPERTY_OBSERVER.match(declaration[brace + 1:] or following))
 
 
 def tool(name: str, version: str) -> str:
