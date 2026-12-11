@@ -229,12 +229,12 @@ final class WorklogHistoryStoreTests: XCTestCase {
         // Selects the first task.
         _ = catalog.acceptTaskList([firstTask, secondTask], previousActive: nil, active: nil)
         let connection = ConnectionStore(settings: .local)
-        return (
-            WorklogHistoryStore(
-                client: client, rules: FakeWorklogRules(), clock: FakeClock(),
-                navigation: NavigationStore(catalog: catalog), connection: connection),
-            catalog, connection
-        )
+        let history = WorklogHistoryStore(
+            client: client, rules: FakeWorklogRules(), clock: FakeClock(),
+            navigation: NavigationStore(catalog: catalog), connection: connection)
+        // Holds the shown task, as the history's observation would a turn later.
+        history.request(shownTaskID: firstTask.id)
+        return (history, catalog, connection)
     }
 
     @MainActor
