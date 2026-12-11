@@ -1,93 +1,6 @@
 import SwiftUI
 import TrackerClient
 
-/// What the user can do with the selected worklog. Each action opens the dialog that the task history opens too.
-enum DayOverviewWorklogAction {
-    case editTimes
-    case split
-    case move
-    case delete
-
-    var title: String {
-        switch self {
-        case .editTimes: "Edit times..."
-        case .split: "Split..."
-        case .move: "Move to task..."
-        case .delete: "Delete..."
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .editTimes: "clock.arrow.2.circlepath"
-        case .split: "scissors"
-        case .move: "arrow.turn.up.right"
-        case .delete: "trash"
-        }
-    }
-
-    var identifier: String {
-        switch self {
-        case .editTimes: "edit-times"
-        case .split: "split"
-        case .move: "move"
-        case .delete: "delete"
-        }
-    }
-}
-
-/// The four actions of one worklog as buttons, with a divider before Delete. The inspector, the compact inspector
-/// and a block's context menu draw them with their own labels. The dialogs get the whole worklog with its uncut times,
-/// which their writes expect.
-struct DayOverviewWorklogActions<ActionLabel: View>: View {
-    let worklog: WorklogItem
-    let identifierPrefix: String
-    @ViewBuilder let label: (DayOverviewWorklogAction) -> ActionLabel
-    @Environment(WorklogCorrectionStore.self) private var correction
-    @Environment(WorklogSplitStore.self) private var split
-    @Environment(WorklogMoveStore.self) private var move
-    @Environment(WorklogDeletionStore.self) private var deletion
-
-    var body: some View {
-        button(.editTimes)
-        button(.split)
-        button(.move)
-        Divider()
-        button(.delete)
-    }
-
-    private func button(_ action: DayOverviewWorklogAction) -> some View {
-        Button(role: action == .delete ? .destructive : nil) {
-            perform(action)
-        } label: {
-            label(action)
-        }
-        .disabled(!canPerform(action))
-        .help(action.title)
-        .accessibilityLabel(action.title)
-        .accessibilityIdentifier("\(identifierPrefix).\(action.identifier)")
-    }
-
-    private func canPerform(_ action: DayOverviewWorklogAction) -> Bool {
-        switch action {
-        case .editTimes: correction.canOpen
-        case .split: split.canOpen
-        case .move: move.canOpen
-        // Running worklogs cannot be deleted. Stop the timer first.
-        case .delete: deletion.canOpen && worklog.end != nil
-        }
-    }
-
-    private func perform(_ action: DayOverviewWorklogAction) {
-        switch action {
-        case .editTimes: correction.open(worklog: worklog)
-        case .split: split.open(worklog: worklog)
-        case .move: move.open(worklog: worklog)
-        case .delete: deletion.open(worklog: worklog)
-        }
-    }
-}
-
 /// The selected worklog in place of the totals column: its task, duration and times, and its actions. Escape or the
 /// close button returns to the totals, and the arrow keys select the previous or next worklog.
 struct WorklogInspector: View {
@@ -119,7 +32,7 @@ struct WorklogInspector: View {
             .accessibilityLabel(format.spokenWorklog(segment, on: day))
             .accessibilityIdentifier("day-overview.inspector.summary")
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
-                DayOverviewWorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.inspector") {
+                WorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.inspector") {
                     InspectorActionLabel(action: $0)
                 }
                 .buttonStyle(InspectorActionStyle())
@@ -165,7 +78,7 @@ struct CompactWorklogInspector: View {
             .accessibilityIdentifier("day-overview.inspector.summary")
             Spacer(minLength: Spacing.xSmall)
             HStack(spacing: Spacing.xxSmall) {
-                DayOverviewWorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.inspector") {
+                WorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.inspector") {
                     Image(systemName: $0.systemImage)
                 }
                 .buttonStyle(.icon(.compact))
@@ -234,7 +147,7 @@ private struct CloseInspectorButton: View {
 }
 
 private struct InspectorActionLabel: View {
-    let action: DayOverviewWorklogAction
+    let action: WorklogAction
 
     var body: some View {
         HStack(spacing: Spacing.small) {

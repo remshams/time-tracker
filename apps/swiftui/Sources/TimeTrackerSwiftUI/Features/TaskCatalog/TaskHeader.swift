@@ -73,6 +73,7 @@ private struct TaskHeaderActions: View {
     @Environment(TrackingStore.self) private var tracking
     @Environment(TaskArchivingStore.self) private var archiving
     @Environment(TaskRenameStore.self) private var rename
+    @Environment(PresentationGate.self) private var gate
 
     var body: some View {
         let canChangeArchive =
@@ -83,7 +84,7 @@ private struct TaskHeaderActions: View {
             } label: {
                 Label("Edit task name", systemImage: "pencil")
             }
-            .disabled(!rename.canOpen)
+            .disabled(!gate.canPresent)
             .help("Edit task name")
 
             Button {
