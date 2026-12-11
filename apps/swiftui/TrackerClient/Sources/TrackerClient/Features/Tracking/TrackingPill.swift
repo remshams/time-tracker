@@ -52,15 +52,17 @@ public final class TrackingPill {
     @ObservationIgnored public var announce: @MainActor (String) -> Void = { _ in }
     private let tracking: TrackingStore
     private let catalog: TaskCatalogStore
+    private let navigation: NavigationStore
     private let connection: ConnectionStore
     private let availability: TrackingAvailability
 
     init(
-        tracking: TrackingStore, catalog: TaskCatalogStore, connection: ConnectionStore,
+        tracking: TrackingStore, catalog: TaskCatalogStore, navigation: NavigationStore, connection: ConnectionStore,
         availability: TrackingAvailability
     ) {
         self.tracking = tracking
         self.catalog = catalog
+        self.navigation = navigation
         self.connection = connection
         self.availability = availability
     }
@@ -103,10 +105,10 @@ public final class TrackingPill {
         }
     }
 
-    /// Selects the shown task and changes to its tab.
+    /// Shows the pill's task and changes to its tab.
     public func showTask() {
         guard let shown else { return }
-        catalog.showTask(id: shown.taskID)
+        navigation.showTask(id: shown.taskID)
     }
 
     private var current: TrackingPillState? {
@@ -120,9 +122,9 @@ public final class TrackingPill {
         return TrackingPillState(mode: .idle, taskID: task.id, name: task.name)
     }
 
-    /// The selected task while it's active, which the pill offers while nothing runs.
+    /// The shown task while it's active, which the pill offers while nothing runs. The day overview shows none.
     private var idleTask: TaskItem? {
-        guard let task = catalog.selectedTask, !task.archived else { return nil }
+        guard let task = navigation.shownTask, !task.archived else { return nil }
         return task
     }
 

@@ -75,7 +75,7 @@ final class TrackingTests: XCTestCase {
         XCTAssertEqual(fixture.features.taskCatalog.selectedTaskID, firstTask.id)
         XCTAssertFalse(fixture.canStartSelectedTask)
 
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let selected = try await fixture.client.next()
         selected.succeed(emptyPage)
         try await fixture.settled()

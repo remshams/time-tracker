@@ -23,7 +23,7 @@ CHECK_INPUTS = {".swift-format", ".swiftlint.yml", "scripts/swift-style.py",
                 "scripts/install-swift-style-tools.py", "scripts/swift-style-tools.resolved"}
 # Views take padding, stack, grid and spacer spacing, corner radii, fixed font sizes and opacities from the design
 # tokens. 0 is allowed everywhere, and 1 in opacity, because hiding or showing a view isn't a design value. The check
-# skips comments and strings that open and close on one line.
+# skips comments and strings.
 # SwiftLint's custom rules need SourceKit, which the Linux check doesn't have, so this check runs here.
 TOKEN_SCOPE = "apps/swiftui/Sources/TimeTrackerSwiftUI"
 TOKEN_FOLDER = f"{TOKEN_SCOPE}/Shared/DesignTokens"
@@ -32,11 +32,22 @@ TOKEN_ARGUMENTS = (r"\.(?:padding|cornerRadius)\([^)]*?"
                    r"|\.system\(size:[^,)]*?")
 TOKEN_LITERAL = re.compile(rf"(?:{TOKEN_ARGUMENTS})(?<![\w.])(?!0(?:\.0+)?(?![\w.]))\d"
                            r"|\.opacity\([^)]*?(?<![\w.])(?![01](?:\.0+)?(?![\w.]))\d")
-SWIFT_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
+# What code_lines skips: a multiline string or block comment, which may continue on later lines, a line comment, or a
+# string that closes on its line.
+NOT_CODE = re.compile(r'"""|/\*|//|"(?:[^"\\]|\\.)*"')
 # A store drops superseded replies through LatestRequest (ADR 0050), not through its own generation or revision
 # counter, which each store used to compare by hand and each forgot a case of.
 REQUEST_COUNTER_SCOPE = "apps/swiftui/TrackerClient/Sources/TrackerClient"
 REQUEST_COUNTER = re.compile(r"\bvar\s+(?:generation|revision)\b")
+# Each piece of shared state has one owning store, which holds it as private(set) and changes it through its own
+# methods (ADR 0054). A store's stored var that other types can read must be private(set), and other types can't
+# assign a closure to it, as the task catalog's selectionChanged hook did. A line, or the comment line above it, that
+# carries "owned-state-exception: <reason>" allows one declaration.
+OWNED_STATE_SCOPES = ("apps/swiftui/Sources", "apps/swiftui/TrackerClient/Sources")
+STORE_CLASS = re.compile(r"\bclass\s+\w+Store\b")
+STORED_VAR = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?P<modifiers>(?:\w+(?:\(\w+\))?\s+)*)var\s+\w+")
+PROPERTY_OBSERVER = re.compile(r"^\s*(?:willSet|didSet)\b")
+OWNED_STATE_EXCEPTION = re.compile(r"//.*\bowned-state-exception:\s*\S")
 
 
 def source_files(root: Path) -> list[Path]:
@@ -57,9 +68,29 @@ def needs_staged_check() -> bool:
 
 
 def code_lines(path: Path):
-    """Yields each line's number, text and code without comments and one-line strings."""
+    """Yields each line's number, text and code without comments and strings. Text in a multiline string or block
+    comment isn't code, so it can't open a scope or read as a declaration."""
+    closing = None
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
-        yield number, line, SWIFT_STRING.sub('""', line).split("//", 1)[0]
+        code, rest = "", line
+        while rest:
+            if closing:
+                end = rest.find(closing)
+                rest, closing = ("", closing) if end == -1 else (rest[end + len(closing):], None)
+                continue
+            match = NOT_CODE.search(rest)
+            if not match:
+                code += rest
+                break
+            code += rest[:match.start()]
+            if match[0] == "//":
+                break
+            if match[0] in ('"""', "/*"):
+                closing = '"""' if match[0] == '"""' else "*/"
+            else:
+                code += '""'
+            rest = rest[match.end():]
+        yield number, line, code
 
 
 def token_literal_violations(root: Path) -> list[str]:
@@ -77,6 +108,49 @@ def request_counter_violations(root: Path) -> list[str]:
     return [f"{path.relative_to(root)}:{number}: {line.strip()}"
             for path in sorted((root / REQUEST_COUNTER_SCOPE).rglob("*.swift"))
             for number, line, code in code_lines(path) if REQUEST_COUNTER.search(code)]
+
+
+def owned_state_violations(root: Path) -> list[str]:
+    """Lists stored vars of *Store classes that other types can assign."""
+    violations = []
+    for scope in OWNED_STATE_SCOPES:
+        for path in sorted((root / scope).rglob("*.swift")):
+            depth = 0
+            # The depths at which the enclosing store classes open, innermost last. A store nested in a store is
+            # checked too; a var of any other nested type is not.
+            store_depths = []
+            previous = ""
+            lines = list(code_lines(path))
+            for index, (number, line, code) in enumerate(lines):
+                # The next line with code, so comments and blank lines before an observer don't hide it.
+                following = next((later for _, _, later in lines[index + 1:] if later.strip()), "")
+                if STORE_CLASS.search(code):
+                    store_depths.append(depth)
+                elif store_depths and depth == store_depths[-1] + 1 and is_assignable_stored_var(code, following):
+                    excepted_above = previous.lstrip().startswith("//") and OWNED_STATE_EXCEPTION.search(previous)
+                    if not OWNED_STATE_EXCEPTION.search(line) and not excepted_above:
+                        violations.append(f"{path.relative_to(root)}:{number}: {line.strip()}")
+                depth += code.count("{") - code.count("}")
+                while store_depths and depth <= store_depths[-1] and "}" in code:
+                    store_depths.pop()
+                previous = line
+    return violations
+
+
+def is_assignable_stored_var(code: str, following: str) -> bool:
+    match = STORED_VAR.match(code)
+    if not match:
+        return False
+    modifiers = match["modifiers"].split()
+    if "private" in modifiers or "private(set)" in modifiers:
+        return False
+    declaration = code[match.end():]
+    # A computed property opens its body before any initial value; a stored one has a type or a value, or opens
+    # willSet or didSet observers.
+    brace, equals = declaration.find("{"), declaration.find("=")
+    if brace == -1 or (equals != -1 and equals < brace):
+        return True
+    return bool(PROPERTY_OBSERVER.match(declaration[brace + 1:].strip() or following))
 
 
 def tool(name: str, version: str) -> str:
@@ -104,6 +178,9 @@ def check(*, format_files: bool, format_only: bool) -> None:
         if violations := request_counter_violations(ROOT):
             raise ValueError("drop superseded replies with LatestRequest instead of a generation or revision "
                              "counter:\n" + "\n".join(violations))
+        if violations := owned_state_violations(ROOT):
+            raise ValueError("keep the state private(set) in its owning store and change it through a method:\n" +
+                             "\n".join(violations))
 
 
 def main() -> int:

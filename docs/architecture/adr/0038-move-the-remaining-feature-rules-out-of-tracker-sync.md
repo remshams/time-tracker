@@ -10,6 +10,8 @@ Partially superseded by [ADR 0039](0039-let-the-stores-keep-their-own-values-cur
 
 Partially superseded by [ADR 0053](0053-record-read-failures-on-the-connection-store.md) for `TrackerSync` recording read failures and for the catalog reloading the history through its `reloadHistory` closure; all other decisions remain accepted.
 
+Partially superseded by [ADR 0054](0054-keep-shared-state-in-one-owning-store.md) for `TaskCatalogStore.showTask(_:)` showing a created task; all other decisions remain accepted.
+
 ## Date
 
 2026-11-10

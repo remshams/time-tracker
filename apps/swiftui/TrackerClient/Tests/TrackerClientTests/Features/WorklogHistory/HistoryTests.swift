@@ -1,3 +1,4 @@
+import Observation
 import XCTest
 @testable import TrackerClient
 
@@ -8,7 +9,7 @@ final class HistoryTests: XCTestCase {
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask, archivedTask], active: activeWorklog))
 
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         XCTAssertEqual(fixture.features.taskCatalog.selectedTaskID, secondTask.id)
         let selected = try await fixture.client.next()
         XCTAssertEqual(selected.operation, .history(task: secondTask.id, cursor: nil))
@@ -24,6 +25,40 @@ final class HistoryTests: XCTestCase {
     }
 
     @MainActor
+    func testTheHistoryPausesWhileTheOverviewShowsAndLoadsOnceWhenTheTaskShowsAgain() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
+        let history = fixture.features.worklogHistory
+        let shownPage = HistoryPage(worklogs: [oldWorklog], nextCursor: "older", reset: false)
+        fixture.features.navigation.showTask(id: secondTask.id)
+        let first = try await fixture.client.next()
+        first.succeed(shownPage)
+        try await fixture.settled()
+
+        fixture.features.navigation.showDayOverview()
+        try await fixture.waitUntil("the hidden history drops its pages") { history.worklogs.isEmpty }
+        XCTAssertFalse(history.hasMore)
+        XCTAssertFalse(history.isLoading)
+        // A task list that changes the hidden task's running worklog doesn't load its history.
+        let running = WorklogItem(id: "worklog-two", taskId: secondTask.id, start: "2024-12-31T23:00:00.000Z", end: nil)
+        fixture.sync.refresh()
+        let refresh = try await fixture.client.next()
+        refresh.succeed(TaskListResources(tasks: [firstTask, secondTask], active: running))
+        try await fixture.settled()
+        XCTAssertFalse(fixture.client.hasPendingRequests)
+
+        fixture.features.navigation.showTask(id: secondTask.id)
+        let reloaded = try await fixture.client.next()
+        XCTAssertEqual(reloaded.operation, .history(task: secondTask.id, cursor: nil))
+        reloaded.succeed(shownPage)
+        try await fixture.settled()
+        XCTAssertEqual(history.worklogs, [oldWorklog])
+        let loads = fixture.client.operations.filter { $0 == .history(task: secondTask.id, cursor: nil) }
+        XCTAssertEqual(loads.count, 2, "Showing the task again loads its first page once.")
+    }
+
+    @MainActor
     func testNavigationUpdatesTheListsAndTheHistory() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
@@ -32,7 +67,7 @@ final class HistoryTests: XCTestCase {
         let catalog = fixture.features.taskCatalog
         let worklogHistory = fixture.features.worklogHistory
 
-        catalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let history = try await fixture.client.next()
         XCTAssertTrue(worklogHistory.isLoading)
         XCTAssertTrue(lists.consume())
@@ -63,10 +98,16 @@ final class HistoryTests: XCTestCase {
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
 
-        fixture.features.taskCatalog.select(firstTask.id)
+        fixture.features.navigation.showTask(id: firstTask.id)
         fixture.features.taskCatalog.changeTab(.active)
-
         XCTAssertFalse(fixture.client.hasPendingRequests)
+
+        // The history reacts a turn later, so showing another task proves no load for the kept task is queued first.
+        fixture.features.navigation.showTask(id: secondTask.id)
+        let next = try await fixture.client.next()
+        XCTAssertEqual(next.operation, .history(task: secondTask.id, cursor: nil))
+        next.succeed(emptyPage)
+        try await fixture.settled()
     }
 
     @MainActor
@@ -79,15 +120,88 @@ final class HistoryTests: XCTestCase {
         initial.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: "older", reset: false))
         try await fixture.settled()
 
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
+        // Before the history reacts, it already hides the first task's rows and reports a load.
+        XCTAssertTrue(fixture.features.worklogHistory.isLoading)
+        XCTAssertTrue(fixture.features.worklogHistory.worklogs.isEmpty)
+        XCTAssertFalse(fixture.features.worklogHistory.hasMore)
+        let selected = try await fixture.client.next()
+        XCTAssertEqual(selected.operation, .history(task: secondTask.id, cursor: nil))
         XCTAssertTrue(fixture.features.worklogHistory.isLoading)
         XCTAssertTrue(fixture.features.worklogHistory.worklogs.isEmpty)
         XCTAssertNil(fixture.features.worklogHistory.nextCursor)
-        let selected = try await fixture.client.next()
-        XCTAssertEqual(selected.operation, .history(task: secondTask.id, cursor: nil))
         selected.succeed(emptyPage)
         try await fixture.settled()
         XCTAssertFalse(fixture.features.worklogHistory.isLoading)
+    }
+
+    @MainActor
+    func testAReplyForTheHiddenTaskIsDroppedBeforeTheHistoryReacts() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
+        fixture.features.worklogHistory.reload()
+        let oldRequest = try await fixture.client.next()
+
+        // The reply is handled before the history reacts to the newly shown task.
+        oldRequest.fail(BridgeFailure(message: "Old selection failed", kind: "unavailable"))
+        fixture.features.navigation.showTask(id: secondTask.id)
+        let newRequest = try await fixture.client.next()
+        XCTAssertEqual(newRequest.operation, .history(task: secondTask.id, cursor: nil))
+        XCTAssertFalse(fixture.features.connection.stale)
+        XCTAssertNil(fixture.features.connection.failure)
+        newRequest.succeed(emptyPage)
+        try await fixture.settled()
+        XCTAssertNil(fixture.features.connection.failure)
+    }
+
+    @MainActor
+    func testReturningToATaskWhoseReplyWasDroppedLoadsItAgain() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
+        let history = fixture.features.worklogHistory
+        history.reload()
+        let oldRequest = try await fixture.client.next()
+        XCTAssertEqual(oldRequest.operation, .history(task: firstTask.id, cursor: nil))
+
+        // The reply is handled while the second task shows, and the user returns to the first one as the history
+        // drops it, before the history reacts to either change.
+        oldRequest.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: nil, reset: false))
+        let navigation = fixture.features.navigation
+        navigation.showTask(id: secondTask.id)
+        // The return changes what the tracked property reads, so the hook runs only once.
+        let returned = CallCount()
+        withObservationTracking({ _ = history.isLoading }) {
+            MainActor.assumeIsolated {
+                guard returned.count == 0 else { return }
+                returned.count += 1
+                navigation.showTask(id: firstTask.id)
+            }
+        }
+        let reloaded = try await fixture.client.next()
+        XCTAssertEqual(reloaded.operation, .history(task: firstTask.id, cursor: nil))
+        reloaded.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: nil, reset: false))
+        try await fixture.settled()
+        XCTAssertEqual(history.worklogs, [oldWorklog])
+        XCTAssertFalse(history.isLoading)
+    }
+
+    @MainActor
+    func testAFailedHistoryHidesItsErrorOnceAnotherTaskShows() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
+        fixture.features.worklogHistory.reload()
+        try await fixture.client.next().fail(BridgeFailure(message: "History unreadable"))
+        try await fixture.settled()
+        XCTAssertTrue(fixture.features.worklogHistory.unavailable)
+
+        fixture.features.navigation.showTask(id: secondTask.id)
+        XCTAssertNil(fixture.features.worklogHistory.error)
+        XCTAssertFalse(fixture.features.worklogHistory.unavailable)
+        try await fixture.client.next().succeed(emptyPage)
+        try await fixture.settled()
     }
 
     @MainActor
@@ -256,7 +370,7 @@ final class HistoryTests: XCTestCase {
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask, secondTask, archivedTask], active: nil)
         try await fixture.start(resources)
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let selected = try await fixture.client.next()
         selected.succeed(emptyPage)
         try await fixture.settled()
@@ -266,7 +380,7 @@ final class HistoryTests: XCTestCase {
         archived.succeed(emptyPage)
         try await fixture.settled()
         XCTAssertEqual(fixture.features.taskCatalog.visibleTasks, [archivedTask])
-        fixture.features.taskCatalog.select(firstTask.id)
+        XCTAssertFalse(fixture.features.taskCatalog.switchSelection(to: firstTask.id))
         XCTAssertEqual(fixture.features.taskCatalog.selectedTaskID, archivedTask.id)
         fixture.features.taskCatalog.changeTab(.active)
         let restored = try await fixture.client.next()
@@ -290,7 +404,7 @@ final class HistoryTests: XCTestCase {
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
         fixture.features.worklogHistory.reload()
         let oldRequest = try await fixture.client.next()
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         XCTAssertTrue(fixture.features.worklogHistory.isLoading)
         XCTAssertTrue(fixture.features.worklogHistory.worklogs.isEmpty)
         oldRequest.fail(BridgeFailure(message: "Old selection failed", kind: "unavailable"))
@@ -314,7 +428,7 @@ final class HistoryTests: XCTestCase {
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
         fixture.features.worklogHistory.reload()
         let oldRequest = try await fixture.client.next()
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         oldRequest.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: "obsolete", reset: false))
         let newRequest = try await fixture.client.next()
         XCTAssertTrue(fixture.features.worklogHistory.worklogs.isEmpty)
@@ -331,9 +445,9 @@ final class HistoryTests: XCTestCase {
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
         fixture.features.worklogHistory.reload()
         let earlier = try await fixture.client.next()
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let other = try await fixture.client.next()
-        fixture.features.taskCatalog.select(firstTask.id)
+        fixture.features.navigation.showTask(id: firstTask.id)
         let current = try await fixture.client.next()
         try await fixture.update("the current page") {
             current.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: "current", reset: false))
@@ -502,7 +616,7 @@ final class HistoryTests: XCTestCase {
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
         fixture.features.worklogHistory.reload()
         let oldRequest = try await fixture.client.next()
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let probes = HistoryProbes(fixture.features.worklogHistory)
 
         oldRequest.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: "obsolete", reset: false))

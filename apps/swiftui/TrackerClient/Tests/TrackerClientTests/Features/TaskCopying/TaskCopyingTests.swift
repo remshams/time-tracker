@@ -12,7 +12,7 @@ final class TaskCopyingTests: XCTestCase {
             TaskReportTotal(taskId: secondTask.id, durationMicroseconds: 5_025_000_000),
         ]
         try await fixture.start(resources, rows: rows)
-        fixture.features.taskCatalog.select(firstTask.id)
+        fixture.features.navigation.showTask(id: firstTask.id)
         XCTAssertEqual(
             fixture.features.taskCopying.value(.copyName, taskID: secondTask.id), "Second task")
         XCTAssertEqual(

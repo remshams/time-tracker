@@ -5,8 +5,9 @@ final class DetailDestinationTests: XCTestCase {
     @MainActor
     func testBeforeTheFirstTaskListNothingIsSelectedAndThePillShows() async {
         let catalog = TaskCatalogStore()
+        let navigation = NavigationStore(catalog: catalog)
 
-        let destination = DetailDestination(catalog: catalog)
+        let destination = navigation.destination
 
         XCTAssertEqual(destination, .nothingSelected)
         XCTAssertEqual(destination.title, "Time Tracker")
@@ -16,9 +17,10 @@ final class DetailDestinationTests: XCTestCase {
     @MainActor
     func testTheSelectedTaskNamesTheWindow() async {
         let catalog = TaskCatalogStore()
+        let navigation = NavigationStore(catalog: catalog)
         _ = catalog.acceptTaskList([firstTask, secondTask], previousActive: nil, active: nil)
 
-        let destination = DetailDestination(catalog: catalog)
+        let destination = navigation.destination
 
         XCTAssertEqual(destination, .task(firstTask))
         XCTAssertEqual(destination.title, firstTask.name)
@@ -28,10 +30,11 @@ final class DetailDestinationTests: XCTestCase {
     @MainActor
     func testAnEmptyTabSelectsNothing() async {
         let catalog = TaskCatalogStore()
+        let navigation = NavigationStore(catalog: catalog)
         _ = catalog.acceptTaskList([firstTask], previousActive: nil, active: nil)
         catalog.changeTab(.archived)
 
-        let destination = DetailDestination(catalog: catalog)
+        let destination = navigation.destination
 
         XCTAssertEqual(destination, .nothingSelected)
         XCTAssertEqual(destination.title, "Time Tracker")
@@ -41,10 +44,11 @@ final class DetailDestinationTests: XCTestCase {
     @MainActor
     func testTheSelectedOverviewNamesTheWindow() async {
         let catalog = TaskCatalogStore()
+        let navigation = NavigationStore(catalog: catalog)
         _ = catalog.acceptTaskList([firstTask], previousActive: nil, active: nil)
-        catalog.selectDayOverview()
+        navigation.showDayOverview()
 
-        let destination = DetailDestination(catalog: catalog)
+        let destination = navigation.destination
 
         XCTAssertEqual(destination, .dayOverview)
         XCTAssertEqual(destination.title, "Day Overview")
@@ -54,10 +58,11 @@ final class DetailDestinationTests: XCTestCase {
     @MainActor
     func testWithoutTasksTheEmptyStateReplacesTheSelectedOverviewAndItsTitle() async {
         let catalog = TaskCatalogStore()
-        catalog.selectDayOverview()
+        let navigation = NavigationStore(catalog: catalog)
+        navigation.showDayOverview()
         _ = catalog.acceptTaskList([], previousActive: nil, active: nil)
 
-        let destination = DetailDestination(catalog: catalog)
+        let destination = navigation.destination
 
         XCTAssertEqual(destination, .noTasks)
         XCTAssertEqual(destination.title, "Time Tracker", "The title follows the empty state, not the overview.")
@@ -67,11 +72,12 @@ final class DetailDestinationTests: XCTestCase {
     @MainActor
     func testTheFirstTaskBringsBackTheSelectedOverview() async {
         let catalog = TaskCatalogStore()
-        catalog.selectDayOverview()
+        let navigation = NavigationStore(catalog: catalog)
+        navigation.showDayOverview()
         _ = catalog.acceptTaskList([], previousActive: nil, active: nil)
         _ = catalog.acceptTaskList([firstTask], previousActive: nil, active: nil)
 
-        let destination = DetailDestination(catalog: catalog)
+        let destination = navigation.destination
 
         XCTAssertEqual(destination, .dayOverview)
         XCTAssertEqual(destination.title, "Day Overview")

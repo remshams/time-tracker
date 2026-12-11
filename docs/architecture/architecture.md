@@ -285,8 +285,9 @@ such as `Features/WorklogCorrection` in both targets.
   disables only its own controls while a request runs
   ([ADR 0026](adr/0026-use-swift-observation-for-native-presentation.md),
   [ADR 0029](adr/0029-send-native-requests-directly.md)). Views read the task
-  list, tab and selection from the observable `TaskCatalogStore`, the selected
-  task's worklogs from `WorklogHistoryStore`, the last seven days, the
+  list, tab and each tab's selected task from the observable `TaskCatalogStore`,
+  whether the detail pane shows the day overview or that task from
+  `NavigationStore`, the shown task's worklogs from `WorklogHistoryStore`, the last seven days, the
   selected day and the selected worklog from `DayOverviewStore`, the
   connection settings and status from `ConnectionStore`, the running worklog, tracking error and timer
   text from `TrackingStore`, today's status and task totals from
@@ -295,7 +296,7 @@ such as `Features/WorklogCorrection` in both targets.
   `TrackingAvailability`, what the toolbar's tracking pill shows from
   `TrackingPill`, and each dialog's state from its own feature store
   ([ADR 0030](adr/0030-replace-the-session-with-feature-stores.md)). The
-  window derives one `DetailDestination` from `TaskCatalogStore`, and the
+  window reads one `DetailDestination` from `NavigationStore`, and the
   detail pane, the window title and whether the toolbar shows the tracking
   pill all follow it. The menu
   bar observer reads these stores, the last tracked task from `MenuBarStore` and
@@ -358,7 +359,7 @@ such as `Features/WorklogCorrection` in both targets.
   and passes the
   dialog stores `TrackerSync`'s `reloadAfterTaskWrite(then:)` or
   `reloadAfterWorklogWrite()` as their reload closures. `TaskCreationStore` also
-  gets `TaskCatalogStore.showTask(_:)`.
+  gets `NavigationStore.show(_:)`.
   The dialog stores and `TrackingStore` also share one
   `Features/Presentation/PresentationGate`, which a dialog store claims while
   its sheet shows and `TrackingStore` claims while its error alert shows. Its
@@ -378,18 +379,24 @@ such as `Features/WorklogCorrection` in both targets.
   for, today's report, is dropped only on a reset. `scripts/swift-style.py`
   rejects hand-written `generation` and `revision` counters in the package
   ([ADR 0050](adr/0050-drop-superseded-replies-through-one-helper-per-client.md)).
+  It also rejects a `*Store` class's stored `var` that other types can
+  assign, unless it is `private(set)` or carries an `owned-state-exception`
+  comment with a reason ([ADR 0054](adr/0054-keep-shared-state-in-one-owning-store.md)).
   Settings checks a connection with the stateless `testConnectionSettings`
   function, which leaves the current connection unchanged.
-  Views change the tab and selection on `TaskCatalogStore`, and retry the
-  history and load older pages on `WorklogHistoryStore`. The selection is a
-  task or the day overview. A tab or selection
-  change goes through one closure that `TrackerFeatures` points at the
-  history reload and at `DayOverviewStore`, which loads or stops only when the
-  overview was selected or left, so `TaskCatalog` depends on neither. The overview opens the worklog dialogs with the segment's
+  Views change the tab on `TaskCatalogStore`, show the day overview or a task
+  on `NavigationStore`, and retry the history and load older pages on
+  `WorklogHistoryStore`. Each piece of shared state has one owning store,
+  which holds it as `private(set)` and changes it through its own methods.
+  `NavigationStore` owns what the detail pane shows; `TaskCatalogStore` keeps
+  each tab's selected task. `WorklogHistoryStore` and `DayOverviewStore`
+  observe `NavigationStore` through one `Observations` loop each and load on
+  their own, so no store calls them after a tab or selection change
+  ([ADR 0054](adr/0054-keep-shared-state-in-one-owning-store.md)). The overview opens the worklog dialogs with the segment's
   whole worklog, whose start and end midnight doesn't cut. In the app, the
   history's row menu and the overview's inspectors and block menu draw one
-  `Features/WorklogActions` set, so they list the actions in one order. `WorklogHistoryStore` reads the selection from
-  `TaskCatalogStore` and the stale connection from `ConnectionStore`, sends its
+  `Features/WorklogActions` set, so they list the actions in one order. `WorklogHistoryStore` reads the shown task from
+  `NavigationStore` and the stale connection from `ConnectionStore`, sends its
   own page requests, and records each failure on `ConnectionStore`. The
   overview, today's report and the archive preview do the same.
   `ConnectionStore` keeps the failures that need recovery and schedules the

@@ -1,26 +1,36 @@
 import Foundation
 import Observation
 
-/// Holds the selected task's worklog pages and the history panel's loading and error state.
+/// Holds the shown task's worklog pages and the history panel's loading and error state.
 ///
-/// Views read the properties, retry the selected task's first page and load older pages. The task catalog, after a
-/// selection change or a created task, and `TrackerSync`, after a worklog write, ask the store to reload.
-/// `acceptTaskList` decides whether a task list that `TrackerSync` loaded reloads it. The store sends those page
+/// Views read the properties, retry the shown task's first page and load older pages. The store observes the task
+/// that `NavigationStore` shows and starts over when it changes: it drops the pages while the day overview or no task
+/// shows, and loads the first page once when a task shows again. `TrackerSync` asks it to reload after a worklog write,
+/// and `acceptTaskList` decides whether a task list that `TrackerSync` loaded reloads it. The store sends those page
 /// requests itself. Each property is assigned only when its value changes, so an unchanged poll redraws nothing and
 /// loading another page leaves the "Load older" button alone unless more pages appear or run out.
 @Observable
 public final class WorklogHistoryStore: ChangeGuardedStore {
-    public private(set) var worklogs: [WorklogItem] = []
-    public private(set) var hasMore = false
-    public private(set) var isLoading = false
+    // The pages of the task the history holds. Until the observation catches up with a newly shown task, the
+    // properties below report no rows and a loading history, so a frame never shows the previous task's rows.
+    private var loadedWorklogs: [WorklogItem] = []
+    private var loadedHasMore = false
+    private var loading = false
+    private var loadError: String?
+    /// Whether the history holds the task that `NavigationStore` shows.
+    private var holdsShownTask: Bool { taskID == navigation.shownTaskID }
+    public var worklogs: [WorklogItem] { shown(loadedWorklogs, else: []) }
+    public var hasMore: Bool { shown(loadedHasMore, else: false) }
+    public var isLoading: Bool { shown(loading, else: navigation.shownTaskID != nil) }
     /// Why the last page request failed.
-    public private(set) var error: String?
+    public var error: String? { shown(loadError, else: nil) }
     /// Whether the last page request failed, so the panel offers to retry it.
     public var unavailable: Bool { error != nil }
     /// The history panel's message: the failed page request, or otherwise the connection failure, which tells the user
     /// why the list may be out of date.
     public var shownError: String? { error ?? connection.failure }
-    // Only the page requests read the cursor and the requested task, so views don't observe them.
+    // Only the page requests read the cursor and the requested task, so views don't observe them. A request for
+    // another task sets the same values that the properties above report before it, so readers aren't notified twice.
     @ObservationIgnored private(set) var nextCursor: String?
     @ObservationIgnored private var taskID: String?
     private let pages = LatestRequest()
@@ -29,18 +39,26 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     private let client: any TrackerClient
     private let rules: any WorklogRules
     private let clock: any TrackerClock
-    private let catalog: TaskCatalogStore
+    private let navigation: NavigationStore
     private let connection: ConnectionStore
 
     init(
-        client: any TrackerClient, rules: any WorklogRules, clock: any TrackerClock, catalog: TaskCatalogStore,
+        client: any TrackerClient, rules: any WorklogRules, clock: any TrackerClock, navigation: NavigationStore,
         connection: ConnectionStore
     ) {
         self.client = client
         self.rules = rules
         self.clock = clock
-        self.catalog = catalog
+        self.navigation = navigation
         self.connection = connection
+        // A task list that `TrackerSync` took in may have reloaded the shown task already, so a change reloads only
+        // when the history holds another task. The loop ends at the first change after the store is released.
+        Task { [weak self, navigation] in
+            for await shownTaskID in Observations({ navigation.shownTaskID }) {
+                guard let self else { return }
+                if shownTaskID != taskID { reload() }
+            }
+        }
     }
 
     /// The loaded worklogs grouped into local days of `timeZone` by the Rust core. A running worklog ends at
@@ -61,12 +79,13 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         return result
     }
 
-    /// Starts over with the selected task's first page. The reply of an earlier page request is dropped.
+    /// Starts over with the shown task's first page, or drops the pages while no task shows. The reply of an earlier
+    /// page request is dropped.
     public func reload() {
-        let selectedTaskID = catalog.selectedTaskID
-        request(selectedTaskID: selectedTaskID)
-        guard let selectedTaskID else { return }
-        load(taskID: selectedTaskID, cursor: nil)
+        let shownTaskID = navigation.shownTaskID
+        request(shownTaskID: shownTaskID)
+        guard let shownTaskID else { return }
+        load(taskID: shownTaskID, cursor: nil)
     }
 
     /// Retries the failed history. While the connection is stale, it asks for the task list instead: only a task list
@@ -82,39 +101,41 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         load(taskID: taskID, cursor: nextCursor)
     }
 
-    /// Drops the previous connection's pages, cursor and errors.
-    func acceptConnection() { request(selectedTaskID: nil) }
+    /// Drops the previous connection's pages, cursor and errors. Called after the catalog cleared its selection, so no
+    /// task shows and the history doesn't report a load that the observation would never send.
+    func acceptConnection() { request(shownTaskID: nil) }
 
-    func request(selectedTaskID: String?) {
+    func request(shownTaskID: String?) {
         pages.reset()
-        if taskID != selectedTaskID {
-            set(\.worklogs, [])
+        if taskID != shownTaskID {
+            set(\.loadedWorklogs, [])
             setCursor(nil)
         }
-        taskID = selectedTaskID
-        set(\.error, nil)
-        set(\.isLoading, selectedTaskID != nil)
+        taskID = shownTaskID
+        set(\.loadError, nil)
+        set(\.loading, shownTaskID != nil)
     }
 
     func beginLoading() {
-        set(\.isLoading, true)
+        set(\.loading, true)
     }
 
     func fail(_ failure: Error) {
-        set(\.isLoading, false)
-        set(\.error, failure.localizedDescription)
+        set(\.loading, false)
+        set(\.loadError, failure.localizedDescription)
     }
 
     func accept(_ page: HistoryPage, cursor: String?) {
-        set(\.isLoading, false)
-        set(\.worklogs, cursor == nil || page.reset ? page.worklogs : worklogs + page.worklogs)
+        set(\.loading, false)
+        set(\.loadedWorklogs, cursor == nil || page.reset ? page.worklogs : loadedWorklogs + page.worklogs)
         setCursor(page.nextCursor)
-        set(\.error, nil)
+        set(\.loadError, nil)
     }
 
-    /// Takes in a loaded task list. Reloads the history when `historyMayHaveChanged`, which the catalog reports when
-    /// the selected task, its latest start or its running worklog changed. When this task list ends a stale connection,
-    /// also reloads the history if its last page request failed, for whatever reason.
+    /// Takes in a loaded task list. Reloads the history when `historyMayHaveChanged`, which the catalog reports when the
+    /// selected task's latest start or running worklog changed. When this task list ends a stale connection, also reloads
+    /// the history if its last page request failed, for whatever reason. A change of the shown task reloads through the
+    /// observation instead.
     func acceptTaskList(historyMayHaveChanged: Bool, connectionWasStale: Bool) {
         if historyMayHaveChanged || (connectionWasStale && unavailable) { reload() }
     }
@@ -123,6 +144,10 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         beginLoading()
         pages.start({ [client] in try await client.history(taskID: taskID, cursor: cursor) }) { [weak self] outcome in
             guard let self else { return }
+            // A reply that arrives after another task showed, but before the observation reset the request, is
+            // dropped. The history then forgets its task, so the observation reloads whichever task shows next, even
+            // when the user went back to this one and the observation never saw the other.
+            guard holdsShownTask else { return request(shownTaskID: nil) }
             switch outcome {
             case .success(let page):
                 accept(page, cursor: cursor)
@@ -140,9 +165,13 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         let minute: Int
     }
 
+    /// The loaded value while the history holds the shown task, otherwise `hidden`. Both arguments are read every
+    /// time, so a reader that saw `hidden` still observes the loaded value and redraws when the load finishes.
+    private func shown<Value>(_ loaded: Value, else hidden: Value) -> Value { holdsShownTask ? loaded : hidden }
+
     private func setCursor(_ cursor: String?) {
         nextCursor = cursor
-        set(\.hasMore, cursor != nil)
+        set(\.loadedHasMore, cursor != nil)
     }
 }
 

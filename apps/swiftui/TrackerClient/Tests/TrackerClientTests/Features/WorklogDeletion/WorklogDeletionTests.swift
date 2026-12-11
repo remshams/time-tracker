@@ -148,7 +148,7 @@ final class WorklogDeletionTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await open(fixture)
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let selected = try await fixture.client.next()
         XCTAssertEqual(selected.operation, .history(task: secondTask.id, cursor: nil))
         selected.succeed(emptyPage)

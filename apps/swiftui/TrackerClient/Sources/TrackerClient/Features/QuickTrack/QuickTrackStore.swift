@@ -25,8 +25,10 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// Return pressed while a search ran. It runs once the result arrives, so it acts on the current query's match.
     @ObservationIgnored private var activatesAfterSearch = false
     /// Reports to `TrackerSync` whether the dialog shows. `TrackerFeatures` sets it.
+    // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var setVisible: @MainActor (Bool) -> Void = { _ in }
     /// Called when Return can't act on the highlighted row, so the app can beep.
+    // owned-state-exception: the app sets the beep once; the store holds no state through it.
     @ObservationIgnored public var onReject: @MainActor () -> Void = {}
     private let client: any TrackerClient
     private let clock: any TrackerClock

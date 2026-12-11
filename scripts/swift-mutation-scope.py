@@ -25,7 +25,8 @@ TRACKING_PILL = "Features/Tracking/TrackingPill.swift"
 CATALOG = "Features/TaskCatalog/TaskCatalogStore.swift"
 TASK_ORDER = "Features/TaskCatalog/TaskOrder.swift"
 LAST_TRACKED = "Features/TaskCatalog/LastTracked.swift"
-DETAIL_DESTINATION = "Features/TaskCatalog/DetailDestination.swift"
+DETAIL_DESTINATION = "Features/Navigation/DetailDestination.swift"
+NAVIGATION = "Features/Navigation/NavigationStore.swift"
 HISTORY = "Features/WorklogHistory/WorklogHistoryStore.swift"
 SPLIT_DURATION = "Features/WorklogSplit/WorklogSplitDuration.swift"
 WORKLOG_DAYS = "Features/WorklogHistory/WorklogDays.swift"
@@ -121,6 +122,8 @@ TEST_PRODUCTION = {
     "Features/DailyTotals/DailyTotalShareTests.swift": [TOTAL_SHARE, TOTALS, TIME_FORMATTING],
     "Features/DailyTotals/DailyTotalsBarLayoutTests.swift": [BAR_LAYOUT],
     "Features/DailyTotals/TaskHeaderSubtitleTests.swift": [HEADER_SUBTITLE, LAST_TRACKED, TOTALS, TIME_FORMATTING],
+    "Features/Navigation/DetailDestinationTests.swift": [DETAIL_DESTINATION, NAVIGATION, CATALOG],
+    "Features/Navigation/NavigationStoreTests.swift": [NAVIGATION, DETAIL_DESTINATION, CATALOG],
     "Features/MenuBar/MenuLiveValuesTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, AUTOMATION, MENU_OBSERVER, MENU_SOURCES, MENU, MENU_VALUES, TOTALS,
         TRACKING, CONNECTION, CONNECTION_TESTING, CATALOG, MENU_BAR_STORE, INDICATOR,
@@ -149,9 +152,7 @@ TEST_PRODUCTION = {
         FEATURES, SYNC, TRACKING_AVAILABILITY, ARCHIVING, CATALOG, TRACKING, HISTORY, CREATION, RENAME, CORRECTION,
         MOVE, CONNECTION, DELETION, BULK_ARCHIVING,
     ],
-    "Features/TaskCatalog/DetailDestinationTests.swift": [DETAIL_DESTINATION, CATALOG],
     "Features/TaskCatalog/LastTrackedTests.swift": [LAST_TRACKED, TIME_FORMATTING],
-    "Features/TaskCatalog/TaskCatalogSelectionTests.swift": [CATALOG],
     "Features/TaskCatalog/TaskCatalogTests.swift": [CATALOG, TASK_ORDER],
     "Features/TaskCatalog/TaskOrderTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, AUTOMATION, MODELS, TASK_ORDER, MENU_OBSERVER, MENU_SOURCES, MENU,
@@ -248,12 +249,15 @@ TEST_PRODUCTION = {
 # clock, and the split dialog follows its ticks. The daily totals store builds the
 # shares and the last tracked text. The menu sources build every menu duration text.
 # The stores that read in the background drop superseded replies through LatestRequest.
+# The history, the day overview and the tracking pill follow what the navigation store shows.
 # A direct change to a key file still selects only that file.
 TEST_PRODUCTION_COMPANIONS = {
     TRACKING: (TIME_FORMATTING, CHANGE_GUARD, PRESENTATION_GATE, DISPLAY_CLOCK),
     **{store: (CHANGE_GUARD,) for store in (CATALOG, CONNECTION, AUTOMATION)},
-    HISTORY: (CHANGE_GUARD, LATEST_REQUEST),
-    DAY_OVERVIEW_STORE: (CHANGE_GUARD, LATEST_REQUEST),
+    HISTORY: (CHANGE_GUARD, LATEST_REQUEST, NAVIGATION),
+    DAY_OVERVIEW_STORE: (CHANGE_GUARD, LATEST_REQUEST, NAVIGATION),
+    TRACKING_PILL: (NAVIGATION,),
+    NAVIGATION: (CHANGE_GUARD, DETAIL_DESTINATION),
     TOTALS: (CHANGE_GUARD, DISPLAY_CLOCK, TOTAL_SHARE, LAST_TRACKED, LATEST_REQUEST),
     QUICK_TRACK_STORE: (LATEST_REQUEST,),
     DESTINATION_SEARCH: (LATEST_REQUEST,),
@@ -534,6 +538,10 @@ REVIEWED_REPLACEMENTS: dict[str, str] = {
         "Sources/TrackerClient/Features/Presentation/PresentationGate.swift",
     "Tests/TrackerClientTests/Shared/PresentationGateTests.swift":
         "Tests/TrackerClientTests/Features/Presentation/PresentationGateTests.swift",
+    "Tests/TrackerClientTests/Features/TaskCatalog/DetailDestinationTests.swift":
+        "Tests/TrackerClientTests/Features/Navigation/DetailDestinationTests.swift",
+    "Tests/TrackerClientTests/Features/TaskCatalog/TaskCatalogSelectionTests.swift":
+        "Tests/TrackerClientTests/Features/Navigation/NavigationStoreTests.swift",
 }
 # A PR that deletes a production file or test suite without a successor can list its
 # package-relative path here after review, so the deletion selects no mutants. Remove the

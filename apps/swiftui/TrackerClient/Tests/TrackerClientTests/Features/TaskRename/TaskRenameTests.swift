@@ -27,8 +27,8 @@ final class TaskRenameTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
-        fixture.features.taskCatalog.selectDayOverview()
-        XCTAssertNil(fixture.features.taskCatalog.selectedTask)
+        fixture.features.navigation.showDayOverview()
+        XCTAssertNil(fixture.features.navigation.shownTask)
         XCTAssertTrue(fixture.features.presentationGate.canPresent)
         fixture.taskRename.open(task: secondTask)
         XCTAssertTrue(fixture.taskRename.isPresented)
@@ -125,7 +125,7 @@ final class TaskRenameTests: XCTestCase {
         try await fixture.start(resources)
         fixture.taskRename.open(task: firstTask)
         fixture.taskRename.setName("Renamed task")
-        fixture.features.taskCatalog.select(secondTask.id)
+        fixture.features.navigation.showTask(id: secondTask.id)
         let selectedHistory = try await fixture.client.next()
         let selectedLog = WorklogItem(
             id: "second-log", taskId: secondTask.id, start: oldWorklog.start, end: oldWorklog.end)
