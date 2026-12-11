@@ -1,4 +1,3 @@
-import Observation
 import XCTest
 @testable import TrackerClient
 
@@ -165,22 +164,16 @@ final class HistoryTests: XCTestCase {
         let oldRequest = try await fixture.client.next()
         XCTAssertEqual(oldRequest.operation, .history(task: firstTask.id, cursor: nil))
 
-        // The reply is handled while the second task shows, and the user returns to the first one as the history
-        // drops it, before the history reacts to either change.
-        oldRequest.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: nil, reset: false))
+        // The reply arrives while the second task shows, and the user returns to the first one before the history
+        // reacts to either change. The test hands the reply over directly, because the order of the reply and the
+        // observation on the main queue differs between platforms.
         let navigation = fixture.features.navigation
         navigation.showTask(id: secondTask.id)
-        // The return changes what the tracked property reads, so the hook runs only once.
-        let returned = CallCount()
-        withObservationTracking({ _ = history.isLoading }) {
-            MainActor.assumeIsolated {
-                guard returned.count == 0 else { return }
-                returned.count += 1
-                navigation.showTask(id: firstTask.id)
-            }
-        }
+        history.receive(.success(HistoryPage(worklogs: [oldWorklog], nextCursor: nil, reset: false)), cursor: nil)
+        navigation.showTask(id: firstTask.id)
         let reloaded = try await fixture.client.next()
         XCTAssertEqual(reloaded.operation, .history(task: firstTask.id, cursor: nil))
+        oldRequest.succeed(emptyPage)
         reloaded.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: nil, reset: false))
         try await fixture.settled()
         XCTAssertEqual(history.worklogs, [oldWorklog])
