@@ -14,21 +14,18 @@ final class NavigationStoreTests: XCTestCase {
         let (navigation, catalog) = navigation()
         navigation.showTask(id: secondTask.id)
         XCTAssertFalse(navigation.showsDayOverview)
-        XCTAssertEqual(navigation.selectedTaskID, secondTask.id)
+        XCTAssertEqual(navigation.shownTaskID, secondTask.id)
 
         navigation.showDayOverview()
         XCTAssertEqual(navigation.pane, .dayOverview)
         XCTAssertTrue(navigation.showsDayOverview)
-        XCTAssertNil(navigation.selectedTaskID)
-        XCTAssertNil(navigation.selectedTask)
+        XCTAssertNil(navigation.shownTaskID)
+        XCTAssertNil(navigation.shownTask)
         XCTAssertEqual(catalog.selectedTaskID, secondTask.id, "The catalog keeps the tab's task.")
-
-        navigation.showTask(id: nil)
-        XCTAssertTrue(navigation.showsDayOverview, "A click on empty space in the sidebar keeps the overview.")
 
         catalog.changeTab(.archived)
         XCTAssertTrue(navigation.showsDayOverview, "The overview belongs to neither tab.")
-        XCTAssertNil(navigation.selectedTaskID)
+        XCTAssertNil(navigation.shownTaskID)
         catalog.changeTab(.active)
         XCTAssertTrue(navigation.showsDayOverview)
 
@@ -37,8 +34,8 @@ final class NavigationStoreTests: XCTestCase {
 
         navigation.showTask(id: secondTask.id)
         XCTAssertEqual(navigation.pane, .task)
-        XCTAssertEqual(navigation.selectedTaskID, secondTask.id)
-        XCTAssertEqual(navigation.selectedTask, secondTask)
+        XCTAssertEqual(navigation.shownTaskID, secondTask.id)
+        XCTAssertEqual(navigation.shownTask, secondTask)
     }
 
     @MainActor
@@ -48,7 +45,7 @@ final class NavigationStoreTests: XCTestCase {
         navigation.showDayOverview()
         navigation.showTask(id: firstTask.id)
         XCTAssertFalse(navigation.showsDayOverview)
-        XCTAssertEqual(navigation.selectedTaskID, firstTask.id)
+        XCTAssertEqual(navigation.shownTaskID, firstTask.id)
 
         navigation.showDayOverview()
         navigation.showTask(id: "missing")
@@ -62,7 +59,7 @@ final class NavigationStoreTests: XCTestCase {
         navigation.showDayOverview()
         navigation.showTask(id: archivedTask.id)
         XCTAssertFalse(navigation.showsDayOverview)
-        XCTAssertEqual(navigation.selectedTaskID, archivedTask.id)
+        XCTAssertEqual(navigation.shownTaskID, archivedTask.id)
         XCTAssertEqual(catalog.tab, .archived)
     }
 
@@ -72,7 +69,7 @@ final class NavigationStoreTests: XCTestCase {
         navigation.showDayOverview()
         navigation.show(secondTask)
         XCTAssertFalse(navigation.showsDayOverview)
-        XCTAssertEqual(navigation.selectedTaskID, secondTask.id)
+        XCTAssertEqual(navigation.shownTaskID, secondTask.id)
 
         navigation.showDayOverview()
         catalog.changeTab(.archived)
@@ -89,6 +86,6 @@ final class NavigationStoreTests: XCTestCase {
         XCTAssertTrue(navigation.showsDayOverview)
         _ = catalog.acceptTaskList([secondTask], previousActive: nil, active: nil)
         XCTAssertTrue(navigation.showsDayOverview)
-        XCTAssertNil(navigation.selectedTaskID)
+        XCTAssertNil(navigation.shownTaskID)
     }
 }

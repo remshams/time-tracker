@@ -28,7 +28,7 @@ final class TaskRenameTests: XCTestCase {
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
         fixture.features.navigation.showDayOverview()
-        XCTAssertNil(fixture.features.navigation.selectedTask)
+        XCTAssertNil(fixture.features.navigation.shownTask)
         XCTAssertTrue(fixture.features.presentationGate.canPresent)
         fixture.taskRename.open(task: secondTask)
         XCTAssertTrue(fixture.taskRename.isPresented)

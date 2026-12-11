@@ -5,7 +5,7 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testRememberedRestoredTaskIgnoresMissingAndArchivedTasks() async {
         let state = TaskCatalogStore()
-        XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
         XCTAssertTrue(state.switchTab(to: .archived))
         state.rememberRestoredTask(secondTask.id)
         state.rememberRestoredTask("missing-task")
@@ -19,7 +19,7 @@ final class TaskCatalogTests: XCTestCase {
     func testChangingSelectedWorklogStartReloadsHistoryWithoutChangingItsID() async {
         let state = TaskCatalogStore()
         let tasks = [firstTask, secondTask]
-        XCTAssertTrue(state.acceptTaskList(tasks, previousActive: nil, active: activeWorklog))
+        XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: activeWorklog))
         let corrected = WorklogItem(
             id: activeWorklog.id, taskId: firstTask.id,
             start: "2025-01-01T00:00:00.000Z", end: nil)
@@ -32,7 +32,7 @@ final class TaskCatalogTests: XCTestCase {
     func testReplacingSelectedWorklogReloadsHistoryEvenWhenStartIsUnchanged() async {
         let state = TaskCatalogStore()
         let tasks = [firstTask, secondTask]
-        XCTAssertTrue(state.acceptTaskList(tasks, previousActive: nil, active: activeWorklog))
+        XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: activeWorklog))
         let replacement = WorklogItem(
             id: "replacement-worklog", taskId: firstTask.id,
             start: activeWorklog.start, end: nil)
@@ -45,7 +45,7 @@ final class TaskCatalogTests: XCTestCase {
     func testSelectedHistoryReloadsWhenTrackingStartsStopsOrMovesToAnotherTask() async {
         let state = TaskCatalogStore()
         let tasks = [firstTask, secondTask]
-        XCTAssertTrue(state.acceptTaskList(tasks, previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
         let other = WorklogItem(
             id: "other-worklog", taskId: secondTask.id,
             start: "2025-01-01T00:00:00.000Z", end: nil)
@@ -62,7 +62,7 @@ final class TaskCatalogTests: XCTestCase {
     func testUnrelatedTrackingChangesDoNotReloadSelectedHistory() async {
         let state = TaskCatalogStore()
         let tasks = [firstTask, secondTask]
-        XCTAssertTrue(state.acceptTaskList(tasks, previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
         let previous = WorklogItem(
             id: "other-worklog", taskId: secondTask.id,
             start: activeWorklog.start, end: nil)
@@ -80,7 +80,7 @@ final class TaskCatalogTests: XCTestCase {
     func testStableCatalogAndWorklogDoNotReloadHistory() async {
         let state = TaskCatalogStore()
         let tasks = [firstTask, secondTask]
-        XCTAssertTrue(state.acceptTaskList(tasks, previousActive: nil, active: activeWorklog))
+        XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: activeWorklog))
 
         XCTAssertFalse(state.acceptTaskList(tasks, previousActive: activeWorklog, active: activeWorklog))
         XCTAssertEqual(state.selectedTask, firstTask)
@@ -90,7 +90,7 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testLatestStartReloadsOnlyTheSelectedTaskHistory() async {
         let state = TaskCatalogStore()
-        XCTAssertTrue(state.acceptTaskList([firstTask, secondTask], previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList([firstTask, secondTask], previousActive: nil, active: nil))
         let updatedOther = TaskItem(
             id: secondTask.id, name: secondTask.name, archived: false,
             latestStart: "2025-01-01T00:00:00.000Z")
@@ -107,7 +107,7 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testNilUnknownHiddenAndRepeatedSelectionsLeaveCatalogUnchanged() async {
         let state = TaskCatalogStore()
-        XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
 
         XCTAssertFalse(state.switchSelection(to: nil))
         XCTAssertFalse(state.switchSelection(to: "missing-task"))
@@ -130,7 +130,7 @@ final class TaskCatalogTests: XCTestCase {
             id: "other-archived-task", name: "Other archived task",
             archived: true, latestStart: nil)
         let tasks = [firstTask, secondTask, archivedTask, otherArchived]
-        XCTAssertTrue(state.acceptTaskList(tasks, previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
         XCTAssertTrue(state.switchSelection(to: secondTask.id))
         XCTAssertTrue(state.switchTab(to: .archived))
         XCTAssertTrue(state.switchSelection(to: otherArchived.id))
@@ -140,11 +140,11 @@ final class TaskCatalogTests: XCTestCase {
         XCTAssertEqual(state.selectedTaskID, otherArchived.id)
         XCTAssertTrue(state.switchTab(to: .active))
 
-        XCTAssertTrue(state.acceptTaskList([firstTask, archivedTask], previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList([firstTask, archivedTask], previousActive: nil, active: nil))
         XCTAssertEqual(state.selectedTaskID, firstTask.id)
         XCTAssertTrue(state.switchTab(to: .archived))
         XCTAssertEqual(state.selectedTaskID, archivedTask.id)
-        XCTAssertTrue(state.acceptTaskList([firstTask], previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList([firstTask], previousActive: nil, active: nil))
         XCTAssertNil(state.selectedTaskID)
         XCTAssertNil(state.selectedTask)
         XCTAssertTrue(state.visibleTasks.isEmpty)
@@ -153,7 +153,7 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testTabAndSelectionChangesReportOnlyWhenTheyChangeSomething() async {
         let state = TaskCatalogStore()
-        XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
 
         XCTAssertFalse(state.switchSelection(to: firstTask.id))
         XCTAssertFalse(state.switchSelection(to: nil))
@@ -171,18 +171,18 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testShowingACreatedTaskTakesItsTabFromTheCatalogAndOtherwiseFromTheCreatedTask() async {
         let state = TaskCatalogStore()
-        XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
-        state.showTask(secondTask)
+        XCTAssertFalse(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
+        state.selectTask(secondTask)
         XCTAssertEqual(state.tab, .active)
         XCTAssertEqual(state.selectedTaskID, secondTask.id)
 
         let outdated = TaskItem(id: archivedTask.id, name: archivedTask.name, archived: false, latestStart: nil)
-        state.showTask(outdated)
+        state.selectTask(outdated)
         XCTAssertEqual(state.tab, .archived, "The catalog's copy of the task decides the tab.")
         XCTAssertEqual(state.selectedTaskID, archivedTask.id)
 
         let missing = TaskItem(id: "missing-task", name: "Missing task", archived: false, latestStart: nil)
-        state.showTask(missing)
+        state.selectTask(missing)
         XCTAssertEqual(state.tab, .active, "Without a catalog copy, the created task decides the tab.")
         XCTAssertEqual(state.selectedTaskID, secondTask.id, "The tab restores its remembered selection.")
     }
@@ -194,7 +194,7 @@ final class TaskCatalogTests: XCTestCase {
             id: "other-archived-task", name: "Other archived task",
             archived: true, latestStart: nil)
         let tasks = [firstTask, secondTask, archivedTask, otherArchived]
-        XCTAssertTrue(state.acceptTaskList(tasks, previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
         XCTAssertTrue(state.switchSelection(to: secondTask.id))
         XCTAssertTrue(state.switchTab(to: .archived))
         XCTAssertTrue(state.switchSelection(to: otherArchived.id))
@@ -202,7 +202,7 @@ final class TaskCatalogTests: XCTestCase {
         state.acceptConnection()
         XCTAssertNil(state.selectedTaskID)
         XCTAssertEqual(state.tab, .archived)
-        XCTAssertTrue(state.acceptTaskList(tasks, previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
         XCTAssertEqual(state.selectedTaskID, archivedTask.id)
         XCTAssertTrue(state.switchTab(to: .active))
         XCTAssertEqual(state.selectedTaskID, firstTask.id)
@@ -212,9 +212,9 @@ final class TaskCatalogTests: XCTestCase {
     func testRestoredTaskDoesNotReplaceTheFallbackSelectionRememberedForItsTab() async {
         let state = TaskCatalogStore()
         let tasks = [firstTask, secondTask, archivedTask]
-        XCTAssertTrue(state.acceptTaskList(tasks, previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
         XCTAssertTrue(state.switchSelection(to: secondTask.id))
-        XCTAssertTrue(state.acceptTaskList([firstTask, archivedTask], previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList([firstTask, archivedTask], previousActive: nil, active: nil))
         XCTAssertEqual(state.selectedTaskID, firstTask.id)
         XCTAssertTrue(state.switchTab(to: .archived))
 
@@ -227,7 +227,7 @@ final class TaskCatalogTests: XCTestCase {
     func testUnchangedCatalogAndRepeatedSelectionsNotifyNoReader() async {
         let state = TaskCatalogStore()
         let tasks = [firstTask, secondTask, archivedTask]
-        XCTAssertTrue(state.acceptTaskList(tasks, previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
         let probes = CatalogProbes(state)
 
         XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
@@ -240,7 +240,7 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testAnotherTaskChangeNotifiesOnlyTheReadersOfItsList() async {
         let state = TaskCatalogStore()
-        XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
         let probes = CatalogProbes(state)
         let renamedArchived = TaskItem(
             id: archivedTask.id, name: "Renamed archived task", archived: true, latestStart: nil)
@@ -279,7 +279,7 @@ final class TaskCatalogTests: XCTestCase {
         XCTAssertEqual(probes.changed(), ["loaded", "isConfirmedEmpty"])
         XCTAssertFalse(state.acceptTaskList([], previousActive: nil, active: nil))
         XCTAssertEqual(probes.changed(), [])
-        XCTAssertTrue(state.acceptTaskList([firstTask], previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList([firstTask], previousActive: nil, active: nil))
         XCTAssertTrue(probes.changed().contains("isConfirmedEmpty"))
         let renamed = TaskItem(id: firstTask.id, name: "Renamed", archived: false, latestStart: firstTask.latestStart)
         XCTAssertFalse(state.acceptTaskList([renamed], previousActive: nil, active: nil))
@@ -289,7 +289,7 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testSelectionAndTabChangesNotifyTheirReaders() async {
         let state = TaskCatalogStore()
-        XCTAssertTrue(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
         let probes = CatalogProbes(state)
 
         XCTAssertTrue(state.switchSelection(to: secondTask.id))
@@ -308,7 +308,7 @@ final class TaskCatalogTests: XCTestCase {
     @MainActor
     func testSelectedTaskChangeNotifiesItsReadersWithoutChangingTheSelection() async {
         let state = TaskCatalogStore()
-        XCTAssertTrue(state.acceptTaskList([firstTask, secondTask], previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList([firstTask, secondTask], previousActive: nil, active: nil))
         let probes = CatalogProbes(state)
         let renamed = TaskItem(id: firstTask.id, name: "Renamed task", archived: false, latestStart: nil)
 
@@ -330,7 +330,7 @@ final class TaskCatalogTests: XCTestCase {
             id: "archived-newer", name: "Archived newer", archived: true, latestStart: "2024-12-02T09:00:00.000Z")
         XCTAssertEqual(state.taskOrder, .newestFirst)
 
-        XCTAssertTrue(
+        XCTAssertFalse(
             state.acceptTaskList(
                 [unlogged, archivedOlder, older, archivedNewer, newer], previousActive: nil, active: nil))
         XCTAssertEqual(state.tasks, [newer, older, archivedNewer, archivedOlder, unlogged])
@@ -349,7 +349,7 @@ final class TaskCatalogTests: XCTestCase {
         let newer = TaskItem(id: "task-newer", name: "Newer", archived: false, latestStart: "2024-12-31T09:00:00.000Z")
         let unlogged = TaskItem(id: "task-unlogged", name: "Another", archived: false, latestStart: nil)
         XCTAssertEqual(state.taskOrder, .name)
-        XCTAssertTrue(state.acceptTaskList([older, newer, unlogged], previousActive: nil, active: nil))
+        XCTAssertFalse(state.acceptTaskList([older, newer, unlogged], previousActive: nil, active: nil))
         XCTAssertEqual(state.visibleTasks, [unlogged, newer, older])
         XCTAssertTrue(state.switchSelection(to: older.id))
 
