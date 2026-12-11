@@ -155,6 +155,38 @@ final class HistoryTests: XCTestCase {
     }
 
     @MainActor
+    func testReturningToATaskWhoseReplyWasDroppedLoadsItAgain() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
+        let history = fixture.features.worklogHistory
+        history.reload()
+        let oldRequest = try await fixture.client.next()
+        XCTAssertEqual(oldRequest.operation, .history(task: firstTask.id, cursor: nil))
+
+        // The reply is handled while the second task shows, and the user returns to the first one as the history
+        // drops it, before the history reacts to either change.
+        oldRequest.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: nil, reset: false))
+        let navigation = fixture.features.navigation
+        navigation.showTask(id: secondTask.id)
+        // The return changes what the tracked property reads, so the hook runs only once.
+        let returned = CallCount()
+        withObservationTracking({ _ = history.isLoading }) {
+            MainActor.assumeIsolated {
+                guard returned.count == 0 else { return }
+                returned.count += 1
+                navigation.showTask(id: firstTask.id)
+            }
+        }
+        let reloaded = try await fixture.client.next()
+        XCTAssertEqual(reloaded.operation, .history(task: firstTask.id, cursor: nil))
+        reloaded.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: nil, reset: false))
+        try await fixture.settled()
+        XCTAssertEqual(history.worklogs, [oldWorklog])
+        XCTAssertFalse(history.isLoading)
+    }
+
+    @MainActor
     func testAFailedHistoryHidesItsErrorOnceAnotherTaskShows() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
