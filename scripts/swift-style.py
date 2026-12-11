@@ -42,7 +42,6 @@ REQUEST_COUNTER = re.compile(r"\bvar\s+(?:generation|revision)\b")
 # assign a closure to it, as the task catalog's selectionChanged hook did. A line, or the comment line above it, that
 # carries "owned-state-exception: <reason>" allows one declaration.
 OWNED_STATE_SCOPES = ("apps/swiftui/Sources", "apps/swiftui/TrackerClient/Sources")
-OWNED_STATE_MESSAGE = "keep the state private(set) in its owning store and change it through a method"
 STORE_CLASS = re.compile(r"\bclass\s+\w+Store\b")
 STORED_VAR = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?P<modifiers>(?:\w+(?:\(\w+\))?\s+)*)var\s+\w+")
 PROPERTY_OBSERVER = re.compile(r"^\s*(?:willSet|didSet)\b")
@@ -113,7 +112,7 @@ def owned_state_violations(root: Path) -> list[str]:
     return violations
 
 
-def is_assignable_stored_var(code: str, following: str = "") -> bool:
+def is_assignable_stored_var(code: str, following: str) -> bool:
     match = STORED_VAR.match(code)
     if not match:
         return False
@@ -155,7 +154,8 @@ def check(*, format_files: bool, format_only: bool) -> None:
             raise ValueError("drop superseded replies with LatestRequest instead of a generation or revision "
                              "counter:\n" + "\n".join(violations))
         if violations := owned_state_violations(ROOT):
-            raise ValueError(f"{OWNED_STATE_MESSAGE}:\n" + "\n".join(violations))
+            raise ValueError("keep the state private(set) in its owning store and change it through a method:\n" +
+                             "\n".join(violations))
 
 
 def main() -> int:
