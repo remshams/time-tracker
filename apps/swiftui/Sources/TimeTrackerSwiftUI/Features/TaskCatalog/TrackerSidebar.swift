@@ -13,7 +13,7 @@ struct TrackerSidebar: View {
     }
 
     private var selectionBinding: Binding<String?> {
-        Binding(get: { navigation.selectedTaskID }, set: { navigation.showTask(id: $0) })
+        Binding(get: { navigation.shownTaskID }, set: { if let taskID = $0 { navigation.showTask(id: taskID) } })
     }
 
     var body: some View {
@@ -60,7 +60,7 @@ struct TrackerSidebar: View {
                 }
                 // Without an anchor, the list moves only as far as it must to show the whole row, so a fully visible
                 // row stays put. The list may not show a new row yet, so the scroll runs after the current update.
-                .onChange(of: navigation.selectedTaskID) { _, taskID in
+                .onChange(of: navigation.shownTaskID) { _, taskID in
                     guard let taskID else { return }
                     Task { proxy.scrollTo(taskID) }
                 }

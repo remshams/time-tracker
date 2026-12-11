@@ -13,7 +13,7 @@ struct TodaySummary: View {
 
     var body: some View {
         let shares = dailyTotals.shares
-        let selected = navigation.selectedTaskID
+        let selected = navigation.shownTaskID
         let isSelected = navigation.showsDayOverview
         // The bar and the readout keep their place without shares, so the list doesn't move when the first time
         // arrives.
