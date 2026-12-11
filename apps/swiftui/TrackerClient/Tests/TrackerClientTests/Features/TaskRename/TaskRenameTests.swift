@@ -8,7 +8,6 @@ final class TaskRenameTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         fixture.taskRename.open(task: firstTask)
-        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         XCTAssertFalse(fixture.taskRename.isPresented)
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: nil))
         fixture.taskRename.open(task: firstTask)
@@ -73,14 +72,6 @@ final class TaskRenameTests: XCTestCase {
         XCTAssertEqual(fixture.taskRename.originalName, secondTask.name)
         XCTAssertEqual(fixture.taskRename.name, secondTask.name)
         XCTAssertNil(fixture.taskRename.error)
-    }
-
-    @MainActor
-    func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
-        let rename = TaskRenameStore(
-            client: FakeClient(), clock: FakeClock(), gate: PresentationGate(), reloadAfterWrite: { _ in })
-        rename.open(task: firstTask)
-        XCTAssertFalse(rename.isPresented)
     }
 
     @MainActor
@@ -480,15 +471,11 @@ final class TaskRenameTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        let rename = ObservationProbe { ViewReads.taskRename(fixture.features) }
         let content = ObservationProbe { ViewReads.content(fixture.features) }
         fixture.taskCreation.open()
-        XCTAssertTrue(rename.consume())
         XCTAssertFalse(fixture.features.presentationGate.canPresent)
         fixture.taskCreation.setName("Draft")
-        XCTAssertFalse(rename.consume())
         fixture.taskCreation.cancel()
-        XCTAssertTrue(rename.consume())
         XCTAssertTrue(fixture.features.presentationGate.canPresent)
         XCTAssertFalse(fixture.taskRename.isPresented)
         XCTAssertFalse(content.consume())

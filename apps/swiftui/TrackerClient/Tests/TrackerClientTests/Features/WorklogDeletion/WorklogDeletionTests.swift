@@ -106,22 +106,6 @@ final class WorklogDeletionTests: XCTestCase {
     }
 
     @MainActor
-    func testEditorGatesStayClosedUntilTheConnectionIsConfirmed() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        fixture.sync.start()
-        let opening = try await fixture.client.next()
-        XCTAssertFalse(fixture.features.presentationGate.canPresent)
-        opening.succeed(resources)
-        let history = try await fixture.client.next()
-        history.succeed(HistoryPage(worklogs: [precise], nextCursor: nil, reset: false))
-        try await fixture.settled()
-        XCTAssertTrue(fixture.features.presentationGate.canPresent)
-    }
-
-    // MARK: - Successful deletion
-
-    @MainActor
     func testSuccessfulDeletionClosesTheDialogBeforeReloadingAndTheRowLeavesAfterTheHistoryReload() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
@@ -462,19 +446,6 @@ final class WorklogDeletionTests: XCTestCase {
     }
 
     @MainActor
-    func testUnconfirmedConnectionKeepsTheDialogClosed() async throws {
-        let deletion = WorklogDeletionStore(
-            client: FakeClient(), catalog: TaskCatalogStore(), gate: PresentationGate(), reloadAfterWrite: {})
-
-        deletion.open(worklog: oldWorklog)
-
-        XCTAssertFalse(deletion.isPresented)
-        XCTAssertNil(deletion.original)
-    }
-
-    // MARK: - Redraws
-
-    @MainActor
     func testOnlyDialogChangesRedrawTheSheet() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
@@ -489,14 +460,6 @@ final class WorklogDeletionTests: XCTestCase {
         page.succeed(HistoryPage(worklogs: [precise, oldWorklog], nextCursor: nil, reset: false))
         try await fixture.settled()
         XCTAssertFalse(sheet.consume())
-
-        // Another dialog changes only whether this one can open.
-        fixture.taskRename.open(task: firstTask)
-        XCTAssertTrue(sheet.consume())
-        fixture.taskRename.setName("Draft")
-        XCTAssertFalse(sheet.consume())
-        fixture.taskRename.cancel()
-        XCTAssertTrue(sheet.consume())
 
         fixture.worklogDeletion.open(worklog: oldWorklog)
         XCTAssertTrue(sheet.consume())

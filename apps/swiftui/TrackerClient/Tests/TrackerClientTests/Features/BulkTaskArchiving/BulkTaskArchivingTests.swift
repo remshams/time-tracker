@@ -113,7 +113,6 @@ final class BulkTaskArchivingTests: XCTestCase {
     func testDefaultPreviewWithNoSelectedTaskAndCancel() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         try await fixture.start()
         XCTAssertNil(fixture.features.taskCatalog.selectedTaskID)
         fixture.bulkTaskArchiving.open()

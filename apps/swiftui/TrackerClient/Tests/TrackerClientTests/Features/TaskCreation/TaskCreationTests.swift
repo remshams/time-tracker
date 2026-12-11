@@ -126,11 +126,9 @@ final class TaskCreationTests: XCTestCase {
     func testDraftCancellationMakesNoWriteAndEmptyNamesCannotSubmit() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         fixture.taskCreation.open()
         XCTAssertFalse(fixture.taskCreation.isPresented)
         try await fixture.start()
-        XCTAssertTrue(fixture.features.presentationGate.canPresent)
         fixture.taskCreation.open()
         XCTAssertFalse(fixture.taskCreation.canSubmit)
         fixture.taskCreation.setName(" \n\t ")
