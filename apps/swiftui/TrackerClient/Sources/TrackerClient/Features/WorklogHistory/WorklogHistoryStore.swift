@@ -122,10 +122,10 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         set(\.error, nil)
     }
 
-    /// Takes in a loaded task list. Reloads the history when `historyMayHaveChanged`, which the
-    /// catalog reports when the selected task's latest start or running worklog changed. When this task list ends a
-    /// stale connection, also reloads the history if its last page request failed, for whatever reason. A change of
-    /// the shown task reloads through the observation instead.
+    /// Takes in a loaded task list. Reloads the history when `historyMayHaveChanged`, which the catalog reports when the
+    /// selected task's latest start or running worklog changed. When this task list ends a stale connection, also reloads
+    /// the history if its last page request failed, for whatever reason. A change of the shown task reloads through the
+    /// observation instead.
     func acceptTaskList(historyMayHaveChanged: Bool, connectionWasStale: Bool) {
         if historyMayHaveChanged || (connectionWasStale && unavailable) { reload() }
     }
