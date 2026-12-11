@@ -1,9 +1,9 @@
 import Foundation
 import Observation
 
-/// Holds the selected task's worklog pages and the history panel's loading and error state.
+/// Holds the shown task's worklog pages and the history panel's loading and error state.
 ///
-/// Views read the properties, retry the selected task's first page and load older pages. The store observes the task
+/// Views read the properties, retry the shown task's first page and load older pages. The store observes the task
 /// that `NavigationStore` shows and starts over when it changes: it drops the pages while the day overview or no task
 /// shows, and loads the first page once when a task shows again. `TrackerSync` asks it to reload after a worklog write,
 /// and `acceptTaskList` decides whether a task list that `TrackerSync` loaded reloads it. The store sends those page
@@ -73,10 +73,10 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     /// Starts over with the shown task's first page, or drops the pages while no task shows. The reply of an earlier
     /// page request is dropped.
     public func reload() {
-        let selectedTaskID = navigation.shownTaskID
-        request(selectedTaskID: selectedTaskID)
-        guard let selectedTaskID else { return }
-        load(taskID: selectedTaskID, cursor: nil)
+        let shownTaskID = navigation.shownTaskID
+        request(shownTaskID: shownTaskID)
+        guard let shownTaskID else { return }
+        load(taskID: shownTaskID, cursor: nil)
     }
 
     /// Retries the failed history. While the connection is stale, it asks for the task list instead: only a task list
@@ -93,17 +93,17 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     }
 
     /// Drops the previous connection's pages, cursor and errors.
-    func acceptConnection() { request(selectedTaskID: nil) }
+    func acceptConnection() { request(shownTaskID: nil) }
 
-    func request(selectedTaskID: String?) {
+    func request(shownTaskID: String?) {
         pages.reset()
-        if taskID != selectedTaskID {
+        if taskID != shownTaskID {
             set(\.worklogs, [])
             setCursor(nil)
         }
-        taskID = selectedTaskID
+        taskID = shownTaskID
         set(\.error, nil)
-        set(\.isLoading, selectedTaskID != nil)
+        set(\.isLoading, shownTaskID != nil)
     }
 
     func beginLoading() {
