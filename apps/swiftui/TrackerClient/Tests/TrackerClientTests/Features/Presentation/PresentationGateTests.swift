@@ -3,6 +3,15 @@ import XCTest
 @testable import TrackerClient
 
 @MainActor
+extension PresentationGate {
+    /// Builds a gate whose connection is never confirmed, so no dialog can open. The other suites and
+    /// `Support/TestSupport.swift` use it too. It lives here because the mutation scope maps this file to the stores.
+    convenience init() {
+        self.init(connection: ConnectionStore(settings: .local))
+    }
+}
+
+@MainActor
 final class PresentationGateTests: XCTestCase {
     private struct Dialog {
         let name: String
@@ -55,7 +64,7 @@ final class PresentationGateTests: XCTestCase {
     func testAvailabilityNotifiesOnlyWhenItChanges() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        let gate = fixture.presentationGate
+        let gate = fixture.features.presentationGate
         let probe = ObservationProbe { _ = gate.canPresent }
         XCTAssertFalse(gate.canPresent)
         try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
@@ -85,7 +94,7 @@ final class PresentationGateTests: XCTestCase {
         defer { fixture.cleanup() }
         try await start(fixture)
         let dialogs = dialogs(fixture)
-        let gate = fixture.presentationGate
+        let gate = fixture.features.presentationGate
 
         for dialog in dialogs {
             dialog.open()
@@ -109,7 +118,7 @@ final class PresentationGateTests: XCTestCase {
         defer { fixture.cleanup() }
         try await start(fixture)
         let dialogs = dialogs(fixture)
-        let gate = fixture.presentationGate
+        let gate = fixture.features.presentationGate
 
         fixture.features.tracking.recordFailure(BridgeFailure(message: "Start rejected"))
         fixture.features.tracking.showRecordedError()

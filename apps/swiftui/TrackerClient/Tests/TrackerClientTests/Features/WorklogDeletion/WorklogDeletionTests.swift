@@ -94,7 +94,7 @@ final class WorklogDeletionTests: XCTestCase {
 
         fixture.worklogCorrection.open(worklog: precise)
         XCTAssertTrue(fixture.worklogCorrection.isPresented)
-        XCTAssertFalse(fixture.presentationGate.canPresent)
+        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         fixture.worklogDeletion.open(worklog: oldWorklog)
         XCTAssertFalse(fixture.worklogDeletion.isPresented)
         XCTAssertEqual(fixture.worklogDeletion.original, precise)
@@ -111,12 +111,12 @@ final class WorklogDeletionTests: XCTestCase {
         defer { fixture.cleanup() }
         fixture.sync.start()
         let opening = try await fixture.client.next()
-        XCTAssertFalse(fixture.presentationGate.canPresent)
+        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         opening.succeed(resources)
         let history = try await fixture.client.next()
         history.succeed(HistoryPage(worklogs: [precise], nextCursor: nil, reset: false))
         try await fixture.settled()
-        XCTAssertTrue(fixture.presentationGate.canPresent)
+        XCTAssertTrue(fixture.features.presentationGate.canPresent)
     }
 
     // MARK: - Successful deletion
@@ -201,7 +201,7 @@ final class WorklogDeletionTests: XCTestCase {
         XCTAssertTrue(fixture.worklogDeletion.isPresented)
         XCTAssertEqual(deletions(fixture), 1)
         XCTAssertTrue(fixture.trackingAvailability.canStop)
-        XCTAssertFalse(fixture.presentationGate.canPresent)
+        XCTAssertFalse(fixture.features.presentationGate.canPresent)
         try await fixture.update("the poll result") { poll.succeed(running) }
 
         fixture.features.tracking.stopTracking(worklogID: activeWorklog.id)
