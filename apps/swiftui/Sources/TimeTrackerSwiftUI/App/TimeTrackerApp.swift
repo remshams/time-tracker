@@ -25,6 +25,7 @@ struct TimeTrackerApp: App {
                 .environment(delegate.runtime.features.bulkTaskArchiving)
                 .environment(delegate.runtime.features.worklogCorrection)
                 .environment(delegate.runtime.features.dayOverview)
+                .environment(delegate.runtime.features.presentationGate)
         }
         .defaultSize(width: 1100, height: 760)
         .windowStyle(.hiddenTitleBar)

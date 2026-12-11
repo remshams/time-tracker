@@ -4,6 +4,7 @@ import TrackerClient
 /// The detail pane while the tracker has no tasks at all: one sentence and the button that creates the first task.
 struct EmptyTasksView: View {
     @Environment(TaskCreationStore.self) private var creation
+    @Environment(PresentationGate.self) private var gate
 
     var body: some View {
         VStack(spacing: Spacing.medium) {
@@ -22,8 +23,8 @@ struct EmptyTasksView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
-            .disabled(!creation.canOpen)
-            .help(creation.canOpen ? "Create a task" : "Tasks can't be created right now")
+            .disabled(!gate.canPresent)
+            .help(gate.canPresent ? "Create a task" : "Tasks can't be created right now")
             .accessibilityIdentifier("task-details.create")
         }
         .padding(Spacing.xLarge)

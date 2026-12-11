@@ -39,7 +39,7 @@ uses = []
 uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/DayOverview"]
-uses = []
+uses = ["Features/WorklogActions"]
 
 [targets.TimeTrackerSwiftUI.nodes."Features/GlobalShortcuts"]
 uses = ["Infrastructure/Preferences", "Infrastructure/System"]
@@ -84,6 +84,9 @@ uses = ["Features/TaskEditing"]
 [targets.TimeTrackerSwiftUI.nodes."Features/Tracking"]
 uses = []
 
+[targets.TimeTrackerSwiftUI.nodes."Features/WorklogActions"]
+uses = []
+
 [targets.TimeTrackerSwiftUI.nodes."Features/WorklogCorrection"]
 uses = ["Features/WorklogHistory"]
 
@@ -91,7 +94,7 @@ uses = ["Features/WorklogHistory"]
 uses = ["Features/WorklogHistory"]
 
 [targets.TimeTrackerSwiftUI.nodes."Features/WorklogHistory"]
-uses = []
+uses = ["Features/WorklogActions"]
 
 [targets.TimeTrackerSwiftUI.nodes."Features/WorklogMove"]
 uses = ["Features/WorklogHistory"]

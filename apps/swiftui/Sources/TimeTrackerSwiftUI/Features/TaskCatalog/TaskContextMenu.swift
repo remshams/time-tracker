@@ -9,17 +9,18 @@ struct TaskContextMenu: View {
     @Environment(TaskCreationStore.self) private var creation
     @Environment(TaskRenameStore.self) private var rename
     @Environment(TaskArchivingStore.self) private var archiving
+    @Environment(PresentationGate.self) private var gate
 
     var body: some View {
         Button("New task") { creation.open() }
-            .disabled(!creation.canOpen)
+            .disabled(!gate.canPresent)
         if let task {
             if !task.archived && !taskIsRunning {
                 Button("Start Tracking") { tracking.startTracking(taskID: task.id) }
                     .disabled(!canStartTracking)
             }
             Button("Edit name") { rename.open(task: task) }
-                .disabled(!rename.canOpen)
+                .disabled(!gate.canPresent)
 
             Divider()
             if task.archived {

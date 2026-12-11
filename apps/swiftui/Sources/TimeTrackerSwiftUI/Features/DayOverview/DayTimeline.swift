@@ -341,7 +341,7 @@ private struct WorklogBlock: View {
         .contentShape(shape)
         .onTapGesture { select(segment.worklogId) }
         .contextMenu {
-            DayOverviewWorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.block-menu") {
+            WorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.block-menu") {
                 Label($0.title, systemImage: $0.systemImage)
             }
         }
@@ -352,7 +352,7 @@ private struct WorklogBlock: View {
         .accessibilitySortPriority(chronologicalPriority(segment.startHour))
         .accessibilityAction { select(segment.worklogId) }
         .accessibilityActions {
-            DayOverviewWorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.block-action") {
+            WorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.block-action") {
                 Text($0.title)
             }
         }

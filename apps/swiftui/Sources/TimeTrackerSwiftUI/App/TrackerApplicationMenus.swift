@@ -28,7 +28,7 @@ struct TrackerApplicationMenus: Commands {
                 creation.open()
             }
             .keyboardShortcut("n")
-            .disabled(!creation.canOpen)
+            .disabled(!presentationGate.canPresent)
         }
 
         CommandGroup(replacing: .appSettings) {

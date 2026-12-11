@@ -501,6 +501,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         .environment(features.bulkTaskArchiving)
         .environment(features.worklogCorrection)
         .environment(features.dayOverview)
+        .environment(features.presentationGate)
         .environment(\.iconButtonsShowHover, scenario.showsHover)
 
     let controller = NSHostingController(rootView: root)

@@ -4,6 +4,7 @@ import TrackerClient
 struct TrackerSidebarToolbar: View {
     @Environment(TaskCreationStore.self) private var creation
     @Environment(BulkTaskArchivingStore.self) private var bulkArchiving
+    @Environment(PresentationGate.self) private var gate
 
     var body: some View {
         Button {
@@ -11,7 +12,7 @@ struct TrackerSidebarToolbar: View {
         } label: {
             Label("New task", systemImage: "plus")
         }
-        .disabled(!creation.canOpen)
+        .disabled(!gate.canPresent)
         .help("New task")
 
         Button {
@@ -19,7 +20,7 @@ struct TrackerSidebarToolbar: View {
         } label: {
             Label("Archive inactive tasks", systemImage: "archivebox")
         }
-        .disabled(!bulkArchiving.canOpen)
+        .disabled(!gate.canPresent)
         .help("Archive inactive tasks")
         .accessibilityIdentifier("bulk-archive.open")
     }
