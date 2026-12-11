@@ -10,6 +10,7 @@ struct TimeTrackerApp: App {
         Window("Time Tracker", id: TrackerSceneID.tracker) {
             TrackerWindow(runtime: delegate.runtime)
                 .environment(delegate.runtime.features.taskCatalog)
+                .environment(delegate.runtime.features.navigation)
                 .environment(delegate.runtime.features.worklogHistory)
                 .environment(delegate.runtime.features.connection)
                 .environment(delegate.runtime.features.tracking)

@@ -8,7 +8,7 @@ struct TrackerWindow: View {
     let runtime: TrackerAppRuntime
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(TaskCatalogStore.self) private var catalog
+    @Environment(NavigationStore.self) private var navigation
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     init(runtime: TrackerAppRuntime) {
@@ -31,7 +31,7 @@ struct TrackerWindow: View {
     }
 
     private var content: some View {
-        let destination = DetailDestination(catalog: catalog)
+        let destination = navigation.destination
         return TrackerSplitLayout(columnVisibility: $columnVisibility) {
             TrackerSidebar(availability: runtime.features.trackingAvailability)
                 .toolbar {

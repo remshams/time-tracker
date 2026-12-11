@@ -9,6 +9,7 @@ final class GlobalShortcutsStore {
     private(set) var shortcuts: GlobalShortcuts
     private var validationError: String?
     private(set) var registrationError: String?
+    // owned-state-exception: the app runtime sets the macOS registration once; the store holds no state through it.
     @ObservationIgnored var registerShortcut: ((GlobalShortcutAction, GlobalShortcut) -> String?)?
     var error: String? { validationError ?? registrationError }
 
