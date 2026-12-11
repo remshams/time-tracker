@@ -151,7 +151,8 @@ class SwiftStyleTests(unittest.TestCase):
                      "    @ObservationIgnored var selectionChanged: @MainActor () -> Void = {}",
                      "    @ObservationIgnored public var onReject: @MainActor () -> Void = {}",
                      "    fileprivate var draft = \"\"", "    internal var count: Int",
-                     "    public var name: String = \"{}\""):
+                     "    public var name: String = \"{}\"", "    nonisolated(unsafe) var shared = 0",
+                     "    public var isShown: Bool { didSet { update() } }"):
             with self.subTest(line=line):
                 self.assertEqual(self.owned_state_violations({"Features/Catalog/CatalogStore.swift": store + line + "\n}"}),
                                  [f"Features/Catalog/CatalogStore.swift:3: {line.strip()}"])
@@ -169,6 +170,11 @@ class SwiftStyleTests(unittest.TestCase):
             with self.subTest(lines=lines):
                 self.assertEqual(self.owned_state_violations({"Features/Catalog/CatalogStore.swift": store + lines + "\n}"}),
                                  [])
+
+    def test_owned_state_check_reads_observers_on_the_next_line_as_stored_state(self):
+        store = "final class CatalogStore {\n    public var isShown: Bool? {\n        didSet { update() }\n    }\n}"
+        self.assertEqual(self.owned_state_violations({"CatalogStore.swift": store}),
+                         ["CatalogStore.swift:2: public var isShown: Bool? {"])
 
     def test_owned_state_check_needs_a_reason_in_the_exception(self):
         store = "final class CatalogStore {\n    var hook: () -> Void = {} // owned-state-exception:\n}"
