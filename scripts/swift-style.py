@@ -37,6 +37,15 @@ SWIFT_STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
 # counter, which each store used to compare by hand and each forgot a case of.
 REQUEST_COUNTER_SCOPE = "apps/swiftui/TrackerClient/Sources/TrackerClient"
 REQUEST_COUNTER = re.compile(r"\bvar\s+(?:generation|revision)\b")
+# Each piece of shared state has one owning store, which holds it as private(set) and changes it through its own
+# methods (ADR 0054). A store's stored var that other types can read must be private(set), and other types can't
+# assign a closure to it, as the task catalog's selectionChanged hook did. A line, or the comment line above it, that
+# carries "owned-state-exception: <reason>" allows one declaration.
+OWNED_STATE_SCOPES = ("apps/swiftui/Sources", "apps/swiftui/TrackerClient/Sources")
+OWNED_STATE_MESSAGE = "keep the state private(set) in its owning store and change it through a method"
+STORE_CLASS = re.compile(r"\bclass\s+\w+Store\b")
+STORED_VAR = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?P<modifiers>(?:\w+(?:\(set\))?\s+)*)var\s+\w+")
+OWNED_STATE_EXCEPTION = re.compile(r"//.*\bowned-state-exception:\s*\S")
 
 
 def source_files(root: Path) -> list[Path]:
@@ -79,6 +88,41 @@ def request_counter_violations(root: Path) -> list[str]:
             for number, line, code in code_lines(path) if REQUEST_COUNTER.search(code)]
 
 
+def owned_state_violations(root: Path) -> list[str]:
+    """Lists stored vars of *Store classes that other types can assign."""
+    violations = []
+    for scope in OWNED_STATE_SCOPES:
+        for path in sorted((root / scope).rglob("*.swift")):
+            depth = 0
+            store_depth = None
+            previous = ""
+            for number, line, code in code_lines(path):
+                if store_depth is None and STORE_CLASS.search(code):
+                    store_depth = depth
+                elif store_depth is not None and depth == store_depth + 1 and is_assignable_stored_var(code):
+                    excepted_above = previous.lstrip().startswith("//") and OWNED_STATE_EXCEPTION.search(previous)
+                    if not OWNED_STATE_EXCEPTION.search(line) and not excepted_above:
+                        violations.append(f"{path.relative_to(root)}:{number}: {line.strip()}")
+                depth += code.count("{") - code.count("}")
+                if store_depth is not None and depth <= store_depth and "}" in code:
+                    store_depth = None
+                previous = line
+    return violations
+
+
+def is_assignable_stored_var(code: str) -> bool:
+    match = STORED_VAR.match(code)
+    if not match:
+        return False
+    modifiers = match["modifiers"].split()
+    if "private" in modifiers or "private(set)" in modifiers:
+        return False
+    declaration = code[match.end():]
+    # A computed property opens its body before any initial value; a stored one has a type or a value.
+    brace, equals = declaration.find("{"), declaration.find("=")
+    return brace == -1 or (equals != -1 and equals < brace)
+
+
 def tool(name: str, version: str) -> str:
     binary = INSTALLER.OUTPUT / name
     if not binary.is_file():
@@ -104,6 +148,8 @@ def check(*, format_files: bool, format_only: bool) -> None:
         if violations := request_counter_violations(ROOT):
             raise ValueError("drop superseded replies with LatestRequest instead of a generation or revision "
                              "counter:\n" + "\n".join(violations))
+        if violations := owned_state_violations(ROOT):
+            raise ValueError(f"{OWNED_STATE_MESSAGE}:\n" + "\n".join(violations))
 
 
 def main() -> int:
