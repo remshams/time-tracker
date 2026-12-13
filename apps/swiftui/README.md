@@ -478,7 +478,7 @@ The Active and Archived tabs remember their selections. Worklogs load 50 at a ti
 
 ## App icon
 
-`AppIcon.icon` is an Icon Composer file. Its layers are flat SVGs in `AppIcon.icon/Assets`: three lane grooves, three worklog bars and a now marker. The bars take their hues from the task colors in [ADR 0056](../../docs/architecture/adr/0056-pick-task-colors-from-a-24-entry-hue-wheel.md). The orange bar is the running task, so it ends under the marker, and the lanes to the right of the marker stay empty. macOS draws the tile shape, glass, highlights and shadows, and swaps the background and marker in dark mode. To change the icon, open the file in Icon Composer, which also previews the light, dark, tinted and clear appearances.
+`AppIcon.icon` is an Icon Composer file. Its layers are flat SVGs in `AppIcon.icon/Assets`: three lane grooves, three worklog bars and a now marker. The bars take their hues from the task colors in [ADR 0056](../../docs/architecture/adr/0056-pick-task-colors-from-a-24-entry-hue-wheel.md). The orange bar is the running task, so it ends under the marker, and the lanes to the right of the marker stay empty. macOS draws the tile shape, glass, highlights and shadows. `icon.json` sets the dark-mode background, marker and lane colors. To change the icon, open the file in Icon Composer, which also previews the light, dark, tinted and clear appearances.
 
 ## Check on a Mac
 
