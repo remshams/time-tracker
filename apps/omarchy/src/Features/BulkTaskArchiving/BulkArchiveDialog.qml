@@ -117,7 +117,7 @@ TrackerDialog {
 
             delegate: Row {
                 required property string name
-                required property color taskColor
+                required property string taskId
                 width: ListView.view.width
                 height: Tokens.size.previewRowHeight
                 spacing: Tokens.spacing.medium
@@ -127,7 +127,7 @@ TrackerDialog {
 
                 TaskDot {
                     anchors.verticalCenter: parent.verticalCenter
-                    dotColor: parent.taskColor
+                    dotColor: theme.taskColor(parent.taskId)
                 }
                 Txt {
                     width: parent.width - Tokens.size.dot - Tokens.spacing.medium

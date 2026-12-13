@@ -1,13 +1,10 @@
 #pragma once
 
-#include <QColor>
-
 #include "Shared/KeyedListModel.h"
 
 // One task's part of today's time.
 struct DayShare {
     QString taskId;
-    QColor taskColor;
     qint64 seconds = 0;
     double fraction = 0;
 
@@ -19,7 +16,7 @@ struct DayShare {
 class DayShareModel : public KeyedListModel<DayShare> {
     Q_OBJECT
 public:
-    enum Role { TaskIdRole = Qt::UserRole + 1, TaskColorRole, SecondsRole, FractionRole };
+    enum Role { TaskIdRole = Qt::UserRole + 1, SecondsRole, FractionRole };
 
     using KeyedListModel::KeyedListModel;
 

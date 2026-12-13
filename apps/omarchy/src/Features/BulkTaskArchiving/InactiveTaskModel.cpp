@@ -1,7 +1,7 @@
 #include "Features/BulkTaskArchiving/InactiveTaskModel.h"
 
 QHash<int, QByteArray> InactiveTaskModel::roleNames() const {
-    return {{IdRole, "taskId"}, {NameRole, "name"}, {TaskColorRole, "taskColor"}};
+    return {{IdRole, "taskId"}, {NameRole, "name"}};
 }
 
 QVariant InactiveTaskModel::value(const InactiveTask &row, int role) const {
@@ -10,8 +10,6 @@ QVariant InactiveTaskModel::value(const InactiveTask &row, int role) const {
         return row.id;
     case NameRole:
         return row.name;
-    case TaskColorRole:
-        return row.taskColor;
     default:
         return {};
     }

@@ -6,7 +6,6 @@
 #include "Features/TaskCatalog/TaskCatalogStore.h"
 #include "Features/Tracking/TrackingStore.h"
 #include "Shared/DisplayClock.h"
-#include "Shared/TaskColor.h"
 
 DailyTotalsStore::DailyTotalsStore(TaskCatalogStore *catalog, TrackingStore *tracking, DisplayClock *clock,
                                    QObject *parent)
@@ -105,7 +104,7 @@ QList<DayShare> DailyTotalsStore::shareRows() const {
     const qint64 total = sum(rows);
     QList<DayShare> result;
     for (const auto &row : rows) {
-        result.append({row.first, TaskColor::colorFor(row.first), row.second, static_cast<double>(row.second) / total});
+        result.append({row.first, row.second, static_cast<double>(row.second) / total});
     }
     return result;
 }

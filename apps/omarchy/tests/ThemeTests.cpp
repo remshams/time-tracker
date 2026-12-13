@@ -5,6 +5,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include "Shared/TaskColor.h"
 #include "Shared/Theme.h"
 #include "TestRegistry.h"
 
@@ -229,6 +230,17 @@ private slots:
         QTemporaryDir dir;
         Theme theme(dir.path(), 0);
         QVERIFY(!theme.fontFamily().isEmpty());
+    }
+
+    void taskColorsFollowTheThemeMode() {
+        QTemporaryDir dir;
+        Theme darkTheme(dir.path(), 0);
+        QCOMPARE(darkTheme.taskColor("task-one"), TaskColor::colorFor("task-one", true));
+
+        writeFile(colorsPath(dir.path()), QStringLiteral("mode = \"light\"\n"));
+        darkTheme.reload();
+        QCOMPARE(darkTheme.taskColor("task-one"), TaskColor::colorFor("task-one", false));
+        QVERIFY(darkTheme.taskColor("task-one") != TaskColor::colorFor("task-one", true));
     }
 
     void reloadEmitsChanged() {
