@@ -2,7 +2,6 @@
 #include <QTest>
 
 #include "Features/TaskCatalog/TaskCatalogStore.h"
-#include "Shared/TaskColor.h"
 #include "TestRegistry.h"
 #include "TestSupport.h"
 
@@ -126,7 +125,6 @@ private slots:
         QVERIFY(store.selectedTaskId().isEmpty());
         QVERIFY(store.selectedName().isEmpty());
         QVERIFY(!store.selectedArchived());
-        QVERIFY(!store.selectedTaskColor().isValid());
         QVERIFY(!store.archivedTab());
     }
 
@@ -144,7 +142,6 @@ private slots:
         QCOMPARE(rowIds(store), QStringList({"a", "b"}));
         QCOMPARE(store.selectedTaskId(), QStringLiteral("a"));
         QCOMPARE(store.selectedName(), QStringLiteral("Alpha"));
-        QCOMPARE(store.selectedTaskColor(), TaskColor::colorFor("a"));
         QCOMPARE(store.tasks().size(), 3);
     }
 
@@ -153,7 +150,6 @@ private slots:
         TaskCatalogStore store(test.clock());
         store.accept({item("a", "Alpha", false, "2026-11-10T09:12:00.000Z"), item("b", "Beta")});
         const QList<TaskRow> rows = store.model()->rows();
-        QCOMPARE(rows.at(0).taskColor, TaskColor::colorFor("a"));
         QCOMPARE(rows.at(0).lastWorked, QStringLiteral("Today 10:12"));
         QCOMPARE(rows.at(1).lastWorked, QStringLiteral("Never"));
         QVERIFY(!rows.at(0).archived);
@@ -179,8 +175,6 @@ private slots:
         QVERIFY(!store.task("missing"));
         QCOMPARE(store.nameOf("a"), QStringLiteral("Alpha"));
         QVERIFY(store.nameOf("missing").isEmpty());
-        QCOMPARE(store.taskColorOf("a"), TaskColor::colorFor("a"));
-        QVERIFY(!store.taskColorOf(QString()).isValid());
     }
 
     void resetForgetsTheTasksAndTheSelections() {
@@ -359,7 +353,6 @@ private slots:
         store.setArchivedTab(true);
         QVERIFY(store.selectedTaskId().isEmpty());
         QVERIFY(store.selectedName().isEmpty());
-        QVERIFY(!store.selectedTaskColor().isValid());
     }
 
     // Filter
@@ -618,7 +611,6 @@ private slots:
         const QModelIndex index = model->index(0);
         QCOMPARE(model->data(index, TaskListModel::IdRole).toString(), QStringLiteral("o"));
         QCOMPARE(model->data(index, TaskListModel::NameRole).toString(), QStringLiteral("Old"));
-        QCOMPARE(model->data(index, TaskListModel::TaskColorRole).value<QColor>(), TaskColor::colorFor("o"));
         QCOMPARE(model->data(index, TaskListModel::LastWorkedRole).toString(), QStringLiteral("Today 10:12"));
         QCOMPARE(model->data(index, TaskListModel::ArchivedRole).toBool(), true);
         QVERIFY(!model->data(index, Qt::UserRole + 99).isValid());
@@ -632,7 +624,6 @@ private slots:
         const QHash<int, QByteArray> names = store.model()->roleNames();
         QCOMPARE(names.value(TaskListModel::IdRole), QByteArray("taskId"));
         QCOMPARE(names.value(TaskListModel::NameRole), QByteArray("name"));
-        QCOMPARE(names.value(TaskListModel::TaskColorRole), QByteArray("taskColor"));
         QCOMPARE(names.value(TaskListModel::LastWorkedRole), QByteArray("lastWorked"));
         QCOMPARE(names.value(TaskListModel::ArchivedRole), QByteArray("archived"));
     }

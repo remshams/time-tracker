@@ -47,6 +47,9 @@ public:
     int radius() const { return radius_; }
     QString fontFamily() const;
 
+    // The task's color for the theme's appearance, from TaskColor.
+    Q_INVOKABLE QColor taskColor(const QString &taskId) const;
+
     void reload();
 
 signals:

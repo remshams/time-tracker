@@ -125,7 +125,7 @@ Rectangle {
                 RowLayout {
                     spacing: Tokens.spacing.medium
                     TaskDot {
-                        dotColor: catalog.selectedTaskColor
+                        dotColor: theme.taskColor(catalog.selectedTaskId)
                         filled: root.todaySeconds > 0 || root.running
                     }
                     // Without a report for today the total is unknown, so it isn't shown.

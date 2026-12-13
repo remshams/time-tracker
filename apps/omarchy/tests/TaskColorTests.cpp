@@ -3,33 +3,36 @@
 #include "Shared/TaskColor.h"
 #include "TestRegistry.h"
 
+namespace {
+void compareChannels(const QColor &actual, const QString &hex) {
+    const QColor expected(hex);
+    QVERIFY2(qAbs(actual.red() - expected.red()) <= 1 && qAbs(actual.green() - expected.green()) <= 1 &&
+                 qAbs(actual.blue() - expected.blue()) <= 1,
+             qPrintable(actual.name() + QStringLiteral(" differs from ") + hex));
+}
+} // namespace
+
 class TaskColorTests : public QObject {
     Q_OBJECT
 private slots:
     // The same vectors as the macOS app, so a task keeps its color in both apps.
     void namesMatchTheMacApp() {
-        QCOMPARE(TaskColor::nameFor(QStringLiteral("task-one")), QStringLiteral("dark mint"));
-        QCOMPARE(TaskColor::nameFor(QStringLiteral("task-two")), QStringLiteral("dark azure"));
-        QCOMPARE(TaskColor::nameFor(QString()), QStringLiteral("light mint"));
-        QCOMPARE(TaskColor::nameFor(QStringLiteral("task-three")), QStringLiteral("dark mint"));
+        QCOMPARE(TaskColor::nameFor(QStringLiteral("task-one")), QStringLiteral("deep mint"));
+        QCOMPARE(TaskColor::nameFor(QStringLiteral("task-two")), QStringLiteral("deep azure"));
+        QCOMPARE(TaskColor::nameFor(QString()), QStringLiteral("pale mint"));
+        QCOMPARE(TaskColor::nameFor(QStringLiteral("task-three")), QStringLiteral("deep mint"));
     }
 
-    void aLightToneUsesHighValueAndMediumSaturation() {
-        const QColor color = TaskColor::colorFor(QString()); // light mint, hue step 5
-        QCOMPARE(color.hsvHue(), 150);
-        QVERIFY(qAbs(color.hsvSaturationF() - 0.70) < 0.01);
-        QVERIFY(qAbs(color.valueF() - 0.92) < 0.01);
+    void colorsOnADarkAppearanceMatchTheMacApp() {
+        compareChannels(TaskColor::colorFor(QStringLiteral("task-one"), true), QStringLiteral("#00b393"));
+        compareChannels(TaskColor::colorFor(QStringLiteral("task-two"), true), QStringLiteral("#16a4e2"));
+        compareChannels(TaskColor::colorFor(QString(), true), QStringLiteral("#3fe1bf"));
     }
 
-    void aDarkToneUsesLowValueAndHighSaturation() {
-        const QColor color = TaskColor::colorFor(QStringLiteral("task-two")); // dark azure, hue step 7
-        QCOMPARE(color.hsvHue(), 210);
-        QVERIFY(qAbs(color.hsvSaturationF() - 0.90) < 0.01);
-        QVERIFY(qAbs(color.valueF() - 0.62) < 0.01);
-    }
-
-    void theSameTaskKeepsItsColor() {
-        QCOMPARE(TaskColor::colorFor(QStringLiteral("task-one")), TaskColor::colorFor(QStringLiteral("task-one")));
+    void colorsOnALightAppearanceMatchTheMacApp() {
+        compareChannels(TaskColor::colorFor(QStringLiteral("task-one"), false), QStringLiteral("#007b5f"));
+        compareChannels(TaskColor::colorFor(QStringLiteral("task-two"), false), QStringLiteral("#006da6"));
+        compareChannels(TaskColor::colorFor(QString(), false), QStringLiteral("#00a787"));
     }
 };
 

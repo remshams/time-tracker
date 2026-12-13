@@ -33,7 +33,7 @@ TrackerDialog {
         Layout.fillWidth: true
         spacing: Tokens.spacing.small
         TaskDot {
-            dotColor: catalog.taskColorOf(worklogMove.sourceTaskId)
+            dotColor: theme.taskColor(worklogMove.sourceTaskId)
         }
         Txt {
             Layout.fillWidth: true

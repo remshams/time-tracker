@@ -87,7 +87,7 @@ ColumnLayout {
                     anchors.rightMargin: Tokens.spacing.medium
                     spacing: Tokens.spacing.small
                     TaskDot {
-                        dotColor: catalog.taskColorOf(row.taskId)
+                        dotColor: theme.taskColor(row.taskId)
                     }
                     Txt {
                         Layout.fillWidth: true

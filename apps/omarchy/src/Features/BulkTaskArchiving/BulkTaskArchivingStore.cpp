@@ -8,7 +8,6 @@
 #include "Contracts/Models.h"
 #include "Contracts/TrackerGateway.h"
 #include "Shared/DisplayClock.h"
-#include "Shared/TaskColor.h"
 
 BulkTaskArchivingStore::BulkTaskArchivingStore(TrackerGateway *gateway, DisplayClock *clock, QObject *parent)
     : QObject(parent), gateway_(gateway), clock_(clock) {}
@@ -88,7 +87,7 @@ void BulkTaskArchivingStore::acceptPreview(int days, const QDateTime &asOf, cons
     if (reply.ok) {
         for (const auto &value : reply.data.toObject().value(QStringLiteral("tasks")).toArray()) {
             if (const std::optional<TaskItem> item = TaskItem::fromJson(value)) {
-                tasks.append({item->id, item->name, TaskColor::colorFor(item->id)});
+                tasks.append({item->id, item->name});
             }
         }
         previewDays_ = days;

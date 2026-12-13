@@ -6,7 +6,6 @@
 
 #include "Shared/DisplayClock.h"
 #include "Shared/Format.h"
-#include "Shared/TaskColor.h"
 
 TaskCatalogStore::TaskCatalogStore(DisplayClock *clock, QObject *parent) : QObject(parent), clock_(clock) {
     // "Today 13:12" becomes "Yesterday" at midnight.
@@ -94,10 +93,6 @@ QString TaskCatalogStore::selectedLastWorked() const {
     return Format::lastWorked(selected->latestStart, clock_->now().toLocalTime().date());
 }
 
-QColor TaskCatalogStore::selectedTaskColor() const {
-    return selectedId().isEmpty() ? QColor() : TaskColor::colorFor(selectedId());
-}
-
 std::optional<TaskItem> TaskCatalogStore::task(const QString &taskId) const {
     for (const TaskItem &item : tasks_) {
         if (item.id == taskId) {
@@ -110,10 +105,6 @@ std::optional<TaskItem> TaskCatalogStore::task(const QString &taskId) const {
 QString TaskCatalogStore::nameOf(const QString &taskId) const {
     const std::optional<TaskItem> item = task(taskId);
     return item ? item->name : QString();
-}
-
-QColor TaskCatalogStore::taskColorOf(const QString &taskId) const {
-    return taskId.isEmpty() ? QColor() : TaskColor::colorFor(taskId);
 }
 
 void TaskCatalogStore::select(const QString &taskId) {
@@ -202,8 +193,8 @@ void TaskCatalogStore::rebuild(int fallbackIndex) {
         if (item.archived != archivedTab_ || !matches(item.name, filterText_)) {
             continue;
         }
-        rows.append({item.id, item.name, TaskColor::colorFor(item.id), Format::lastWorked(item.latestStart, today),
-                     item.archived, item.latestStart && item.latestStart->toLocalTime().date() >= today});
+        rows.append({item.id, item.name, Format::lastWorked(item.latestStart, today), item.archived,
+                     item.latestStart && item.latestStart->toLocalTime().date() >= today});
     }
     model_.setRows(rows);
     // Keep the selection on a visible task: the same task if it is still in the tab,

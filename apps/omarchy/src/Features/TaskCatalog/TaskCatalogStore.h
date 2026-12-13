@@ -23,7 +23,6 @@ class TaskCatalogStore : public QObject {
     Q_PROPERTY(QString selectedTaskId READ selectedTaskId NOTIFY selectionChanged)
     Q_PROPERTY(QString selectedName READ selectedName NOTIFY selectionChanged)
     Q_PROPERTY(bool selectedArchived READ selectedArchived NOTIFY selectionChanged)
-    Q_PROPERTY(QColor selectedTaskColor READ selectedTaskColor NOTIFY selectionChanged)
     // When the selected task last ran, for the header: "Yesterday" or "3 days ago". Empty when
     // it never ran.
     Q_PROPERTY(QString selectedLastWorked READ selectedLastWorked NOTIFY tasksChanged)
@@ -50,13 +49,11 @@ public:
     QString selectedTaskId() const { return selectedId(); }
     QString selectedName() const;
     bool selectedArchived() const;
-    QColor selectedTaskColor() const;
     QString selectedLastWorked() const;
 
     const QList<TaskItem> &tasks() const { return tasks_; }
     std::optional<TaskItem> task(const QString &taskId) const;
     QString nameOf(const QString &taskId) const;
-    Q_INVOKABLE QColor taskColorOf(const QString &taskId) const;
 
     // Selects a task in its tab, switching tabs when needed.
     Q_INVOKABLE void select(const QString &taskId);

@@ -1,5 +1,7 @@
 #include "Shared/Theme.h"
 
+#include "Shared/TaskColor.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -92,6 +94,10 @@ int Theme::hyprlandRounding() {
 QString Theme::fontFamily() const {
     // Omarchy sets one system font, monospace by default, and uses it everywhere.
     return QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
+}
+
+QColor Theme::taskColor(const QString &taskId) const {
+    return TaskColor::colorFor(taskId, dark_);
 }
 
 void Theme::reload() {
