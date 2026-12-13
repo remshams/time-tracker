@@ -116,7 +116,7 @@ struct TrackerStatusMenuBuilder {
         }
         let item = addAction(title, action: trackingAction, to: menu)
         item.setAccessibilityIdentifier("menu.task.\(entry.id)")
-        item.setAccessibilityValue("Task color: \(TaskColor.forTaskID(entry.id).rawValue)")
+        item.setAccessibilityValue("Task color: \(TaskColor.forTaskID(entry.id).name)")
         item.submenu = submenu
         if trackingAction != nil {
             // Setting a submenu assigns submenuAction; restore the row's tracking action afterward.

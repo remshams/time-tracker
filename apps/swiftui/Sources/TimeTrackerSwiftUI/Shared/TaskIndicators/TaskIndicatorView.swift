@@ -28,6 +28,6 @@ struct TaskIndicatorView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isImage)
         .accessibilityLabel(isRunning ? "Tracking" : "Not tracking")
-        .accessibilityValue("Task color: \(TaskColor.forTaskID(taskID).rawValue)")
+        .accessibilityValue("Task color: \(TaskColor.forTaskID(taskID).name)")
     }
 }
