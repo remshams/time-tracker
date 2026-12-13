@@ -25,9 +25,3 @@ enum TaskDotImage {
         return image
     }
 }
-
-private extension TaskColor {
-    var nativeColor: NSColor {
-        NSColor(hue: hue, saturation: saturation, brightness: brightness, alpha: 1)
-    }
-}
