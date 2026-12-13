@@ -30,16 +30,12 @@ QHash<QString, QColor> complete(QHash<QString, QColor> colors, bool dark) {
     static const QHash<QString, QColor> darkFallback{
         {QStringLiteral("background"), QColor("#1a1b26")}, {QStringLiteral("foreground"), QColor("#c0caf5")},
         {QStringLiteral("accent"), QColor("#FFD60A")},     {QStringLiteral("red"), QColor("#f7768e")},
-        {QStringLiteral("yellow"), QColor("#e0af68")},     {QStringLiteral("orange"), QColor("#ff9e64")},
-        {QStringLiteral("green"), QColor("#9ece6a")},      {QStringLiteral("cyan"), QColor("#7dcfff")},
-        {QStringLiteral("blue"), QColor("#7aa2f7")},       {QStringLiteral("magenta"), QColor("#bb9af7")},
+        {QStringLiteral("green"), QColor("#9ece6a")},
     };
     static const QHash<QString, QColor> lightFallback{
         {QStringLiteral("background"), QColor("#faf4ed")}, {QStringLiteral("foreground"), QColor("#575279")},
         {QStringLiteral("accent"), QColor("#56949f")},     {QStringLiteral("red"), QColor("#b4637a")},
-        {QStringLiteral("yellow"), QColor("#ea9d34")},     {QStringLiteral("orange"), QColor("#cf8057")},
-        {QStringLiteral("green"), QColor("#286983")},      {QStringLiteral("cyan"), QColor("#d7827e")},
-        {QStringLiteral("blue"), QColor("#56949f")},       {QStringLiteral("magenta"), QColor("#907aa9")},
+        {QStringLiteral("green"), QColor("#286983")},
     };
     const QHash<QString, QColor> &fallback = dark ? darkFallback : lightFallback;
     for (auto it = fallback.cbegin(); it != fallback.cend(); ++it) {
