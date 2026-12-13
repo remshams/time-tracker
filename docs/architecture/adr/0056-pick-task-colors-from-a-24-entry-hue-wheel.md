@@ -29,7 +29,7 @@ The conversion uses Björn Ottosson's Oklab matrices and the sRGB transfer funct
 
 The hue names, in step order, are red, orange, yellow, lime, green, mint, cyan, azure, blue, violet, magenta and pink. Only the macOS app names the colors: it reads a name, such as "deep mint", to VoiceOver.
 
-The macOS app keeps the rule in `TaskColor` in the `TrackerClient` package and resolves it per appearance through a dynamic `NSColor`. tt-desktop keeps it in `Shared/TaskColor`, and `Theme::taskColor` picks the appearance from the theme's mode. Each client's tests pin the same task IDs to the same colors in both appearances. tt-desktop no longer takes task colors from the Omarchy theme.
+The macOS app keeps the rule in `TaskColor` in the `TrackerClient` package and resolves it per appearance through a dynamic `NSColor`. tt-desktop keeps it in `Shared/TaskColor`, and QML calls `theme.taskColor(taskId, theme.dark)`, so a binding follows a switch between a light and a dark theme. Both clients' tests pin one task ID for each of the 24 entries to the same colors in both appearances. tt-desktop no longer takes task colors from the Omarchy theme.
 
 ### Rejected alternatives
 
@@ -49,4 +49,4 @@ Task colors no longer follow the Omarchy theme, so they can clash with a theme's
 
 The Omarchy bar widget lives outside this repository and keeps the old seven-color rule until it is changed, so a task's dot in the bar can differ from its color in tt-desktop.
 
-Nothing checks that the Swift and C++ copies of the rule agree beyond the shared test vectors.
+Only the shared test table checks that the Swift and C++ copies of the rule agree.
