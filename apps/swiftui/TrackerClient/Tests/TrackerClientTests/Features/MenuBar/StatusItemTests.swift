@@ -59,10 +59,8 @@ final class StatusItemTests: XCTestCase {
         for (isDark, expected) in [(true, dark), (false, light)] {
             let rgb = color.rgb(darkAppearance: isDark)
             let channels = [rgb.red, rgb.green, rgb.blue].map { Int(($0 * 255).rounded()) }
-            let expectedChannels = stride(from: 1, to: 7, by: 2).map { offset -> Int in
-                let start = expected.index(expected.startIndex, offsetBy: offset)
-                return Int(expected[start..<expected.index(start, offsetBy: 2)], radix: 16) ?? -1
-            }
+            let value = Int(expected.dropFirst(), radix: 16) ?? -1
+            let expectedChannels = [value >> 16 & 0xff, value >> 8 & 0xff, value & 0xff]
             for (actual, wanted) in zip(channels, expectedChannels) {
                 XCTAssertLessThanOrEqual(abs(actual - wanted), 1, "\(color.name) \(expected)", file: file, line: line)
             }
