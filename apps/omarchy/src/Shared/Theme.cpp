@@ -92,8 +92,8 @@ QString Theme::fontFamily() const {
     return QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
 }
 
-QColor Theme::taskColor(const QString &taskId) const {
-    return TaskColor::colorFor(taskId, dark_);
+QColor Theme::taskColor(const QString &taskId, bool dark) const {
+    return TaskColor::colorFor(taskId, dark);
 }
 
 void Theme::reload() {

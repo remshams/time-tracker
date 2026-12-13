@@ -51,7 +51,7 @@ TrackerDialog {
             Layout.fillWidth: true
             spacing: Tokens.spacing.small
             TaskDot {
-                dotColor: theme.taskColor(worklogDeletion.taskId)
+                dotColor: theme.taskColor(worklogDeletion.taskId, theme.dark)
             }
             Txt {
                 Layout.fillWidth: true

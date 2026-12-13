@@ -222,15 +222,11 @@ private slots:
         QVERIFY(!theme.fontFamily().isEmpty());
     }
 
-    void taskColorsFollowTheThemeMode() {
+    void taskColorsComeFromTaskColorForTheGivenAppearance() {
         QTemporaryDir dir;
-        Theme darkTheme(dir.path(), 0);
-        QCOMPARE(darkTheme.taskColor("task-one"), TaskColor::colorFor("task-one", true));
-
-        writeFile(colorsPath(dir.path()), QStringLiteral("mode = \"light\"\n"));
-        darkTheme.reload();
-        QCOMPARE(darkTheme.taskColor("task-one"), TaskColor::colorFor("task-one", false));
-        QVERIFY(darkTheme.taskColor("task-one") != TaskColor::colorFor("task-one", true));
+        Theme theme(dir.path(), 0);
+        QCOMPARE(theme.taskColor("task-one", true), TaskColor::colorFor("task-one", true));
+        QCOMPARE(theme.taskColor("task-one", false), TaskColor::colorFor("task-one", false));
     }
 
     void reloadEmitsChanged() {

@@ -13,7 +13,7 @@ Item {
     property string selectedKey
     readonly property int labelWidth: Tokens.size.timelineLabelWidth
     readonly property int durationWidth: Tokens.size.timelineDurationWidth
-    readonly property color taskColor: theme.taskColor(catalog.selectedTaskId)
+    readonly property color taskColor: theme.taskColor(catalog.selectedTaskId, theme.dark)
 
     signal selected(string key)
     signal editTimesRequested(string id)

@@ -127,7 +127,7 @@ TrackerDialog {
 
                 TaskDot {
                     anchors.verticalCenter: parent.verticalCenter
-                    dotColor: theme.taskColor(parent.taskId)
+                    dotColor: theme.taskColor(parent.taskId, theme.dark)
                 }
                 Txt {
                     width: parent.width - Tokens.size.dot - Tokens.spacing.medium
