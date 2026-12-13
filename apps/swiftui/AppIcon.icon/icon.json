@@ -43,30 +43,20 @@
       "name": "Now marker",
       "layers": [
         {
-          "name": "marker-light",
-          "image-name": "marker-light.svg",
+          "name": "marker",
+          "image-name": "marker.svg",
           "glass": true,
-          "hidden-specializations": [
+          "fill-specializations": [
             {
-              "value": false
+              "value": {
+                "solid": "srgb:0.90980,0.11765,0.35294,1.00000"
+              }
             },
             {
               "appearance": "dark",
-              "value": true
-            }
-          ]
-        },
-        {
-          "name": "marker-dark",
-          "image-name": "marker-dark.svg",
-          "glass": true,
-          "hidden-specializations": [
-            {
-              "value": true
-            },
-            {
-              "appearance": "dark",
-              "value": false
+              "value": {
+                "solid": "srgb:1.00000,0.94510,0.87843,1.00000"
+              }
             }
           ]
         }
