@@ -16,14 +16,30 @@ final class MemoryLastTrackedTasks: LastTrackedTaskRepository {
 final class StatusItemTests: XCTestCase {
     @MainActor
     func testColorsUseStableTaskIDsAndSharedIndicators() {
-        XCTAssertEqual(TaskColor.forTaskID("task-one"), .green)
-        XCTAssertEqual(TaskColor.forTaskID("task-two"), .blue)
-        XCTAssertEqual(TaskColor.forTaskID(""), .green)
+        XCTAssertEqual(TaskColor.forTaskID("task-one").name, "dark mint")
+        XCTAssertEqual(TaskColor.forTaskID("task-two").name, "dark azure")
+        XCTAssertEqual(TaskColor.forTaskID("").name, "light mint")
         XCTAssertEqual(TaskColor.forTaskID("task-one"), TaskIndicator(taskID: "task-one", isRunning: false).color)
         XCTAssertTrue(TaskIndicator(taskID: "task-one", isRunning: true).isRunning)
         XCTAssertFalse(TaskIndicator(taskID: "task-one", isRunning: false).isRunning)
         XCTAssertFalse(TaskIndicator(taskID: "task-one", isRunning: true, isStale: true).isRunning)
         XCTAssertNil(TaskIndicator(taskID: nil, isRunning: false).color)
+    }
+
+    @MainActor
+    func testColorsSpanTwelveHuesInTwoTones() {
+        let colors = (0..<24).map(TaskColor.init(index:))
+        XCTAssertEqual(Set(colors).count, 24)
+        XCTAssertEqual(colors[0].name, "light red")
+        XCTAssertEqual(colors[11].name, "light rose")
+        XCTAssertEqual(colors[12].name, "dark red")
+        XCTAssertEqual(colors[23].name, "dark rose")
+        XCTAssertEqual(colors[7].hue, 7.0 / 12.0, accuracy: 1e-9)
+        XCTAssertEqual(colors[19].hue, colors[7].hue)
+        XCTAssertEqual(colors[0].saturation, 0.70)
+        XCTAssertEqual(colors[0].brightness, 0.92)
+        XCTAssertEqual(colors[12].saturation, 0.90)
+        XCTAssertEqual(colors[12].brightness, 0.62)
     }
 
     @MainActor
