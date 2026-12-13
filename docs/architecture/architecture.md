@@ -474,7 +474,10 @@ such as `Features/WorklogCorrection` in both targets.
   follows the Omarchy theme's `colors.toml` and Hyprland's rounding, and the
   views take font sizes, spacing, opacities and fixed sizes from the
   `Shared/Tokens` singleton, which `scripts/omarchy-qml-style.py` enforces
-  ([ADR 0043](adr/0043-use-design-tokens-for-spacing-type-and-opacity-in-the-omarchy-app.md)). The app
+  ([ADR 0043](adr/0043-use-design-tokens-for-spacing-type-and-opacity-in-the-omarchy-app.md)).
+  Task colors don't come from the theme: `Shared/TaskColor` picks them with the
+  same 24-entry hue wheel as the macOS app
+  ([ADR 0056](adr/0056-pick-task-colors-from-a-24-entry-hue-wheel.md)). The app
   shows the main window only; the Omarchy bar widget, which lives outside this
   repository, is the status indicator and pauses tracking on screen lock
   ([ADR 0042](adr/0042-build-the-omarchy-client-with-qt-quick-on-the-shared-c-bridge.md)).
