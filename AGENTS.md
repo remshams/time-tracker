@@ -84,12 +84,13 @@ unchanged while the architecture-docs standard is piloted; don't update it.
 
 ## Verify macOS changes on the Mac mini
 
-- The macOS app target, its native UI tests and the design snapshots (`apps/swiftui/render-design-snapshots.sh`) build only on macOS with Xcode. When you work on another machine, don't leave their first run to CI and don't skip the screenshots.
-- The Mac mini linked as a T3 environment is an unattended agent runner with Xcode and cargo. No one uses its desktop, so long builds, UI tests that take over the screen, and menu bar or window screenshots are fine there. List the linked machines with `t3_environment_links`.
-- For a change under `apps/swiftui/Sources`, `apps/swiftui/Tests` or `apps/swiftui/TimeTracker.xcodeproj`, push the branch and give a delegate on the Mac mini the work before you open the PR:
+- The macOS app target, its native UI tests and the design snapshots (`apps/swiftui/render-design-snapshots.sh`) build only on macOS with Xcode. On another machine, don't leave them to CI.
+- The Mac mini linked as a T3 environment is an unattended agent runner with Xcode and cargo. No one uses its desktop, so builds, UI tests and screenshots can take over its screen. List the linked machines with `t3_environment_links`.
+- For a change under `apps/swiftui/` other than `TrackerClient/Tests`, or to the bridge API the app calls in `crates/tracker-bridge`, push the branch and give a delegate on the Mac mini the work before you open the PR:
   - Build the app.
-  - Run the UI tests that cover the change.
+  - Run `apps/swiftui/check-native-ui.sh --group <group>` for the groups that cover the change (see "Native UI end-to-end tests" in `apps/swiftui/README.md`), and `apps/swiftui/check-native-layout.sh` for a layout change.
   - For a visible change, capture before and after screenshots, from the design snapshots or from the running app.
+- If the Mac mini isn't reachable, open the PR anyway and say in its description which macOS checks didn't run.
 - Use the MacBook Air only for installs and light checks. It is the user's own laptop.
 
 ## Install the Omarchy app locally
@@ -107,7 +108,7 @@ unchanged while the architecture-docs standard is piloted; don't update it.
 
 - After completing a task or feature, run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `python3 -m unittest discover -s scripts/tests -p 'test_*.py'`, `python3 scripts/crate-dependencies.py`, `cargo llvm-cov --lcov --output-path lcov.info` (it runs the full test suite, so a separate `cargo test` only rebuilds and reruns the same tests), and `cargo crap --workspace --lcov lcov.info` before handoff. Run mutation checks according to the scope rules below.
 - For changes under `apps/omarchy` or `crates/tracker-bridge`, also run `apps/omarchy/bin/lint` (clang-format, the QML design-token check, the list model check, the feature dependency check and clang-tidy) and `apps/omarchy/bin/test --coverage` (the Qt tests, a gcovr summary and the exploratory tools' unit tests; install gcovr with `pip install gcovr`). Run `apps/omarchy/bin/build release` when the build files change. Run `apps/omarchy/bin/e2e` when the app's behavior changes. It needs `sway`, `wtype`, `at-spi2-core`, `python-gobject`, and a C compiler with `wayland-scanner` for the pointer helper it builds, and runs in its own headless session.
-- For Swift production or portable unit-test changes, also run `python3 scripts/swift-style.py` and `python3 scripts/feature-dependencies.py --stack swift`. Install the style script's pinned tools with `python3 scripts/install-swift-style-tools.py` if needed. Native UI E2E and layout tests remain outside the initial style scope.
+- For Swift production or portable unit-test changes, also run `python3 scripts/swift-style.py` and `python3 scripts/feature-dependencies.py --stack swift`. Install the style script's pinned tools with `python3 scripts/install-swift-style-tools.py` if needed. Native UI E2E and layout tests remain outside the initial style scope. For changes to the macOS app, also follow [Verify macOS changes on the Mac mini](#verify-macos-changes-on-the-mac-mini).
 - Use cargo-mutants 27.1.0. Install it with `cargo install --locked cargo-mutants --version 27.1.0` if it is unavailable.
 - Use cargo-llvm-cov 0.9.0 and cargo-crap 0.4.3. Install them with `rustup component add llvm-tools-preview`, `cargo +stable install --locked --version 0.9.0 cargo-llvm-cov`, and `cargo +stable install --locked --version 0.4.3 cargo-crap` if they are unavailable.
 - Treat missed and timed-out mutants, and CRAP scores above the configured threshold, as failures. Report any that cannot be resolved.
