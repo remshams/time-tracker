@@ -82,6 +82,16 @@ unchanged while the architecture-docs standard is piloted; don't update it.
 
 - When the user asks to install the current version on this machine, run `python3 scripts/install-macos-app.py` and report its output. It builds Release, quits the running app, replaces `~/Applications/TimeTracker.app` and relaunches it. Don't look for another procedure or make a backup.
 
+## Verify macOS changes on the Mac mini
+
+- The macOS app target, its native UI tests and the design snapshots (`apps/swiftui/render-design-snapshots.sh`) build only on macOS with Xcode. When you work on another machine, don't leave their first run to CI and don't skip the screenshots.
+- The Mac mini linked as a T3 environment is an unattended agent runner with Xcode and cargo. No one uses its desktop, so long builds, UI tests that take over the screen, and menu bar or window screenshots are fine there. List the linked machines with `t3_environment_links`.
+- For a change under `apps/swiftui/Sources`, `apps/swiftui/Tests` or `apps/swiftui/TimeTracker.xcodeproj`, push the branch and give a delegate on the Mac mini the work before you open the PR:
+  - Build the app.
+  - Run the UI tests that cover the change.
+  - For a visible change, capture before and after screenshots, from the design snapshots or from the running app.
+- Use the MacBook Air only for installs and light checks. It is the user's own laptop.
+
 ## Install the Omarchy app locally
 
 - When the user asks to install the current version on this machine, run `python3 scripts/install-omarchy-app.py` and report its output. It builds the `tt-desktop` package with makepkg, quits the running app, installs the package with `sudo pacman -U` and relaunches it. Don't look for another procedure.
