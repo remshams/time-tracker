@@ -94,18 +94,6 @@ QString Theme::fontFamily() const {
     return QFontDatabase::systemFont(QFontDatabase::FixedFont).family();
 }
 
-QColor Theme::taskColor(const QString &name) const {
-    // The same mapping as the Omarchy bar widget. A few stock themes have no orange.
-    static const QHash<QString, QString> keys{
-        {QStringLiteral("blue"), QStringLiteral("blue")},   {QStringLiteral("teal"), QStringLiteral("cyan")},
-        {QStringLiteral("green"), QStringLiteral("green")}, {QStringLiteral("orange"), QStringLiteral("orange")},
-        {QStringLiteral("red"), QStringLiteral("red")},     {QStringLiteral("purple"), QStringLiteral("magenta")},
-        {QStringLiteral("pink"), QStringLiteral("yellow")},
-    };
-    const QString key = keys.value(name, QStringLiteral("blue"));
-    return colors_.value(key);
-}
-
 void Theme::reload() {
     QFile file(stateDirectory_ + QStringLiteral("/theme/colors.toml"));
     QString toml;

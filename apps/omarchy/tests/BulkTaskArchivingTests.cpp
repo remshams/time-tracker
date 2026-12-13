@@ -99,7 +99,7 @@ private slots:
         const InactiveTask &first = store->taskRows().at(0);
         QCOMPARE(first.id, QStringLiteral("a"));
         QCOMPARE(first.name, QStringLiteral("Alpha"));
-        QCOMPARE(first.colorName, TaskColor::nameFor(QStringLiteral("a")));
+        QCOMPARE(first.taskColor, TaskColor::colorFor(QStringLiteral("a")));
         QVERIFY(store->error().isEmpty());
     }
 
@@ -269,11 +269,11 @@ private slots:
         const QModelIndex index = model->index(1);
         QCOMPARE(model->data(index, InactiveTaskModel::IdRole).toString(), QStringLiteral("b"));
         QCOMPARE(model->data(index, InactiveTaskModel::NameRole).toString(), QStringLiteral("Beta"));
-        QCOMPARE(model->data(index, InactiveTaskModel::ColorNameRole).toString(), TaskColor::nameFor("b"));
+        QCOMPARE(model->data(index, InactiveTaskModel::TaskColorRole).value<QColor>(), TaskColor::colorFor("b"));
         QVERIFY(!model->data(index, Qt::UserRole + 99).isValid());
         QCOMPARE(model->roleNames(), (QHash<int, QByteArray>{{InactiveTaskModel::IdRole, "taskId"},
                                                              {InactiveTaskModel::NameRole, "name"},
-                                                             {InactiveTaskModel::ColorNameRole, "colorName"}}));
+                                                             {InactiveTaskModel::TaskColorRole, "taskColor"}}));
     }
 
     void refreshNeedsAValidPeriod() {

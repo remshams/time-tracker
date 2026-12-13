@@ -101,7 +101,7 @@ private slots:
         const QList<DayShare> shares = f.totals.shares()->rows();
         QCOMPARE(shares.size(), 2);
         QCOMPARE(shares.at(0).taskId, QStringLiteral("b"));
-        QCOMPARE(shares.at(0).colorName, TaskColor::nameFor("b"));
+        QCOMPARE(shares.at(0).taskColor, TaskColor::colorFor("b"));
         QCOMPARE(shares.at(0).seconds, 3600);
         QVERIFY(qAbs(shares.at(0).fraction - 2.0 / 3.0) < 1e-9);
         QCOMPARE(shares.at(1).taskId, QStringLiteral("a"));
@@ -305,12 +305,12 @@ private slots:
         DayShareModel *model = f.totals.shares();
         const QModelIndex index = model->index(0);
         QCOMPARE(model->data(index, DayShareModel::TaskIdRole).toString(), QStringLiteral("a"));
-        QCOMPARE(model->data(index, DayShareModel::ColorNameRole).toString(), TaskColor::nameFor("a"));
+        QCOMPARE(model->data(index, DayShareModel::TaskColorRole).value<QColor>(), TaskColor::colorFor("a"));
         QCOMPARE(model->data(index, DayShareModel::SecondsRole).toLongLong(), 60);
         QCOMPARE(model->data(index, DayShareModel::FractionRole).toDouble(), 1.0);
         QVERIFY(!model->data(index, Qt::UserRole + 99).isValid());
         QCOMPARE(model->roleNames().value(DayShareModel::TaskIdRole), QByteArray("taskId"));
-        QCOMPARE(model->roleNames().value(DayShareModel::ColorNameRole), QByteArray("colorName"));
+        QCOMPARE(model->roleNames().value(DayShareModel::TaskColorRole), QByteArray("taskColor"));
         QCOMPARE(model->roleNames().value(DayShareModel::SecondsRole), QByteArray("seconds"));
         QCOMPARE(model->roleNames().value(DayShareModel::FractionRole), QByteArray("fraction"));
     }

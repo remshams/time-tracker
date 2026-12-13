@@ -21,6 +21,7 @@ class Theme : public QObject {
     Q_PROPERTY(QColor textFaint READ textFaint NOTIFY changed)
     Q_PROPERTY(QColor accent READ accent NOTIFY changed)
     Q_PROPERTY(QColor danger READ danger NOTIFY changed)
+    Q_PROPERTY(QColor success READ success NOTIFY changed)
     Q_PROPERTY(int radius READ radius NOTIFY changed)
     Q_PROPERTY(QString fontFamily READ fontFamily CONSTANT)
 public:
@@ -42,11 +43,9 @@ public:
     QColor textFaint() const { return color("dark_foreground"); }
     QColor accent() const { return color("accent"); }
     QColor danger() const { return color("red"); }
+    QColor success() const { return color("green"); }
     int radius() const { return radius_; }
     QString fontFamily() const;
-
-    // The theme color for a task color name from TaskColor.
-    Q_INVOKABLE QColor taskColor(const QString &name) const;
 
     void reload();
 

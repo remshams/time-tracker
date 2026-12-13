@@ -9,7 +9,7 @@ Item {
 
     required property string taskId
     required property string name
-    required property string colorName
+    required property color taskColor
     required property string lastWorked
     required property bool archived
     required property bool startedToday
@@ -17,7 +17,6 @@ Item {
 
     readonly property bool selected: catalog.selectedTaskId === taskId
     readonly property bool running: tracking.runningTaskId === taskId
-    readonly property color taskColor: theme.taskColor(colorName)
     readonly property var todaySeconds: {
         totals.totalSeconds // Re-evaluates on every totals change.
         return totals.secondsFor(taskId)

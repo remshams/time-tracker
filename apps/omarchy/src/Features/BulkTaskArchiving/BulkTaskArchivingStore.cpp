@@ -88,7 +88,7 @@ void BulkTaskArchivingStore::acceptPreview(int days, const QDateTime &asOf, cons
     if (reply.ok) {
         for (const auto &value : reply.data.toObject().value(QStringLiteral("tasks")).toArray()) {
             if (const std::optional<TaskItem> item = TaskItem::fromJson(value)) {
-                tasks.append({item->id, item->name, TaskColor::nameFor(item->id)});
+                tasks.append({item->id, item->name, TaskColor::colorFor(item->id)});
             }
         }
         previewDays_ = days;

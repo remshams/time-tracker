@@ -170,11 +170,12 @@ private slots:
 
     void readsTheThemeFile() {
         QTemporaryDir dir;
-        writeFile(colorsPath(dir.path()),
-                  QStringLiteral(
-                      "background = \"#101010\"\nforeground = \"#f0f0f0\"\naccent = \"#ff0000\"\nred = \"#aa0000\"\n"
-                      "dark_background = \"#000000\"\nlighter_background = \"#202020\"\nmuted = \"#303030\"\n"
-                      "selection = \"#404040\"\nlight_foreground = \"#e0e0e0\"\ndark_foreground = \"#909090\"\n"));
+        writeFile(
+            colorsPath(dir.path()),
+            QStringLiteral("background = \"#101010\"\nforeground = \"#f0f0f0\"\naccent = \"#ff0000\"\nred = "
+                           "\"#aa0000\"\ngreen = \"#00aa00\"\n"
+                           "dark_background = \"#000000\"\nlighter_background = \"#202020\"\nmuted = \"#303030\"\n"
+                           "selection = \"#404040\"\nlight_foreground = \"#e0e0e0\"\ndark_foreground = \"#909090\"\n"));
         Theme theme(dir.path(), 8);
         QVERIFY(theme.dark());
         QCOMPARE(theme.radius(), 8);
@@ -182,6 +183,7 @@ private slots:
         QCOMPARE(theme.text(), QColor("#f0f0f0"));
         QCOMPARE(theme.accent(), QColor("#ff0000"));
         QCOMPARE(theme.danger(), QColor("#aa0000"));
+        QCOMPARE(theme.success(), QColor("#00aa00"));
         QCOMPARE(theme.panel(), QColor("#000000"));
         QCOMPARE(theme.line(), QColor("#303030"));
         QCOMPARE(theme.selection(), QColor("#404040"));
@@ -227,29 +229,6 @@ private slots:
         QTemporaryDir dir;
         Theme theme(dir.path(), 0);
         QVERIFY(!theme.fontFamily().isEmpty());
-    }
-
-    void mapsTaskColorNamesToThemeColors() {
-        QTemporaryDir dir;
-        writeFile(colorsPath(dir.path()),
-                  QStringLiteral("blue = \"#000001\"\ncyan = \"#000002\"\ngreen = \"#000003\"\norange = \"#000004\"\n"
-                                 "red = \"#000005\"\nmagenta = \"#000006\"\nyellow = \"#000007\"\n"));
-        Theme theme(dir.path(), 0);
-        QCOMPARE(theme.taskColor("blue"), QColor("#000001"));
-        QCOMPARE(theme.taskColor("teal"), QColor("#000002"));
-        QCOMPARE(theme.taskColor("green"), QColor("#000003"));
-        QCOMPARE(theme.taskColor("orange"), QColor("#000004"));
-        QCOMPARE(theme.taskColor("red"), QColor("#000005"));
-        QCOMPARE(theme.taskColor("purple"), QColor("#000006"));
-        QCOMPARE(theme.taskColor("pink"), QColor("#000007"));
-    }
-
-    void anUnknownTaskColorNameUsesBlue() {
-        QTemporaryDir dir;
-        writeFile(colorsPath(dir.path()), QStringLiteral("blue = \"#000001\"\n"));
-        Theme theme(dir.path(), 0);
-        QCOMPARE(theme.taskColor("chartreuse"), QColor("#000001"));
-        QCOMPARE(theme.taskColor(QString()), QColor("#000001"));
     }
 
     void reloadEmitsChanged() {
