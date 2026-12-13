@@ -1,4 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
 <defs><linearGradient id="g" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#FFAA66"/><stop offset="1" stop-color="#F1944F"/></linearGradient></defs>
-<rect x="312" y="430" width="411" height="165" rx="82.5" fill="url(#g)"/>
+<rect x="312" y="430" width="401" height="165" rx="82.5" fill="url(#g)"/>
 </svg>
