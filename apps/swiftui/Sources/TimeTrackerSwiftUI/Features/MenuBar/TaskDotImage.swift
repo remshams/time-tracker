@@ -28,14 +28,6 @@ enum TaskDotImage {
 
 private extension TaskColor {
     var nativeColor: NSColor {
-        switch self {
-        case .blue: return .systemBlue
-        case .teal: return .systemTeal
-        case .green: return .systemGreen
-        case .orange: return .systemOrange
-        case .red: return .systemRed
-        case .purple: return .systemPurple
-        case .pink: return .systemPink
-        }
+        NSColor(hue: hue, saturation: saturation, brightness: brightness, alpha: 1)
     }
 }
