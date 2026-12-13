@@ -1,12 +1,14 @@
 #pragma once
 
+#include <QColor>
+
 #include "Shared/KeyedListModel.h"
 
 // A task the preview would archive.
 struct InactiveTask {
     QString id;
     QString name;
-    QString colorName;
+    QColor taskColor;
 
     QString key() const { return id; }
 };
@@ -16,7 +18,7 @@ struct InactiveTask {
 class InactiveTaskModel : public KeyedListModel<InactiveTask> {
     Q_OBJECT
 public:
-    enum Role { IdRole = Qt::UserRole + 1, NameRole, ColorNameRole };
+    enum Role { IdRole = Qt::UserRole + 1, NameRole, TaskColorRole };
 
     using KeyedListModel::KeyedListModel;
 

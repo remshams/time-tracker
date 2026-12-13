@@ -34,7 +34,7 @@ TrackerDialog {
         }
         TaskDot {
             visible: half.taskId.length > 0
-            dotColor: theme.taskColor(catalog.colorNameOf(half.taskId))
+            dotColor: catalog.taskColorOf(half.taskId)
         }
         Txt {
             Layout.fillWidth: true
@@ -88,7 +88,7 @@ TrackerDialog {
         Layout.fillWidth: true
         spacing: Tokens.spacing.small
         TaskDot {
-            dotColor: theme.taskColor(catalog.colorNameOf(worklogSplit.sourceTaskId))
+            dotColor: catalog.taskColorOf(worklogSplit.sourceTaskId)
         }
         Txt {
             Layout.fillWidth: true

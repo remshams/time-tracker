@@ -1,11 +1,13 @@
 #pragma once
 
+#include <QColor>
+
 #include "Shared/KeyedListModel.h"
 
 struct TaskRow {
     QString id;
     QString name;
-    QString colorName;
+    QColor taskColor;
     QString lastWorked;
     bool archived = false;
     // The latest start is today. Time today without it comes from a worklog across midnight.
@@ -19,7 +21,7 @@ struct TaskRow {
 class TaskListModel : public KeyedListModel<TaskRow> {
     Q_OBJECT
 public:
-    enum Role { IdRole = Qt::UserRole + 1, NameRole, ColorNameRole, LastWorkedRole, ArchivedRole, StartedTodayRole };
+    enum Role { IdRole = Qt::UserRole + 1, NameRole, TaskColorRole, LastWorkedRole, ArchivedRole, StartedTodayRole };
 
     using KeyedListModel::KeyedListModel;
 

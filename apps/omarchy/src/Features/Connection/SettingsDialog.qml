@@ -118,7 +118,7 @@ TrackerDialog {
             Layout.fillWidth: true
             visible: connection.draftResult.length > 0
             text: connection.draftResult
-            color: connection.draftResultOk ? theme.taskColor("green") : theme.danger
+            color: connection.draftResultOk ? theme.success : theme.danger
             wrapMode: Text.Wrap
             elide: Text.ElideNone
             Accessible.role: Accessible.StaticText

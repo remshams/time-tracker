@@ -94,8 +94,8 @@ QString TaskCatalogStore::selectedLastWorked() const {
     return Format::lastWorked(selected->latestStart, clock_->now().toLocalTime().date());
 }
 
-QString TaskCatalogStore::selectedColorName() const {
-    return selectedId().isEmpty() ? QString() : TaskColor::nameFor(selectedId());
+QColor TaskCatalogStore::selectedTaskColor() const {
+    return selectedId().isEmpty() ? QColor() : TaskColor::colorFor(selectedId());
 }
 
 std::optional<TaskItem> TaskCatalogStore::task(const QString &taskId) const {
@@ -112,8 +112,8 @@ QString TaskCatalogStore::nameOf(const QString &taskId) const {
     return item ? item->name : QString();
 }
 
-QString TaskCatalogStore::colorNameOf(const QString &taskId) const {
-    return taskId.isEmpty() ? QString() : TaskColor::nameFor(taskId);
+QColor TaskCatalogStore::taskColorOf(const QString &taskId) const {
+    return taskId.isEmpty() ? QColor() : TaskColor::colorFor(taskId);
 }
 
 void TaskCatalogStore::select(const QString &taskId) {
@@ -202,7 +202,7 @@ void TaskCatalogStore::rebuild(int fallbackIndex) {
         if (item.archived != archivedTab_ || !matches(item.name, filterText_)) {
             continue;
         }
-        rows.append({item.id, item.name, TaskColor::nameFor(item.id), Format::lastWorked(item.latestStart, today),
+        rows.append({item.id, item.name, TaskColor::colorFor(item.id), Format::lastWorked(item.latestStart, today),
                      item.archived, item.latestStart && item.latestStart->toLocalTime().date() >= today});
     }
     model_.setRows(rows);

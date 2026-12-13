@@ -105,7 +105,7 @@ QList<DayShare> DailyTotalsStore::shareRows() const {
     const qint64 total = sum(rows);
     QList<DayShare> result;
     for (const auto &row : rows) {
-        result.append({row.first, TaskColor::nameFor(row.first), row.second, static_cast<double>(row.second) / total});
+        result.append({row.first, TaskColor::colorFor(row.first), row.second, static_cast<double>(row.second) / total});
     }
     return result;
 }
