@@ -59,7 +59,8 @@ final class AppearanceUITests: TrackerUITestCase {
         select(task)
         XCTAssertEqual(element("tracking.active-task").label, "Tracking")
         let color = try XCTUnwrap(element("tracking.active-task").value as? String)
-        XCTAssertTrue(color.hasPrefix("Task color: "))
+        XCTAssertNotNil(
+            color.range(of: #"^Task color: (pale|deep) [a-z]+$"#, options: .regularExpression), "Unexpected value: \(color)")
         XCTAssertEqual(statusButton.label, "Tracking: \(task.name)")
         openStatusMenu()
         XCTAssertEqual(menuTask(task).value as? String, color)
