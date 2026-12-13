@@ -124,8 +124,8 @@ enum ColorRole {
     static let connected = Color.green
     static let confirmation = Color.accentColor
 
-    /// The disc behind a white action glyph in a task color. Dark mode darkens it so light task colors keep the
-    /// contrast; light mode keeps the task color, because darkening turns orange brown.
+    /// The disc behind a white action glyph in a task color. Dark mode darkens it, because task colors are light there
+    /// and the white glyph would lose its contrast. Light mode keeps the task color, which is already dark enough.
     static func actionDisc(_ color: TaskColor, in scheme: ColorScheme) -> Color {
         let base = task(color)
         return scheme == .dark ? base.mix(with: .black, by: 0.3) : base
