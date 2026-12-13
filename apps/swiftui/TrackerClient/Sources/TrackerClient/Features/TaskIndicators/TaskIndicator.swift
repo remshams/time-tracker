@@ -3,7 +3,7 @@ import Foundation
 /// A task's color: one of 12 hues, 30 degrees apart, in a pale or a deep tone. A hash of the task ID picks one of
 /// the 24 entries, the same rule as tt-desktop, so a task has one color on every client.
 nonisolated public struct TaskColor: Hashable, Sendable {
-    public enum Tone: Sendable {
+    enum Tone: Sendable {
         case pale, deep
     }
 
@@ -20,8 +20,8 @@ nonisolated public struct TaskColor: Hashable, Sendable {
     static let count = hueNames.count * 2
 
     /// The hue step, 0 to 11.
-    public let hueStep: Int
-    public let tone: Tone
+    let hueStep: Int
+    let tone: Tone
 
     init(index: Int) {
         hueStep = index % Self.hueNames.count
