@@ -1,7 +1,7 @@
 #include <QDebug>
-#include <QFileInfo>
-#include <QFile>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QPointer>
 #include <QRegularExpression>
