@@ -11,7 +11,4 @@ namespace TaskColor {
 // apps, whatever the Omarchy theme is. The Omarchy bar widget is a separate plugin and
 // still uses an older 7-color rule, so its colors can differ.
 QColor colorFor(const QString &taskId, bool dark);
-
-// The color's name, such as "deep mint": the hue name with a "pale " or "deep " prefix.
-QString nameFor(const QString &taskId);
 } // namespace TaskColor

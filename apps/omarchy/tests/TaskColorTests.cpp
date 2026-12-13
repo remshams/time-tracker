@@ -15,14 +15,7 @@ void compareChannels(const QColor &actual, const QString &hex) {
 class TaskColorTests : public QObject {
     Q_OBJECT
 private slots:
-    // The same vectors as the macOS app, so a task keeps its color in both apps.
-    void namesMatchTheMacApp() {
-        QCOMPARE(TaskColor::nameFor(QStringLiteral("task-one")), QStringLiteral("deep mint"));
-        QCOMPARE(TaskColor::nameFor(QStringLiteral("task-two")), QStringLiteral("deep azure"));
-        QCOMPARE(TaskColor::nameFor(QString()), QStringLiteral("pale mint"));
-        QCOMPARE(TaskColor::nameFor(QStringLiteral("task-three")), QStringLiteral("deep mint"));
-    }
-
+    // The same vectors as the macOS app's StatusItemTests, so a task keeps its color in both apps.
     void colorsOnADarkAppearanceMatchTheMacApp() {
         compareChannels(TaskColor::colorFor(QStringLiteral("task-one"), true), QStringLiteral("#00b393"));
         compareChannels(TaskColor::colorFor(QStringLiteral("task-two"), true), QStringLiteral("#16a4e2"));

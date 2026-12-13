@@ -2,7 +2,6 @@
 
 #include <QtMath>
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdint>
 
@@ -43,14 +42,6 @@ QColor colorFor(const QString &taskId, bool dark) {
     return QColor::fromRgbF(encode(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
                             encode(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
                             encode(-0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s));
-}
-
-QString nameFor(const QString &taskId) {
-    static const std::array<const char *, hueSteps> hues{"red",  "orange", "yellow", "lime",   "green",   "mint",
-                                                         "cyan", "azure",  "blue",   "violet", "magenta", "pink"};
-    const int index = indexFor(taskId);
-    const QString tone = index >= hueSteps ? QStringLiteral("deep ") : QStringLiteral("pale ");
-    return tone + QString::fromLatin1(hues[index % hueSteps]);
 }
 
 } // namespace TaskColor
