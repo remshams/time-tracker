@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. It partially supersedes the clause of ADR 0041 listed under [Superseded clauses](#superseded-clauses). All other decisions in that record remain accepted.
+Proposed.
 
 ## Date
 
@@ -16,30 +16,27 @@ tt-desktop mapped the seven names onto the Omarchy theme's terminal colors. A th
 
 ## Decision
 
-Both clients pick a task's color from 24 entries: 12 hues, 30 degrees apart, each in a light and a dark tone. The FNV-1a hash of the task ID modulo 24 gives the index; the hue step is the index modulo 12, and indexes 0 to 11 are the light tone, 12 to 23 the dark tone.
+Both clients pick a task's color from 24 entries: 12 hues, 30 degrees apart, each in a pale and a deep tone. The FNV-1a hash of the task ID modulo 24 gives the index; the hue step is the index modulo 12, and indexes 0 to 11 are the pale tone, 12 to 23 the deep tone.
 
-| Tone | Saturation | Brightness (HSB value) |
+The entries are OKLCH colors with chroma 0.14 and hue 25 + 30 × step degrees. Lightness depends on the tone and the appearance:
+
+| Tone | Dark appearance | Light appearance |
 |---|---|---|
-| light | 0.70 | 0.92 |
-| dark | 0.90 | 0.62 |
+| pale | 0.82 | 0.64 |
+| deep | 0.68 | 0.50 |
 
-The hue names, in order from 0 degrees, are red, orange, yellow, lime, green, mint, cyan, azure, blue, violet, magenta and rose. The macOS app reads a color's name, such as "dark mint", to VoiceOver.
+The conversion uses Björn Ottosson's Oklab matrices and the sRGB transfer function, and clamps channels outside the sRGB gamut.
 
-The macOS app keeps the rule in `TaskColor` in the `TrackerClient` package, and tt-desktop in `Shared/TaskColor`. Each client's tests pin the same task IDs to the same entries. tt-desktop no longer takes task colors from the Omarchy theme.
+The hue names, in step order, are red, orange, yellow, lime, green, mint, cyan, azure, blue, violet, magenta and pink. The macOS app reads a color's name, such as "deep mint", to VoiceOver.
 
-The disc behind a white action glyph darkens the task color by 0.3 in dark mode, as before, and also in light mode for the light tone: a white glyph on light yellow or lime is unreadable.
+The macOS app keeps the rule in `TaskColor` in the `TrackerClient` package and resolves it per appearance through a dynamic `NSColor`. tt-desktop keeps it in `Shared/TaskColor`, and `Theme::taskColor` picks the appearance from the theme's mode. Each client's tests pin the same task IDs to the same colors in both appearances. tt-desktop no longer takes task colors from the Omarchy theme.
 
 ### Rejected alternatives
 
+- **Hue, saturation and brightness steps.** The first version of this change used HSB. Equal brightness doesn't mean equal perceived lightness: dark blue text was unreadable on a dark theme while yellow stood out. OKLCH keeps every hue at the same perceived lightness.
 - **A larger fixed palette.** Twelve or sixteen named colors still collide often, and a palette of system colors doesn't have that many distinct entries.
 - **Assigning colors by task order.** Distinct until there are more tasks than colors, but a task's color would change when another task is added or archived.
 - **Storing a color per task on the server.** Stable and distinct, but it needs a schema migration, a protocol change and work in every client for a cosmetic property.
-
-### Superseded clauses
-
-This record replaces this clause of ADR 0041:
-
-- "Decision": "`ColorRole.actionDisc(_:in:)`, the task color behind a white glyph, darkened by 0.3 in dark mode only." The disc is darkened by 0.3 in dark mode and for the light tone in light mode.
 
 ## Consequences
 
