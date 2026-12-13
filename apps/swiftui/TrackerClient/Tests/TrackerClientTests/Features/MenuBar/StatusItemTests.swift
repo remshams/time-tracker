@@ -16,9 +16,9 @@ final class MemoryLastTrackedTasks: LastTrackedTaskRepository {
 final class StatusItemTests: XCTestCase {
     @MainActor
     func testColorsUseStableTaskIDsAndSharedIndicators() {
-        XCTAssertEqual(TaskColor.forTaskID("task-one").name, "dark mint")
-        XCTAssertEqual(TaskColor.forTaskID("task-two").name, "dark azure")
-        XCTAssertEqual(TaskColor.forTaskID("").name, "light mint")
+        XCTAssertEqual(TaskColor.forTaskID("task-one").name, "deep mint")
+        XCTAssertEqual(TaskColor.forTaskID("task-two").name, "deep azure")
+        XCTAssertEqual(TaskColor.forTaskID("").name, "pale mint")
         XCTAssertEqual(TaskColor.forTaskID("task-one"), TaskIndicator(taskID: "task-one", isRunning: false).color)
         XCTAssertTrue(TaskIndicator(taskID: "task-one", isRunning: true).isRunning)
         XCTAssertFalse(TaskIndicator(taskID: "task-one", isRunning: false).isRunning)
@@ -30,16 +30,43 @@ final class StatusItemTests: XCTestCase {
     func testColorsSpanTwelveHuesInTwoTones() {
         let colors = (0..<24).map(TaskColor.init(index:))
         XCTAssertEqual(Set(colors).count, 24)
-        XCTAssertEqual(colors[0].name, "light red")
-        XCTAssertEqual(colors[11].name, "light rose")
-        XCTAssertEqual(colors[12].name, "dark red")
-        XCTAssertEqual(colors[23].name, "dark rose")
-        XCTAssertEqual(colors[7].hue, 7.0 / 12.0, accuracy: 1e-9)
-        XCTAssertEqual(colors[19].hue, colors[7].hue)
-        XCTAssertEqual(colors[0].saturation, 0.70)
-        XCTAssertEqual(colors[0].brightness, 0.92)
-        XCTAssertEqual(colors[12].saturation, 0.90)
-        XCTAssertEqual(colors[12].brightness, 0.62)
+        XCTAssertEqual(colors[0].name, "pale red")
+        XCTAssertEqual(colors[11].name, "pale pink")
+        XCTAssertEqual(colors[12].name, "deep red")
+        XCTAssertEqual(colors[23].name, "deep pink")
+    }
+
+    /// The same vectors as tt-desktop's TaskColorTests, so a task has one color in both apps.
+    @MainActor
+    func testColorsMatchTtDesktopInBothAppearances() {
+        assertHex(TaskColor.forTaskID("task-one"), dark: "#00b393", light: "#007b5f")
+        assertHex(TaskColor.forTaskID("task-two"), dark: "#16a4e2", light: "#006da6")
+        assertHex(TaskColor.forTaskID(""), dark: "#3fe1bf", light: "#00a787")
+    }
+
+    @MainActor
+    func testSRGBEncodingClampsAndUsesTheLinearSegmentNearBlack() {
+        XCTAssertEqual(TaskColor.encoded(2), 1)
+        XCTAssertEqual(TaskColor.encoded(-0.5), 0)
+        XCTAssertEqual(TaskColor.encoded(0.001), 0.012_92, accuracy: 1e-9)
+        XCTAssertEqual(TaskColor.encoded(0.5), 0.735_356_983, accuracy: 1e-6)
+    }
+
+    @MainActor
+    private func assertHex(
+        _ color: TaskColor, dark: String, light: String, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        for (isDark, expected) in [(true, dark), (false, light)] {
+            let rgb = color.rgb(darkAppearance: isDark)
+            let channels = [rgb.red, rgb.green, rgb.blue].map { Int(($0 * 255).rounded()) }
+            let expectedChannels = stride(from: 1, to: 7, by: 2).map { offset -> Int in
+                let start = expected.index(expected.startIndex, offsetBy: offset)
+                return Int(expected[start..<expected.index(start, offsetBy: 2)], radix: 16) ?? -1
+            }
+            for (actual, wanted) in zip(channels, expectedChannels) {
+                XCTAssertLessThanOrEqual(abs(actual - wanted), 1, "\(color.name) \(expected)", file: file, line: line)
+            }
+        }
     }
 
     @MainActor
