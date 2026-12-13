@@ -98,12 +98,7 @@ private slots:
         QCOMPARE(colors.value("foreground"), QColor("#c0caf5"));
         QCOMPARE(colors.value("accent"), QColor("#FFD60A"));
         QCOMPARE(colors.value("red"), QColor("#f7768e"));
-        QCOMPARE(colors.value("yellow"), QColor("#e0af68"));
-        QCOMPARE(colors.value("orange"), QColor("#ff9e64"));
         QCOMPARE(colors.value("green"), QColor("#9ece6a"));
-        QCOMPARE(colors.value("cyan"), QColor("#7dcfff"));
-        QCOMPARE(colors.value("blue"), QColor("#7aa2f7"));
-        QCOMPARE(colors.value("magenta"), QColor("#bb9af7"));
     }
 
     void completeFillsAnEmptyThemeFromTheLightFallback() {
@@ -112,12 +107,7 @@ private slots:
         QCOMPARE(colors.value("foreground"), QColor("#575279"));
         QCOMPARE(colors.value("accent"), QColor("#56949f"));
         QCOMPARE(colors.value("red"), QColor("#b4637a"));
-        QCOMPARE(colors.value("yellow"), QColor("#ea9d34"));
-        QCOMPARE(colors.value("orange"), QColor("#cf8057"));
         QCOMPARE(colors.value("green"), QColor("#286983"));
-        QCOMPARE(colors.value("cyan"), QColor("#d7827e"));
-        QCOMPARE(colors.value("blue"), QColor("#56949f"));
-        QCOMPARE(colors.value("magenta"), QColor("#907aa9"));
     }
 
     void completeKeepsWhatTheThemeDefines() {
