@@ -36,12 +36,42 @@ final class StatusItemTests: XCTestCase {
         XCTAssertEqual(colors[23].name, "deep pink")
     }
 
-    /// The same vectors as tt-desktop's TaskColorTests, so a task has one color in both apps.
+    /// One task ID for each of the 24 entries, with its color on a dark and a light appearance. tt-desktop's
+    /// TaskColorTests holds the same table, so a task has one color in both apps.
+    static let sharedVectors: [(taskID: String, name: String, dark: String, light: String)] = [
+        ("task-3", "pale red", "#ff9e96", "#d46660"),
+        ("task-20", "pale orange", "#ffaa66", "#cb7229"),
+        ("task-18", "pale yellow", "#eebc4a", "#b38400"),
+        ("task-31", "pale lime", "#c1cf5c", "#8a9513"),
+        ("task-7", "pale green", "#87dc8a", "#4ea253"),
+        ("task-24", "pale mint", "#3fe1bf", "#00a787"),
+        ("task-21", "pale cyan", "#00ddef", "#00a3b4"),
+        ("task-35", "pale azure", "#58d2ff", "#0098d4"),
+        ("task-30", "pale blue", "#98c2ff", "#6288e1"),
+        ("task-0", "pale violet", "#cbb1ff", "#9379d7"),
+        ("task-25", "pale magenta", "#f2a3f6", "#b66cbb"),
+        ("task-22", "pale pink", "#ff9cc9", "#cc6490"),
+        ("task-34", "deep red", "#e2726b", "#a43b38"),
+        ("task-4", "deep orange", "#d97e38", "#9d4700"),
+        ("task-1", "deep yellow", "#c09000", "#875a00"),
+        ("task-26", "deep lime", "#96a228", "#626b00"),
+        ("task-23", "deep green", "#5bae5f", "#1e7729"),
+        ("task-8", "deep mint", "#00b393", "#007b5f"),
+        ("task-5", "deep cyan", "#00b0c1", "#007789"),
+        ("task-2", "deep azure", "#16a4e2", "#006da6"),
+        ("task-27", "deep blue", "#6d95ee", "#3b5eb2"),
+        ("task-19", "deep violet", "#9f85e5", "#6a4fa9"),
+        ("task-9", "deep magenta", "#c378c7", "#8a428e"),
+        ("task-6", "deep pink", "#da709d", "#9d3a67"),
+    ]
+
     @MainActor
     func testColorsMatchTtDesktopInBothAppearances() {
-        assertHex(TaskColor.forTaskID("task-one"), dark: "#00b393", light: "#007b5f")
-        assertHex(TaskColor.forTaskID("task-two"), dark: "#16a4e2", light: "#006da6")
-        assertHex(TaskColor.forTaskID(""), dark: "#3fe1bf", light: "#00a787")
+        for vector in Self.sharedVectors {
+            let color = TaskColor.forTaskID(vector.taskID)
+            XCTAssertEqual(color.name, vector.name)
+            assertHex(color, dark: vector.dark, light: vector.light)
+        }
     }
 
     @MainActor
