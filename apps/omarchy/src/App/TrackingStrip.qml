@@ -9,7 +9,7 @@ Rectangle {
     id: root
 
     readonly property string shownTaskId: tracking.running ? tracking.runningTaskId : catalog.selectedArchived ? "" : catalog.selectedTaskId
-    readonly property color taskColor: shownTaskId.length > 0 ? theme.taskColor(shownTaskId) : theme.textFaint
+    readonly property color taskColor: shownTaskId.length > 0 ? theme.taskColor(shownTaskId, theme.dark) : theme.textFaint
     readonly property bool canAct: tracking.available && shownTaskId.length > 0
 
     signal showTask(string taskId)

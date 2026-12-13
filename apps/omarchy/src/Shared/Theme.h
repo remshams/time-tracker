@@ -47,8 +47,9 @@ public:
     int radius() const { return radius_; }
     QString fontFamily() const;
 
-    // The task's color for the theme's appearance, from TaskColor.
-    Q_INVOKABLE QColor taskColor(const QString &taskId) const;
+    // The task's color from TaskColor for a dark or a light appearance. QML passes theme.dark,
+    // so a binding follows a switch between a light and a dark theme.
+    Q_INVOKABLE QColor taskColor(const QString &taskId, bool dark) const;
 
     void reload();
 

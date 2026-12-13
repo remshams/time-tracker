@@ -25,7 +25,7 @@ Item {
                 required property double fraction
                 height: root.height
                 width: root.width * fraction
-                color: theme.taskColor(taskId)
+                color: theme.taskColor(taskId, theme.dark)
             }
         }
     }

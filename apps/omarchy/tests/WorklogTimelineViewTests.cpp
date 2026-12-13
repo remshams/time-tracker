@@ -1,4 +1,7 @@
 #include <QDebug>
+#include <QFileInfo>
+#include <QFile>
+#include <QDir>
 #include <QJsonArray>
 #include <QPointer>
 #include <QRegularExpression>
@@ -13,6 +16,7 @@
 
 #include "Features/Tracking/TrackingStore.h"
 #include "Shared/Format.h"
+#include "Shared/TaskColor.h"
 #include "Shared/Theme.h"
 #include "TestRegistry.h"
 #include "WorklogFixture.h"
@@ -141,6 +145,28 @@ private slots:
         // The running row is the same delegate with the new end.
         QVERIFY(running);
         QVERIFY(running->property("to").toDouble() > runningEnd);
+    }
+
+    // The view binds the task color to theme.dark, so a switch to a light theme while the
+    // app runs gives the bars the light appearance's color.
+    void theTaskColorFollowsASwitchToALightTheme() {
+        WorklogFixture f;
+        f.showHistory({});
+        TimelineView view(f);
+        QVERIFY(view.timeline);
+        QCOMPARE(view.timeline->property("taskColor").value<QColor>(),
+                 TaskColor::colorFor(QStringLiteral("task-a"), true));
+
+        const QString colors = view.state.path() + QStringLiteral("/theme/colors.toml");
+        QDir().mkpath(QFileInfo(colors).absolutePath());
+        QFile file(colors);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("mode = \"light\"\n");
+        file.close();
+        view.theme.reload();
+
+        QCOMPARE(view.timeline->property("taskColor").value<QColor>(),
+                 TaskColor::colorFor(QStringLiteral("task-a"), false));
     }
 
     void anotherTaskShowsNoRowOfThePreviousTask() {
