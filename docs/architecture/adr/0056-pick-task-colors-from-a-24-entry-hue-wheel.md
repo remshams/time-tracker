@@ -27,13 +27,14 @@ The entries are OKLCH colors with chroma 0.14 and hue 25 + 30 × step degrees. L
 
 The conversion uses Björn Ottosson's Oklab matrices and the sRGB transfer function, and clamps channels outside the sRGB gamut.
 
-The hue names, in step order, are red, orange, yellow, lime, green, mint, cyan, azure, blue, violet, magenta and pink. The macOS app reads a color's name, such as "deep mint", to VoiceOver.
+The hue names, in step order, are red, orange, yellow, lime, green, mint, cyan, azure, blue, violet, magenta and pink. Only the macOS app names the colors: it reads a name, such as "deep mint", to VoiceOver.
 
 The macOS app keeps the rule in `TaskColor` in the `TrackerClient` package and resolves it per appearance through a dynamic `NSColor`. tt-desktop keeps it in `Shared/TaskColor`, and `Theme::taskColor` picks the appearance from the theme's mode. Each client's tests pin the same task IDs to the same colors in both appearances. tt-desktop no longer takes task colors from the Omarchy theme.
 
 ### Rejected alternatives
 
 - **Hue, saturation and brightness steps.** The first version of this change used HSB. Equal brightness doesn't mean equal perceived lightness: dark blue text was unreadable on a dark theme while yellow stood out. OKLCH keeps every hue at the same perceived lightness.
+- **Computing the color in the Rust core.** The bridge would hold the one copy of the rule, as it does for worklog days ([ADR 0049](0049-group-worklogs-into-local-days-in-the-rust-core.md)). But the views ask for a color per row on every redraw, synchronously, and the rule is about 30 lines with no domain data behind it. A new C-ABI export and a cache in each client cost more than two copies that the same test vectors pin.
 - **A larger fixed palette.** Twelve or sixteen named colors still collide often, and a palette of system colors doesn't have that many distinct entries.
 - **Assigning colors by task order.** Distinct until there are more tasks than colors, but a task's color would change when another task is added or archived.
 - **Storing a color per task on the server.** Stable and distinct, but it needs a schema migration, a protocol change and work in every client for a cosmetic property.
