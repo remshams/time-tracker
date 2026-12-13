@@ -476,6 +476,10 @@ The app follows macOS light and dark mode through SwiftUI colors and background 
 
 The Active and Archived tabs remember their selections. Worklogs load 50 at a time. The status bar shows today's combined total. Its menu shows the current task, elapsed time, connection status, today's task totals, tracking actions, and commands to open the window or quit. Closing the window leaves the menu bar item running.
 
+## App icon
+
+`AppIcon.icon` is an Icon Composer file. Its layers are flat SVGs in `AppIcon.icon/Assets`: three lane grooves, three worklog bars and a now marker. The bars take their hues from the task colors in [ADR 0056](../../docs/architecture/adr/0056-pick-task-colors-from-a-24-entry-hue-wheel.md). The orange bar is the running task, so it ends under the marker, and the lanes to the right of the marker stay empty. macOS draws the tile shape, glass, highlights and shadows, and swaps the background and marker in dark mode. To change the icon, open the file in Icon Composer, which also previews the light, dark, tinted and clear appearances.
+
 ## Check on a Mac
 
 Native UI tests are grouped under `Tests/UITests/App`, `Features`, and `Infrastructure`, matching application ownership. Feature helpers live beside their suites; `Support` contains shared fixtures, processes, proxy controls, and assertions. Portable tests use the same convention inside `TrackerClient/Tests/TrackerClientTests`. The [native coverage map](e2e-coverage.md) links each workflow to its suite and records the remaining dedicated-Mac checks.
