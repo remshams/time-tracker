@@ -134,12 +134,15 @@ public final class QuickTrackStore: ChangeGuardedStore {
 
     /// Tab, or the highlighted row's "Started earlier" button: opens the step that picks when the task `taskID`, or
     /// the highlighted task, started. Returns `false` while nothing runs, when the row isn't a task that can start, or
-    /// when the step already shows. While a search for a typed query runs, Tab waits for its result, because the
-    /// highlighted row may belong to the previous query; a clicked row is on screen.
+    /// when the step already shows. While a search for a typed query runs, Tab waits for its result and returns
+    /// `true`, because the highlighted row may belong to the previous query. A clicked row is on screen, so it doesn't
+    /// wait, and it drops a waiting Tab.
     @discardableResult
     public func beginSince(taskID: String? = nil) -> Bool {
         guard isPresented, liveSinceStep() == nil, !isCreating else { return false }
-        if taskID == nil && isSearching && !QuickTrackContent.isBlank(query) {
+        if taskID != nil {
+            afterSearch = nil
+        } else if isSearching && !QuickTrackContent.isBlank(query) {
             afterSearch = .beginSince
             return true
         }
@@ -148,7 +151,6 @@ public final class QuickTrackStore: ChangeGuardedStore {
         guard content.canPickStart, let running = tracking.active, let taskID = taskID ?? highlighted,
             content.tasks.first(where: { $0.id == taskID })?.canStart == true
         else { return false }
-        afterSearch = nil
         set(\.highlight, .task(taskID))
         set(\.sinceStep, QuickTrackSinceStep(taskID: taskID, runningWorklogID: running.id))
         return true

@@ -367,6 +367,23 @@ final class QuickTrackSinceTests: XCTestCase {
     }
 
     @MainActor
+    func testAClickOnARowThatCantStartDropsAWaitingTab() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.setQuery("sec")
+        store.beginSince()
+        XCTAssertFalse(store.beginSince(taskID: firstTask.id))
+        let search = try await fixture.client.next()
+        try await fixture.update("the search result") {
+            search.found([secondTask.id])
+        } until: {
+            !store.isSearching
+        }
+        XCTAssertNil(store.content.since)
+    }
+
+    @MainActor
     func testTabAfterASearchRejectsAResultThatCantStart() async throws {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
