@@ -254,11 +254,21 @@ private struct QuickTrackTaskRow: View {
 
     var body: some View {
         HStack(spacing: Spacing.small) {
-            TaskIndicatorView(taskID: task.id, isRunning: false, hasTimeToday: task.durationText != nil)
-            Text(task.task.name)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: Spacing.medium)
+            // The row's own accessibility element ends before the button, so the button stays reachable on its own.
+            HStack(spacing: Spacing.small) {
+                TaskIndicatorView(taskID: task.id, isRunning: false, hasTimeToday: task.durationText != nil)
+                Text(task.task.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: Spacing.medium)
+            }
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityValue(isHighlighted ? "Highlighted" : "")
+            .accessibilityIdentifier("quick-track.task.\(task.id)")
+            .accessibilityAction(.default, start)
             if canPickStart && (isHighlighted || isHovered) {
                 QuickTrackStartedEarlierButton(action: pickStart)
             }
@@ -266,6 +276,7 @@ private struct QuickTrackTaskRow: View {
                 Text(duration.text)
                     .font(TextRole.duration())
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, Spacing.small)
@@ -283,12 +294,6 @@ private struct QuickTrackTaskRow: View {
                     .accessibilityIdentifier("quick-track.copy.\(task.id).\(action.rawValue)")
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(isHighlighted ? "Highlighted" : "")
-        .accessibilityIdentifier("quick-track.task.\(task.id)")
-        .accessibilityAction(.default, start)
         .help(task.canStart ? "Start tracking \(task.task.name)" : "Tracking is unavailable right now")
     }
 
