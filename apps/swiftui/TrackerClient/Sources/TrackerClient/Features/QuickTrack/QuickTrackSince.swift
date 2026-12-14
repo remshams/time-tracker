@@ -1,7 +1,7 @@
 import Foundation
 
-/// The Quick Track step that picks when the chosen task started: Tab on a task opens it while a worklog runs, Return
-/// switches as of the chosen time.
+/// The Quick Track step that picks when the chosen task started, the time of a backdated switch (ADR 0057): Tab on a
+/// task opens it while a worklog runs, Return switches as of the chosen time.
 struct QuickTrackSinceStep: Equatable, Sendable {
     let taskID: String
     /// The highlighted suggestion, used while `typed` is blank. `nil` highlights the core's preselected one.
