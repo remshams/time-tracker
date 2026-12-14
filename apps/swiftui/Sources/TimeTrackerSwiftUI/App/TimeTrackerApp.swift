@@ -38,6 +38,7 @@ struct TimeTrackerApp: App {
                 .environment(delegate.runtime.features.connection)
                 .environment(delegate.runtime.features.trackingAutomation)
                 .environment(delegate.runtime.features.taskCatalog)
+                .environment(delegate.runtime.features.quickTrack)
                 .environment(delegate.runtime.menuBarPreferences)
                 .environment(delegate.runtime.globalShortcuts)
                 .frame(height: 680)
