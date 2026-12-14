@@ -165,6 +165,38 @@ class QuickTrackUITests: TrackerUITestCase {
         XCTAssertEqual(try fixture.worklogs(running).first { $0.end != nil }?.end, active.start)
     }
 
+    func testTheSettingsStepChangesTheSuggestionsAndIsKept() throws {
+        let (running, meeting, _) = try startedTwoHoursAgo()
+        launch()
+        openSettings()
+        let picker = element("settings.switch-time-step")
+        XCTAssertTrue(picker.waitForExistence(timeout: timeout))
+        XCTAssertEqual(picker.value as? String, "Every 15 minutes")
+        picker.click()
+        let item = app.menuItems["Every 10 minutes"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: timeout))
+        item.click()
+        waitUntil("Settings selects 10 minutes") { picker.value as? String == "Every 10 minutes" }
+        relaunch()
+        openSettings()
+        XCTAssertEqual(element("settings.switch-time-step").value as? String, "Every 10 minutes")
+        openQuickTrack()
+        quickTrackSearch.typeText("meet")
+        let row = quickTrackRow(meeting)
+        waitUntil("The meeting is highlighted") { row.exists && (row.value as? String) == "Highlighted" }
+        app.typeKey(.tab, modifierFlags: [])
+        XCTAssertTrue(element("quick-track.since").waitForExistence(timeout: timeout))
+        // The newest full or half hour is preselected; one step earlier is ten minutes before it.
+        app.typeKey(.leftArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        waitForQuickTrackToClose()
+        assertRunning(meeting)
+        let active = try XCTUnwrap(try fixture.activeWorklog())
+        let start = try XCTUnwrap(fixtureDate(active.start))
+        XCTAssertEqual(Calendar.current.component(.minute, from: start) % 30, 20, "Switched at \(active.start)")
+        XCTAssertEqual(try fixture.worklogs(running).first { $0.end != nil }?.end, active.start)
+    }
+
     func testEscapeClearsTheSearchThenCloses() throws {
         let task = try fixture.create("Planning")
         launch()
