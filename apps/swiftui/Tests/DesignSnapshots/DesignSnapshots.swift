@@ -599,7 +599,7 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-since-earlier", active: fixtureActive, query: "review", since: true, earlier: 2),
     QuickTrackScenario(name: "quick-track-since-typed", active: fixtureActive, query: "review", since: true, typed: "-20"),
     QuickTrackScenario(name: "quick-track-since-problem", active: fixtureActive, query: "review", since: true, typed: "-90"),
-    QuickTrackScenario(name: "quick-track-since-idle", active: nil, query: "review", since: true),
+    QuickTrackScenario(name: "quick-track-since-typed-time", active: fixtureActive, query: "review", since: true, typed: "16:05"),
 ]
 
 /// Renders the Quick Track dialog in a borderless offscreen window over a plain backdrop, which stands in for the

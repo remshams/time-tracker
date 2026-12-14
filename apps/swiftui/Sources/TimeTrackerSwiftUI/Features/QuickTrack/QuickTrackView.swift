@@ -26,13 +26,15 @@ struct QuickTrackView: View {
         VStack(spacing: 0) {
             searchField
             Divider()
-            QuickTrackHeaderRow(
-                header: content.header, isHighlighted: content.highlight == .header,
-                stop: { act(on: .header) })
+            if content.since == nil {
+                QuickTrackHeaderRow(
+                    header: content.header, isHighlighted: content.highlight == .header,
+                    stop: { act(on: .header) })
+            }
             if !content.statusLines.isEmpty {
                 QuickTrackStatusLines(lines: content.statusLines)
             }
-            Divider()
+            if content.since == nil { Divider() }
             if let since = content.since {
                 QuickTrackSinceSection(since: since, choose: { store.chooseSince($0) })
             } else {
@@ -107,7 +109,9 @@ struct QuickTrackView: View {
                     ForEach(content.tasks) { task in
                         QuickTrackTaskRow(
                             task: task, isHighlighted: content.highlight == .task(task.id),
+                            canPickStart: content.canPickStart && task.canStart,
                             start: { act(on: .task(task.id)) },
+                            pickStart: { store.beginSince(taskID: task.id) },
                             copyValue: { store.copyValue($0, taskID: task.id) }
                         )
                         .id(task.id)
@@ -242,7 +246,9 @@ private struct QuickTrackStatusLines: View {
 private struct QuickTrackTaskRow: View {
     let task: QuickTrackTask
     let isHighlighted: Bool
+    let canPickStart: Bool
     let start: () -> Void
+    let pickStart: () -> Void
     let copyValue: (TaskCopyAction) -> String?
     @State private var isHovered = false
 
@@ -253,6 +259,9 @@ private struct QuickTrackTaskRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: Spacing.medium)
+            if canPickStart && (isHighlighted || isHovered) {
+                QuickTrackStartedEarlierButton(action: pickStart)
+            }
             if let duration = task.durationText {
                 Text(duration.text)
                     .font(TextRole.duration())
@@ -286,6 +295,32 @@ private struct QuickTrackTaskRow: View {
     private var accessibilityLabel: String {
         let time = task.durationText.map { "\($0.spoken) today" } ?? "no time today"
         return "\(task.task.name), \(time)\(task.canStart ? "" : ", unavailable")"
+    }
+}
+
+/// The highlighted or hovered row's button that opens the since step, labeled with its Tab key.
+private struct QuickTrackStartedEarlierButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.xSmall) {
+                Image(systemName: "clock.arrow.circlepath")
+                Text("Started earlier")
+                Text("tab")
+                    .font(TextRole.captionEmphasis)
+                    .padding(.horizontal, Spacing.xSmall)
+                    .background(
+                        RoundedRectangle(cornerRadius: CornerRadius.small).stroke(
+                            .secondary, lineWidth: BorderWidth.hairline))
+            }
+            .font(TextRole.caption)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help("Switch as of an earlier time")
+        .accessibilityLabel("Started earlier")
+        .accessibilityIdentifier("quick-track.started-earlier")
     }
 }
 
@@ -337,7 +372,6 @@ private struct QuickTrackKeyHints: View {
                 hint("esc", "Back")
             } else {
                 hint("return", "Start or stop")
-                hint("tab", "Started earlier")
                 hint("↑ ↓", "Move")
                 hint("esc", "Clear or close")
             }
