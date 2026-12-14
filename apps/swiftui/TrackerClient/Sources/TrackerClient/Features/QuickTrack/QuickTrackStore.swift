@@ -73,8 +73,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
             inputs, query: query, results: results, highlight: highlight,
             messages: [searchError, createError].compactMap { $0 }, isCreating: isCreating,
             since: QuickTrackSinceContent(
-                sinceStep, inputs: inputs,
-                times: sinceStep.flatMap {
+                shownSinceStep, inputs: inputs,
+                times: shownSinceStep.flatMap {
                     askSwitchTimes(typed: $0.typedTime, inputs: inputs, at: now)
                 },
                 now: now, calendar: calendar))
@@ -103,12 +103,28 @@ public final class QuickTrackStore: ChangeGuardedStore {
         switchTimeIntervalRepository?.save(interval)
     }
 
+    /// The since step while it can show: a worklog runs and the step's task is listed. When tracking stops elsewhere,
+    /// for example after a poll, or the task leaves the list, the dialog shows the task list again.
+    private var shownSinceStep: QuickTrackSinceStep? {
+        guard let step = sinceStep, tracking.active != nil,
+            sources.catalog.tasks.contains(where: { $0.id == step.taskID })
+        else { return nil }
+        return step
+    }
+
+    /// The shown since step for an action. Drops a step that can no longer show, so the action applies to the task
+    /// list and the step doesn't come back later.
+    private func liveSinceStep() -> QuickTrackSinceStep? {
+        if sinceStep != nil && shownSinceStep == nil { set(\.sinceStep, nil) }
+        return sinceStep
+    }
+
     /// The search field's text: the query, or the typed time in the since step.
-    public var fieldText: String { sinceStep?.typed ?? query }
+    public var fieldText: String { shownSinceStep?.typed ?? query }
 
     /// Changes the search field's text: the query, or the typed time in the since step.
     public func setFieldText(_ value: String) {
-        guard var step = sinceStep else { return setQuery(value) }
+        guard var step = liveSinceStep() else { return setQuery(value) }
         guard isPresented, value != step.typed else { return }
         step.typed = value
         set(\.sinceStep, step)
@@ -119,7 +135,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// when the step already shows.
     @discardableResult
     public func beginSince(taskID: String? = nil) -> Bool {
-        guard isPresented, sinceStep == nil, !isCreating else { return false }
+        guard isPresented, liveSinceStep() == nil, !isCreating else { return false }
         let content = content
         let highlighted: String? = if case .task(let id) = content.highlight { id } else { nil }
         guard content.canPickStart, let taskID = taskID ?? highlighted,
@@ -135,7 +151,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// replaces the suggestions, so the arrow key moves the text cursor.
     @discardableResult
     public func moveSince(earlier: Bool) -> Bool {
-        guard var step = sinceStep, step.typedTime == nil, let since = content.since else { return false }
+        guard var step = liveSinceStep(), step.typedTime == nil, let since = content.since else { return false }
         // Without a typed time a suggestion is always highlighted, unless there are none.
         guard let current = since.selected else { return true }
         let next = earlier ? current - 1 : current + 1
@@ -145,9 +161,11 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return true
     }
 
-    /// Picks the suggestion at `date`, for example when the pointer clicks it, and switches at that time.
+    /// Picks the suggestion at `date`, for example when the pointer clicks it, and switches at that time. The click
+    /// comes from an earlier render; a suggestion that has moved out of the step since is rejected.
     public func chooseSince(_ date: Date) {
-        guard var step = sinceStep else { return }
+        guard var step = liveSinceStep() else { return }
+        guard content.since?.options.contains(where: { $0.date == date }) == true else { return onReject() }
         step.selected = date
         step.typed = ""
         set(\.sinceStep, step)
@@ -190,12 +208,12 @@ public final class QuickTrackStore: ChangeGuardedStore {
 
     /// Esc clears the search text, or closes the dialog when the text is empty.
     public func cancel() {
-        if sinceStep != nil { return set(\.sinceStep, nil) }
+        if liveSinceStep() != nil { return set(\.sinceStep, nil) }
         if query.isEmpty { close() } else { setQuery("") }
     }
 
     public func moveHighlight(down: Bool) {
-        guard isPresented, sinceStep == nil else { return }
+        guard isPresented, liveSinceStep() == nil else { return }
         set(\.highlight, content.movingHighlight(down: down))
     }
 
@@ -210,6 +228,11 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// result, so it acts on the current query's first match.
     public func activate() {
         guard isPresented else { return }
+        if sinceStep != nil && shownSinceStep == nil {
+            // Tracking stopped or the task left the list while the step showed; the user meant a backdated switch.
+            set(\.sinceStep, nil)
+            return onReject()
+        }
         if let step = sinceStep { return switchSince(step) }
         if isSearching && !QuickTrackContent.isBlank(query) {
             activatesAfterSearch = true

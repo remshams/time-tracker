@@ -207,6 +207,20 @@ final class QuickTrackSinceTests: XCTestCase {
     }
 
     @MainActor
+    func testClickingASuggestionThatMovedOutIsRejected() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        var rejected = 0
+        store.onReject = { rejected += 1 }
+        store.chooseSince(date("2024-12-31T22:45:00.000Z"))
+        XCTAssertEqual(rejected, 1)
+        XCTAssertTrue(store.isPresented)
+        XCTAssertFalse(fixture.client.hasPendingRequests, "No switch is sent.")
+    }
+
+    @MainActor
     func testClickingASuggestionSwitchesAtIt() async throws {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
@@ -293,12 +307,31 @@ final class QuickTrackSinceTests: XCTestCase {
         defer { fixture.cleanup() }
         let store = fixture.features.quickTrack
         store.beginSince()
+        store.setFieldText("-5")
         fixture.features.tracking.acceptTaskList(active: nil)
         XCTAssertNil(store.content.since)
+        XCTAssertEqual(store.fieldText, "", "The field shows the search again.")
         var rejected = 0
         store.onReject = { rejected += 1 }
         store.activate()
         XCTAssertEqual(rejected, 1, "Return doesn't switch without a running worklog.")
+        XCTAssertTrue(store.isPresented)
+        fixture.features.tracking.acceptTaskList(active: running)
+        XCTAssertNil(store.content.since, "The dropped step doesn't come back.")
+    }
+
+    @MainActor
+    func testTypingAfterTrackingStoppedSearchesAgain() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        fixture.features.tracking.acceptTaskList(active: nil)
+        store.setFieldText("sec")
+        XCTAssertEqual(store.query, "sec")
+        XCTAssertEqual(store.fieldText, "sec")
+        fixture.features.tracking.acceptTaskList(active: running)
+        XCTAssertNil(store.content.since)
     }
 
     @MainActor
