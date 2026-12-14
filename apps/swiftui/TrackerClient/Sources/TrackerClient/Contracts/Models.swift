@@ -146,6 +146,9 @@ nonisolated public enum SwitchTimeInterval: Int, CaseIterable, Identifiable, Sen
     case fifteen = 15
     case thirty = 30
 
+    /// The interval before the user picks one.
+    public static let standard = Self.fifteen
+
     public var id: Self { self }
 
     public var title: String { "Every \(rawValue) minutes" }
