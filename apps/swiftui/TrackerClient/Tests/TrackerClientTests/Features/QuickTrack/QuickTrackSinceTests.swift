@@ -14,7 +14,7 @@ private func time(_ hour: Int, _ minute: Int, _ second: Int = 0) -> Date {
 
 @MainActor
 final class SwitchTimeRuleTests: XCTestCase {
-    private func rule(now: Date, runningStart: Date?) -> SwitchTimeRule {
+    private func rule(now: Date, runningStart: Date) -> SwitchTimeRule {
         SwitchTimeRule(calendar: utc, now: now, runningStart: runningStart)
     }
 
@@ -31,14 +31,6 @@ final class SwitchTimeRuleTests: XCTestCase {
     func testFallsBackToFiveMinuteMarksWhenNoQuarterHourFits() {
         let rule = rule(now: time(10, 14), runningStart: time(10, 2))
         XCTAssertEqual(rule.suggestions(), [time(10, 10), time(10, 5)])
-    }
-
-    func testWithoutARunningWorklogTheSuggestionsReachBackNinetyMinutes() {
-        let rule = rule(now: time(10, 50), runningStart: nil)
-        XCTAssertEqual(rule.suggestions(), [time(10, 45), time(10, 30), time(10, 15), time(10, 0), time(9, 45)])
-        var short = rule
-        short.idleReach = 25 * 60
-        XCTAssertEqual(short.suggestions(), [time(10, 45), time(10, 30)])
     }
 
     func testPrefersTheNewestFullOrHalfHour() {
@@ -83,6 +75,14 @@ final class SwitchTimeRuleTests: XCTestCase {
     func testClockTextUsesTheCalendarsTimeZone() {
         XCTAssertEqual(clockText(time(9, 5), calendar: utc), "09:05")
     }
+
+    func testMinutesTextShowsWholeMinutesAndHours() {
+        XCTAssertEqual(minutesText(59), "0m")
+        XCTAssertEqual(minutesText(12 * 60 + 59), "12m")
+        XCTAssertEqual(minutesText(3600), "1h 00m")
+        XCTAssertEqual(minutesText(3600 * 2 + 5 * 60), "2h 05m")
+        XCTAssertEqual(minutesText(-5), "0m")
+    }
 }
 
 final class QuickTrackSinceTests: XCTestCase {
@@ -124,6 +124,10 @@ final class QuickTrackSinceTests: XCTestCase {
         XCTAssertEqual(since.stopped?.name, firstTask.name)
         XCTAssertEqual(since.stopped?.span, "22:50–00:00")
         XCTAssertEqual(since.stopped?.seconds, 70 * 60)
+        XCTAssertEqual(since.stopped?.duration, "1h 10m")
+        XCTAssertEqual(since.runningTaskID, firstTask.id)
+        XCTAssertEqual(since.runningName, firstTask.name)
+        XCTAssertEqual(since.chosenText, "00:00")
         XCTAssertEqual(since.started?.span, "00:00–now")
         XCTAssertEqual(store.fieldText, "")
     }
@@ -160,6 +164,9 @@ final class QuickTrackSinceTests: XCTestCase {
         store.setFieldText("-90")
         XCTAssertNil(store.content.since?.chosen)
         XCTAssertEqual(store.content.since?.problem, "First task started at 22:50. Pick a later time.")
+        XCTAssertNil(store.content.since?.chosenText)
+        XCTAssertNil(store.content.since?.stopped)
+        XCTAssertEqual(store.content.since?.options.count, 5, "The suggestions stay while a time is typed.")
         store.setFieldText("abc")
         XCTAssertEqual(store.content.since?.problem, "Type a time like 9:45, or -15 for 15 minutes ago.")
         var rejected = 0
@@ -224,18 +231,34 @@ final class QuickTrackSinceTests: XCTestCase {
     }
 
     @MainActor
-    func testWhileIdleTheStepStartsTheTaskEarlierWithoutAStoppedPart() async throws {
+    func testWhileIdleThereIsNoStep() async throws {
         let fixture = try await opened(active: nil)
         defer { fixture.cleanup() }
         let store = fixture.features.quickTrack
-        store.beginSince()
-        let since = try XCTUnwrap(store.content.since)
-        XCTAssertNil(since.stopped)
-        XCTAssertEqual(since.options.first?.time, "00:00")
-        store.setFieldText("-10")
-        store.activate()
-        let start = try await fixture.client.next()
-        XCTAssertEqual(start.operation, .start(task: secondTask.id, expected: nil, at: "2024-12-31T23:50:00.000Z"))
+        XCTAssertFalse(store.content.canPickStart)
+        XCTAssertFalse(store.beginSince())
+        XCTAssertNil(store.content.since)
+    }
+
+    @MainActor
+    func testTheRowButtonOpensTheStepForItsTask() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.moveHighlight(down: false)
+        XCTAssertTrue(store.beginSince(taskID: secondTask.id))
+        XCTAssertEqual(store.content.highlight, .task(secondTask.id))
+        XCTAssertEqual(store.content.since?.task, secondTask)
+    }
+
+    @MainActor
+    func testTheStepNeedsAStartableListedTask() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        XCTAssertFalse(store.beginSince(taskID: "missing"))
+        XCTAssertFalse(store.beginSince(taskID: firstTask.id), "The running task isn't in the list.")
+        XCTAssertNil(store.content.since)
     }
 
     @MainActor

@@ -95,6 +95,9 @@ public struct QuickTrackContent: Equatable, Sendable {
             highlight, query: query, tasks: tasks, createName: createName, headerSelectable: header.isRunning)
     }
 
+    /// Whether Tab can open the since step on a task: only while a worklog runs and can stop.
+    public var canPickStart: Bool { header.canStop }
+
     /// Whether `query` is empty once leading and trailing whitespace is removed.
     public static func isBlank(_ query: String) -> Bool { TaskNameEditingPolicy.normalized(query).isEmpty }
 

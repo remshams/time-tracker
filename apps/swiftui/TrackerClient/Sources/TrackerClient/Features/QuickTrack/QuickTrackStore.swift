@@ -73,22 +73,22 @@ public final class QuickTrackStore: ChangeGuardedStore {
         set(\.sinceStep, step)
     }
 
-    /// Tab: opens the step that picks when the highlighted task started. Returns `false` when the highlighted row
-    /// isn't a task that can start, or the step already shows.
+    /// Tab, or the highlighted row's "Started earlier" button: opens the step that picks when the task `taskID`, or
+    /// the highlighted task, started. Returns `false` while nothing runs, when the row isn't a task that can start, or
+    /// when the step already shows.
     @discardableResult
-    public func beginSince() -> Bool {
+    public func beginSince(taskID: String? = nil) -> Bool {
         guard isPresented, sinceStep == nil, !isCreating else { return false }
         let content = content
-        guard case .task(let taskID) = content.highlight,
-            content.tasks.first(where: { $0.id == taskID })?.canStart == true
+        let highlighted: String? = if case .task(let id) = content.highlight { id } else { nil }
+        guard content.canPickStart, let taskID = taskID ?? highlighted,
+            content.tasks.first(where: { $0.id == taskID })?.canStart == true,
+            let runningStart = parseTimestamp(tracking.active?.start)
         else { return false }
         activatesAfterSearch = false
-        var step = QuickTrackSinceStep(taskID: taskID)
-        let inputs = sources.read()
-        let rule = SwitchTimeRule(
-            calendar: calendar, now: clock.now, runningStart: parseTimestamp(inputs.active?.start))
-        step.selected = rule.preferredIndex(in: rule.suggestions())
-        set(\.sinceStep, step)
+        set(\.highlight, .task(taskID))
+        let rule = SwitchTimeRule(calendar: calendar, now: clock.now, runningStart: runningStart)
+        set(\.sinceStep, QuickTrackSinceStep(taskID: taskID, selected: rule.preferredIndex(in: rule.suggestions())))
         return true
     }
 

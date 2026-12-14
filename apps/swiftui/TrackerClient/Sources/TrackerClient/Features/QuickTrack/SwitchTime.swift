@@ -8,17 +8,17 @@ public enum SwitchTimeProblem: Error, Equatable, Sendable {
     case notAfterStart(Date)
 }
 
-/// The times a backdated switch or start can begin at: suggested quarter hours and typed times.
+/// The times a backdated switch can happen at: suggested quarter hours and typed times.
 ///
 /// A switch stops the running worklog at the chosen time, so the time must be after that worklog's start and not after
-/// now. Without a running worklog the suggestions reach back `idleReach`.
+/// now. Only a running worklog can be switched this way: while nothing runs, the time since the last stop may belong to
+/// another task's worklog, which the client can't see.
 struct SwitchTimeRule {
     let calendar: Calendar
     let now: Date
-    /// The running worklog's start, or `nil` while nothing runs.
-    let runningStart: Date?
+    /// The running worklog's start.
+    let runningStart: Date
     var limit = 5
-    var idleReach: TimeInterval = 90 * 60
 
     /// Quarter hours between the running worklog's start and now, newest first. When none fits, five-minute marks.
     func suggestions() -> [Date] {
@@ -42,12 +42,12 @@ struct SwitchTimeRule {
 
     private func check(_ date: Date) -> Result<Date, SwitchTimeProblem> {
         if date > now { return .failure(.inFuture) }
-        if let runningStart, date <= runningStart { return .failure(.notAfterStart(runningStart)) }
+        if date <= runningStart { return .failure(.notAfterStart(runningStart)) }
         return .success(date)
     }
 
     private func marks(every minutes: Int) -> [Date] {
-        let floor = runningStart ?? now.addingTimeInterval(-idleReach)
+        let floor = runningStart
         let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: now)
         guard let minute = components.minute,
             var mark = calendar.date(from: components)?.addingTimeInterval(-Double(minute % minutes * 60))
@@ -86,6 +86,12 @@ struct SwitchTimeRule {
         guard let hour, let minute, (0..<24).contains(hour), (0..<60).contains(minute) else { return nil }
         return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: now)
     }
+}
+
+/// A duration in whole minutes, such as "12m" or "1h 05m".
+func minutesText(_ seconds: Int) -> String {
+    let minutes = max(0, seconds) / 60
+    return minutes < 60 ? "\(minutes)m" : String(format: "%dh %02dm", minutes / 60, minutes % 60)
 }
 
 /// A local wall-clock time as `HH:mm`.

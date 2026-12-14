@@ -1,6 +1,7 @@
 import Foundation
 
-/// The Quick Track step that picks when the chosen task started: Tab on a task opens it, Return switches.
+/// The Quick Track step that picks when the chosen task started: Tab on a task opens it while a worklog runs, Return
+/// switches.
 struct QuickTrackSinceStep: Equatable, Sendable {
     let taskID: String
     /// The highlighted suggestion, used while `typed` is empty.
@@ -25,7 +26,8 @@ public struct QuickTrackSinceSegment: Equatable, Sendable {
     public let name: String
     /// The span, such as "14:30–16:30" or "16:30–now".
     public let span: String
-    public let duration: DurationLineText
+    /// The length in minutes, such as "1h 05m".
+    public let duration: String
     /// The part's length, for drawing it to scale.
     public let seconds: Int
 }
@@ -41,15 +43,23 @@ public struct QuickTrackSinceContent: Equatable, Sendable {
     public let chosen: Date?
     /// Why the typed time can't be used.
     public let problem: String?
-    /// The running worklog until the chosen time, or `nil` while nothing runs.
+    /// The running task, which stops at the chosen time.
+    public let runningTaskID: String
+    public let runningName: String
+    /// The chosen time, such as "16:30", or `nil` when there's none.
+    public let chosenText: String?
+    /// The running worklog until the chosen time.
     public let stopped: QuickTrackSinceSegment?
     /// The chosen task from the chosen time until now.
     public let started: QuickTrackSinceSegment?
 
     @MainActor
     init?(_ step: QuickTrackSinceStep?, inputs: QuickTrackInputs, now: Date, calendar: Calendar) {
-        guard let step, let task = inputs.tasks.first(where: { $0.id == step.taskID }) else { return nil }
-        let runningStart = parseTimestamp(inputs.active?.start)
+        guard let step, let task = inputs.tasks.first(where: { $0.id == step.taskID }), let active = inputs.active,
+            let runningStart = parseTimestamp(active.start)
+        else { return nil }
+        runningTaskID = active.taskId
+        runningName = inputs.runningTaskName
         let rule = SwitchTimeRule(calendar: calendar, now: now, runningStart: runningStart)
         self.task = task
         let options = rule.suggestions().map { date in
@@ -78,24 +88,21 @@ public struct QuickTrackSinceContent: Equatable, Sendable {
         }
         self.chosen = chosen
         guard let chosen else {
+            chosenText = nil
             stopped = nil
             started = nil
             return
         }
         let chosenText = clockText(chosen, calendar: calendar)
-        if let active = inputs.active, let start = runningStart {
-            let seconds = wholeSeconds(chosen.timeIntervalSince(start))
-            stopped = QuickTrackSinceSegment(
-                taskID: active.taskId, name: inputs.runningTaskName,
-                span: "\(clockText(start, calendar: calendar))–\(chosenText)",
-                duration: DurationLineText(seconds: seconds), seconds: seconds)
-        } else {
-            stopped = nil
-        }
-        let seconds = wholeSeconds(now.timeIntervalSince(chosen))
+        self.chosenText = chosenText
+        let before = wholeSeconds(chosen.timeIntervalSince(runningStart))
+        stopped = QuickTrackSinceSegment(
+            taskID: active.taskId, name: inputs.runningTaskName,
+            span: "\(clockText(runningStart, calendar: calendar))–\(chosenText)", duration: minutesText(before),
+            seconds: before)
+        let after = wholeSeconds(now.timeIntervalSince(chosen))
         started = QuickTrackSinceSegment(
-            taskID: task.id, name: task.name, span: "\(chosenText)–now", duration: DurationLineText(seconds: seconds),
-            seconds: seconds)
+            taskID: task.id, name: task.name, span: "\(chosenText)–now", duration: minutesText(after), seconds: after)
     }
 
     private static func message(_ problem: SwitchTimeProblem, runningName: String, calendar: Calendar) -> String {
