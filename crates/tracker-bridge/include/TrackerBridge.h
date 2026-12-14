@@ -40,5 +40,6 @@ char *tt_bridge_day_overview(Bridge *bridge, const char *time_zone, const char *
 /* Pure functions: they take a JSON request and need no open bridge. */
 char *tt_bridge_worklog_days(const char *request);
 char *tt_bridge_preview_worklog_correction(const char *request);
+char *tt_bridge_switch_times(const char *request);
 
 #endif
