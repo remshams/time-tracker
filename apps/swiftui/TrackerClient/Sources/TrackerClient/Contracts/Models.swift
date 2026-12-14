@@ -138,7 +138,8 @@ nonisolated public enum TaskOrder: String, CaseIterable, Identifiable, Sendable 
     }
 }
 
-/// How far apart Quick Track's suggested switch times are, in minutes. Settings changes it.
+/// How far apart Quick Track's suggested switch times are, in minutes. Settings changes it. The Rust core's
+/// `SwitchTimeInterval` accepts these four values and no others (ADR 0057).
 nonisolated public enum SwitchTimeInterval: Int, CaseIterable, Identifiable, Sendable {
     case five = 5
     case ten = 10
