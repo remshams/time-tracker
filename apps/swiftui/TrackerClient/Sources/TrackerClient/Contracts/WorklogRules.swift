@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Rust core's worklog calendar rules: the worklog days, the correction preview (ADR 0049) and the times of a
+/// The Rust core's pure calendar rules: the worklog days, the correction preview (ADR 0049) and the times of a
 /// backdated switch (ADR 0057).
 ///
 /// Each call passes a JSON request to the bridge export and returns its JSON answer, `{"data": ...}` or
