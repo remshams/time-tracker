@@ -321,6 +321,20 @@ final class QuickTrackSinceTests: XCTestCase {
     }
 
     @MainActor
+    func testTheStepHidesWhenItsTaskLeavesTheList() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        store.setFieldText("-5")
+        XCTAssertEqual(store.content.since?.task, secondTask)
+        // Another machine archived the step's task; the running task stays listed.
+        _ = fixture.features.taskCatalog.acceptTaskList([firstTask], previousActive: running, active: running)
+        XCTAssertNil(store.content.since)
+        XCTAssertEqual(store.fieldText, "", "The field shows the search again.")
+    }
+
+    @MainActor
     func testTheStepHidesWhenAnotherWorklogStartsElsewhere() async throws {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
