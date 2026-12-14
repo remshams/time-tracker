@@ -115,7 +115,7 @@ public final class TrackerFeatures {
         dailyTotals.acceptReportedTaskList = { [weak sync] resources in sync?.acceptReportedTaskList(resources) }
         dailyTotals.refreshTaskList = { [weak sync] in sync?.refresh() }
         quickTrack = QuickTrackStore(
-            client: client, clock: clock,
+            client: client, clock: clock, calendar: calendar,
             sources: QuickTrackSources(
                 catalog: taskCatalog, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
                 automation: trackingAutomation, availability: trackingAvailability),

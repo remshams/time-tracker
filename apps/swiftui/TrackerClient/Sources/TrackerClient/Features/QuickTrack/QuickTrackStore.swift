@@ -13,6 +13,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
     public private(set) var query = ""
     private(set) var results: [String] = []
     private(set) var highlight: QuickTrackHighlight?
+    /// The step that picks when the chosen task started, or `nil` while the task list shows.
+    private(set) var sinceStep: QuickTrackSinceStep?
     private(set) var searchError: String?
     private(set) var createError: String?
     /// Whether a create request from the "Create and start" row is running.
@@ -32,18 +34,20 @@ public final class QuickTrackStore: ChangeGuardedStore {
     @ObservationIgnored public var onReject: @MainActor () -> Void = {}
     private let client: any TrackerClient
     private let clock: any TrackerClock
+    private let calendar: Calendar
     private let sources: QuickTrackSources
     private let taskCopying: TaskCopying
     private let tracking: TrackingStore
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, sources: QuickTrackSources, taskCopying: TaskCopying,
-        tracking: TrackingStore,
+        client: any TrackerClient, clock: any TrackerClock, calendar: Calendar, sources: QuickTrackSources,
+        taskCopying: TaskCopying, tracking: TrackingStore,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
         self.clock = clock
+        self.calendar = calendar
         self.sources = sources
         self.taskCopying = taskCopying
         self.tracking = tracking
@@ -51,9 +55,63 @@ public final class QuickTrackStore: ChangeGuardedStore {
     }
 
     public var content: QuickTrackContent {
-        QuickTrackContent(
-            sources.read(), query: query, results: results, highlight: highlight,
-            messages: [searchError, createError].compactMap { $0 }, isCreating: isCreating)
+        let inputs = sources.read()
+        return QuickTrackContent(
+            inputs, query: query, results: results, highlight: highlight,
+            messages: [searchError, createError].compactMap { $0 }, isCreating: isCreating,
+            since: QuickTrackSinceContent(sinceStep, inputs: inputs, now: clock.now, calendar: calendar))
+    }
+
+    /// The search field's text: the query, or the typed time in the since step.
+    public var fieldText: String { sinceStep?.typed ?? query }
+
+    /// Changes the search field's text: the query, or the typed time in the since step.
+    public func setFieldText(_ value: String) {
+        guard var step = sinceStep else { return setQuery(value) }
+        guard isPresented, value != step.typed else { return }
+        step.typed = value
+        set(\.sinceStep, step)
+    }
+
+    /// Tab: opens the step that picks when the highlighted task started. Returns `false` when the highlighted row
+    /// isn't a task that can start, or the step already shows.
+    @discardableResult
+    public func beginSince() -> Bool {
+        guard isPresented, sinceStep == nil, !isCreating else { return false }
+        let content = content
+        guard case .task(let taskID) = content.highlight,
+            content.tasks.first(where: { $0.id == taskID })?.canStart == true
+        else { return false }
+        activatesAfterSearch = false
+        var step = QuickTrackSinceStep(taskID: taskID)
+        let inputs = sources.read()
+        let rule = SwitchTimeRule(
+            calendar: calendar, now: clock.now, runningStart: parseTimestamp(inputs.active?.start))
+        step.selected = rule.preferredIndex(in: rule.suggestions())
+        set(\.sinceStep, step)
+        return true
+    }
+
+    /// Moves the highlighted suggestion to an earlier (`earlier`) or later time. Returns `false` while a typed time
+    /// replaces the suggestions, so the arrow key moves the text cursor.
+    @discardableResult
+    public func moveSince(earlier: Bool) -> Bool {
+        guard var step = sinceStep, let since = content.since, since.typed.isEmpty else { return false }
+        let current = since.selected ?? (earlier ? -1 : since.options.count)
+        let next = earlier ? current + 1 : current - 1
+        guard since.options.indices.contains(next) else { return true }
+        step.selected = next
+        set(\.sinceStep, step)
+        return true
+    }
+
+    /// Picks a suggestion, for example when the pointer clicks it, and switches at that time.
+    public func chooseSince(_ index: Int) {
+        guard var step = sinceStep else { return }
+        step.selected = index
+        step.typed = ""
+        set(\.sinceStep, step)
+        activate()
     }
 
     /// Shows the dialog with an empty search and nothing highlighted.
@@ -61,6 +119,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         guard !isPresented else { return }
         set(\.query, "")
         set(\.highlight, nil)
+        set(\.sinceStep, nil)
         set(\.searchError, nil)
         set(\.createError, nil)
         activatesAfterSearch = false
@@ -91,11 +150,13 @@ public final class QuickTrackStore: ChangeGuardedStore {
 
     /// Esc clears the search text, or closes the dialog when the text is empty.
     public func cancel() {
+        if sinceStep != nil { return set(\.sinceStep, nil) }
         if query.isEmpty { close() } else { setQuery("") }
     }
 
     public func moveHighlight(down: Bool) {
         guard isPresented else { return }
+        if sinceStep != nil { return }
         set(\.highlight, content.movingHighlight(down: down))
     }
 
@@ -110,6 +171,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// result, so it acts on the current query's first match.
     public func activate() {
         guard isPresented else { return }
+        if let step = sinceStep { return switchSince(step) }
         if isSearching && !QuickTrackContent.isBlank(query) {
             activatesAfterSearch = true
             return
@@ -125,6 +187,15 @@ public final class QuickTrackStore: ChangeGuardedStore {
         guard content.hasRow(row) else { return onReject() }
         set(\.highlight, row)
         runHighlightedRow()
+    }
+
+    /// Starts the since step's task at the chosen time, which stops the running worklog there, then closes the dialog.
+    private func switchSince(_ step: QuickTrackSinceStep) {
+        guard let since = content.since, let chosen = since.chosen,
+            sources.availability.canStart(taskID: step.taskID)
+        else { return onReject() }
+        tracking.startTracking(taskID: step.taskID, at: chosen)
+        close()
     }
 
     private func runHighlightedRow() {

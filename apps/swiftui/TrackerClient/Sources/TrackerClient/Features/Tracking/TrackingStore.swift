@@ -64,11 +64,15 @@ public final class TrackingStore: ChangeGuardedStore {
     }
 
     /// Starts tracking `taskID`, which stops the running worklog first, and calls `finished` once the request and
-    /// its reload end. Does nothing when `TrackingAvailability.canStart(taskID:)` is false.
-    public func startTracking(taskID: String, then finished: @escaping @MainActor () -> Void = {}) {
+    /// its reload end. `at` backdates the start, and the stop of the running worklog, to an earlier time; the core
+    /// rejects a time that isn't after the running worklog's start. Does nothing when
+    /// `TrackingAvailability.canStart(taskID:)` is false.
+    public func startTracking(
+        taskID: String, at time: Date? = nil, then finished: @escaping @MainActor () -> Void = {}
+    ) {
         guard availability.canStart(taskID: taskID) else { return }
         let expectedActiveID = active?.id
-        let occurredAt = formatTimestamp(clock.now)
+        let occurredAt = formatTimestamp(time ?? clock.now)
         sendTracking(then: finished) { client in
             _ = try await client.startTracking(
                 taskID: taskID, expectedActiveID: expectedActiveID, occurredAt: occurredAt)

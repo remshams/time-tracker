@@ -46,6 +46,8 @@ public struct QuickTrackContent: Equatable, Sendable {
     /// Whether the create row can run now. It can't while the state is stale or a create request runs.
     public let canCreate: Bool
     public let highlight: QuickTrackHighlight?
+    /// The step that picks when the highlighted task started, or `nil` while the task list shows.
+    public let since: QuickTrackSinceContent?
 
     /// - Parameters:
     ///   - query: the search text. An empty or blank query lists today's tasks first.
@@ -55,8 +57,9 @@ public struct QuickTrackContent: Equatable, Sendable {
     @MainActor
     init(
         _ inputs: QuickTrackInputs, query: String, results: [String], highlight: QuickTrackHighlight?,
-        messages: [String] = [], isCreating: Bool = false
+        messages: [String] = [], isCreating: Bool = false, since: QuickTrackSinceContent? = nil
     ) {
+        self.since = since
         let isRunning = inputs.active != nil
         header = QuickTrackHeader(
             taskID: inputs.active?.taskId, title: isRunning ? inputs.runningTaskName : "Not tracking",
