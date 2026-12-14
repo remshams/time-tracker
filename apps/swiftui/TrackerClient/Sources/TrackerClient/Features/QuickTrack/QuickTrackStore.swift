@@ -97,7 +97,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
     @discardableResult
     public func moveSince(earlier: Bool) -> Bool {
         guard var step = sinceStep, let since = content.since, since.typed.isEmpty else { return false }
-        let current = since.selected ?? (earlier ? since.options.count : -1)
+        // Without a typed time a suggestion is always highlighted, unless there are none.
+        guard let current = since.selected else { return true }
         let next = earlier ? current - 1 : current + 1
         guard since.options.indices.contains(next) else { return true }
         step.selected = next
