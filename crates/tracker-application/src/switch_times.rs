@@ -177,13 +177,10 @@ fn clock_time(
     let (hour, minute) = match text.split_once([':', '.']) {
         Some((hour, minute)) => (number(hour, 1..=2), number(minute, 2..=2)),
         None if text.len() <= 2 => (number(text, 1..=2), Some(0)),
-        None => {
-            let split = text.len().saturating_sub(2);
-            match (text.get(..split), text.get(split..)) {
-                (Some(hour), Some(minute)) => (number(hour, 1..=2), number(minute, 2..=2)),
-                _ => (None, None),
-            }
-        }
+        None => match text.split_at_checked(text.len() - 2) {
+            Some((hour, minute)) => (number(hour, 1..=2), number(minute, 2..=2)),
+            None => (None, None),
+        },
     };
     let time = hour
         .zip(minute)
@@ -307,22 +304,17 @@ mod tests {
     }
 
     #[test]
-    fn without_a_full_or_half_hour_the_newest_suggestion_is_preselected() {
-        let result = suggest("2026-11-18T15:31:00Z", SwitchTimeInterval::Five);
-        assert_eq!(
-            result.times,
-            times(&["2026-11-18T15:35:00Z", "2026-11-18T15:40:00Z"])
-        );
-        assert_eq!(result.preselected, Some(1));
-    }
-
-    #[test]
-    fn five_minute_marks_stand_in_when_no_mark_on_the_interval_fits() {
-        let result = suggest("2026-11-18T15:31:00Z", SwitchTimeInterval::Thirty);
-        assert_eq!(
-            result.times,
-            times(&["2026-11-18T15:35:00Z", "2026-11-18T15:40:00Z"])
-        );
+    fn five_minute_marks_stand_in_and_the_newest_is_preselected_without_a_half_hour() {
+        // Thirty has no mark after 16:31, so its five-minute fallback matches Five.
+        for interval in [SwitchTimeInterval::Five, SwitchTimeInterval::Thirty] {
+            let result = suggest("2026-11-18T15:31:00Z", interval);
+            assert_eq!(
+                result.times,
+                times(&["2026-11-18T15:35:00Z", "2026-11-18T15:40:00Z"]),
+                "{interval:?}"
+            );
+            assert_eq!(result.preselected, Some(1), "{interval:?}");
+        }
     }
 
     #[test]
