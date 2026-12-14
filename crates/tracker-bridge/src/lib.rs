@@ -9,6 +9,7 @@ mod ffi;
 mod inactive;
 mod lifecycle;
 mod reports;
+mod switch_times;
 mod tasks;
 mod tracking;
 mod worklog_days;
@@ -29,6 +30,7 @@ pub use lifecycle::{
     tt_bridge_refresh_resources,
 };
 pub use reports::{tt_bridge_refresh_totals, tt_bridge_report_observation};
+pub use switch_times::tt_bridge_switch_times;
 pub use tasks::{
     tt_bridge_archive_task_with_expected_name_at, tt_bridge_create_task_at,
     tt_bridge_rename_task_with_expected_name_at, tt_bridge_tasks, tt_bridge_unarchive_task_at,
