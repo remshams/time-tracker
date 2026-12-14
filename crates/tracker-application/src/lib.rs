@@ -2,6 +2,7 @@
 
 pub mod calendar_reports;
 pub mod day_overview;
+pub mod switch_times;
 pub mod task_search;
 pub mod timestamps;
 pub mod worklog_correction;

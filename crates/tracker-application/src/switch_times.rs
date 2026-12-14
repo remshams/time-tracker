@@ -1,0 +1,496 @@
+//! The times a backdated switch can happen at (ADR 0057).
+//!
+//! A user who forgot to switch tasks, for example when a meeting started,
+//! switches as of an earlier time: the running worklog stops at that time and
+//! the chosen task starts there, in one switch write. The time must be after
+//! the running worklog's start and not after now; the switch write refuses
+//! other times. Clients only offer this while a worklog runs, because while
+//! nothing runs the time since the last stop may hold another task's worklog,
+//! which a client doesn't see.
+//!
+//! [`suggest_switch_times`] picks the times a client offers, and
+//! [`read_switch_time`] reads a time the user types. Both work in local time,
+//! so a client passes its IANA time zone.
+
+use chrono::{DateTime, LocalResult, NaiveTime, TimeDelta, TimeZone, Timelike, Utc};
+use chrono_tz::Tz;
+
+use crate::timestamps::canonical_timestamp;
+
+/// The most suggestions a client shows.
+pub const SUGGESTION_LIMIT: usize = 5;
+
+/// How far apart suggested switch times are. Suggestions sit on multiples of
+/// it within the local hour, such as :00, :15, :30 and :45.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchTimeInterval {
+    Five,
+    Ten,
+    Fifteen,
+    Thirty,
+}
+
+impl SwitchTimeInterval {
+    /// The interval of `minutes`, or `None` unless it is 5, 10, 15 or 30.
+    pub fn from_minutes(minutes: u32) -> Option<Self> {
+        match minutes {
+            5 => Some(Self::Five),
+            10 => Some(Self::Ten),
+            15 => Some(Self::Fifteen),
+            30 => Some(Self::Thirty),
+            _ => None,
+        }
+    }
+
+    pub fn minutes(self) -> u32 {
+        match self {
+            Self::Five => 5,
+            Self::Ten => 10,
+            Self::Fifteen => 15,
+            Self::Thirty => 30,
+        }
+    }
+}
+
+/// The times a client offers for a backdated switch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SwitchTimeSuggestions {
+    /// Oldest first, so they read like a timeline. Empty when the running
+    /// worklog started after the newest five-minute mark.
+    pub times: Vec<DateTime<Utc>>,
+    /// The index of the suggestion to preselect, or `None` without suggestions.
+    pub preselected: Option<usize>,
+}
+
+/// Why a typed switch time can't be used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchTimeProblem {
+    /// The text is no time this module reads.
+    Unreadable,
+    /// The clocks skipped this time today, for example 02:30 when daylight
+    /// saving time starts at 02:00.
+    Skipped,
+    /// The time is after now.
+    InFuture,
+    /// The time isn't after the running worklog's start.
+    NotAfterStart,
+}
+
+/// The newest marks every `interval` after `running_start`, up to
+/// [`SUGGESTION_LIMIT`] of them and none after `now`, oldest first. When no
+/// mark on `interval` fits, the newest five-minute marks.
+///
+/// The preselected suggestion is the newest full or half hour, because
+/// meetings start there, or else the newest suggestion.
+pub fn suggest_switch_times(
+    running_start: DateTime<Utc>,
+    now: DateTime<Utc>,
+    timezone: Tz,
+    interval: SwitchTimeInterval,
+) -> SwitchTimeSuggestions {
+    let running_start = canonical_timestamp(running_start);
+    let now = canonical_timestamp(now);
+    let mut times = marks(running_start, now, timezone, interval);
+    if times.is_empty() {
+        times = marks(running_start, now, timezone, SwitchTimeInterval::Five);
+    }
+    times.reverse();
+    let preselected = times
+        .iter()
+        .rposition(|time| time.with_timezone(&timezone).minute() % 30 == 0)
+        .or(times.len().checked_sub(1));
+    SwitchTimeSuggestions { times, preselected }
+}
+
+/// Reads a typed switch time and checks it against the running worklog.
+///
+/// Reads `9:45`, `9.45`, `945` and `9` as that local time today, and `-15`
+/// and `15m` as that many minutes before `now`. Surrounding spaces and case
+/// are ignored. A local time that occurs twice, when the clocks go back, is
+/// the later occurrence unless that one is still ahead. Problems come in this
+/// order: unreadable, skipped, in the future, not after the start.
+pub fn read_switch_time(
+    text: &str,
+    running_start: DateTime<Utc>,
+    now: DateTime<Utc>,
+    timezone: Tz,
+) -> Result<DateTime<Utc>, SwitchTimeProblem> {
+    let running_start = canonical_timestamp(running_start);
+    let now = canonical_timestamp(now);
+    let text = text.trim().to_ascii_lowercase();
+    let time = if let Some(minutes) = text.strip_prefix('-').or(text.strip_suffix('m')) {
+        minutes_ago(minutes, now)?
+    } else {
+        clock_time(&text, now, timezone)?
+    };
+    if time > now {
+        Err(SwitchTimeProblem::InFuture)
+    } else if time <= running_start {
+        Err(SwitchTimeProblem::NotAfterStart)
+    } else {
+        Ok(time)
+    }
+}
+
+/// The marks every `interval` in local time, newest first: from the newest one
+/// not after `now`, back to the oldest one after `running_start`.
+fn marks(
+    running_start: DateTime<Utc>,
+    now: DateTime<Utc>,
+    timezone: Tz,
+    interval: SwitchTimeInterval,
+) -> Vec<DateTime<Utc>> {
+    let step = TimeDelta::minutes(i64::from(interval.minutes()));
+    let local = now.with_timezone(&timezone);
+    let past_mark = TimeDelta::minutes(i64::from(local.minute() % interval.minutes()))
+        + TimeDelta::seconds(i64::from(local.second()))
+        + TimeDelta::nanoseconds(i64::from(local.nanosecond()));
+    let mut found = Vec::new();
+    let mut mark = now.checked_sub_signed(past_mark);
+    while let Some(time) = mark.filter(|time| *time > running_start) {
+        if found.len() == SUGGESTION_LIMIT {
+            break;
+        }
+        found.push(time);
+        mark = time.checked_sub_signed(step);
+    }
+    found
+}
+
+/// `-15` or `15m` without the sign or the unit: a positive number of minutes.
+fn minutes_ago(digits: &str, now: DateTime<Utc>) -> Result<DateTime<Utc>, SwitchTimeProblem> {
+    let minutes = number(digits, 1..=6)
+        .filter(|minutes| *minutes > 0)
+        .ok_or(SwitchTimeProblem::Unreadable)?;
+    Ok(now - TimeDelta::minutes(i64::from(minutes)))
+}
+
+/// `9:45`, `9.45`, `945` or `9`, as that local time on today's date.
+fn clock_time(
+    text: &str,
+    now: DateTime<Utc>,
+    timezone: Tz,
+) -> Result<DateTime<Utc>, SwitchTimeProblem> {
+    let (hour, minute) = match text.split_once([':', '.']) {
+        Some((hour, minute)) => (number(hour, 1..=2), number(minute, 2..=2)),
+        None if text.len() <= 2 => (number(text, 1..=2), Some(0)),
+        None => {
+            let split = text.len().saturating_sub(2);
+            match (text.get(..split), text.get(split..)) {
+                (Some(hour), Some(minute)) => (number(hour, 1..=2), number(minute, 2..=2)),
+                _ => (None, None),
+            }
+        }
+    };
+    let time = hour
+        .zip(minute)
+        .and_then(|(hour, minute)| NaiveTime::from_hms_opt(hour, minute, 0))
+        .ok_or(SwitchTimeProblem::Unreadable)?;
+    let today = now.with_timezone(&timezone).date_naive();
+    match timezone.from_local_datetime(&today.and_time(time)) {
+        LocalResult::Single(at) => Ok(at.with_timezone(&Utc)),
+        LocalResult::Ambiguous(first, second) => {
+            let second = second.with_timezone(&Utc);
+            Ok(if second <= now {
+                second
+            } else {
+                first.with_timezone(&Utc)
+            })
+        }
+        LocalResult::None => Err(SwitchTimeProblem::Skipped),
+    }
+}
+
+/// Reads ASCII digits whose count lies in `digits`.
+fn number(text: &str, digits: std::ops::RangeInclusive<usize>) -> Option<u32> {
+    if !digits.contains(&text.len()) || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono_tz::Europe::Berlin;
+
+    use super::*;
+
+    fn at(text: &str) -> DateTime<Utc> {
+        text.parse().unwrap()
+    }
+
+    fn times(texts: &[&str]) -> Vec<DateTime<Utc>> {
+        texts.iter().map(|text| at(text)).collect()
+    }
+
+    // 16:42:30 in Berlin.
+    const NOW: &str = "2026-11-18T15:42:30.5Z";
+
+    fn suggest(start: &str, interval: SwitchTimeInterval) -> SwitchTimeSuggestions {
+        suggest_switch_times(at(start), at(NOW), Berlin, interval)
+    }
+
+    fn read(text: &str) -> Result<DateTime<Utc>, SwitchTimeProblem> {
+        // The running worklog started at 09:00 in Berlin.
+        read_switch_time(text, at("2026-11-18T08:00:00Z"), at(NOW), Berlin)
+    }
+
+    #[test]
+    fn the_interval_accepts_only_its_four_lengths() {
+        for minutes in [5, 10, 15, 30] {
+            assert_eq!(
+                SwitchTimeInterval::from_minutes(minutes).map(SwitchTimeInterval::minutes),
+                Some(minutes)
+            );
+        }
+        for minutes in [0, 1, 20, 45, 60] {
+            assert_eq!(SwitchTimeInterval::from_minutes(minutes), None, "{minutes}");
+        }
+    }
+
+    #[test]
+    fn suggestions_are_the_newest_local_marks_oldest_first() {
+        let result = suggest("2026-11-18T08:00:00Z", SwitchTimeInterval::Fifteen);
+        assert_eq!(
+            result.times,
+            times(&[
+                "2026-11-18T14:30:00Z",
+                "2026-11-18T14:45:00Z",
+                "2026-11-18T15:00:00Z",
+                "2026-11-18T15:15:00Z",
+                "2026-11-18T15:30:00Z",
+            ])
+        );
+        assert_eq!(result.preselected, Some(4), "16:30 is the newest half hour");
+    }
+
+    #[test]
+    fn each_interval_sits_on_its_own_marks() {
+        for (interval, expected) in [
+            (
+                SwitchTimeInterval::Five,
+                ["15:20", "15:25", "15:30", "15:35", "15:40"],
+            ),
+            (
+                SwitchTimeInterval::Ten,
+                ["15:00", "15:10", "15:20", "15:30", "15:40"],
+            ),
+            (
+                SwitchTimeInterval::Thirty,
+                ["13:30", "14:00", "14:30", "15:00", "15:30"],
+            ),
+        ] {
+            let expected: Vec<_> = expected
+                .iter()
+                .map(|time| at(&format!("2026-11-18T{time}:00Z")))
+                .collect();
+            assert_eq!(
+                suggest("2026-11-18T08:00:00Z", interval).times,
+                expected,
+                "{interval:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn suggestions_stay_after_the_running_start() {
+        let result = suggest("2026-11-18T15:00:00Z", SwitchTimeInterval::Fifteen);
+        assert_eq!(
+            result.times,
+            times(&["2026-11-18T15:15:00Z", "2026-11-18T15:30:00Z"]),
+            "16:00 is the start itself, so it isn't after it"
+        );
+        assert_eq!(result.preselected, Some(1));
+    }
+
+    #[test]
+    fn without_a_full_or_half_hour_the_newest_suggestion_is_preselected() {
+        let result = suggest("2026-11-18T15:31:00Z", SwitchTimeInterval::Five);
+        assert_eq!(
+            result.times,
+            times(&["2026-11-18T15:35:00Z", "2026-11-18T15:40:00Z"])
+        );
+        assert_eq!(result.preselected, Some(1));
+    }
+
+    #[test]
+    fn five_minute_marks_stand_in_when_no_mark_on_the_interval_fits() {
+        let result = suggest("2026-11-18T15:31:00Z", SwitchTimeInterval::Thirty);
+        assert_eq!(
+            result.times,
+            times(&["2026-11-18T15:35:00Z", "2026-11-18T15:40:00Z"])
+        );
+    }
+
+    #[test]
+    fn a_worklog_younger_than_the_newest_five_minute_mark_has_no_suggestions() {
+        assert_eq!(
+            suggest("2026-11-18T15:40:00Z", SwitchTimeInterval::Fifteen),
+            SwitchTimeSuggestions {
+                times: Vec::new(),
+                preselected: None,
+            }
+        );
+    }
+
+    #[test]
+    fn a_mark_at_now_itself_is_suggested() {
+        let result = suggest_switch_times(
+            at("2026-11-18T15:20:00Z"),
+            at("2026-11-18T15:30:00Z"),
+            Berlin,
+            SwitchTimeInterval::Fifteen,
+        );
+        assert_eq!(result.times, times(&["2026-11-18T15:30:00Z"]));
+    }
+
+    #[test]
+    fn the_full_or_half_hour_may_sit_before_newer_suggestions() {
+        let result = suggest("2026-11-18T08:00:00Z", SwitchTimeInterval::Ten);
+        assert_eq!(result.preselected, Some(3), "16:30 comes before 16:40");
+    }
+
+    #[test]
+    fn marks_follow_the_local_hour_in_a_zone_with_a_quarter_hour_offset() {
+        // Nepal is 5:45 ahead of UTC, so it is 21:27 there, and local 21:00 is 15:15Z.
+        let result = suggest_switch_times(
+            at("2026-11-18T14:00:00Z"),
+            at(NOW),
+            chrono_tz::Asia::Kathmandu,
+            SwitchTimeInterval::Fifteen,
+        );
+        assert_eq!(
+            result.times,
+            times(&[
+                "2026-11-18T14:30:00Z",
+                "2026-11-18T14:45:00Z",
+                "2026-11-18T15:00:00Z",
+                "2026-11-18T15:15:00Z",
+                "2026-11-18T15:30:00Z",
+            ])
+        );
+        assert_eq!(result.preselected, Some(3), "21:00 local is a full hour");
+    }
+
+    #[test]
+    fn suggestions_cross_the_hour_when_the_clocks_go_back() {
+        // Berlin moved its clocks from 03:00 back to 02:00 on 25 October 2026 at 01:00Z.
+        let result = suggest_switch_times(
+            at("2026-10-24T22:00:00Z"),
+            at("2026-10-25T01:20:00Z"),
+            Berlin,
+            SwitchTimeInterval::Thirty,
+        );
+        assert_eq!(
+            result.times,
+            times(&[
+                "2026-10-24T23:00:00Z",
+                "2026-10-24T23:30:00Z",
+                "2026-10-25T00:00:00Z",
+                "2026-10-25T00:30:00Z",
+                "2026-10-25T01:00:00Z",
+            ])
+        );
+    }
+
+    #[test]
+    fn typed_clock_times_are_today_in_the_time_zone() {
+        for text in ["9:45", " 09:45 ", "9.45", "945", "0945"] {
+            assert_eq!(read(text), Ok(at("2026-11-18T08:45:00Z")), "{text:?}");
+        }
+        for text in ["16", "16:00", "1600"] {
+            assert_eq!(read(text), Ok(at("2026-11-18T15:00:00Z")), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn typed_minutes_count_back_from_now() {
+        for text in ["-15", "15m", " 15M "] {
+            assert_eq!(read(text), Ok(at("2026-11-18T15:27:30.5Z")), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn unreadable_text_is_a_problem() {
+        for text in [
+            "", "soon", "-0", "0m", "-", "m", "-+5", "--5", "-1234567", "9:5", "9:456", "123:00",
+            "24", "24:00", "9:60", "12345", "+945", "9h", "9:45pm", "٩:٤٥",
+        ] {
+            assert_eq!(read(text), Err(SwitchTimeProblem::Unreadable), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_time_after_now_is_still_ahead() {
+        assert_eq!(read("16:43"), Err(SwitchTimeProblem::InFuture));
+        assert_eq!(read("23"), Err(SwitchTimeProblem::InFuture));
+        assert_eq!(
+            read("16:42"),
+            Ok(at("2026-11-18T15:42:00Z")),
+            "the current minute has begun"
+        );
+    }
+
+    #[test]
+    fn a_time_not_after_the_running_start_is_refused() {
+        assert_eq!(read("9:00"), Err(SwitchTimeProblem::NotAfterStart));
+        assert_eq!(read("8"), Err(SwitchTimeProblem::NotAfterStart));
+        assert_eq!(read("-1000"), Err(SwitchTimeProblem::NotAfterStart));
+        assert_eq!(read("9:01"), Ok(at("2026-11-18T08:01:00Z")));
+    }
+
+    #[test]
+    fn the_checks_compare_canonical_instants() {
+        let start = at("2026-11-18T08:00:00.0000009Z");
+        assert_eq!(
+            read_switch_time("9:00", start, at(NOW), Berlin),
+            Err(SwitchTimeProblem::NotAfterStart),
+            "the start loses its sub-microsecond digits, as stored"
+        );
+        let now = at("2026-11-18T15:42:00.0000009Z");
+        assert_eq!(
+            read_switch_time("16:42", at("2026-11-18T08:00:00Z"), now, Berlin),
+            Ok(at("2026-11-18T15:42:00Z"))
+        );
+        assert_eq!(
+            read_switch_time("-1", at("2026-11-18T08:00:00Z"), now, Berlin),
+            Ok(at("2026-11-18T15:41:00Z")),
+            "minutes count back from the canonical now"
+        );
+        let suggestions = suggest_switch_times(
+            at("2026-11-18T15:29:59.9999999Z"),
+            at("2026-11-18T15:30:00.0000009Z"),
+            Berlin,
+            SwitchTimeInterval::Fifteen,
+        );
+        assert_eq!(suggestions.times, times(&["2026-11-18T15:30:00Z"]));
+    }
+
+    #[test]
+    fn a_time_the_clocks_skip_is_a_problem() {
+        // Berlin moved its clocks from 02:00 to 03:00 on 29 March 2026.
+        assert_eq!(
+            read_switch_time(
+                "2:30",
+                at("2026-03-28T20:00:00Z"),
+                at("2026-03-29T05:00:00Z"),
+                Berlin
+            ),
+            Err(SwitchTimeProblem::Skipped)
+        );
+    }
+
+    #[test]
+    fn a_repeated_time_is_the_later_occurrence_unless_that_is_still_ahead() {
+        // Berlin repeated 02:00 to 03:00 local on 25 October 2026: at 00:00Z to 01:00Z and at 01:00Z to 02:00Z.
+        let start = at("2026-10-24T20:00:00Z");
+        assert_eq!(
+            read_switch_time("2:30", start, at("2026-10-25T05:00:00Z"), Berlin),
+            Ok(at("2026-10-25T01:30:00Z"))
+        );
+        assert_eq!(
+            read_switch_time("2:30", start, at("2026-10-25T01:10:00Z"), Berlin),
+            Ok(at("2026-10-25T00:30:00Z"))
+        );
+    }
+}
