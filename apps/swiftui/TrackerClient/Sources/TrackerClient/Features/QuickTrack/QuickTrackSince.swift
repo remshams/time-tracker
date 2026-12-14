@@ -4,6 +4,8 @@ import Foundation
 /// task opens it while a worklog runs, Return switches as of the chosen time.
 struct QuickTrackSinceStep: Equatable, Sendable {
     let taskID: String
+    /// The worklog that ran when the step opened. The step shows only while it still runs.
+    let runningWorklogID: String
     /// The highlighted suggestion, used while `typed` is blank. `nil` highlights the core's preselected one.
     var selected: Date?
     /// The time typed into the search field.
