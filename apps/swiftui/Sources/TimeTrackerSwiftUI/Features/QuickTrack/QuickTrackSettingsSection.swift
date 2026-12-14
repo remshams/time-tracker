@@ -14,8 +14,8 @@ struct QuickTrackSettingsSection: View {
                     set: { quickTrack.setSwitchTimeInterval($0) }
                 )
             ) {
-                ForEach(SwitchTimeInterval.allCases) { step in
-                    Text(step.title).tag(step)
+                ForEach(SwitchTimeInterval.allCases) { interval in
+                    Text(interval.title).tag(interval)
                 }
             }
             .accessibilityIdentifier("settings.switch-time-interval")

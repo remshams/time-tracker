@@ -52,7 +52,7 @@ struct QuickTrackSinceSection: View {
             }
         }
         // A typed time replaces the suggestions; they stay as a reference and a click still picks one.
-        .opacity(since.typed.isEmpty ? Emphasis.full : Emphasis.disabled)
+        .opacity(since.selected != nil ? Emphasis.full : Emphasis.disabled)
     }
 }
 
