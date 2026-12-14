@@ -455,13 +455,16 @@ extension TrackingStore {
 /// Answers the worklog rules with canned JSON in the Rust core's format and records each request.
 ///
 /// The rules themselves are tested in Rust, so these answers only exercise how the package sends requests and shows
-/// answers. Without a set answer, the days are empty and the correction preview accepts the draft as sent.
+/// answers. Without a set answer, the days are empty, the correction preview accepts the draft as sent and there are no
+/// switch times.
 @MainActor
 final class FakeWorklogRules: WorklogRules {
     var daysAnswer = #"{"data":{"days":[],"axis":{"startHour":9,"endHour":17}}}"#
     var previewAnswer: (@MainActor (WorklogCorrectionPreviewRequest) -> String)?
     private(set) var dayRequests: [WorklogDaysRequest] = []
     private(set) var previewRequests: [WorklogCorrectionPreviewRequest] = []
+    var switchTimesAnswer: (@MainActor (SwitchTimesRequest) -> String)?
+    private(set) var switchTimesRequests: [SwitchTimesRequest] = []
 
     func worklogDays(_ request: String) -> String {
         guard let decoded = try? JSONDecoder().decode(WorklogDaysRequest.self, from: Data(request.utf8)) else {
@@ -484,6 +487,16 @@ final class FakeWorklogRules: WorklogRules {
             durationSeconds: end.flatMap(parseTimestamp).map { Int($0.timeIntervalSince(parseTimestamp(start)!)) },
             problem: nil, message: nil)
         return Self.answer(preview)
+    }
+
+    func switchTimes(_ request: String) -> String {
+        guard let decoded = try? JSONDecoder().decode(SwitchTimesRequest.self, from: Data(request.utf8)) else {
+            return Self.unreadable
+        }
+        switchTimesRequests.append(decoded)
+        if let switchTimesAnswer { return switchTimesAnswer(decoded) }
+        return Self.answer(
+            SwitchTimes(suggestions: [], preselected: nil, typedAt: nil, problem: nil, message: nil))
     }
 
     /// `value` as the bridge's `{"data": ...}` answer.
@@ -526,7 +539,8 @@ final class Fixture {
         saved: ConnectionSettings? = nil, pauseOnScreenLock: Bool = false,
         reports: Bool = false, calendar: Calendar = .autoupdatingCurrent,
         lastTrackedTasks: (any LastTrackedTaskRepository)? = nil,
-        taskOrder: (any TaskOrderRepository)? = nil
+        taskOrder: (any TaskOrderRepository)? = nil,
+        switchTimeInterval: (any SwitchTimeIntervalRepository)? = nil
     ) {
         reportsEnabled = reports
         let settings = MemorySettings(saved)
@@ -536,6 +550,7 @@ final class Fixture {
         features = TrackerFeatures(
             client: client, rules: rules, clock: clock, scheduler: scheduler, settings: settings,
             trackingPreferences: preferences, lastTrackedTasks: lastTrackedTasks, taskOrder: taskOrder,
+            switchTimeInterval: switchTimeInterval,
             reports: reports ? client : nil, calendar: calendar)
     }
 

@@ -138,6 +138,18 @@ nonisolated public enum TaskOrder: String, CaseIterable, Identifiable, Sendable 
     }
 }
 
+/// How far apart Quick Track's suggested switch times are, in minutes. Settings changes it.
+nonisolated public enum SwitchTimeInterval: Int, CaseIterable, Identifiable, Sendable {
+    case five = 5
+    case ten = 10
+    case fifteen = 15
+    case thirty = 30
+
+    public var id: Self { self }
+
+    public var title: String { "Every \(rawValue) minutes" }
+}
+
 nonisolated public enum ConnectionMode: String, CaseIterable, Codable, Identifiable, Sendable {
     case local
     case server
