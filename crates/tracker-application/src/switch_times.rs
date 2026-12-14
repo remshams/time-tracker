@@ -18,7 +18,7 @@ use chrono_tz::Tz;
 use crate::timestamps::canonical_timestamp;
 
 /// The most suggestions a client shows.
-pub const SUGGESTION_LIMIT: usize = 5;
+const SUGGESTION_LIMIT: usize = 5;
 
 /// The interval whose marks stand in when no mark on the chosen interval fits.
 pub const FALLBACK_INTERVAL: SwitchTimeInterval = SwitchTimeInterval::Five;
