@@ -18,25 +18,26 @@ final class SwitchTimeRuleTests: XCTestCase {
         SwitchTimeRule(calendar: utc, now: now, runningStart: runningStart)
     }
 
-    func testSuggestsQuarterHoursAfterTheRunningStartNewestFirst() {
+    func testSuggestsQuarterHoursAfterTheRunningStartOldestFirst() {
         let rule = rule(now: time(10, 12, 40), runningStart: time(9, 20))
-        XCTAssertEqual(rule.suggestions(), [time(10, 0), time(9, 45), time(9, 30)])
+        XCTAssertEqual(rule.suggestions(), [time(9, 30), time(9, 45), time(10, 0)])
     }
 
     func testSuggestionsStopAtTheLimit() {
         let rule = rule(now: time(12, 0), runningStart: time(8, 0))
-        XCTAssertEqual(rule.suggestions(), [time(12, 0), time(11, 45), time(11, 30), time(11, 15), time(11, 0)])
+        XCTAssertEqual(rule.suggestions(), [time(11, 0), time(11, 15), time(11, 30), time(11, 45), time(12, 0)])
     }
 
     func testFallsBackToFiveMinuteMarksWhenNoQuarterHourFits() {
         let rule = rule(now: time(10, 14), runningStart: time(10, 2))
-        XCTAssertEqual(rule.suggestions(), [time(10, 10), time(10, 5)])
+        XCTAssertEqual(rule.suggestions(), [time(10, 5), time(10, 10)])
     }
 
     func testPrefersTheNewestFullOrHalfHour() {
         let rule = rule(now: time(10, 50), runningStart: time(9, 0))
-        XCTAssertEqual(rule.preferredIndex(in: [time(10, 45), time(10, 30), time(10, 15)]), 1)
-        XCTAssertEqual(rule.preferredIndex(in: [time(10, 45), time(10, 15)]), 0)
+        XCTAssertEqual(rule.preferredIndex(in: [time(10, 15), time(10, 30), time(10, 45)]), 1)
+        XCTAssertEqual(rule.preferredIndex(in: [time(10, 15), time(10, 45)]), 1)
+        XCTAssertEqual(rule.preferredIndex(in: [time(10, 0), time(10, 30), time(10, 45)]), 1)
         XCTAssertNil(rule.preferredIndex(in: []))
     }
 
@@ -117,9 +118,9 @@ final class QuickTrackSinceTests: XCTestCase {
         XCTAssertFalse(store.beginSince(), "The step already shows.")
         let since = try XCTUnwrap(store.content.since)
         XCTAssertEqual(since.task, secondTask)
-        XCTAssertEqual(since.options.map(\.time), ["00:00", "23:45", "23:30", "23:15", "23:00"])
-        XCTAssertEqual(since.options.map(\.ago), ["0m ago", "15m ago", "30m ago", "45m ago", "60m ago"])
-        XCTAssertEqual(since.selected, 0)
+        XCTAssertEqual(since.options.map(\.time), ["23:00", "23:15", "23:30", "23:45", "00:00"])
+        XCTAssertEqual(since.options.map(\.ago), ["60m ago", "45m ago", "30m ago", "15m ago", "0m ago"])
+        XCTAssertEqual(since.selected, 4)
         XCTAssertNil(since.problem)
         XCTAssertEqual(since.stopped?.name, firstTask.name)
         XCTAssertEqual(since.stopped?.span, "22:50–00:00")
@@ -139,12 +140,12 @@ final class QuickTrackSinceTests: XCTestCase {
         let store = fixture.features.quickTrack
         store.beginSince()
         XCTAssertTrue(store.moveSince(earlier: false))
-        XCTAssertEqual(store.content.since?.selected, 0)
+        XCTAssertEqual(store.content.since?.selected, 4)
         XCTAssertTrue(store.moveSince(earlier: true))
         XCTAssertTrue(store.moveSince(earlier: true))
         XCTAssertEqual(store.content.since?.chosen, time(23, 30).addingTimeInterval(-86400))
         for _ in 0..<5 { store.moveSince(earlier: true) }
-        XCTAssertEqual(store.content.since?.selected, 4)
+        XCTAssertEqual(store.content.since?.selected, 0)
         store.moveHighlight(down: false)
         XCTAssertEqual(store.content.highlight, .task(secondTask.id), "Up and down don't act in the step.")
     }

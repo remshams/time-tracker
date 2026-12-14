@@ -20,16 +20,17 @@ struct SwitchTimeRule {
     let runningStart: Date
     var limit = 5
 
-    /// Quarter hours between the running worklog's start and now, newest first. When none fits, five-minute marks.
+    /// The newest quarter hours between the running worklog's start and now, oldest first, so they read like a
+    /// timeline. When none fits, five-minute marks.
     func suggestions() -> [Date] {
         let quarters = marks(every: 15)
-        return quarters.isEmpty ? marks(every: 5) : quarters
+        return (quarters.isEmpty ? marks(every: 5) : quarters).reversed()
     }
 
     /// The suggestion to preselect: the newest full or half hour, because meetings start there, or the newest one.
     func preferredIndex(in suggestions: [Date]) -> Int? {
         guard !suggestions.isEmpty else { return nil }
-        return suggestions.firstIndex { calendar.component(.minute, from: $0) % 30 == 0 } ?? 0
+        return suggestions.lastIndex { calendar.component(.minute, from: $0) % 30 == 0 } ?? suggestions.count - 1
     }
 
     /// Reads a typed time: `9:45`, `945`, `9.45` or `9` for today, or `-15` and `15m` for minutes ago.
