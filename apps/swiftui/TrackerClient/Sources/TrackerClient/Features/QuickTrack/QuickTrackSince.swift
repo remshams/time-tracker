@@ -76,7 +76,6 @@ public struct QuickTrackSinceContent: Equatable, Sendable {
     public let options: [QuickTrackSinceOption]
     /// The highlighted suggestion, or `nil` while a typed time replaces the suggestions.
     public let selected: Int?
-    public let typed: String
     /// The time Return switches at, or `nil` when there's none.
     public let chosen: Date?
     /// Why there's no time to switch at.
@@ -104,7 +103,6 @@ public struct QuickTrackSinceContent: Equatable, Sendable {
         self.task = task
         runningTaskID = active.taskId
         runningName = inputs.runningTaskName
-        typed = step.typed
         let answer: SwitchTimes
         switch times {
         case .success(let value): answer = value

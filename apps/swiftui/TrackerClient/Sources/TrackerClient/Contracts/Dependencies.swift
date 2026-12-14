@@ -72,7 +72,7 @@ public protocol TaskOrderRepository {
 
 public protocol SwitchTimeIntervalRepository {
     func load() -> SwitchTimeInterval
-    func save(_ step: SwitchTimeInterval)
+    func save(_ interval: SwitchTimeInterval)
 }
 
 public protocol LastTrackedTaskRepository {

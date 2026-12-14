@@ -61,7 +61,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         self.sources = sources
         self.taskCopying = taskCopying
         self.switchTimeIntervalRepository = switchTimeIntervalRepository
-        switchTimeInterval = switchTimeIntervalRepository?.load() ?? .fifteen
+        switchTimeInterval = switchTimeIntervalRepository?.load() ?? .standard
         self.tracking = tracking
         self.reloadAfterWrite = reloadAfterWrite
     }
