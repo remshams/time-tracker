@@ -583,6 +583,13 @@ private struct QuickTrackScenario {
     let active: WorklogItem?
     var query = ""
     var moves: [Bool] = []
+    /// Whether Tab opens the since step after the moves, and the time typed into it.
+    var since = false
+    var typed = ""
+    var earlier = 0
+    var interval = SwitchTimeInterval.fifteen
+    /// Renders the Quick Track section of Settings instead of the dialog.
+    var settings = false
 }
 
 private let quickTrackScenarios: [QuickTrackScenario] = [
@@ -591,6 +598,13 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-search", active: fixtureActive, query: "re"),
     QuickTrackScenario(name: "quick-track-idle", active: nil, moves: [true, true]),
     QuickTrackScenario(name: "quick-track-create", active: nil, query: "Quarterly planning"),
+    QuickTrackScenario(name: "quick-track-since", active: fixtureActive, query: "review", since: true),
+    QuickTrackScenario(name: "quick-track-settings", active: fixtureActive, interval: .ten, settings: true),
+    QuickTrackScenario(name: "quick-track-since-interval-10", active: fixtureActive, query: "review", since: true, interval: .ten),
+    QuickTrackScenario(name: "quick-track-since-earlier", active: fixtureActive, query: "review", since: true, earlier: 2),
+    QuickTrackScenario(name: "quick-track-since-typed", active: fixtureActive, query: "review", since: true, typed: "-20"),
+    QuickTrackScenario(name: "quick-track-since-problem", active: fixtureActive, query: "review", since: true, typed: "-90"),
+    QuickTrackScenario(name: "quick-track-since-typed-time", active: fixtureActive, query: "review", since: true, typed: "16:05"),
 ]
 
 /// Renders the Quick Track dialog in a borderless offscreen window over a plain backdrop, which stands in for the
@@ -609,7 +623,21 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
     if !scenario.query.isEmpty { features.quickTrack.setQuery(scenario.query) }
     spinRunLoop(0.3)
     for down in scenario.moves { features.quickTrack.moveHighlight(down: down) }
-    let root = QuickTrackView(store: features.quickTrack)
+    features.quickTrack.setSwitchTimeInterval(scenario.interval)
+    if scenario.since {
+        features.quickTrack.beginSince()
+        for _ in 0..<scenario.earlier { features.quickTrack.moveSince(earlier: true) }
+        if !scenario.typed.isEmpty { features.quickTrack.setFieldText(scenario.typed) }
+    }
+    let dialog: AnyView =
+        scenario.settings
+        ? AnyView(
+            Form { QuickTrackSettingsSection() }
+                .formStyle(.grouped)
+                .frame(width: 540)
+                .environment(features.quickTrack))
+        : AnyView(QuickTrackView(store: features.quickTrack))
+    let root = dialog
         .padding(Spacing.xxLarge)
         .background(Color(nsColor: .windowBackgroundColor))
     let hosting = NSHostingView(rootView: root)
