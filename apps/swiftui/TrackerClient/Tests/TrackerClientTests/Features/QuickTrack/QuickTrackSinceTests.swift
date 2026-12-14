@@ -14,13 +14,13 @@ private func date(_ text: String) -> Date { parseTimestamp(text)! }
 /// The core's answer: `suggestions` as `at` and minutes ago, oldest first.
 @MainActor
 private func answer(
-    _ suggestions: [(String, Int)], preselected: Int? = nil, typedAt: String? = nil, problem: String? = nil,
+    _ suggestions: [(String, Int)], preselected: Int? = nil, typedAt: String? = nil,
     message: String? = nil
 ) -> String {
     FakeWorklogRules.answer(
         SwitchTimes(
             suggestions: suggestions.map { SwitchTimes.Suggestion(at: $0.0, minutesAgo: $0.1) },
-            preselected: preselected, typedAt: typedAt, problem: problem, message: message))
+            preselected: preselected, typedAt: typedAt, message: message))
 }
 
 /// Quarter hours from 23:00 to the fake clock's midnight, with midnight preselected, as the core suggests them for a
@@ -48,7 +48,7 @@ final class QuickTrackSinceTests: XCTestCase {
             case "-20": answer(quarterHours, preselected: 4, typedAt: "2024-12-31T23:40:00.000000Z")
             default:
                 answer(
-                    quarterHours, preselected: 4, problem: "notAfterStart",
+                    quarterHours, preselected: 4,
                     message: "First task started at 22:50. Pick a later time.")
             }
         }
@@ -224,7 +224,7 @@ final class QuickTrackSinceTests: XCTestCase {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
         fixture.rules.switchTimesAnswer = { _ in
-            answer([], problem: "noSuggestions", message: "First task started less than 5 minutes ago.")
+            answer([], message: "First task started less than 5 minutes ago.")
         }
         let store = fixture.features.quickTrack
         store.beginSince()
