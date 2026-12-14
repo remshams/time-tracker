@@ -3,8 +3,8 @@
 //! A user who forgot to switch tasks, for example when a meeting started,
 //! switches as of an earlier time: the running worklog stops at that time and
 //! the chosen task starts there, in one switch write. The time must be after
-//! the running worklog's start and not after now; the switch write refuses
-//! other times. Clients only offer this while a worklog runs, because while
+//! the running worklog's start, which the switch write also checks, and not
+//! after now, which only these rules check. Clients only offer this while a worklog runs, because while
 //! nothing runs the time since the last stop may hold another task's worklog,
 //! which a client doesn't see.
 //!
