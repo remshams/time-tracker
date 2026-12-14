@@ -339,20 +339,69 @@ final class QuickTrackSinceTests: XCTestCase {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
         let store = fixture.features.quickTrack
+        var rejected = 0
+        store.onReject = { rejected += 1 }
         store.setQuery("sec")
         // A row of the previous query is highlighted while the new search runs.
-        store.highlight(.task(secondTask.id))
-        XCTAssertEqual(store.content.highlight, .task(secondTask.id))
-        XCTAssertFalse(store.beginSince(), "The rows still belong to the previous query.")
-        XCTAssertTrue(store.beginSince(taskID: secondTask.id), "A clicked row is on screen.")
-        store.cancel()
+        store.highlight(.task(firstTask.id))
+        XCTAssertTrue(store.beginSince(), "Tab waits instead of beeping.")
+        XCTAssertNil(store.content.since, "The rows still belong to the previous query.")
         let search = try await fixture.client.next()
         try await fixture.update("the search result") {
             search.found([secondTask.id])
         } until: {
             !store.isSearching
         }
-        XCTAssertTrue(store.beginSince())
+        XCTAssertEqual(store.content.since?.task, secondTask)
+        XCTAssertEqual(rejected, 0)
+    }
+
+    @MainActor
+    func testAClickedRowOpensTheStepWhileASearchRuns() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.setQuery("sec")
+        XCTAssertTrue(store.beginSince(taskID: secondTask.id), "A clicked row is on screen.")
+        XCTAssertEqual(store.content.since?.task, secondTask)
+    }
+
+    @MainActor
+    func testTabAfterASearchRejectsAResultThatCantStart() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        var rejected = 0
+        store.onReject = { rejected += 1 }
+        store.setQuery("fir")
+        store.beginSince()
+        let search = try await fixture.client.next()
+        try await fixture.update("the search result") {
+            search.found([firstTask.id])
+        } until: {
+            !store.isSearching
+        }
+        XCTAssertNil(store.content.since)
+        XCTAssertEqual(rejected, 1)
+    }
+
+    @MainActor
+    func testTabDoesNothingAfterAFailedSearch() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        var rejected = 0
+        store.onReject = { rejected += 1 }
+        store.setQuery("sec")
+        store.beginSince()
+        let search = try await fixture.client.next()
+        try await fixture.update("the failed search") {
+            search.fail(BridgeFailure(message: "offline"))
+        } until: {
+            !store.isSearching
+        }
+        XCTAssertNil(store.content.since)
+        XCTAssertEqual(rejected, 0)
     }
 
     @MainActor
