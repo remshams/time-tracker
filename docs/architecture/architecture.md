@@ -34,7 +34,8 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
 - **Backdated switch**: a switch whose operation instant lies in the past,
   for a switch the user forgot. The running worklog stops at that instant and
   the chosen task starts there. The instant must be after the running
-  worklog's start and not after now. Clients offer it only while a worklog
+  worklog's start, which the switch write checks, and not after now, which
+  the switch time rules check. Clients offer it only while a worklog
   runs, with suggested times on a 5, 10, 15 or 30 minute interval and typed
   times such as `9:45` or `-15`. Owner:
   [switch times](../../crates/tracker-application/src/switch_times.rs)
