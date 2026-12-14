@@ -62,10 +62,10 @@ final class UserDefaultsSwitchTimeInterval: SwitchTimeIntervalRepository {
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     func load() -> SwitchTimeInterval {
-        (defaults.object(forKey: key) as? Int).flatMap(SwitchTimeInterval.init(rawValue:)) ?? .fifteen
+        (defaults.object(forKey: key) as? Int).flatMap(SwitchTimeInterval.init(rawValue:)) ?? .standard
     }
 
-    func save(_ step: SwitchTimeInterval) { defaults.set(step.rawValue, forKey: key) }
+    func save(_ interval: SwitchTimeInterval) { defaults.set(interval.rawValue, forKey: key) }
 }
 
 final class UserDefaultsLastTrackedTasks: LastTrackedTaskRepository {
