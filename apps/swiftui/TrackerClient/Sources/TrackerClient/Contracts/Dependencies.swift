@@ -70,6 +70,11 @@ public protocol TaskOrderRepository {
     func save(_ order: TaskOrder)
 }
 
+public protocol SwitchTimeStepRepository {
+    func load() -> SwitchTimeStep
+    func save(_ step: SwitchTimeStep)
+}
+
 public protocol LastTrackedTaskRepository {
     func load(for settings: ConnectionSettings) -> String?
     func save(taskID: String, for settings: ConnectionSettings)

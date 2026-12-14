@@ -66,6 +66,7 @@ public final class TrackerFeatures {
         trackingPreferences: any TrackingPreferencesRepository,
         lastTrackedTasks: (any LastTrackedTaskRepository)? = nil,
         taskOrder: (any TaskOrderRepository)? = nil,
+        switchTimeStep: (any SwitchTimeStepRepository)? = nil,
         reports: (any ReportClient)? = nil, calendar: Calendar = .autoupdatingCurrent
     ) {
         // Ticks while the app shows a running worklog's time. The stores and the sync that use it hold it.
@@ -119,7 +120,7 @@ public final class TrackerFeatures {
             sources: QuickTrackSources(
                 catalog: taskCatalog, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
                 automation: trackingAutomation, availability: trackingAvailability),
-            taskCopying: taskCopying, tracking: tracking,
+            taskCopying: taskCopying, tracking: tracking, switchTimeStepRepository: switchTimeStep,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         quickTrack.setVisible = sync.setQuickTrackVisible(_:)
         taskRename = TaskRenameStore(

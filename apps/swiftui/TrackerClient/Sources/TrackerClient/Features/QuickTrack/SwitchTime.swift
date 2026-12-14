@@ -8,7 +8,7 @@ public enum SwitchTimeProblem: Error, Equatable, Sendable {
     case notAfterStart(Date)
 }
 
-/// The times a backdated switch can happen at: suggested quarter hours and typed times.
+/// The times a backdated switch can happen at: suggested times every `step` minutes and typed times.
 ///
 /// A switch stops the running worklog at the chosen time, so the time must be after that worklog's start and not after
 /// now. Only a running worklog can be switched this way: while nothing runs, the time since the last stop may belong to
@@ -18,13 +18,15 @@ struct SwitchTimeRule {
     let now: Date
     /// The running worklog's start.
     let runningStart: Date
+    /// The minutes between suggestions. They sit on multiples of it within the hour, such as :00, :15, :30 and :45.
+    var step = SwitchTimeStep.fifteen
     var limit = 5
 
-    /// The newest quarter hours between the running worklog's start and now, oldest first, so they read like a
-    /// timeline. When none fits, five-minute marks.
+    /// The newest marks every `step` minutes between the running worklog's start and now, oldest first, so they read
+    /// like a timeline. When none fits, five-minute marks.
     func suggestions() -> [Date] {
-        let quarters = marks(every: 15)
-        return (quarters.isEmpty ? marks(every: 5) : quarters).reversed()
+        let found = marks(every: step.rawValue)
+        return (found.isEmpty ? marks(every: SwitchTimeStep.five.rawValue) : found).reversed()
     }
 
     /// The suggestion to preselect: the newest full or half hour, because meetings start there, or the newest one.

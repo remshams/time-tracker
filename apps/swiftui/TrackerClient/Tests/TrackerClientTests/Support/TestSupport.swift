@@ -526,7 +526,8 @@ final class Fixture {
         saved: ConnectionSettings? = nil, pauseOnScreenLock: Bool = false,
         reports: Bool = false, calendar: Calendar = .autoupdatingCurrent,
         lastTrackedTasks: (any LastTrackedTaskRepository)? = nil,
-        taskOrder: (any TaskOrderRepository)? = nil
+        taskOrder: (any TaskOrderRepository)? = nil,
+        switchTimeStep: (any SwitchTimeStepRepository)? = nil
     ) {
         reportsEnabled = reports
         let settings = MemorySettings(saved)
@@ -536,6 +537,7 @@ final class Fixture {
         features = TrackerFeatures(
             client: client, rules: rules, clock: clock, scheduler: scheduler, settings: settings,
             trackingPreferences: preferences, lastTrackedTasks: lastTrackedTasks, taskOrder: taskOrder,
+            switchTimeStep: switchTimeStep,
             reports: reports ? client : nil, calendar: calendar)
     }
 

@@ -54,13 +54,16 @@ public struct QuickTrackSinceContent: Equatable, Sendable {
     public let started: QuickTrackSinceSegment?
 
     @MainActor
-    init?(_ step: QuickTrackSinceStep?, inputs: QuickTrackInputs, now: Date, calendar: Calendar) {
+    init?(
+        _ step: QuickTrackSinceStep?, inputs: QuickTrackInputs, now: Date, calendar: Calendar,
+        every interval: SwitchTimeStep = .fifteen
+    ) {
         guard let step, let task = inputs.tasks.first(where: { $0.id == step.taskID }), let active = inputs.active,
             let runningStart = parseTimestamp(active.start)
         else { return nil }
         runningTaskID = active.taskId
         runningName = inputs.runningTaskName
-        let rule = SwitchTimeRule(calendar: calendar, now: now, runningStart: runningStart)
+        let rule = SwitchTimeRule(calendar: calendar, now: now, runningStart: runningStart, step: interval)
         self.task = task
         let options = rule.suggestions().map { date in
             QuickTrackSinceOption(

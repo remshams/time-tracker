@@ -15,6 +15,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
     private(set) var highlight: QuickTrackHighlight?
     /// The step that picks when the chosen task started, or `nil` while the task list shows.
     private(set) var sinceStep: QuickTrackSinceStep?
+    /// How far apart the since step's suggested times are. Settings changes it.
+    public private(set) var switchTimeStep: SwitchTimeStep
     private(set) var searchError: String?
     private(set) var createError: String?
     /// Whether a create request from the "Create and start" row is running.
@@ -37,12 +39,14 @@ public final class QuickTrackStore: ChangeGuardedStore {
     private let calendar: Calendar
     private let sources: QuickTrackSources
     private let taskCopying: TaskCopying
+    private let switchTimeStepRepository: (any SwitchTimeStepRepository)?
     private let tracking: TrackingStore
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
         client: any TrackerClient, clock: any TrackerClock, calendar: Calendar, sources: QuickTrackSources,
         taskCopying: TaskCopying, tracking: TrackingStore,
+        switchTimeStepRepository: (any SwitchTimeStepRepository)? = nil,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
@@ -50,6 +54,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
         self.calendar = calendar
         self.sources = sources
         self.taskCopying = taskCopying
+        self.switchTimeStepRepository = switchTimeStepRepository
+        switchTimeStep = switchTimeStepRepository?.load() ?? .fifteen
         self.tracking = tracking
         self.reloadAfterWrite = reloadAfterWrite
     }
@@ -59,7 +65,15 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return QuickTrackContent(
             inputs, query: query, results: results, highlight: highlight,
             messages: [searchError, createError].compactMap { $0 }, isCreating: isCreating,
-            since: QuickTrackSinceContent(sinceStep, inputs: inputs, now: clock.now, calendar: calendar))
+            since: QuickTrackSinceContent(
+                sinceStep, inputs: inputs, now: clock.now, calendar: calendar, every: switchTimeStep))
+    }
+
+    /// Changes how far apart the suggested switch times are and saves the choice.
+    public func setSwitchTimeStep(_ step: SwitchTimeStep) {
+        guard switchTimeStep != step else { return }
+        switchTimeStep = step
+        switchTimeStepRepository?.save(step)
     }
 
     /// The search field's text: the query, or the typed time in the since step.
@@ -87,7 +101,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
         else { return false }
         activatesAfterSearch = false
         set(\.highlight, .task(taskID))
-        let rule = SwitchTimeRule(calendar: calendar, now: clock.now, runningStart: runningStart)
+        let rule = SwitchTimeRule(
+            calendar: calendar, now: clock.now, runningStart: runningStart, step: switchTimeStep)
         set(\.sinceStep, QuickTrackSinceStep(taskID: taskID, selected: rule.preferredIndex(in: rule.suggestions())))
         return true
     }

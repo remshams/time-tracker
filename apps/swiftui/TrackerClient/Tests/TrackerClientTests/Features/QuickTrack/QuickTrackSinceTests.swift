@@ -28,6 +28,31 @@ final class SwitchTimeRuleTests: XCTestCase {
         XCTAssertEqual(rule.suggestions(), [time(11, 0), time(11, 15), time(11, 30), time(11, 45), time(12, 0)])
     }
 
+    func testSuggestsMarksEveryChosenStep() {
+        var rule = rule(now: time(10, 12, 40), runningStart: time(9, 20))
+        rule.step = .five
+        XCTAssertEqual(rule.suggestions(), [time(9, 50), time(9, 55), time(10, 0), time(10, 5), time(10, 10)])
+        rule.step = .ten
+        XCTAssertEqual(rule.suggestions(), [time(9, 30), time(9, 40), time(9, 50), time(10, 0), time(10, 10)])
+        rule.step = .thirty
+        XCTAssertEqual(rule.suggestions(), [time(9, 30), time(10, 0)])
+        XCTAssertEqual(rule.preferredIndex(in: rule.suggestions()), 1)
+    }
+
+    func testFallsBackToFiveMinuteMarksWhenNoStepFits() {
+        var rule = rule(now: time(10, 24), runningStart: time(10, 2))
+        rule.step = .thirty
+        XCTAssertEqual(rule.suggestions(), [time(10, 5), time(10, 10), time(10, 15), time(10, 20)])
+    }
+
+    func testStepTitles() {
+        XCTAssertEqual(
+            SwitchTimeStep.allCases.map(\.title),
+            [
+                "Every 5 minutes", "Every 10 minutes", "Every 15 minutes", "Every 30 minutes",
+            ])
+    }
+
     func testFallsBackToFiveMinuteMarksWhenNoQuarterHourFits() {
         let rule = rule(now: time(10, 14), runningStart: time(10, 2))
         XCTAssertEqual(rule.suggestions(), [time(10, 5), time(10, 10)])
@@ -263,6 +288,40 @@ final class QuickTrackSinceTests: XCTestCase {
     }
 
     @MainActor
+    func testTheSavedStepSetsTheSuggestionsAndAChangeIsSaved() async throws {
+        let repository = MemorySwitchTimeStep(.thirty)
+        let fixture = Fixture(calendar: utc, switchTimeStep: repository)
+        defer { fixture.cleanup() }
+        fixture.sync.setWindowVisible(true)
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: running))
+        let store = fixture.features.quickTrack
+        XCTAssertEqual(store.switchTimeStep, .thirty)
+        store.open()
+        let search = try await fixture.client.next()
+        try await fixture.update("the search result") {
+            search.found([secondTask.id])
+        } until: {
+            !store.isSearching
+        }
+        store.moveHighlight(down: true)
+        store.beginSince()
+        XCTAssertEqual(store.content.since?.options.map(\.time), ["23:00", "23:30", "00:00"])
+        XCTAssertEqual(store.content.since?.selected, 2)
+        store.setSwitchTimeStep(.ten)
+        XCTAssertEqual(repository.saved, [.ten])
+        XCTAssertEqual(store.content.since?.options.map(\.time), ["23:20", "23:30", "23:40", "23:50", "00:00"])
+        store.setSwitchTimeStep(.ten)
+        XCTAssertEqual(repository.saved, [.ten], "An unchanged step isn't saved again.")
+    }
+
+    @MainActor
+    func testWithoutARepositoryTheStepIsFifteenMinutes() {
+        let fixture = Fixture(calendar: utc)
+        defer { fixture.cleanup() }
+        XCTAssertEqual(fixture.features.quickTrack.switchTimeStep, .fifteen)
+    }
+
+    @MainActor
     func testReopeningTheDialogShowsTheList() async throws {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
@@ -272,4 +331,14 @@ final class QuickTrackSinceTests: XCTestCase {
         store.open()
         XCTAssertNil(store.content.since)
     }
+}
+
+private final class MemorySwitchTimeStep: SwitchTimeStepRepository {
+    private let initial: SwitchTimeStep
+    private(set) var saved: [SwitchTimeStep] = []
+
+    init(_ initial: SwitchTimeStep) { self.initial = initial }
+
+    func load() -> SwitchTimeStep { initial }
+    func save(_ step: SwitchTimeStep) { saved.append(step) }
 }
