@@ -76,6 +76,7 @@ LATEST_REQUEST = "Shared/LatestRequest.swift"
 QUICK_TRACK_STORE = "Features/QuickTrack/QuickTrackStore.swift"
 QUICK_TRACK_CONTENT = "Features/QuickTrack/QuickTrackContent.swift"
 QUICK_TRACK_SOURCES = "Features/QuickTrack/QuickTrackSources.swift"
+QUICK_TRACK_SINCE = "Features/QuickTrack/QuickTrackSince.swift"
 
 # Map each suite's assertions to complete files, including the code that creates and syncs its stores.
 # Update this map when a suite gains assertions about another production component.
@@ -209,6 +210,10 @@ TEST_PRODUCTION = {
     "Features/QuickTrack/QuickTrackCreationTests.swift": [
         FEATURES, SYNC, TRACKING_AVAILABILITY, QUICK_TRACK_STORE, QUICK_TRACK_CONTENT, QUICK_TRACK_SOURCES, NAME_POLICY,
         WRITE_FAILURE, TRACKING, CATALOG, CONNECTION,
+    ],
+    "Features/QuickTrack/QuickTrackSinceTests.swift": [
+        FEATURES, SYNC, TRACKING_AVAILABILITY, QUICK_TRACK_STORE, QUICK_TRACK_CONTENT, QUICK_TRACK_SOURCES,
+        QUICK_TRACK_SINCE, WORKLOG_RULES, MODELS, TRACKING, CATALOG, CONNECTION,
     ],
     "Features/WorklogHistory/WorklogDaysTests.swift": [
         WORKLOG_DAYS, DAY_GROUPING, WORKLOG_RULES, HOUR_AXIS, FEATURES, SYNC, HISTORY, TRACKING, TOTALS, CATALOG,
