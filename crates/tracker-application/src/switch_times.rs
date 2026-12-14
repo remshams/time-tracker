@@ -20,6 +20,9 @@ use crate::timestamps::canonical_timestamp;
 /// The most suggestions a client shows.
 pub const SUGGESTION_LIMIT: usize = 5;
 
+/// The interval whose marks stand in when no mark on the chosen interval fits.
+pub const FALLBACK_INTERVAL: SwitchTimeInterval = SwitchTimeInterval::Five;
+
 /// How far apart suggested switch times are. Suggestions sit on multiples of
 /// it within the local hour, such as :00, :15, :30 and :45.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,7 +95,7 @@ pub fn suggest_switch_times(
     let now = canonical_timestamp(now);
     let mut times = marks(running_start, now, timezone, interval);
     if times.is_empty() {
-        times = marks(running_start, now, timezone, SwitchTimeInterval::Five);
+        times = marks(running_start, now, timezone, FALLBACK_INTERVAL);
     }
     times.reverse();
     let preselected = times
