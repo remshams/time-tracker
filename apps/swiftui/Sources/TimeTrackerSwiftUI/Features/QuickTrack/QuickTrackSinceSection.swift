@@ -36,9 +36,9 @@ struct QuickTrackSinceSection: View {
             TaskIndicatorView(taskID: since.task.id, isRunning: false, hasTimeToday: true)
             Text(since.task.name).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: Spacing.small)
-            Text(since.chosenText.map { "at \($0)" } ?? "at –")
-                .font(TextRole.duration(.headline))
-                .foregroundStyle(since.chosenText == nil ? .secondary : .primary)
+            if let chosen = since.chosenText {
+                Text("at \(chosen)").font(TextRole.duration(.headline))
+            }
         }
         .font(TextRole.heading)
         .accessibilityElement(children: .combine)
