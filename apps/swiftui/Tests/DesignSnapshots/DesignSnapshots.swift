@@ -587,6 +587,9 @@ private struct QuickTrackScenario {
     var since = false
     var typed = ""
     var earlier = 0
+    var step = SwitchTimeStep.fifteen
+    /// Renders the Quick Track section of Settings instead of the dialog.
+    var settings = false
 }
 
 private let quickTrackScenarios: [QuickTrackScenario] = [
@@ -596,6 +599,8 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-idle", active: nil, moves: [true, true]),
     QuickTrackScenario(name: "quick-track-create", active: nil, query: "Quarterly planning"),
     QuickTrackScenario(name: "quick-track-since", active: fixtureActive, query: "review", since: true),
+    QuickTrackScenario(name: "quick-track-settings", active: fixtureActive, step: .ten, settings: true),
+    QuickTrackScenario(name: "quick-track-since-step-10", active: fixtureActive, query: "review", since: true, step: .ten),
     QuickTrackScenario(name: "quick-track-since-earlier", active: fixtureActive, query: "review", since: true, earlier: 2),
     QuickTrackScenario(name: "quick-track-since-typed", active: fixtureActive, query: "review", since: true, typed: "-20"),
     QuickTrackScenario(name: "quick-track-since-problem", active: fixtureActive, query: "review", since: true, typed: "-90"),
@@ -618,12 +623,21 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
     if !scenario.query.isEmpty { features.quickTrack.setQuery(scenario.query) }
     spinRunLoop(0.3)
     for down in scenario.moves { features.quickTrack.moveHighlight(down: down) }
+    features.quickTrack.setSwitchTimeStep(scenario.step)
     if scenario.since {
         features.quickTrack.beginSince()
         for _ in 0..<scenario.earlier { features.quickTrack.moveSince(earlier: true) }
         if !scenario.typed.isEmpty { features.quickTrack.setFieldText(scenario.typed) }
     }
-    let root = QuickTrackView(store: features.quickTrack)
+    let dialog: AnyView =
+        scenario.settings
+        ? AnyView(
+            Form { QuickTrackSettingsSection() }
+                .formStyle(.grouped)
+                .frame(width: 540)
+                .environment(features.quickTrack))
+        : AnyView(QuickTrackView(store: features.quickTrack))
+    let root = dialog
         .padding(Spacing.xxLarge)
         .background(Color(nsColor: .windowBackgroundColor))
     let hosting = NSHostingView(rootView: root)

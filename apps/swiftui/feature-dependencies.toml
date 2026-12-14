@@ -55,6 +55,7 @@ uses = [
     "Features/Connection",
     "Features/GlobalShortcuts",
     "Features/MenuBar",
+    "Features/QuickTrack",
     "Features/TaskCatalog",
     "Features/Tracking",
 ]

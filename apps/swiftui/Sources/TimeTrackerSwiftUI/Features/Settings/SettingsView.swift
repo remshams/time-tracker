@@ -13,6 +13,7 @@ struct SettingsView: View {
             ConnectionSettingsSection(draft: connectionDraft)
             TrackingSettingsSection()
             TaskSettingsSection()
+            QuickTrackSettingsSection()
             MenuBarSettingsSection()
             GlobalShortcutSettingsSection()
             ConnectionActionsSection(draft: connectionDraft)
