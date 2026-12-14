@@ -55,6 +55,19 @@ final class UserDefaultsTaskOrder: TaskOrderRepository {
     func save(_ order: TaskOrder) { defaults.set(order.rawValue, forKey: key) }
 }
 
+final class UserDefaultsSwitchTimeInterval: SwitchTimeIntervalRepository {
+    private let defaults: UserDefaults
+    private let key = "tracker.quickTrackSwitchTimeInterval"
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    func load() -> SwitchTimeInterval {
+        (defaults.object(forKey: key) as? Int).flatMap(SwitchTimeInterval.init(rawValue:)) ?? .fifteen
+    }
+
+    func save(_ step: SwitchTimeInterval) { defaults.set(step.rawValue, forKey: key) }
+}
+
 final class UserDefaultsLastTrackedTasks: LastTrackedTaskRepository {
     private let defaults: UserDefaults
     private let key = "tracker.lastTrackedTasks"

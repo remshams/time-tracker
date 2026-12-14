@@ -12,6 +12,10 @@ struct RustWorklogRules: WorklogRules {
         call(request) { tt_bridge_preview_worklog_correction($0) }
     }
 
+    func switchTimes(_ request: String) -> String {
+        call(request) { tt_bridge_switch_times($0) }
+    }
+
     private func call(
         _ request: String, _ export: (UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?
     ) -> String {

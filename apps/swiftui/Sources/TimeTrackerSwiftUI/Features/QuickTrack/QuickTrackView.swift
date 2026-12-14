@@ -26,16 +26,22 @@ struct QuickTrackView: View {
         VStack(spacing: 0) {
             searchField
             Divider()
-            QuickTrackHeaderRow(
-                header: content.header, isHighlighted: content.highlight == .header,
-                stop: { act(on: .header) })
+            if content.since == nil {
+                QuickTrackHeaderRow(
+                    header: content.header, isHighlighted: content.highlight == .header,
+                    stop: { act(on: .header) })
+            }
             if !content.statusLines.isEmpty {
                 QuickTrackStatusLines(lines: content.statusLines)
             }
+            if content.since == nil { Divider() }
+            if let since = content.since {
+                QuickTrackSinceSection(since: since, choose: { store.chooseSince($0) })
+            } else {
+                taskList(content)
+            }
             Divider()
-            taskList(content)
-            Divider()
-            QuickTrackKeyHints()
+            QuickTrackKeyHints(isPickingTime: content.since != nil)
         }
         .frame(width: QuickTrackLayout.width)
         .glassEffect(.regular, in: .rect(cornerRadius: CornerRadius.large))
@@ -55,29 +61,40 @@ struct QuickTrackView: View {
 
     private var searchField: some View {
         HStack(spacing: Spacing.small) {
-            Image(systemName: "magnifyingglass")
+            let isPickingTime = store.content.since != nil
+            Image(systemName: isPickingTime ? "clock.arrow.circlepath" : "magnifyingglass")
                 .font(TextRole.prominentInput)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField("Start tracking a task", text: Binding(get: { store.query }, set: { store.setQuery($0) }))
-                .textFieldStyle(.plain)
-                .font(TextRole.prominentInput)
-                .focused($searchFocused)
-                .accessibilityIdentifier("quick-track.search")
-                .accessibilityLabel("Search tasks")
-                .onSubmit { store.activate() }
-                .onKeyPress(.downArrow) {
-                    store.moveHighlight(down: true)
-                    return .handled
-                }
-                .onKeyPress(.upArrow) {
-                    store.moveHighlight(down: false)
-                    return .handled
-                }
-                .onKeyPress(.escape) {
-                    store.cancel()
-                    return .handled
-                }
+            TextField(
+                isPickingTime ? "Since when? 9:45, or -15 for 15 minutes ago" : "Start tracking a task",
+                text: Binding(get: { store.fieldText }, set: { store.setFieldText($0) })
+            )
+            .textFieldStyle(.plain)
+            .font(TextRole.prominentInput)
+            .focused($searchFocused)
+            .accessibilityIdentifier("quick-track.search")
+            .accessibilityLabel(isPickingTime ? "Start time" : "Search tasks")
+            .onSubmit { store.activate() }
+            .onKeyPress(.downArrow) {
+                store.moveHighlight(down: true)
+                return .handled
+            }
+            .onKeyPress(.upArrow) {
+                store.moveHighlight(down: false)
+                return .handled
+            }
+            .onKeyPress(.escape) {
+                store.cancel()
+                return .handled
+            }
+            .onKeyPress(.tab) {
+                if store.beginSince() { return .handled }
+                store.onReject()
+                return .handled
+            }
+            .onKeyPress(.leftArrow) { store.moveSince(earlier: true) ? .handled : .ignored }
+            .onKeyPress(.rightArrow) { store.moveSince(earlier: false) ? .handled : .ignored }
         }
         .padding(.horizontal, Spacing.large)
         .padding(.vertical, Spacing.medium)
@@ -92,7 +109,9 @@ struct QuickTrackView: View {
                     ForEach(content.tasks) { task in
                         QuickTrackTaskRow(
                             task: task, isHighlighted: content.highlight == .task(task.id),
+                            canPickStart: content.canPickStart && task.canStart,
                             start: { act(on: .task(task.id)) },
+                            pickStart: { store.beginSince(taskID: task.id) },
                             copyValue: { store.copyValue($0, taskID: task.id) }
                         )
                         .id(task.id)
@@ -227,21 +246,37 @@ private struct QuickTrackStatusLines: View {
 private struct QuickTrackTaskRow: View {
     let task: QuickTrackTask
     let isHighlighted: Bool
+    let canPickStart: Bool
     let start: () -> Void
+    let pickStart: () -> Void
     let copyValue: (TaskCopyAction) -> String?
     @State private var isHovered = false
 
     var body: some View {
         HStack(spacing: Spacing.small) {
-            TaskIndicatorView(taskID: task.id, isRunning: false, hasTimeToday: task.durationText != nil)
-            Text(task.task.name)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            Spacer(minLength: Spacing.medium)
+            // The row's own accessibility element ends before the button, so the button stays reachable on its own.
+            HStack(spacing: Spacing.small) {
+                TaskIndicatorView(taskID: task.id, isRunning: false, hasTimeToday: task.durationText != nil)
+                Text(task.task.name)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: Spacing.medium)
+            }
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(accessibilityLabel)
+            .accessibilityValue(isHighlighted ? "Highlighted" : "")
+            .accessibilityIdentifier("quick-track.task.\(task.id)")
+            .accessibilityAction(.default, start)
+            if canPickStart && (isHighlighted || isHovered) {
+                QuickTrackStartedEarlierButton(action: pickStart)
+            }
             if let duration = task.durationText {
                 Text(duration.text)
                     .font(TextRole.duration())
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, Spacing.small)
@@ -259,18 +294,38 @@ private struct QuickTrackTaskRow: View {
                     .accessibilityIdentifier("quick-track.copy.\(task.id).\(action.rawValue)")
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityValue(isHighlighted ? "Highlighted" : "")
-        .accessibilityIdentifier("quick-track.task.\(task.id)")
-        .accessibilityAction(.default, start)
         .help(task.canStart ? "Start tracking \(task.task.name)" : "Tracking is unavailable right now")
     }
 
     private var accessibilityLabel: String {
         let time = task.durationText.map { "\($0.spoken) today" } ?? "no time today"
         return "\(task.task.name), \(time)\(task.canStart ? "" : ", unavailable")"
+    }
+}
+
+/// The highlighted or hovered row's button that opens the since step, labeled with its Tab key.
+private struct QuickTrackStartedEarlierButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.xSmall) {
+                Image(systemName: "clock.arrow.circlepath")
+                Text("Started earlier")
+                Text("tab")
+                    .font(TextRole.captionEmphasis)
+                    .padding(.horizontal, Spacing.xSmall)
+                    .background(
+                        RoundedRectangle(cornerRadius: CornerRadius.small).stroke(
+                            .secondary, lineWidth: BorderWidth.hairline))
+            }
+            .font(TextRole.caption)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help("Switch as of an earlier time")
+        .accessibilityLabel("Started earlier")
+        .accessibilityIdentifier("quick-track.started-earlier")
     }
 }
 
@@ -312,11 +367,19 @@ private struct QuickTrackCreateRow: View {
 
 /// The keys the dialog understands.
 private struct QuickTrackKeyHints: View {
+    let isPickingTime: Bool
+
     var body: some View {
         HStack(spacing: Spacing.large) {
-            hint("return", "Start or stop")
-            hint("↑ ↓", "Move")
-            hint("esc", "Clear or close")
+            if isPickingTime {
+                hint("return", "Switch")
+                hint("← →", "Earlier or later")
+                hint("esc", "Back")
+            } else {
+                hint("return", "Start or stop")
+                hint("↑ ↓", "Move")
+                hint("esc", "Clear or close")
+            }
             Spacer()
         }
         .font(TextRole.caption)
