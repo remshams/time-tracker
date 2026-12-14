@@ -296,6 +296,22 @@ SHARED_TEST_SUPPORT = TESTS + "Support/TestSupport.swift"
 # entry once its PR has merged, since its base snapshot no longer matches main.
 REVIEWED_SUPPORT_ADAPTATIONS: tuple = (
     (
+        "FakeWorklogRules answers the Rust switch time rules, and the fixture passes the Quick Track switch interval",
+        None,
+        ("cd785245668f0cb541035b06f913e1bd300bff63", "b982f04cbe087bc769c0e6b4f39e83f38e103ebc"),
+        (
+            (
+                "public protocol LastTrackedTaskRepository {\n",
+                "public protocol SwitchTimeIntervalRepository {\n"
+                "    func load() -> SwitchTimeInterval\n"
+                "    func save(_ interval: SwitchTimeInterval)\n"
+                "}\n\npublic protocol LastTrackedTaskRepository {\n",
+            ),
+        ),
+        ("Features/QuickTrack/QuickTrackSinceTests.swift",),
+        ("Features/QuickTrack/QuickTrackSinceTests.swift",),
+    ),
+    (
         "The fixture passes FakeWorklogRules, which answers the Rust worklog rules with canned JSON",
         None,
         ("3c24bca416a048fc9ee89b1339d019a150a30e2b", "661e323b1906f2567529f32467a41265301cab5b"),
