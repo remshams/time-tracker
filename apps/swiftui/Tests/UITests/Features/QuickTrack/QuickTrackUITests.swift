@@ -91,6 +91,75 @@ class QuickTrackUITests: TrackerUITestCase {
         waitForQuickTrackToClose()
     }
 
+    /// The running task started two hours ago, so the since step offers quarter hours and preselects the newest full
+    /// or half hour.
+    private func startedTwoHoursAgo() throws -> (running: FixtureTask, meeting: FixtureTask, started: Date) {
+        let started = Date().addingTimeInterval(-7_200)
+        let running = try fixture.create("Feature work", at: started)
+        let meeting = try fixture.create("Meeting", at: started)
+        _ = try fixture.start(running, at: started)
+        return (running, meeting, started)
+    }
+
+    /// Checks that `meeting` runs since a full or half hour of the last half hour, and that the running task's
+    /// worklog ends there.
+    private func assertSwitchedAtTheLastHalfHour(from running: FixtureTask, to meeting: FixtureTask) throws {
+        assertRunning(meeting)
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let active = try XCTUnwrap(try fixture.activeWorklog())
+        let start = try XCTUnwrap(parser.date(from: active.start))
+        XCTAssertEqual(Calendar.current.component(.minute, from: start) % 30, 0, "Switched at \(active.start)")
+        XCTAssertEqual(Calendar.current.component(.second, from: start), 0)
+        XCTAssertLessThanOrEqual(Date().timeIntervalSince(start), 31 * 60)
+        let stopped = try XCTUnwrap(try fixture.worklogs(running).first { $0.end != nil })
+        XCTAssertEqual(stopped.end, active.start, "The running worklog ends where the meeting starts.")
+    }
+
+    func testTabPicksAnEarlierStartAndReturnSwitchesThere() throws {
+        let (running, meeting, _) = try startedTwoHoursAgo()
+        launch()
+        openQuickTrack()
+        quickTrackSearch.typeText("meet")
+        let row = quickTrackRow(meeting)
+        waitUntil("The meeting is highlighted") { row.exists && (row.value as? String) == "Highlighted" }
+        XCTAssertTrue(element("quick-track.started-earlier").exists, "The highlighted row offers the step.")
+        app.typeKey(.tab, modifierFlags: [])
+        XCTAssertTrue(element("quick-track.since").waitForExistence(timeout: timeout), "Tab opens the since step.")
+        XCTAssertTrue(element("quick-track.since.preview").exists)
+        app.typeKey(.return, modifierFlags: [])
+        waitForQuickTrackToClose()
+        try assertSwitchedAtTheLastHalfHour(from: running, to: meeting)
+    }
+
+    func testStartedEarlierButtonAndEscapeGoBackAndForth() throws {
+        let (running, meeting, _) = try startedTwoHoursAgo()
+        launch()
+        openQuickTrack()
+        quickTrackSearch.typeText("meet")
+        let button = element("quick-track.started-earlier")
+        XCTAssertTrue(button.waitForExistence(timeout: timeout))
+        button.click()
+        let since = element("quick-track.since")
+        XCTAssertTrue(since.waitForExistence(timeout: timeout), "The button opens the since step.")
+        app.typeKey(.escape, modifierFlags: [])
+        waitUntil("Escape goes back to the list") { !since.exists && self.quickTrackRow(meeting).exists }
+        XCTAssertEqual(quickTrackSearch.value as? String, "meet", "The search stays.")
+        app.typeKey(.tab, modifierFlags: [])
+        XCTAssertTrue(since.waitForExistence(timeout: timeout))
+        quickTrackSearch.typeText("-1")
+        XCTAssertTrue(element("quick-track.since.preview").waitForExistence(timeout: timeout))
+        app.typeKey(.return, modifierFlags: [])
+        waitForQuickTrackToClose()
+        assertRunning(meeting)
+        let active = try XCTUnwrap(try fixture.activeWorklog())
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let start = try XCTUnwrap(parser.date(from: active.start))
+        XCTAssertEqual(Date().timeIntervalSince(start), 60, accuracy: 30, "A typed -1 switches a minute ago.")
+        XCTAssertEqual(try fixture.worklogs(running).first { $0.end != nil }?.end, active.start)
+    }
+
     func testEscapeClearsTheSearchThenCloses() throws {
         let task = try fixture.create("Planning")
         launch()
