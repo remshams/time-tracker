@@ -176,11 +176,17 @@ fn clock_time(
 ) -> Result<DateTime<Utc>, SwitchTimeProblem> {
     let (hour, minute) = match text.split_once([':', '.']) {
         Some((hour, minute)) => (number(hour, 1..=2), number(minute, 2..=2)),
-        None if text.len() <= 2 => (number(text, 1..=2), Some(0)),
-        None => match text.split_at_checked(text.len() - 2) {
-            Some((hour, minute)) => (number(hour, 1..=2), number(minute, 2..=2)),
-            None => (None, None),
-        },
+        None => {
+            let digits = number(text, 1..=4);
+            if text.len() <= 2 {
+                (digits, Some(0))
+            } else {
+                (
+                    digits.map(|value| value / 100),
+                    digits.map(|value| value % 100),
+                )
+            }
+        }
     };
     let time = hour
         .zip(minute)
