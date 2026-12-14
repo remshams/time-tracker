@@ -103,10 +103,11 @@ public final class QuickTrackStore: ChangeGuardedStore {
         switchTimeIntervalRepository?.save(interval)
     }
 
-    /// The since step while it can show: a worklog runs and the step's task is listed. When tracking stops elsewhere,
-    /// for example after a poll, or the task leaves the list, the dialog shows the task list again.
+    /// The since step while it can show: the worklog that ran when it opened still runs and the step's task is listed.
+    /// When tracking stops or switches elsewhere, for example after a poll, or the task leaves the list, the dialog
+    /// shows the task list again.
     private var shownSinceStep: QuickTrackSinceStep? {
-        guard let step = sinceStep, tracking.active != nil,
+        guard let step = sinceStep, tracking.active?.id == step.runningWorklogID,
             sources.catalog.tasks.contains(where: { $0.id == step.taskID })
         else { return nil }
         return step
@@ -132,18 +133,20 @@ public final class QuickTrackStore: ChangeGuardedStore {
 
     /// Tab, or the highlighted row's "Started earlier" button: opens the step that picks when the task `taskID`, or
     /// the highlighted task, started. Returns `false` while nothing runs, when the row isn't a task that can start, or
-    /// when the step already shows.
+    /// when the step already shows. Tab also returns `false` while a search for a typed query runs, because the
+    /// highlighted row may belong to the previous query; a clicked row is on screen.
     @discardableResult
     public func beginSince(taskID: String? = nil) -> Bool {
         guard isPresented, liveSinceStep() == nil, !isCreating else { return false }
+        if taskID == nil && isSearching && !QuickTrackContent.isBlank(query) { return false }
         let content = content
         let highlighted: String? = if case .task(let id) = content.highlight { id } else { nil }
-        guard content.canPickStart, let taskID = taskID ?? highlighted,
+        guard content.canPickStart, let running = tracking.active, let taskID = taskID ?? highlighted,
             content.tasks.first(where: { $0.id == taskID })?.canStart == true
         else { return false }
         activatesAfterSearch = false
         set(\.highlight, .task(taskID))
-        set(\.sinceStep, QuickTrackSinceStep(taskID: taskID))
+        set(\.sinceStep, QuickTrackSinceStep(taskID: taskID, runningWorklogID: running.id))
         return true
     }
 

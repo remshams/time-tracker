@@ -321,6 +321,41 @@ final class QuickTrackSinceTests: XCTestCase {
     }
 
     @MainActor
+    func testTheStepHidesWhenAnotherWorklogStartsElsewhere() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        // Another machine switched to the step's own task.
+        fixture.features.tracking.acceptTaskList(
+            active: WorklogItem(id: "worklog-later", taskId: secondTask.id, start: "2025-01-01T00:00:00.000Z", end: nil)
+        )
+        XCTAssertNil(store.content.since)
+        XCTAssertEqual(store.fieldText, "")
+    }
+
+    @MainActor
+    func testTabWaitsForTheSearchOfATypedQuery() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.setQuery("sec")
+        // A row of the previous query is highlighted while the new search runs.
+        store.highlight(.task(secondTask.id))
+        XCTAssertEqual(store.content.highlight, .task(secondTask.id))
+        XCTAssertFalse(store.beginSince(), "The rows still belong to the previous query.")
+        XCTAssertTrue(store.beginSince(taskID: secondTask.id), "A clicked row is on screen.")
+        store.cancel()
+        let search = try await fixture.client.next()
+        try await fixture.update("the search result") {
+            search.found([secondTask.id])
+        } until: {
+            !store.isSearching
+        }
+        XCTAssertTrue(store.beginSince())
+    }
+
+    @MainActor
     func testTypingAfterTrackingStoppedSearchesAgain() async throws {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
