@@ -24,7 +24,7 @@ struct QuickTrackView: View {
     var body: some View {
         let content = store.content
         VStack(spacing: 0) {
-            searchField
+            searchField(isPickingTime: content.since != nil)
             Divider()
             if content.since == nil {
                 QuickTrackHeaderRow(
@@ -59,9 +59,8 @@ struct QuickTrackView: View {
         }
     }
 
-    private var searchField: some View {
+    private func searchField(isPickingTime: Bool) -> some View {
         HStack(spacing: Spacing.small) {
-            let isPickingTime = store.content.since != nil
             Image(systemName: isPickingTime ? "clock.arrow.circlepath" : "magnifyingglass")
                 .font(TextRole.prominentInput)
                 .foregroundStyle(.secondary)
@@ -89,8 +88,7 @@ struct QuickTrackView: View {
                 return .handled
             }
             .onKeyPress(.tab) {
-                if store.beginSince() { return .handled }
-                store.onReject()
+                if !store.beginSince() { store.onReject() }
                 return .handled
             }
             .onKeyPress(.leftArrow) { store.moveSince(earlier: true) ? .handled : .ignored }
