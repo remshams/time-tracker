@@ -29,8 +29,9 @@ public final class QuickTrackStore: ChangeGuardedStore {
     private let searches = LatestRequest()
     /// Counts the openings, so a create request that ends after the dialog closed doesn't touch a later opening.
     @ObservationIgnored private var session = 0
-    /// Return pressed while a search ran. It runs once the result arrives, so it acts on the current query's match.
-    @ObservationIgnored private var activatesAfterSearch = false
+    /// Return or Tab pressed while a search ran. It runs once the result arrives, so it acts on the current query's
+    /// match.
+    @ObservationIgnored private var afterSearch: KeyAfterSearch?
     /// Reports to `TrackerSync` whether the dialog shows. `TrackerFeatures` sets it.
     // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var setVisible: @MainActor (Bool) -> Void = { _ in }
@@ -133,18 +134,21 @@ public final class QuickTrackStore: ChangeGuardedStore {
 
     /// Tab, or the highlighted row's "Started earlier" button: opens the step that picks when the task `taskID`, or
     /// the highlighted task, started. Returns `false` while nothing runs, when the row isn't a task that can start, or
-    /// when the step already shows. Tab also returns `false` while a search for a typed query runs, because the
+    /// when the step already shows. While a search for a typed query runs, Tab waits for its result, because the
     /// highlighted row may belong to the previous query; a clicked row is on screen.
     @discardableResult
     public func beginSince(taskID: String? = nil) -> Bool {
         guard isPresented, liveSinceStep() == nil, !isCreating else { return false }
-        if taskID == nil && isSearching && !QuickTrackContent.isBlank(query) { return false }
+        if taskID == nil && isSearching && !QuickTrackContent.isBlank(query) {
+            afterSearch = .beginSince
+            return true
+        }
         let content = content
         let highlighted: String? = if case .task(let id) = content.highlight { id } else { nil }
         guard content.canPickStart, let running = tracking.active, let taskID = taskID ?? highlighted,
             content.tasks.first(where: { $0.id == taskID })?.canStart == true
         else { return false }
-        activatesAfterSearch = false
+        afterSearch = nil
         set(\.highlight, .task(taskID))
         set(\.sinceStep, QuickTrackSinceStep(taskID: taskID, runningWorklogID: running.id))
         return true
@@ -183,7 +187,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         set(\.sinceStep, nil)
         set(\.searchError, nil)
         set(\.createError, nil)
-        activatesAfterSearch = false
+        afterSearch = nil
         session += 1
         isPresented = true
         setVisible(true)
@@ -193,7 +197,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     public func close() {
         guard isPresented else { return }
         isPresented = false
-        activatesAfterSearch = false
+        afterSearch = nil
         searches.reset()
         set(\.isSearching, false)
         setVisible(false)
@@ -205,7 +209,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         query = value
         set(\.highlight, nil)
         set(\.createError, nil)
-        activatesAfterSearch = false
+        afterSearch = nil
         search()
     }
 
@@ -238,7 +242,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         }
         if let step = sinceStep { return switchSince(step) }
         if isSearching && !QuickTrackContent.isBlank(query) {
-            activatesAfterSearch = true
+            afterSearch = .activate
             return
         }
         runHighlightedRow()
@@ -247,7 +251,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// Runs a clicked row right away. The row is on screen, so a running search doesn't change what it does.
     public func activate(_ row: QuickTrackHighlight) {
         guard isPresented else { return }
-        activatesAfterSearch = false
+        afterSearch = nil
         // The click comes from an earlier render; a row a newer search or reload removed isn't run.
         guard content.hasRow(row) else { return onReject() }
         set(\.highlight, row)
@@ -381,9 +385,20 @@ public final class QuickTrackStore: ChangeGuardedStore {
         }
         set(\.searchError, error)
         set(\.isSearching, false)
-        let runsPendingReturn = activatesAfterSearch
-        activatesAfterSearch = false
+        let pending = afterSearch
+        afterSearch = nil
         // A failed search leaves only the create row, so a pending Return must not create a task from it.
-        if runsPendingReturn && error == nil { activate() }
+        guard error == nil else { return }
+        switch pending {
+        case .activate: activate()
+        case .beginSince: if !beginSince() { onReject() }
+        case nil: break
+        }
     }
+}
+
+/// A key that waits for the running search's result.
+private enum KeyAfterSearch {
+    case activate
+    case beginSince
 }
