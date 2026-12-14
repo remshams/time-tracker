@@ -91,6 +91,15 @@ class QuickTrackUITests: TrackerUITestCase {
         waitForQuickTrackToClose()
     }
 
+    /// A fixture timestamp. A whole second, such as a switch on a half hour, has no fractional part.
+    private func fixtureDate(_ text: String) -> Date? {
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = parser.date(from: text) { return date }
+        parser.formatOptions = [.withInternetDateTime]
+        return parser.date(from: text)
+    }
+
     /// The running task started two hours ago, so the since step offers quarter hours and preselects the newest full
     /// or half hour.
     private func startedTwoHoursAgo() throws -> (running: FixtureTask, meeting: FixtureTask, started: Date) {
@@ -105,10 +114,8 @@ class QuickTrackUITests: TrackerUITestCase {
     /// worklog ends there.
     private func assertSwitchedAtTheLastHalfHour(from running: FixtureTask, to meeting: FixtureTask) throws {
         assertRunning(meeting)
-        let parser = ISO8601DateFormatter()
-        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let active = try XCTUnwrap(try fixture.activeWorklog())
-        let start = try XCTUnwrap(parser.date(from: active.start))
+        let start = try XCTUnwrap(fixtureDate(active.start))
         XCTAssertEqual(Calendar.current.component(.minute, from: start) % 30, 0, "Switched at \(active.start)")
         XCTAssertEqual(Calendar.current.component(.second, from: start), 0)
         XCTAssertLessThanOrEqual(Date().timeIntervalSince(start), 31 * 60)
@@ -153,9 +160,7 @@ class QuickTrackUITests: TrackerUITestCase {
         waitForQuickTrackToClose()
         assertRunning(meeting)
         let active = try XCTUnwrap(try fixture.activeWorklog())
-        let parser = ISO8601DateFormatter()
-        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let start = try XCTUnwrap(parser.date(from: active.start))
+        let start = try XCTUnwrap(fixtureDate(active.start))
         XCTAssertEqual(Date().timeIntervalSince(start), 60, accuracy: 30, "A typed -1 switches a minute ago.")
         XCTAssertEqual(try fixture.worklogs(running).first { $0.end != nil }?.end, active.start)
     }
