@@ -427,6 +427,20 @@ mod tests {
     }
 
     #[test]
+    fn a_clock_time_is_always_today() {
+        // At 00:10 in Berlin, 23:50 is later today, not yesterday evening.
+        assert_eq!(
+            read_switch_time(
+                "23:50",
+                at("2026-11-17T20:00:00Z"),
+                at("2026-11-17T23:10:00Z"),
+                Berlin
+            ),
+            Err(SwitchTimeProblem::InFuture)
+        );
+    }
+
+    #[test]
     fn a_time_not_after_the_running_start_is_refused() {
         assert_eq!(read("9:00"), Err(SwitchTimeProblem::NotAfterStart));
         assert_eq!(read("8"), Err(SwitchTimeProblem::NotAfterStart));
