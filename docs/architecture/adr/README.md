@@ -69,3 +69,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0054](0054-keep-shared-state-in-one-owning-store.md) | Keep shared state in one owning store | Proposed |
 | [0055](0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md) | Let the presentation gate decide whether a dialog can open | Proposed |
 | [0056](0056-pick-task-colors-from-a-24-entry-hue-wheel.md) | Pick task colors from a 24-entry hue wheel | Proposed |
+| [0057](0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md) | Suggest and read backdated switch times in the Rust core | Proposed |

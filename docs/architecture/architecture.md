@@ -31,6 +31,14 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   closing a client leaves tracking running. Stopping ends the worklog; starting
   again creates a new worklog, and the time in between is not work. Owner:
   [tracking model](../../crates/tracker-domain/src/tracking.rs).
+- **Backdated switch**: a switch whose operation instant lies in the past,
+  for a switch the user forgot. The running worklog stops at that instant and
+  the chosen task starts there. The instant must be after the running
+  worklog's start and not after now. Clients offer it only while a worklog
+  runs, with suggested times on a 5, 10, 15 or 30 minute interval and typed
+  times such as `9:45` or `-15`. Owner:
+  [switch times](../../crates/tracker-application/src/switch_times.rs)
+  ([ADR 0057](adr/0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md)).
 - **Operation instant**: the time a client supplies for an action. The
   application canonicalizes it to UTC microseconds; calendar boundaries use time
   zone rules ([ADR 0003](adr/0003-canonical-timestamp-precision.md),
@@ -273,8 +281,8 @@ such as `Features/WorklogCorrection` in both targets.
   write only when it carries reviewed values; create, restore, resume and bulk
   archive can apply to state that changed since the last read
   ([ADR 0048](adr/0048-let-the-server-refuse-stale-writes.md)).
-  `tt_bridge_worklog_days` and `tt_bridge_preview_worklog_correction` take a
-  JSON request and need no open bridge.
+  `tt_bridge_worklog_days`, `tt_bridge_preview_worklog_correction` and
+  `tt_bridge_switch_times` take a JSON request and need no open bridge.
   `tt_bridge_day_overview` reads the last seven local days for a time zone and
   returns the day overview, with task names on segments and totals and each
   segment's whole worklog start and end; an older server makes it fail with the kind `server_update_required`
@@ -305,7 +313,12 @@ such as `Features/WorklogCorrection` in both targets.
   from the connection, tracking and catalog stores. `QuickTrackStore` builds
   the Quick Track dialog from `QuickTrackInputs`, which `QuickTrackSources`
   reads from the stores, and the task IDs that the client's `searchTasks`
-  returns, and starts and stops tracking through `TrackingStore`. Quick Track
+  returns, and starts and stops tracking through `TrackingStore`. Its since
+  step switches as of an earlier time with the instant that
+  `tt_bridge_switch_times` suggests or reads from the typed text, through the
+  package's `WorklogRules` contract
+  ([ADR 0057](adr/0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md)).
+  Quick Track
   and the menu bar share `TrackingAvailability`, `TaskCopying` (the values the
   copy actions copy) and `DurationLineText`, and neither depends on the other's
   folder. `GlobalShortcuts` holds the Open menu and Open Quick Track
@@ -427,11 +440,12 @@ such as `Features/WorklogCorrection` in both targets.
   serial
   [`TrackerWorker`](../../apps/swiftui/Sources/TimeTrackerSwiftUI/Infrastructure/RustBridge/TrackerWorker.swift)
   keeps bridge calls and decoding off the UI thread and runs them in order.
-  The history and the correction sheet take worklog days and the correction
-  check from the Rust core through the package's `WorklogRules` contract, and
+  The history, the correction sheet and Quick Track take worklog days, the
+  correction check and switch times from the Rust core through the package's
+  `WorklogRules` contract, and
   the day overview reads its days from `tt_bridge_day_overview` through `TrackerWorker`;
   [`RustWorklogRules`](../../apps/swiftui/Sources/TimeTrackerSwiftUI/Infrastructure/RustBridge/RustWorklogRules.swift)
-  passes the JSON to the two bridge exports on the calling thread, because
+  passes the JSON to the three bridge exports on the calling thread, because
   they need no connection
   ([ADR 0049](adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)).
   The views take spacing, radii, fonts, opacities, colors, icon sizes, border
