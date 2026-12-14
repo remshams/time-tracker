@@ -33,9 +33,13 @@ struct QuickTrackView: View {
                 QuickTrackStatusLines(lines: content.statusLines)
             }
             Divider()
-            taskList(content)
+            if let since = content.since {
+                QuickTrackSinceSection(since: since, choose: { store.chooseSince($0) })
+            } else {
+                taskList(content)
+            }
             Divider()
-            QuickTrackKeyHints()
+            QuickTrackKeyHints(isPickingTime: content.since != nil)
         }
         .frame(width: QuickTrackLayout.width)
         .glassEffect(.regular, in: .rect(cornerRadius: CornerRadius.large))
@@ -55,29 +59,40 @@ struct QuickTrackView: View {
 
     private var searchField: some View {
         HStack(spacing: Spacing.small) {
-            Image(systemName: "magnifyingglass")
+            let isPickingTime = store.content.since != nil
+            Image(systemName: isPickingTime ? "clock.arrow.circlepath" : "magnifyingglass")
                 .font(TextRole.prominentInput)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField("Start tracking a task", text: Binding(get: { store.query }, set: { store.setQuery($0) }))
-                .textFieldStyle(.plain)
-                .font(TextRole.prominentInput)
-                .focused($searchFocused)
-                .accessibilityIdentifier("quick-track.search")
-                .accessibilityLabel("Search tasks")
-                .onSubmit { store.activate() }
-                .onKeyPress(.downArrow) {
-                    store.moveHighlight(down: true)
-                    return .handled
-                }
-                .onKeyPress(.upArrow) {
-                    store.moveHighlight(down: false)
-                    return .handled
-                }
-                .onKeyPress(.escape) {
-                    store.cancel()
-                    return .handled
-                }
+            TextField(
+                isPickingTime ? "Since when? 9:45, or -15 for 15 minutes ago" : "Start tracking a task",
+                text: Binding(get: { store.fieldText }, set: { store.setFieldText($0) })
+            )
+            .textFieldStyle(.plain)
+            .font(TextRole.prominentInput)
+            .focused($searchFocused)
+            .accessibilityIdentifier("quick-track.search")
+            .accessibilityLabel(isPickingTime ? "Start time" : "Search tasks")
+            .onSubmit { store.activate() }
+            .onKeyPress(.downArrow) {
+                store.moveHighlight(down: true)
+                return .handled
+            }
+            .onKeyPress(.upArrow) {
+                store.moveHighlight(down: false)
+                return .handled
+            }
+            .onKeyPress(.escape) {
+                store.cancel()
+                return .handled
+            }
+            .onKeyPress(.tab) {
+                if store.beginSince() { return .handled }
+                store.onReject()
+                return .handled
+            }
+            .onKeyPress(.leftArrow) { store.moveSince(earlier: true) ? .handled : .ignored }
+            .onKeyPress(.rightArrow) { store.moveSince(earlier: false) ? .handled : .ignored }
         }
         .padding(.horizontal, Spacing.large)
         .padding(.vertical, Spacing.medium)
@@ -312,11 +327,20 @@ private struct QuickTrackCreateRow: View {
 
 /// The keys the dialog understands.
 private struct QuickTrackKeyHints: View {
+    let isPickingTime: Bool
+
     var body: some View {
         HStack(spacing: Spacing.large) {
-            hint("return", "Start or stop")
-            hint("↑ ↓", "Move")
-            hint("esc", "Clear or close")
+            if isPickingTime {
+                hint("return", "Switch")
+                hint("← →", "Earlier or later")
+                hint("esc", "Back")
+            } else {
+                hint("return", "Start or stop")
+                hint("tab", "Started earlier")
+                hint("↑ ↓", "Move")
+                hint("esc", "Clear or close")
+            }
             Spacer()
         }
         .font(TextRole.caption)

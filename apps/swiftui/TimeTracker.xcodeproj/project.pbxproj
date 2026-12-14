@@ -110,6 +110,7 @@
 		F71000000000000000000001 /* ErrorBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = F71000000000000000000002 /* ErrorBanner.swift */; };
 		000987FB1764E22ABAD0069E /* QuickTrackPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA625FA8C96FB30D6FA14CA /* QuickTrackPanelController.swift */; };
 		687268B1AB9067BF07B092E5 /* QuickTrackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0929D1921BFC2DEDF29FD74F /* QuickTrackView.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* QuickTrackSinceSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* QuickTrackSinceSection.swift */; };
 		4D50977E08157471786035FA /* QuickTrackUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35EE6E540A78BCF6AF143CD6 /* QuickTrackUITests.swift */; };
 		A1C0DE0000000000000000A1 /* TaskPasteboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C0DE0000000000000000A2 /* TaskPasteboard.swift */; };
 		B1C0DE0000000000000000A1 /* GlobalShortcutError.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C0DE0000000000000000B1 /* GlobalShortcutError.swift */; };
@@ -244,6 +245,7 @@
 		F71000000000000000000002 /* ErrorBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorBanner.swift; sourceTree = "<group>"; };
 		0BA625FA8C96FB30D6FA14CA /* QuickTrackPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTrackPanelController.swift; sourceTree = "<group>"; };
 		0929D1921BFC2DEDF29FD74F /* QuickTrackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTrackView.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5D /* QuickTrackSinceSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTrackSinceSection.swift; sourceTree = "<group>"; };
 		35EE6E540A78BCF6AF143CD6 /* QuickTrackUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTrackUITests.swift; sourceTree = "<group>"; };
 		A1C0DE0000000000000000A2 /* TaskPasteboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskPasteboard.swift; sourceTree = "<group>"; };
 		B1C0DE0000000000000000B1 /* GlobalShortcutError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcutError.swift; sourceTree = "<group>"; };
@@ -839,6 +841,7 @@
 		EA3138C5593D2DCAFEBE7DF2 /* QuickTrack */ = {
 			isa = PBXGroup;
 			children = (
+				A1B2C3D4E5F60718293A4B5D /* QuickTrackSinceSection.swift */,
 				0929D1921BFC2DEDF29FD74F /* QuickTrackView.swift */,
 				0BA625FA8C96FB30D6FA14CA /* QuickTrackPanelController.swift */,
 			);
@@ -1023,6 +1026,7 @@
 				000000000000000D0A0E003B /* DayTimeline.swift in Sources */,
 				000000000000000D0A0E004B /* DayTotals.swift in Sources */,
 				687268B1AB9067BF07B092E5 /* QuickTrackView.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* QuickTrackSinceSection.swift in Sources */,
 				A1C0DE0000000000000000A1 /* TaskPasteboard.swift in Sources */,
 				B1C0DE0000000000000000A1 /* GlobalShortcutError.swift in Sources */,
 				B1C0DE0000000000000000A2 /* GlobalShortcutEvent.swift in Sources */,

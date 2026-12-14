@@ -583,6 +583,10 @@ private struct QuickTrackScenario {
     let active: WorklogItem?
     var query = ""
     var moves: [Bool] = []
+    /// Whether Tab opens the since step after the moves, and the time typed into it.
+    var since = false
+    var typed = ""
+    var earlier = 0
 }
 
 private let quickTrackScenarios: [QuickTrackScenario] = [
@@ -591,6 +595,11 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-search", active: fixtureActive, query: "re"),
     QuickTrackScenario(name: "quick-track-idle", active: nil, moves: [true, true]),
     QuickTrackScenario(name: "quick-track-create", active: nil, query: "Quarterly planning"),
+    QuickTrackScenario(name: "quick-track-since", active: fixtureActive, query: "review", since: true),
+    QuickTrackScenario(name: "quick-track-since-earlier", active: fixtureActive, query: "review", since: true, earlier: 2),
+    QuickTrackScenario(name: "quick-track-since-typed", active: fixtureActive, query: "review", since: true, typed: "-20"),
+    QuickTrackScenario(name: "quick-track-since-problem", active: fixtureActive, query: "review", since: true, typed: "-90"),
+    QuickTrackScenario(name: "quick-track-since-idle", active: nil, query: "review", since: true),
 ]
 
 /// Renders the Quick Track dialog in a borderless offscreen window over a plain backdrop, which stands in for the
@@ -609,6 +618,11 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
     if !scenario.query.isEmpty { features.quickTrack.setQuery(scenario.query) }
     spinRunLoop(0.3)
     for down in scenario.moves { features.quickTrack.moveHighlight(down: down) }
+    if scenario.since {
+        features.quickTrack.beginSince()
+        for _ in 0..<scenario.earlier { features.quickTrack.moveSince(earlier: true) }
+        if !scenario.typed.isEmpty { features.quickTrack.setFieldText(scenario.typed) }
+    }
     let root = QuickTrackView(store: features.quickTrack)
         .padding(Spacing.xxLarge)
         .background(Color(nsColor: .windowBackgroundColor))
