@@ -4,7 +4,8 @@ use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 use tracker_application::switch_times::{
-    SwitchTimeInterval, SwitchTimeProblem, read_switch_time, suggest_switch_times,
+    FALLBACK_INTERVAL, SwitchTimeInterval, SwitchTimeProblem, read_switch_time,
+    suggest_switch_times,
 };
 
 use crate::backend::BridgeError;
@@ -72,7 +73,10 @@ fn switch_times(request: SwitchTimesRequest) -> Result<SwitchTimesJson, BridgeEr
             None,
             Some((
                 "noSuggestions",
-                format!("{name} started less than 5 minutes ago."),
+                format!(
+                    "{name} started less than {} minutes ago.",
+                    FALLBACK_INTERVAL.minutes()
+                ),
             )),
         ),
         None => (None, None),
