@@ -1,0 +1,389 @@
+import XCTest
+@testable import TrackerClient
+
+private let utc: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    return calendar
+}()
+
+/// `text` as an instant, such as "2024-12-31T23:45:00.000Z".
+@MainActor
+private func date(_ text: String) -> Date { parseTimestamp(text)! }
+
+/// The core's answer: `suggestions` as `at` and minutes ago, oldest first.
+@MainActor
+private func answer(
+    _ suggestions: [(String, Int)], preselected: Int? = nil, typedAt: String? = nil, problem: String? = nil,
+    message: String? = nil
+) -> String {
+    FakeWorklogRules.answer(
+        SwitchTimes(
+            suggestions: suggestions.map { SwitchTimes.Suggestion(at: $0.0, minutesAgo: $0.1) },
+            preselected: preselected, typedAt: typedAt, problem: problem, message: message))
+}
+
+/// Quarter hours from 23:00 to the fake clock's midnight, with midnight preselected, as the core suggests them for a
+/// worklog that started at 22:50.
+private let quarterHours = [
+    ("2024-12-31T23:00:00.000000Z", 60), ("2024-12-31T23:15:00.000000Z", 45), ("2024-12-31T23:30:00.000000Z", 30),
+    ("2024-12-31T23:45:00.000000Z", 15), ("2025-01-01T00:00:00.000000Z", 0),
+]
+
+final class QuickTrackSinceTests: XCTestCase {
+    /// A worklog of the first task that started at 22:50 UTC, 70 minutes before the fake clock's midnight.
+    private let running = WorklogItem(
+        id: "worklog-running", taskId: firstTask.id, start: "2024-12-31T22:50:00.000Z", end: nil)
+
+    /// Opens Quick Track with the second task highlighted. The core answers with `quarterHours`, and with the instant
+    /// 20 minutes ago for a typed `-20`.
+    @MainActor
+    private func opened(
+        active: WorklogItem?, interval: (any SwitchTimeIntervalRepository)? = nil
+    ) async throws -> Fixture {
+        let fixture = Fixture(calendar: utc, switchTimeInterval: interval)
+        fixture.rules.switchTimesAnswer = { request in
+            switch request.typed {
+            case nil: answer(quarterHours, preselected: 4)
+            case "-20": answer(quarterHours, preselected: 4, typedAt: "2024-12-31T23:40:00.000000Z")
+            default:
+                answer(
+                    quarterHours, preselected: 4, problem: "notAfterStart",
+                    message: "First task started at 22:50. Pick a later time.")
+            }
+        }
+        fixture.sync.setWindowVisible(true)
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: active))
+        let store = fixture.features.quickTrack
+        store.open()
+        let search = try await fixture.client.next()
+        try await fixture.update("the search result") {
+            search.found([secondTask.id])
+        } until: {
+            !store.isSearching
+        }
+        store.moveHighlight(down: true)
+        XCTAssertEqual(store.content.highlight, .task(secondTask.id))
+        return fixture
+    }
+
+    @MainActor
+    func testTabOpensTheStepWithTheCoresSuggestionsAndAPreview() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        XCTAssertTrue(fixture.rules.switchTimesRequests.isEmpty, "The list asks the core nothing.")
+        XCTAssertTrue(store.beginSince())
+        XCTAssertFalse(store.beginSince(), "The step already shows.")
+        let since = try XCTUnwrap(store.content.since)
+        XCTAssertEqual(
+            fixture.rules.switchTimesRequests.last,
+            SwitchTimesRequest(
+                runningStart: running.start, runningTaskName: firstTask.name, now: "2025-01-01T00:00:00.000Z",
+                timeZone: utc.timeZone.identifier, intervalMinutes: 15, typed: nil))
+        XCTAssertEqual(since.task, secondTask)
+        XCTAssertEqual(since.options.map(\.time), ["23:00", "23:15", "23:30", "23:45", "00:00"])
+        XCTAssertEqual(since.options.map(\.ago), ["60m ago", "45m ago", "30m ago", "15m ago", "0m ago"])
+        XCTAssertEqual(since.selected, 4)
+        XCTAssertNil(since.problem)
+        XCTAssertEqual(since.stopped?.name, firstTask.name)
+        XCTAssertEqual(since.stopped?.span, "22:50–00:00")
+        XCTAssertEqual(since.stopped?.seconds, 70 * 60)
+        XCTAssertEqual(since.stopped?.duration, "1h 10m")
+        XCTAssertEqual(since.runningTaskID, firstTask.id)
+        XCTAssertEqual(since.runningName, firstTask.name)
+        XCTAssertEqual(since.chosenText, "00:00")
+        XCTAssertEqual(since.started?.span, "00:00–now")
+        XCTAssertEqual(since.started?.duration, "0m")
+        XCTAssertEqual(store.fieldText, "")
+    }
+
+    @MainActor
+    func testTheCoreIsAskedAgainOnlyWhenTheRequestChanges() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        _ = store.content
+        fixture.clock.now = fixture.clock.now.addingTimeInterval(0.5)
+        _ = store.content
+        XCTAssertEqual(fixture.rules.switchTimesRequests.count, 1, "Redraws in the same second reuse the answer.")
+        fixture.clock.now = fixture.clock.now.addingTimeInterval(0.5)
+        _ = store.content
+        XCTAssertEqual(fixture.rules.switchTimesRequests.map(\.now).last, "2025-01-01T00:00:01.000Z")
+        XCTAssertEqual(fixture.rules.switchTimesRequests.count, 2)
+    }
+
+    @MainActor
+    func testTheHighlightedSuggestionKeepsItsTimeWhenTheSuggestionsMove() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        store.moveSince(earlier: true)
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:45:00.000Z"))
+        // A minute later the core drops 23:00 and adds 00:15.
+        fixture.rules.switchTimesAnswer = { _ in
+            answer(Array(quarterHours.dropFirst()) + [("2025-01-01T00:15:00.000000Z", 0)], preselected: 3)
+        }
+        fixture.clock.now = fixture.clock.now.addingTimeInterval(15 * 60)
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:45:00.000Z"))
+        XCTAssertEqual(store.content.since?.selected, 2)
+    }
+
+    @MainActor
+    func testArrowsMoveTheSuggestionAndStopAtTheEnds() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        XCTAssertTrue(store.moveSince(earlier: false))
+        XCTAssertEqual(store.content.since?.selected, 4)
+        XCTAssertTrue(store.moveSince(earlier: true))
+        XCTAssertTrue(store.moveSince(earlier: true))
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:30:00.000Z"))
+        for _ in 0..<5 { store.moveSince(earlier: true) }
+        XCTAssertEqual(store.content.since?.selected, 0)
+        XCTAssertTrue(store.moveSince(earlier: false))
+        XCTAssertEqual(store.content.since?.selected, 1)
+        store.moveHighlight(down: false)
+        XCTAssertEqual(store.content.highlight, .task(secondTask.id), "Up and down don't act in the step.")
+    }
+
+    @MainActor
+    func testATypedTimeReplacesTheSuggestionsAndShowsTheCoresProblem() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        store.setFieldText("-20")
+        XCTAssertEqual(store.fieldText, "-20")
+        XCTAssertEqual(store.query, "", "The typed time doesn't change the search.")
+        XCTAssertFalse(store.moveSince(earlier: true), "The arrows move the text cursor while a time is typed.")
+        XCTAssertNil(store.content.since?.selected)
+        XCTAssertEqual(fixture.rules.switchTimesRequests.last?.typed, "-20")
+        XCTAssertEqual(store.content.since?.started?.span, "23:40–now")
+        store.setFieldText("-90")
+        XCTAssertNil(store.content.since?.chosen)
+        XCTAssertEqual(store.content.since?.problem, "First task started at 22:50. Pick a later time.")
+        XCTAssertNil(store.content.since?.chosenText)
+        XCTAssertNil(store.content.since?.stopped)
+        XCTAssertEqual(store.content.since?.options.count, 5, "The suggestions stay while a time is typed.")
+        var rejected = 0
+        store.onReject = { rejected += 1 }
+        store.activate()
+        XCTAssertEqual(rejected, 1)
+        XCTAssertTrue(store.isPresented)
+        store.setFieldText("  ")
+        XCTAssertEqual(store.content.since?.selected, 4)
+        XCTAssertNil(fixture.rules.switchTimesRequests.last?.typed, "Blank text asks for the suggestions.")
+    }
+
+    @MainActor
+    func testReturnSwitchesAtTheChosenTimeAndCloses() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        store.moveSince(earlier: true)
+        store.activate()
+        XCTAssertFalse(store.isPresented)
+        let start = try await fixture.client.next()
+        XCTAssertEqual(
+            start.operation, .start(task: secondTask.id, expected: running.id, at: "2024-12-31T23:45:00.000Z"))
+    }
+
+    @MainActor
+    func testReturnSwitchesAtATypedTime() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        store.setFieldText("-20")
+        store.activate()
+        let start = try await fixture.client.next()
+        XCTAssertEqual(
+            start.operation, .start(task: secondTask.id, expected: running.id, at: "2024-12-31T23:40:00.000Z"))
+    }
+
+    @MainActor
+    func testClickingASuggestionSwitchesAtIt() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        store.setFieldText("-5")
+        store.chooseSince(date("2024-12-31T23:30:00.000Z"))
+        let start = try await fixture.client.next()
+        XCTAssertEqual(
+            start.operation, .start(task: secondTask.id, expected: running.id, at: "2024-12-31T23:30:00.000Z"))
+    }
+
+    @MainActor
+    func testWithoutSuggestionsTheCoresMessageShowsAndReturnIsRejected() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        fixture.rules.switchTimesAnswer = { _ in
+            answer([], problem: "noSuggestions", message: "First task started less than 5 minutes ago.")
+        }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        XCTAssertEqual(store.content.since?.options, [])
+        XCTAssertNil(store.content.since?.selected)
+        XCTAssertEqual(store.content.since?.problem, "First task started less than 5 minutes ago.")
+        XCTAssertTrue(store.moveSince(earlier: true), "The arrows still belong to the step.")
+        var rejected = 0
+        store.onReject = { rejected += 1 }
+        store.activate()
+        XCTAssertEqual(rejected, 1)
+    }
+
+    @MainActor
+    func testAFailedAnswerShowsItsError() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        fixture.rules.switchTimesAnswer = { _ in #"{"error":"Invalid time zone"}"# }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        XCTAssertEqual(store.content.since?.options, [])
+        XCTAssertNil(store.content.since?.chosen)
+        XCTAssertEqual(store.content.since?.problem, "Invalid time zone")
+    }
+
+    @MainActor
+    func testEscapeGoesBackToTheListAndKeepsTheSearch() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        store.setFieldText("-5")
+        store.cancel()
+        XCTAssertNil(store.content.since)
+        XCTAssertTrue(store.isPresented)
+        XCTAssertEqual(store.content.highlight, .task(secondTask.id))
+        XCTAssertEqual(store.fieldText, "")
+        XCTAssertTrue(store.beginSince())
+        XCTAssertEqual(store.fieldText, "", "Opening the step again starts without the earlier typed time.")
+    }
+
+    @MainActor
+    func testTabNeedsAHighlightedTask() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.moveHighlight(down: false)
+        XCTAssertEqual(store.content.highlight, .header)
+        XCTAssertFalse(store.beginSince())
+        XCTAssertNil(store.content.since)
+    }
+
+    @MainActor
+    func testWhileIdleThereIsNoStep() async throws {
+        let fixture = try await opened(active: nil)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        XCTAssertFalse(store.content.canPickStart)
+        XCTAssertFalse(store.beginSince())
+        XCTAssertNil(store.content.since)
+    }
+
+    @MainActor
+    func testTheStepClosesWhenTrackingStops() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        fixture.features.tracking.acceptTaskList(active: nil)
+        XCTAssertNil(store.content.since)
+        var rejected = 0
+        store.onReject = { rejected += 1 }
+        store.activate()
+        XCTAssertEqual(rejected, 1, "Return doesn't switch without a running worklog.")
+    }
+
+    @MainActor
+    func testTheRowButtonOpensTheStepForItsTask() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.moveHighlight(down: false)
+        XCTAssertTrue(store.beginSince(taskID: secondTask.id))
+        XCTAssertEqual(store.content.highlight, .task(secondTask.id))
+        XCTAssertEqual(store.content.since?.task, secondTask)
+    }
+
+    @MainActor
+    func testTheStepNeedsAStartableListedTask() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        XCTAssertFalse(store.beginSince(taskID: "missing"))
+        XCTAssertFalse(store.beginSince(taskID: firstTask.id), "The running task isn't in the list.")
+        XCTAssertNil(store.content.since)
+    }
+
+    @MainActor
+    func testTheSavedIntervalIsAskedForAndAChangeIsSaved() async throws {
+        let repository = MemorySwitchTimeInterval(.thirty)
+        let fixture = try await opened(active: running, interval: repository)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        XCTAssertEqual(store.switchTimeInterval, .thirty)
+        store.beginSince()
+        _ = store.content
+        XCTAssertEqual(fixture.rules.switchTimesRequests.last?.intervalMinutes, 30)
+        store.setSwitchTimeInterval(.ten)
+        XCTAssertEqual(repository.saved, [.ten])
+        _ = store.content
+        XCTAssertEqual(fixture.rules.switchTimesRequests.last?.intervalMinutes, 10)
+        store.setSwitchTimeInterval(.ten)
+        XCTAssertEqual(repository.saved, [.ten], "An unchanged interval isn't saved again.")
+    }
+
+    @MainActor
+    func testWithoutARepositoryTheIntervalIsFifteenMinutes() {
+        let fixture = Fixture(calendar: utc)
+        defer { fixture.cleanup() }
+        XCTAssertEqual(fixture.features.quickTrack.switchTimeInterval, .fifteen)
+    }
+
+    @MainActor
+    func testIntervalTitles() {
+        XCTAssertEqual(
+            SwitchTimeInterval.allCases.map(\.title),
+            ["Every 5 minutes", "Every 10 minutes", "Every 15 minutes", "Every 30 minutes"])
+    }
+
+    @MainActor
+    func testReopeningTheDialogShowsTheList() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        store.close()
+        store.open()
+        XCTAssertNil(store.content.since)
+    }
+
+    @MainActor
+    func testClockAndMinutesText() {
+        var berlin = Calendar(identifier: .gregorian)
+        berlin.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        XCTAssertEqual(clockText(date("2024-12-31T08:05:00.000Z"), calendar: berlin), "09:05")
+        XCTAssertEqual(minutesText(59), "0m")
+        XCTAssertEqual(minutesText(12 * 60 + 59), "12m")
+        XCTAssertEqual(minutesText(3600), "1h 00m")
+        XCTAssertEqual(minutesText(3600 * 2 + 5 * 60), "2h 05m")
+        XCTAssertEqual(minutesText(-5), "0m")
+    }
+}
+
+private final class MemorySwitchTimeInterval: SwitchTimeIntervalRepository {
+    private let initial: SwitchTimeInterval
+    private(set) var saved: [SwitchTimeInterval] = []
+
+    init(_ initial: SwitchTimeInterval) { self.initial = initial }
+
+    func load() -> SwitchTimeInterval { initial }
+    func save(_ interval: SwitchTimeInterval) { saved.append(interval) }
+}

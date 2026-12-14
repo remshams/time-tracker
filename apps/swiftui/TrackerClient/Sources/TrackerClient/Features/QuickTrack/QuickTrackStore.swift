@@ -13,6 +13,13 @@ public final class QuickTrackStore: ChangeGuardedStore {
     public private(set) var query = ""
     private(set) var results: [String] = []
     private(set) var highlight: QuickTrackHighlight?
+    /// The step that picks when the chosen task started, or `nil` while the task list shows.
+    private(set) var sinceStep: QuickTrackSinceStep?
+    /// How far apart the since step's suggested times are. Settings changes it.
+    public private(set) var switchTimeInterval: SwitchTimeInterval
+    /// The core's last switch times and the request they answer, so a redraw in the same second doesn't cross the
+    /// bridge again.
+    @ObservationIgnored private var switchTimes: (request: SwitchTimesRequest, answer: Result<SwitchTimes, any Error>)?
     private(set) var searchError: String?
     private(set) var createError: String?
     /// Whether a create request from the "Create and start" row is running.
@@ -31,29 +38,120 @@ public final class QuickTrackStore: ChangeGuardedStore {
     // owned-state-exception: the app sets the beep once; the store holds no state through it.
     @ObservationIgnored public var onReject: @MainActor () -> Void = {}
     private let client: any TrackerClient
+    private let rules: any WorklogRules
     private let clock: any TrackerClock
+    private let calendar: Calendar
     private let sources: QuickTrackSources
     private let taskCopying: TaskCopying
+    private let switchTimeIntervalRepository: (any SwitchTimeIntervalRepository)?
     private let tracking: TrackingStore
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, sources: QuickTrackSources, taskCopying: TaskCopying,
-        tracking: TrackingStore,
+        client: any TrackerClient, rules: any WorklogRules, clock: any TrackerClock, calendar: Calendar,
+        sources: QuickTrackSources,
+        taskCopying: TaskCopying, tracking: TrackingStore,
+        switchTimeIntervalRepository: (any SwitchTimeIntervalRepository)? = nil,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
+        self.rules = rules
         self.clock = clock
+        self.calendar = calendar
         self.sources = sources
         self.taskCopying = taskCopying
+        self.switchTimeIntervalRepository = switchTimeIntervalRepository
+        switchTimeInterval = switchTimeIntervalRepository?.load() ?? .fifteen
         self.tracking = tracking
         self.reloadAfterWrite = reloadAfterWrite
     }
 
     public var content: QuickTrackContent {
-        QuickTrackContent(
-            sources.read(), query: query, results: results, highlight: highlight,
-            messages: [searchError, createError].compactMap { $0 }, isCreating: isCreating)
+        let inputs = sources.read()
+        let now = clock.now
+        return QuickTrackContent(
+            inputs, query: query, results: results, highlight: highlight,
+            messages: [searchError, createError].compactMap { $0 }, isCreating: isCreating,
+            since: QuickTrackSinceContent(
+                sinceStep, inputs: inputs,
+                times: sinceStep.flatMap {
+                    askSwitchTimes(typed: $0.typedTime, inputs: inputs, at: now)
+                },
+                now: now, calendar: calendar))
+    }
+
+    /// The core's switch times for the running worklog at `now`, or `nil` while nothing runs (ADR 0057). The store
+    /// asks again only when the request changes, which happens at most once a second.
+    private func askSwitchTimes(
+        typed: String?, inputs: QuickTrackInputs, at now: Date
+    ) -> Result<SwitchTimes, any Error>? {
+        guard let active = inputs.active else { return nil }
+        let request = SwitchTimesRequest(
+            runningStart: active.start, runningTaskName: inputs.runningTaskName,
+            now: formatTimestamp(Date(timeIntervalSince1970: now.timeIntervalSince1970.rounded(.down))),
+            timeZone: calendar.timeZone.identifier, intervalMinutes: switchTimeInterval.rawValue, typed: typed)
+        if let switchTimes, switchTimes.request == request { return switchTimes.answer }
+        let answer = Result { try SwitchTimes.ask(request, rules: rules) }
+        switchTimes = (request, answer)
+        return answer
+    }
+
+    /// Changes how far apart the suggested switch times are and saves the choice.
+    public func setSwitchTimeInterval(_ interval: SwitchTimeInterval) {
+        guard switchTimeInterval != interval else { return }
+        switchTimeInterval = interval
+        switchTimeIntervalRepository?.save(interval)
+    }
+
+    /// The search field's text: the query, or the typed time in the since step.
+    public var fieldText: String { sinceStep?.typed ?? query }
+
+    /// Changes the search field's text: the query, or the typed time in the since step.
+    public func setFieldText(_ value: String) {
+        guard var step = sinceStep else { return setQuery(value) }
+        guard isPresented, value != step.typed else { return }
+        step.typed = value
+        set(\.sinceStep, step)
+    }
+
+    /// Tab, or the highlighted row's "Started earlier" button: opens the step that picks when the task `taskID`, or
+    /// the highlighted task, started. Returns `false` while nothing runs, when the row isn't a task that can start, or
+    /// when the step already shows.
+    @discardableResult
+    public func beginSince(taskID: String? = nil) -> Bool {
+        guard isPresented, sinceStep == nil, !isCreating else { return false }
+        let content = content
+        let highlighted: String? = if case .task(let id) = content.highlight { id } else { nil }
+        guard content.canPickStart, let taskID = taskID ?? highlighted,
+            content.tasks.first(where: { $0.id == taskID })?.canStart == true
+        else { return false }
+        activatesAfterSearch = false
+        set(\.highlight, .task(taskID))
+        set(\.sinceStep, QuickTrackSinceStep(taskID: taskID))
+        return true
+    }
+
+    /// Moves the highlighted suggestion to an earlier (`earlier`) or later time. Returns `false` while a typed time
+    /// replaces the suggestions, so the arrow key moves the text cursor.
+    @discardableResult
+    public func moveSince(earlier: Bool) -> Bool {
+        guard var step = sinceStep, step.typedTime == nil, let since = content.since else { return false }
+        // Without a typed time a suggestion is always highlighted, unless there are none.
+        guard let current = since.selected else { return true }
+        let next = earlier ? current - 1 : current + 1
+        guard since.options.indices.contains(next) else { return true }
+        step.selected = since.options[next].date
+        set(\.sinceStep, step)
+        return true
+    }
+
+    /// Picks the suggestion at `date`, for example when the pointer clicks it, and switches at that time.
+    public func chooseSince(_ date: Date) {
+        guard var step = sinceStep else { return }
+        step.selected = date
+        step.typed = ""
+        set(\.sinceStep, step)
+        activate()
     }
 
     /// Shows the dialog with an empty search and nothing highlighted.
@@ -61,6 +159,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         guard !isPresented else { return }
         set(\.query, "")
         set(\.highlight, nil)
+        set(\.sinceStep, nil)
         set(\.searchError, nil)
         set(\.createError, nil)
         activatesAfterSearch = false
@@ -91,11 +190,13 @@ public final class QuickTrackStore: ChangeGuardedStore {
 
     /// Esc clears the search text, or closes the dialog when the text is empty.
     public func cancel() {
+        if sinceStep != nil { return set(\.sinceStep, nil) }
         if query.isEmpty { close() } else { setQuery("") }
     }
 
     public func moveHighlight(down: Bool) {
         guard isPresented else { return }
+        if sinceStep != nil { return }
         set(\.highlight, content.movingHighlight(down: down))
     }
 
@@ -110,6 +211,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// result, so it acts on the current query's first match.
     public func activate() {
         guard isPresented else { return }
+        if let step = sinceStep { return switchSince(step) }
         if isSearching && !QuickTrackContent.isBlank(query) {
             activatesAfterSearch = true
             return
@@ -125,6 +227,15 @@ public final class QuickTrackStore: ChangeGuardedStore {
         guard content.hasRow(row) else { return onReject() }
         set(\.highlight, row)
         runHighlightedRow()
+    }
+
+    /// Starts the since step's task at the chosen time, which stops the running worklog there, then closes the dialog.
+    private func switchSince(_ step: QuickTrackSinceStep) {
+        guard let since = content.since, let chosen = since.chosen,
+            sources.availability.canStart(taskID: step.taskID)
+        else { return onReject() }
+        tracking.startTracking(taskID: step.taskID, at: chosen)
+        close()
     }
 
     private func runHighlightedRow() {
