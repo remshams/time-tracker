@@ -88,7 +88,8 @@ struct QuickTrackView: View {
                 return .handled
             }
             .onKeyPress(.tab) {
-                if !store.beginSince() { store.onReject() }
+                // Tab inside the step does nothing.
+                if !isPickingTime && !store.beginSince() { store.onReject() }
                 return .handled
             }
             .onKeyPress(.leftArrow) { store.moveSince(earlier: true) ? .handled : .ignored }
@@ -267,6 +268,10 @@ private struct QuickTrackTaskRow: View {
             .accessibilityValue(isHighlighted ? "Highlighted" : "")
             .accessibilityIdentifier("quick-track.task.\(task.id)")
             .accessibilityAction(.default, start)
+            // VoiceOver reaches the step from any row, not only the highlighted one that shows the button.
+            .accessibilityActions {
+                if canPickStart { Button("Started earlier", action: pickStart) }
+            }
             if canPickStart && (isHighlighted || isHovered) {
                 QuickTrackStartedEarlierButton(action: pickStart)
             }
