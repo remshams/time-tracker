@@ -235,6 +235,8 @@ such as `Features/WorklogCorrection` in both targets.
   It reads every worklog of a time range with its task and builds the day
   overview from them
   ([ADR 0052](adr/0052-compute-the-whole-day-overview-in-the-rust-core.md)).
+  `switch_times` suggests the times of a backdated switch and reads typed ones
+  ([ADR 0057](adr/0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md)).
 - [tracker-storage](../../crates/tracker-storage/src/sqlite/mod.rs):
   `SqliteRepository` implements the repository contract with database paths,
   [migrations](../../crates/tracker-storage/src/migrate.rs), coherent reads and
@@ -318,10 +320,9 @@ such as `Features/WorklogCorrection` in both targets.
   `tt_bridge_switch_times` suggests or reads from the typed text, through the
   package's `WorklogRules` contract
   ([ADR 0057](adr/0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md)).
-  Quick Track
-  and the menu bar share `TrackingAvailability`, `TaskCopying` (the values the
-  copy actions copy) and `DurationLineText`, and neither depends on the other's
-  folder. `GlobalShortcuts` holds the Open menu and Open Quick Track
+  Quick Track and the menu bar share `TrackingAvailability`, `TaskCopying`
+  (the values the copy actions copy) and `DurationLineText`, and neither
+  depends on the other's folder. `GlobalShortcuts` holds the Open menu and Open Quick Track
   shortcuts and depends on neither feature. `QuickTrackStore` reports
   whether the dialog shows to `TrackerSync` through a closure that
   `TrackerFeatures` sets
