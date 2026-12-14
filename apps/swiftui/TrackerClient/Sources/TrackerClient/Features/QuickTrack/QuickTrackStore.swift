@@ -195,8 +195,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     }
 
     public func moveHighlight(down: Bool) {
-        guard isPresented else { return }
-        if sinceStep != nil { return }
+        guard isPresented, sinceStep == nil else { return }
         set(\.highlight, content.movingHighlight(down: down))
     }
 
@@ -231,6 +230,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
 
     /// Starts the since step's task at the chosen time, which stops the running worklog there, then closes the dialog.
     private func switchSince(_ step: QuickTrackSinceStep) {
+        // `startTracking` ignores a task that can't start; checking here lets Return beep instead of closing.
         guard let since = content.since, let chosen = since.chosen,
             sources.availability.canStart(taskID: step.taskID)
         else { return onReject() }

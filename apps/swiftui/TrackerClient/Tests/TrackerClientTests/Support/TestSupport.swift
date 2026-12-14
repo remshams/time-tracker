@@ -496,7 +496,7 @@ final class FakeWorklogRules: WorklogRules {
         switchTimesRequests.append(decoded)
         if let switchTimesAnswer { return switchTimesAnswer(decoded) }
         return Self.answer(
-            SwitchTimes(suggestions: [], preselected: nil, typedAt: nil, problem: nil, message: nil))
+            SwitchTimes(suggestions: [], preselected: nil, typedAt: nil, message: nil))
     }
 
     /// `value` as the bridge's `{"data": ...}` answer.

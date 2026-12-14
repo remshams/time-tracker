@@ -40,8 +40,6 @@ struct SwitchTimes: Codable, Equatable {
     let preselected: Int?
     /// The instant the typed time names, or `nil` without a usable typed time.
     let typedAt: String?
-    /// A stable kind, such as "notAfterStart", or `nil`.
-    let problem: String?
     /// The problem in English, such as "That time is still ahead."
     let message: String?
 
@@ -112,8 +110,7 @@ public struct QuickTrackSinceContent: Equatable, Sendable {
         case .success(let value): answer = value
         case .failure(let error):
             answer = SwitchTimes(
-                suggestions: [], preselected: nil, typedAt: nil, problem: "failed",
-                message: error.localizedDescription)
+                suggestions: [], preselected: nil, typedAt: nil, message: error.localizedDescription)
         }
         let options = answer.suggestions.compactMap { suggestion in
             parseTimestamp(suggestion.at).map { date in
