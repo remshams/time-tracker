@@ -51,7 +51,8 @@ struct QuickTrackSinceSection: View {
                 QuickTrackSinceChip(option: option, isSelected: since.selected == index) { choose(option.date) }
             }
         }
-        // A typed time replaces the suggestions; they stay as a reference and a click still picks one.
+        // A typed time, or a chosen time newer suggestions pushed out, isn't a chip; the chips stay as a reference and a
+        // click still picks one.
         .opacity(since.selected != nil ? Emphasis.full : Emphasis.disabled)
     }
 }
