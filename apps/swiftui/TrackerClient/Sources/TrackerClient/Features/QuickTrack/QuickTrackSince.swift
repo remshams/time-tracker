@@ -6,9 +6,8 @@ struct QuickTrackSinceStep: Equatable, Sendable {
     let taskID: String
     /// The worklog that ran when the step opened. The step shows only while it still runs.
     let runningWorklogID: String
-    /// The chosen suggestion, used while `typed` is blank. The step pins the core's preselected one when it opens, so
-    /// a refresh doesn't move it. A chosen time that newer suggestions push out stays chosen. `nil` follows the
-    /// preselected one, for example while no suggestion has arrived.
+    /// The suggestion the user chose, used while `typed` is blank. A chosen time that newer suggestions push out stays
+    /// chosen. `nil` takes the first suggestion the core preselected for the step, which the store pins.
     var selected: Date?
     /// The time typed into the search field.
     var typed = ""

@@ -20,6 +20,9 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// The core's last switch times and the request they answer, so a redraw in the same second doesn't cross the
     /// bridge again.
     @ObservationIgnored private var switchTimes: (request: SwitchTimesRequest, answer: Result<SwitchTimes, any Error>)?
+    /// The first suggestion the core preselected for the open since step. It stands in for an untouched choice, so a
+    /// refresh that preselects another one doesn't move it, also when the step opened before any suggestion existed.
+    @ObservationIgnored private var pinnedSince: Date?
     private(set) var searchError: String?
     private(set) var createError: String?
     /// Whether a create request from the "Create and start" row is running.
@@ -70,15 +73,15 @@ public final class QuickTrackStore: ChangeGuardedStore {
     public var content: QuickTrackContent {
         let inputs = sources.read()
         let now = clock.now
+        var step = shownSinceStep
+        if step?.selected == nil { step?.selected = pinnedSince }
+        let since = QuickTrackSinceContent(
+            step, inputs: inputs, times: step.flatMap { askSwitchTimes(typed: $0.typedTime, inputs: inputs, at: now) },
+            now: now, calendar: calendar)
+        if let step, step.selected == nil, step.typedTime == nil, let chosen = since?.chosen { pinnedSince = chosen }
         return QuickTrackContent(
             inputs, query: query, results: results, highlight: highlight,
-            messages: [searchError, createError].compactMap { $0 }, isCreating: isCreating,
-            since: QuickTrackSinceContent(
-                shownSinceStep, inputs: inputs,
-                times: shownSinceStep.flatMap {
-                    askSwitchTimes(typed: $0.typedTime, inputs: inputs, at: now)
-                },
-                now: now, calendar: calendar))
+            messages: [searchError, createError].compactMap { $0 }, isCreating: isCreating, since: since)
     }
 
     /// The core's switch times for the running worklog at `now`, or `nil` while nothing runs (ADR 0057). The store
@@ -152,13 +155,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
             content.tasks.first(where: { $0.id == taskID })?.canStart == true
         else { return false }
         set(\.highlight, .task(taskID))
-        var step = QuickTrackSinceStep(taskID: taskID, runningWorklogID: running.id)
-        set(\.sinceStep, step)
-        // Pins the preselected suggestion, so a refresh that preselects another one doesn't move the choice.
-        if let chosen = self.content.since?.chosen {
-            step.selected = chosen
-            set(\.sinceStep, step)
-        }
+        pinnedSince = nil
+        set(\.sinceStep, QuickTrackSinceStep(taskID: taskID, runningWorklogID: running.id))
         return true
     }
 
