@@ -152,7 +152,13 @@ public final class QuickTrackStore: ChangeGuardedStore {
             content.tasks.first(where: { $0.id == taskID })?.canStart == true
         else { return false }
         set(\.highlight, .task(taskID))
-        set(\.sinceStep, QuickTrackSinceStep(taskID: taskID, runningWorklogID: running.id))
+        var step = QuickTrackSinceStep(taskID: taskID, runningWorklogID: running.id)
+        set(\.sinceStep, step)
+        // Pins the preselected suggestion, so a refresh that preselects another one doesn't move the choice.
+        if let chosen = self.content.since?.chosen {
+            step.selected = chosen
+            set(\.sinceStep, step)
+        }
         return true
     }
 
@@ -161,11 +167,12 @@ public final class QuickTrackStore: ChangeGuardedStore {
     @discardableResult
     public func moveSince(earlier: Bool) -> Bool {
         guard var step = liveSinceStep(), step.typedTime == nil, let since = content.since else { return false }
-        // Without a typed time a suggestion is always highlighted, unless there are none.
-        guard let current = since.selected else { return true }
-        let next = earlier ? current - 1 : current + 1
-        guard since.options.indices.contains(next) else { return true }
-        step.selected = since.options[next].date
+        // The chosen time may be older than every suggestion, once newer ones pushed it out.
+        guard let chosen = since.chosen,
+            let next = earlier
+                ? since.options.last(where: { $0.date < chosen }) : since.options.first(where: { $0.date > chosen })
+        else { return true }
+        step.selected = next.date
         set(\.sinceStep, step)
         return true
     }
