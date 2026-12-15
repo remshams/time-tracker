@@ -187,6 +187,42 @@ final class QuickTrackSinceTests: XCTestCase {
     }
 
     @MainActor
+    func testTheFirstSuggestionAfterAnEmptyListIsPinned() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        fixture.rules.switchTimesAnswer = { _ in answer([], message: "First task started less than 5 minutes ago.") }
+        store.beginSince()
+        XCTAssertNil(store.content.since?.chosen)
+        // A second later the core suggests and preselects 23:45.
+        fixture.rules.switchTimesAnswer = { _ in answer([("2024-12-31T23:45:00.000000Z", 15)], preselected: 0) }
+        fixture.clock.now = fixture.clock.now.addingTimeInterval(1)
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:45:00.000Z"))
+        // Five minutes later it preselects a newer mark.
+        fixture.rules.switchTimesAnswer = { _ in
+            answer([("2024-12-31T23:45:00.000000Z", 20), ("2024-12-31T23:50:00.000000Z", 15)], preselected: 1)
+        }
+        fixture.clock.now = fixture.clock.now.addingTimeInterval(5 * 60)
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:45:00.000Z"))
+        XCTAssertEqual(store.content.since?.selected, 0)
+    }
+
+    @MainActor
+    func testAPinnedSuggestionDoesntCarryOverToTheNextStep() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        XCTAssertEqual(store.content.since?.chosen, date("2025-01-01T00:00:00.000Z"))
+        store.cancel()
+        // A second later the core preselects 23:30.
+        fixture.rules.switchTimesAnswer = { _ in answer(quarterHours, preselected: 2) }
+        fixture.clock.now = fixture.clock.now.addingTimeInterval(1)
+        store.beginSince()
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:30:00.000Z"))
+    }
+
+    @MainActor
     func testArrowsMoveTheSuggestionAndStopAtTheEnds() async throws {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
