@@ -165,7 +165,9 @@ fn minutes_ago(digits: &str, now: DateTime<Utc>) -> Result<DateTime<Utc>, Switch
     let minutes = number(digits, 1..=6)
         .filter(|minutes| *minutes > 0)
         .ok_or(SwitchTimeProblem::Unreadable)?;
-    Ok(now - TimeDelta::minutes(i64::from(minutes)))
+    // Only dates near chrono's limits, which a client never sends, leave nothing to subtract from.
+    now.checked_sub_signed(TimeDelta::minutes(i64::from(minutes)))
+        .ok_or(SwitchTimeProblem::Unreadable)
 }
 
 /// `9:45`, `9.45`, `945` or `9`, as that local time on today's date.
@@ -419,6 +421,15 @@ mod tests {
         ] {
             assert_eq!(read(text), Err(SwitchTimeProblem::Unreadable), "{text:?}");
         }
+    }
+
+    #[test]
+    fn minutes_before_the_earliest_date_are_unreadable() {
+        let now = DateTime::<Utc>::MIN_UTC + TimeDelta::seconds(30);
+        assert_eq!(
+            read_switch_time("-1", DateTime::<Utc>::MIN_UTC, now, Tz::UTC),
+            Err(SwitchTimeProblem::Unreadable)
+        );
     }
 
     #[test]
