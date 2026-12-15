@@ -125,10 +125,11 @@ public struct QuickTrackSinceContent: Equatable, Sendable {
         if step.typedTime != nil {
             selected = nil
             chosen = parseTimestamp(answer.typedAt)
-        } else if let date = step.selected {
+        } else if let date = step.selected, date <= now {
             selected = options.firstIndex { $0.date == date }
             chosen = date
         } else {
+            // Also a kept time the clock went back past: the switch never starts a worklog in the future.
             let selected = answer.preselected.flatMap { options.indices.contains($0) ? $0 : nil }
             self.selected = selected
             chosen = selected.map { options[$0].date }
