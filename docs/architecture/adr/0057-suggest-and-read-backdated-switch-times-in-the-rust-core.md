@@ -26,7 +26,7 @@ A proof of concept in the macOS app kept those rules in Swift. `tt-desktop` will
 - Only case (a) is covered: the user notices while the new activity still runs. Reassigning part of a finished worklog to another task needs a new write and is left for later.
 - `tracker-bridge` exports `tt_bridge_switch_times`, a pure function with a JSON request like `tt_bridge_worklog_days`. The answer has the suggestions with their whole minutes ago, the preselected index, the instant a typed text names, and a problem kind with an English message. The message names the running task, so the request carries its name. The client sends the chosen instant as the switch's operation instant.
 - Clients keep presentation and the setting: chip labels, the preview bars and durations, which suggestion is highlighted after the user moves, and the saved interval. The macOS app stores the interval in `UserDefaults`, like the task order.
-- The macOS app asks the export again only when the request changes, at most once a second while the step shows, and it remembers the highlighted suggestion by its instant, so a new minute that shifts the suggestions doesn't move the highlight.
+- The macOS app asks the export again only when the request changes, at most once a second while the step shows, and it remembers the chosen suggestion by its instant, from the preselected one on, so a new minute that shifts the suggestions doesn't move the choice. A chosen time that newer suggestions push out stays chosen.
 
 ## Consequences
 
