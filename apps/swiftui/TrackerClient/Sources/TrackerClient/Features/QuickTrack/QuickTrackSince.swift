@@ -6,7 +6,9 @@ struct QuickTrackSinceStep: Equatable, Sendable {
     let taskID: String
     /// The worklog that ran when the step opened. The step shows only while it still runs.
     let runningWorklogID: String
-    /// The highlighted suggestion, used while `typed` is blank. `nil` highlights the core's preselected one.
+    /// The chosen suggestion, used while `typed` is blank. The step pins the core's preselected one when it opens, so
+    /// a refresh doesn't move it. A chosen time that newer suggestions push out stays chosen. `nil` follows the
+    /// preselected one, for example while no suggestion has arrived.
     var selected: Date?
     /// The time typed into the search field.
     var typed = ""
@@ -124,10 +126,11 @@ public struct QuickTrackSinceContent: Equatable, Sendable {
         if step.typedTime != nil {
             selected = nil
             chosen = parseTimestamp(answer.typedAt)
+        } else if let date = step.selected {
+            selected = options.firstIndex { $0.date == date }
+            chosen = date
         } else {
-            let selected =
-                step.selected.flatMap { date in options.firstIndex { $0.date == date } }
-                ?? answer.preselected.flatMap { options.indices.contains($0) ? $0 : nil }
+            let selected = answer.preselected.flatMap { options.indices.contains($0) ? $0 : nil }
             self.selected = selected
             chosen = selected.map { options[$0].date }
         }

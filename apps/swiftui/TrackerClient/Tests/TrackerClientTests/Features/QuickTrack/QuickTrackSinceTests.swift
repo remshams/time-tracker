@@ -132,6 +132,61 @@ final class QuickTrackSinceTests: XCTestCase {
     }
 
     @MainActor
+    func testAChosenTimeThatLeavesTheSuggestionsStaysChosen() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        for _ in 0..<4 { store.moveSince(earlier: true) }
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:00:00.000Z"))
+        // 15 minutes later the core drops 23:00 and adds 00:15.
+        fixture.rules.switchTimesAnswer = { _ in
+            answer(Array(quarterHours.dropFirst()) + [("2025-01-01T00:15:00.000000Z", 0)], preselected: 3)
+        }
+        fixture.clock.now = fixture.clock.now.addingTimeInterval(15 * 60)
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:00:00.000Z"))
+        XCTAssertNil(store.content.since?.selected, "No suggestion is highlighted.")
+        XCTAssertTrue(store.moveSince(earlier: true))
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:00:00.000Z"), "Nothing is earlier.")
+        store.activate()
+        let start = try await fixture.client.next()
+        XCTAssertEqual(
+            start.operation, .start(task: secondTask.id, expected: running.id, at: "2024-12-31T23:00:00.000Z"))
+    }
+
+    @MainActor
+    func testFromAPushedOutTimeTheRightArrowMovesToTheOldestSuggestion() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        for _ in 0..<4 { store.moveSince(earlier: true) }
+        fixture.rules.switchTimesAnswer = { _ in
+            answer(Array(quarterHours.dropFirst()) + [("2025-01-01T00:15:00.000000Z", 0)], preselected: 3)
+        }
+        fixture.clock.now = fixture.clock.now.addingTimeInterval(15 * 60)
+        XCTAssertTrue(store.moveSince(earlier: false))
+        XCTAssertEqual(store.content.since?.selected, 0)
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:15:00.000Z"))
+    }
+
+    @MainActor
+    func testTheUntouchedPreselectionDoesntFollowANewOne() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        XCTAssertEqual(store.content.since?.chosen, date("2025-01-01T00:00:00.000Z"))
+        // 15 minutes later the core preselects 00:15.
+        fixture.rules.switchTimesAnswer = { _ in
+            answer(Array(quarterHours.dropFirst()) + [("2025-01-01T00:15:00.000000Z", 0)], preselected: 4)
+        }
+        fixture.clock.now = fixture.clock.now.addingTimeInterval(15 * 60)
+        XCTAssertEqual(store.content.since?.chosen, date("2025-01-01T00:00:00.000Z"))
+        XCTAssertEqual(store.content.since?.selected, 3)
+    }
+
+    @MainActor
     func testArrowsMoveTheSuggestionAndStopAtTheEnds() async throws {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
