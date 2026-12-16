@@ -174,6 +174,33 @@ final class DayOverviewTests: XCTestCase {
     }
 
     @MainActor
+    func testOnlyTheFirstReplyAfterTheUserOpensTheOverviewCountsAsAnOpening() async throws {
+        let fixture = fixture()
+        defer { fixture.cleanup() }
+        let overviewStore = fixture.features.dayOverview
+        try await open(fixture)
+        XCTAssertEqual(overviewStore.answeredOpenings, 1)
+
+        overviewStore.reload()
+        try await answer(fixture, try await nextLoad(fixture), with: overview(worklogs: ["2025-01-01": ["w1"]]))
+        fixture.sync.setWindowVisible(false)
+        try await fixture.settled()
+        fixture.sync.setWindowVisible(true)
+        try await answer(
+            fixture, try await loadAndRefresh(fixture), with: overview(worklogs: ["2025-01-01": ["w1", "w2"]]))
+        XCTAssertEqual(overviewStore.answeredOpenings, 1, "A reload and a returning window keep the scroll position.")
+
+        fixture.features.navigation.showTask(id: firstTask.id)
+        try await fixture.client.next().succeed(emptyPage)
+        try await fixture.settled()
+        fixture.features.navigation.showDayOverview()
+        let load = try await nextLoad(fixture)
+        XCTAssertEqual(overviewStore.answeredOpenings, 1, "The kept days show until the reply arrives.")
+        try await answer(fixture, load, with: overview(worklogs: ["2025-01-01": ["w1", "w2", "w3"]]))
+        XCTAssertEqual(overviewStore.answeredOpenings, 2)
+    }
+
+    @MainActor
     func testNothingLoadsBeforeTheFirstTaskListConfirmsTheConnection() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
