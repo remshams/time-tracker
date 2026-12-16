@@ -127,6 +127,39 @@ class DayOverviewUITests: TrackerUITestCase {
         assertTopToBottom(inspector, in: "The inspector")
     }
 
+    func testTodayOpensAtItsLatestWorklogAndAgainAfterALaterOne() throws {
+        // The fixture, the overview and the test must share one local day.
+        let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: Date()))
+        try XCTSkipIf(
+            Date().timeIntervalSince(day.start) < 2700 || day.end.timeIntervalSince(Date()) < 300,
+            "The test doesn't run within 45 minutes after or 5 minutes before midnight.")
+        let task = try fixture.create("Overview opening")
+        // The axis still reaches 18:00, so in the smallest window the day's first hour and its end don't fit together.
+        let early = try fixture.completed(
+            task, start: day.start.addingTimeInterval(600), end: day.start.addingTimeInterval(1200))
+        launch()
+        resizeWindow(to: CGSize(width: 760, height: 480))
+
+        element("today-summary.total").click()
+        let earlyBlock = element("day-overview.block.\(early.id)@\(localDate(day.start))")
+        waitUntil("The early worklog shows as a block") { earlyBlock.exists }
+        earlyBlock.rightClick()
+        let edit = app.menuItems["Edit times..."]
+        XCTAssertTrue(edit.waitForExistence(timeout: timeout), "The early block is in view.")
+        app.typeKey(.escape, modifierFlags: [])
+        waitUntil("The block's menu closes") { !edit.exists }
+
+        select(task)
+        let end = Date().addingTimeInterval(-60)
+        let late = try fixture.completed(task, start: end.addingTimeInterval(-600), end: end)
+        element("today-summary.total").click()
+        let lateBlock = element("day-overview.block.\(late.id)@\(localDate(day.start))")
+        let timeline = element("day-overview.timeline")
+        waitUntil("The overview opens at the later worklog") {
+            lateBlock.exists && timeline.frame.contains(CGPoint(x: lateBlock.frame.midX, y: lateBlock.frame.midY))
+        }
+    }
+
     func testEveryTaskTotalIsReachableAtTheMinimumWindowSize() throws {
         // The fixture, the overview and the test must share one local day.
         let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: Date()))
