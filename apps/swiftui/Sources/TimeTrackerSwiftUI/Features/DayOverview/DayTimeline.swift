@@ -26,7 +26,7 @@ private enum TimelineMetrics {
 }
 
 /// The selected day on a vertical hour axis that scrolls when the day is taller than the detail. The hours stretch to
-/// fill the detail and shrink for a long day down to a readable height. Today opens scrolled to its end.
+/// fill the detail and shrink for a long day down to a readable height. Today opens scrolled to its latest worklog.
 ///
 /// A click on a block selects its worklog and a click on empty space clears the selection. While the timeline has the
 /// keyboard focus, the up and down arrows select the previous or next worklog and Escape clears the selection.
@@ -56,7 +56,10 @@ struct DayTimeline: View {
                     .padding(.trailing, compact ? Spacing.large : Spacing.xLarge)
                     .padding(.vertical, Spacing.medium)
                 }
-                .defaultScrollAnchor(store.isTodaySelected ? .bottom : .top, for: .initialOffset)
+                .defaultScrollAnchor(
+                    store.isTodaySelected ? latestEndAnchor(timeline, hourHeight: hourHeight) : .top,
+                    for: .initialOffset
+                )
                 .defaultScrollAnchor(.top, for: .alignment)
                 // A new scroll view per day, so that each day opens at its own anchor.
                 .id(day.date)
@@ -84,6 +87,12 @@ struct DayTimeline: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("day-overview.timeline")
+    }
+
+    /// Puts the latest worklog's end as far down the visible part as it lies down the timeline, so it is always in view.
+    private func latestEndAnchor(_ timeline: DayOverviewTimeline, hourHeight: Double) -> UnitPoint {
+        UnitPoint(
+            x: 0.5, y: timeline.latestEndFraction(hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight))
     }
 }
 
