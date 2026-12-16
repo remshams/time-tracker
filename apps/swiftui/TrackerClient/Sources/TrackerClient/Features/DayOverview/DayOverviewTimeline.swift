@@ -108,6 +108,14 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         return offset
     }
 
+    /// How far down the timeline the latest worklog ends, from 0 at the top to 1 at the bottom. Today opens scrolled
+    /// there, because the axis runs on to the end of the working day and the hours after the worklog are still empty.
+    public func latestEndFraction(hourHeight: Double, foldHeight: Double) -> Double {
+        guard let latestEnd = segments.map(\.endHour).max() else { return 1 }
+        return offset(ofHour: latestEnd, hourHeight: hourHeight, foldHeight: foldHeight)
+            / height(hourHeight: hourHeight, foldHeight: foldHeight)
+    }
+
     /// The hour height that fills `available` points, between `minimum` and `maximum` and rounded down to whole
     /// points, so a short day fills the window and a long one stays readable and scrolls.
     public func fittedHourHeight(available: Double, foldHeight: Double, minimum: Double, maximum: Double) -> Double {
