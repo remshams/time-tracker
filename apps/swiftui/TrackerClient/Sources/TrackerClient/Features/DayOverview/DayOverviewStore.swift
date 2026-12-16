@@ -29,10 +29,10 @@ public final class DayOverviewStore: ChangeGuardedStore {
     /// The overview's message: the failed load, or otherwise the connection failure, so that an overview that never
     /// loaded doesn't stay blank.
     public var shownError: String? { error ?? connection.failure }
-    /// Counts how often the user opened the overview and its first reply arrived. The days kept from an earlier opening
+    /// Counts how often the user opened the overview and its days then loaded. The days kept from an earlier opening
     /// can miss the latest worklogs, so the timeline takes its opening position again when this changes.
     public private(set) var answeredOpenings = 0
-    /// Whether the user opened the overview and no reply arrived since.
+    /// Whether the user opened the overview and its days didn't load since. A failed load keeps it set.
     @ObservationIgnored private var awaitsOpeningReply = false
     /// The date the user stepped to, or `nil` for today, so that today moves forward at midnight.
     @ObservationIgnored private var pinnedDate: String?
