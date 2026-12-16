@@ -36,6 +36,11 @@ struct DayTimeline: View {
     @Environment(DayOverviewStore.self) private var store
     @FocusState private var isFocused: Bool
 
+    private struct Opening: Hashable {
+        let date: String
+        let count: Int
+    }
+
     var body: some View {
         let timeline = DayOverviewTimeline(day: day)
         GeometryReader { proxy in
@@ -61,8 +66,8 @@ struct DayTimeline: View {
                     for: .initialOffset
                 )
                 .defaultScrollAnchor(.top, for: .alignment)
-                // A new scroll view per day, so that each day opens at its own anchor.
-                .id(day.date)
+                // A new scroll view per day and opening, so that each opens at its own anchor.
+                .id(Opening(date: day.date, count: store.answeredOpenings))
                 .onChange(of: store.selectedWorklogID) { _, worklogID in
                     guard let worklogID else { return }
                     withAnimation(Motion.standard) { scroller.scrollTo(worklogID) }
