@@ -118,6 +118,21 @@ private func timeline(_ segments: [DayOverviewSegment]) -> DayOverviewTimeline {
 }
 
 @MainActor
+final class DayOverviewTimelineLatestEndTests: XCTestCase {
+    func testTheLatestEndLiesWhereItsHourIsDrawn() async {
+        // Two 30-point bands around 10 hours of 40 points make 460 points; 11:00 is drawn at 30 + 3 * 40.
+        // The worklog that starts last ends before the one it overlaps.
+        let timeline = timeline([segment("long", 9, 11), segment("short", 9.5, 10)])
+
+        XCTAssertEqual(timeline.latestEndFraction(hourHeight: 40, foldHeight: 30), 150.0 / 460, accuracy: 1e-9)
+    }
+
+    func testTheLatestEndOfADayWithoutWorklogsIsItsBottom() async {
+        XCTAssertEqual(timeline([]).latestEndFraction(hourHeight: 40, foldHeight: 30), 1)
+    }
+}
+
+@MainActor
 final class DayOverviewTimelineLaneTests: XCTestCase {
     func testOverlappingSegmentsShareTheWidthAndTheOthersKeepIt() async {
         let segments = [
