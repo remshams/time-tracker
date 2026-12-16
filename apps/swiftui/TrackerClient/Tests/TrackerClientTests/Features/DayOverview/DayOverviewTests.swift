@@ -194,9 +194,16 @@ final class DayOverviewTests: XCTestCase {
         try await fixture.client.next().succeed(emptyPage)
         try await fixture.settled()
         fixture.features.navigation.showDayOverview()
-        let load = try await nextLoad(fixture)
-        XCTAssertEqual(overviewStore.answeredOpenings, 1, "The kept days show until the reply arrives.")
-        try await answer(fixture, load, with: overview(worklogs: ["2025-01-01": ["w1", "w2", "w3"]]))
+        let failing = try await nextLoad(fixture)
+        try await fixture.update("the failed load") {
+            failing.fail(BridgeFailure(message: "The overview failed."))
+        } until: {
+            overviewStore.error != nil
+        }
+        XCTAssertEqual(overviewStore.answeredOpenings, 1, "The kept days show until new ones load.")
+        overviewStore.retry()
+        try await answer(
+            fixture, try await nextLoad(fixture), with: overview(worklogs: ["2025-01-01": ["w1", "w2", "w3"]]))
         XCTAssertEqual(overviewStore.answeredOpenings, 2)
     }
 
