@@ -151,6 +151,13 @@ class DayOverviewUITests: TrackerUITestCase {
 
         select(task)
         let end = Date().addingTimeInterval(-60)
+        // A gap of 3 hours or more folds, so worklogs in between keep the later one far down the timeline. Early in the
+        // morning it is in view either way.
+        var between = day.start.addingTimeInterval(1200 + 9000)
+        while between.addingTimeInterval(600) <= end.addingTimeInterval(-600) {
+            _ = try fixture.completed(task, start: between, end: between.addingTimeInterval(600))
+            between += 600 + 9000
+        }
         let late = try fixture.completed(task, start: end.addingTimeInterval(-600), end: end)
         element("today-summary.total").click()
         let lateBlock = element("day-overview.block.\(late.id)@\(localDate(day.start))")
