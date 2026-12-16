@@ -29,6 +29,11 @@ public final class DayOverviewStore: ChangeGuardedStore {
     /// The overview's message: the failed load, or otherwise the connection failure, so that an overview that never
     /// loaded doesn't stay blank.
     public var shownError: String? { error ?? connection.failure }
+    /// Counts how often the user opened the overview and its first reply arrived. The days kept from an earlier opening
+    /// can miss the latest worklogs, so the timeline takes its opening position again when this changes.
+    public private(set) var answeredOpenings = 0
+    /// Whether the user opened the overview and no reply arrived since.
+    @ObservationIgnored private var awaitsOpeningReply = false
     /// The date the user stepped to, or `nil` for today, so that today moves forward at midnight.
     @ObservationIgnored private var pinnedDate: String?
     @ObservationIgnored private var awake = false
@@ -67,6 +72,7 @@ public final class DayOverviewStore: ChangeGuardedStore {
         Task { [weak self, navigation] in
             for await _ in Observations({ navigation.showsDayOverview }) {
                 guard let self else { return }
+                awaitsOpeningReply = navigation.showsDayOverview
                 updateShown()
             }
         }
@@ -216,6 +222,10 @@ public final class DayOverviewStore: ChangeGuardedStore {
             set(\.needsServerUpdate, false)
             set(\.error, nil)
             set(\.days, overview.days)
+            if awaitsOpeningReply {
+                awaitsOpeningReply = false
+                answeredOpenings += 1
+            }
         case .failure(let failure) where (failure as? BridgeFailure)?.kind == BridgeFailure.serverUpdateRequired:
             set(\.needsServerUpdate, true)
             set(\.error, nil)

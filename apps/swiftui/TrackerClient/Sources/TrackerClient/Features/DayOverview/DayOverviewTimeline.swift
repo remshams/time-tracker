@@ -109,7 +109,8 @@ public struct DayOverviewTimeline: Equatable, Sendable {
     }
 
     /// How far down the timeline the latest worklog ends, from 0 at the top to 1 at the bottom. Today opens scrolled
-    /// there, because the axis runs on to the end of the working day and the hours after the worklog are still empty.
+    /// there, because the axis runs on to the end of the working day and the hours after the worklog are still empty. A
+    /// day without worklogs gives 1.
     public func latestEndFraction(hourHeight: Double, foldHeight: Double) -> Double {
         guard let latestEnd = segments.map(\.endHour).max() else { return 1 }
         return offset(ofHour: latestEnd, hourHeight: hourHeight, foldHeight: foldHeight)
