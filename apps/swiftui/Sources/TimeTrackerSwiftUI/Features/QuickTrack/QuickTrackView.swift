@@ -6,6 +6,8 @@ import TrackerClient
 enum QuickTrackLayout {
     static let width: CGFloat = 560
     static let rowHeight: CGFloat = 32
+    /// Transparent space around the dialog inside its panel. The panel would cut off the glass's shadow without it.
+    static let shadowMargin: CGFloat = 60
     /// The list shows this many rows before it scrolls.
     static let visibleRows = 10
     /// How far below the top of the screen's visible area the dialog's top edge sits, as a share of its height.
@@ -45,6 +47,7 @@ struct QuickTrackView: View {
         }
         .frame(width: QuickTrackLayout.width)
         .glassEffect(.regular, in: .rect(cornerRadius: CornerRadius.large))
+        .padding(QuickTrackLayout.shadowMargin)
         .onAppear { searchFocused = true }
         .onChange(of: store.isPresented) { _, isPresented in
             // The panel becomes key after the store opens, so the focus moves on the next turn of the run loop.
