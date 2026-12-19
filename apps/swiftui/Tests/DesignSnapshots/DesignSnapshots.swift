@@ -635,10 +635,10 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
             Form { QuickTrackSettingsSection() }
                 .formStyle(.grouped)
                 .frame(width: 540)
-                .environment(features.quickTrack))
+                .environment(features.quickTrack)
+                .padding(Spacing.xxLarge))
         : AnyView(QuickTrackView(store: features.quickTrack))
     let root = dialog
-        .padding(Spacing.xxLarge)
         .background(Color(nsColor: .windowBackgroundColor))
     let hosting = NSHostingView(rootView: root)
     let size = hosting.fittingSize
