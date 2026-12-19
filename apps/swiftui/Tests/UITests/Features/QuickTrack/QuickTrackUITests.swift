@@ -249,6 +249,16 @@ class QuickTrackUITests: TrackerUITestCase {
         XCTAssertNil(try fixture.activeWorklog())
     }
 
+    func testClickingInTheShadowBesideTheDialogCloses() throws {
+        _ = try fixture.create("Planning")
+        launch()
+        openQuickTrack()
+        // The header sits 20 points inside the dialog's left edge, so this click lands 10 points outside the dialog.
+        element("quick-track.header").coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: -30, dy: 0)).click()
+        waitForQuickTrackToClose("Clicking right beside the dialog closes it")
+        XCTAssertNil(try fixture.activeWorklog())
+    }
+
     func testCopyKeysAndContextMenuCopyTheTasksValues() throws {
         // The copied values are pinned, so today must already hold the whole 1h 23m 45s. `completedToday` would
         // shorten the worklog in the first hours after midnight.
