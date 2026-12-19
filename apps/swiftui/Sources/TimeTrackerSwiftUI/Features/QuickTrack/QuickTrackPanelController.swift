@@ -12,7 +12,7 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
     private let store: QuickTrackStore
     private let panel: QuickTrackPanel
     private let hostingView: QuickTrackHostingView
-    /// The top edge of the panel while it shows. The panel grows and shrinks downward from here.
+    /// The top edge of the visible dialog while it shows. The dialog grows and shrinks downward from here.
     private var top: CGFloat = 0
 
     init(store: QuickTrackStore) {
@@ -58,7 +58,8 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
     private func fitToContent(on visible: NSRect? = nil) {
         let area = visible ?? panel.screen?.visibleFrame ?? Self.screenWithPointer().visibleFrame
         let size = hostingView.fittingSize
-        let origin = NSPoint(x: area.midX - size.width / 2, y: top - size.height)
+        // The content includes the transparent shadow margin, so the dialog's top edge sits that far below the panel's.
+        let origin = NSPoint(x: area.midX - size.width / 2, y: top - size.height + QuickTrackLayout.shadowMargin)
         panel.setFrame(NSRect(origin: origin, size: size), display: true)
     }
 
@@ -112,7 +113,8 @@ private final class QuickTrackPanel: NSPanel {
         hidesOnDeactivate = false
         isOpaque = false
         backgroundColor = .clear
-        hasShadow = true
+        // The glass draws its own shadow. The window shadow would add a dark outline around that shadow.
+        hasShadow = false
         animationBehavior = .utilityWindow
         setAccessibilityIdentifier("quick-track.panel")
         setAccessibilityLabel("Quick Track")
