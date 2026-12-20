@@ -673,12 +673,13 @@ also apply to local clients that never reach the server.
 ## Tests and quality gates
 
 Unit tests sit next to the code. Black-box E2E tests drive the clients and the
-HTTP API through their public interfaces. `scripts/check.py` runs the checks that
-a branch's changes need, and the pre-push hook runs the ones a pushed commit hasn't
+HTTP API through their public interfaces. `scripts/check.py` runs the checks that a
+branch's changes need, and the pre-push hook runs the ones a pushed commit hasn't
 passed yet. Rust changes run `cargo fmt --all --check`, Clippy with warnings as
 errors, `cargo llvm-cov` for the full test suite with coverage and `cargo crap`.
-Every change runs the Python script tests and the crate graph check. Swift changes also run `scripts/swift-style.py` and the
-Swift feature dependency check. Changes to `tt-desktop` or `tracker-bridge` also
+Every change runs the Python script tests and the crate graph check. Swift changes
+also run `scripts/swift-style.py` and the Swift feature dependency check. Changes to
+`tt-desktop` or `tracker-bridge` also
 run `apps/omarchy/bin/lint` (clang-format, the QML design tokens, the list
 model check, the feature dependency check and clang-tidy)
 and `apps/omarchy/bin/test --coverage` (Qt Test, then the unit tests of the
