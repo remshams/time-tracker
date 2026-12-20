@@ -2,7 +2,7 @@
 
 ## Status
 
-Partially superseded by ADR 0015; all other decisions remain accepted.
+Partially superseded by ADR 0015, and by [ADR 0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) for the local Swift mutation scope; all other decisions remain accepted.
 
 ## Date
 
