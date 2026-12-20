@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import io
 import os
+import re
 import subprocess
 import tarfile
 import tempfile
@@ -56,6 +57,12 @@ class InstallSwiftLinuxTests(unittest.TestCase):
         output = subprocess.check_output([str(swift), "build"], env={"PATH": os.environ["PATH"]}, text=True)
         self.assertEqual(output.split(), ["build", str(libraries.resolve())])
         self.assertEqual(sorted(path.name for path in self.directory.iterdir()), [INSTALLER.NAME, "swift-compat"])
+
+    def test_the_version_matches_the_one_ci_installs(self):
+        repository = Path(__file__).parents[2]
+        for name in (".github/workflows/ci.yml", ".github/actions/setup-muter/action.yml"):
+            versions = re.findall(r"swift-version: '([^']+)'", (repository / name).read_text(encoding="utf-8"))
+            self.assertEqual(set(versions), {INSTALLER.VERSION}, name)
 
     def test_a_wrong_checksum_installs_nothing(self):
         with mock.patch.object(INSTALLER, "SHA256", "0" * 64), \

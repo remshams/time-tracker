@@ -155,20 +155,30 @@ def passed(commit: str) -> set[str]:
         return set()
 
 
-def needed(commit: str, base: str, *, full: bool) -> list[Check]:
+def changed_paths(start: str, commit: str) -> list[str]:
+    try:
+        return CI_SCOPE.changed_paths(ROOT, start, commit, merge_base=False)
+    except CI_SCOPE.ScopeError as error:
+        raise CheckError(str(error)) from None
+
+
+def affects(check: Check, path: str) -> bool:
+    # This file decides what each check runs, so a pass from before it changed says nothing.
+    if path == "scripts/check.py" or check.reads is anything:
+        return True
+    return check.reads(path) and not path.endswith(".md")
+
+
+def needed(commit: str, base: str) -> list[Check]:
     """The checks that read a file which changed since the newest commit of the branch that passed them."""
     results = [(ancestor, passed(ancestor)) for ancestor in git("rev-list", f"{base}..{commit}").split()]
     changed: dict[str, list[str]] = {}
     found = []
     for check in checks(base):
-        if check.full and not full:
-            continue
         start = next((ancestor for ancestor, names in results if check.name in names), base)
         if start not in changed:
-            changed[start] = CI_SCOPE.changed_paths(ROOT, start, commit, merge_base=False)
-        # Markdown counts only for the checks that read every file.
-        if any(check.reads(path) and (check.reads is anything or not path.endswith(".md"))
-               for path in changed[start]):
+            changed[start] = changed_paths(start, commit)
+        if any(affects(check, path) for path in changed[start]):
             found.append(check)
     return found
 
@@ -178,14 +188,9 @@ def skip_reason(check: Check) -> str | None:
     if check.platform and check.platform != sys.platform:
         return f"needs {'macOS' if check.platform == 'darwin' else 'Linux'}"
     # The UI tests take over the screen, so only a Mac that nobody works on runs them.
-    if check.platform == "darwin" and not ui_smoke_enabled():
+    if check.platform == "darwin" and git("config", "--type=bool", "--default=false", "tracker.uiSmoke") == "false":
         return "`git config tracker.uiSmoke true` turns it on"
     return None
-
-
-def ui_smoke_enabled() -> bool:
-    return subprocess.run(["git", "config", "--type=bool", "--get", "tracker.uiSmoke"], cwd=ROOT,
-                          capture_output=True, text=True, check=False).stdout.strip() == "true"
 
 
 def require_clean_checkout(commit: str) -> None:
@@ -221,7 +226,8 @@ def run_check(check: Check) -> str | None:
 def run(commit: str, *, full: bool) -> None:
     """Runs what the commit still needs. Every check runs, so one run shows every failure."""
     base = branch_start(commit)
-    due = needed(commit, base, full=full)
+    everything = needed(commit, base)
+    due = [check for check in everything if full or not check.full]
     if not due:
         print(f"check: {commit[:12]} has passed every check it needs.")
         return
@@ -248,7 +254,7 @@ def run(commit: str, *, full: bool) -> None:
     print("\n" + "\n".join(f"check: {line}" for line in lines))
     if failed:
         raise CheckError("Some checks failed.")
-    if not full and any(check.full for check in needed(commit, base, full=True)):
+    if len(due) < len(everything):
         print("check: Run `python3 scripts/check.py --full` before you mark the pull request ready.")
 
 
@@ -259,7 +265,7 @@ def main() -> int:
     try:
         drop_hook_variables()
         run(git("rev-parse", "HEAD"), full=arguments.full)
-    except (CheckError, CI_SCOPE.ScopeError) as error:
+    except CheckError as error:
         print(f"check: {error}", file=sys.stderr)
         return 1
     return 0
