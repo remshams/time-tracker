@@ -34,7 +34,9 @@ tidy() {
     # make prints the flags with the shell quoting the compiler command needs, so eval splits them the same way.
     local -a compiler_flags
     eval "compiler_flags=($flags)"
-    (cd "$directory" && clang-tidy --quiet "$@" -- -std=c++20 -fPIC "${compiler_flags[@]}")
+    # One process per file, because clang-tidy checks its files one after another.
+    (cd "$directory" && printf '%s\0' "$@" | xargs -0 -P "$(nproc)" -I '{}' \
+        clang-tidy --quiet '{}' -- -std=c++20 -fPIC "${compiler_flags[@]}")
 }
 
 # Everything under src except main.cpp is part of the test project, and tests/ sits beside it.
