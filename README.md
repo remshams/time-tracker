@@ -175,16 +175,14 @@ The audit discovers theme directory names and requires the current inventory of 
 
 ## Validation
 
-Run these before every handoff:
+Commit your change, then run the checks it needs:
 
 ```sh
-python3 -m unittest discover -s scripts/tests -p 'test_*.py'
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo test --workspace --all-features
-cargo llvm-cov --workspace --all-features --lcov --output-path lcov.info
-cargo crap --workspace --lcov lcov.info
+python3 scripts/check.py          # formatting, lint, tests, coverage and CRAP for what the branch changed
+python3 scripts/check.py --full   # also the Swift mutation tests, before a pull request is marked ready
 ```
+
+A check runs when a file it reads changed since the last commit on the branch that passed it. The results are in `.git/tracker-checks`, and every worktree of the clone shares them. Checks that need another platform are left to CI. `scripts/check.py` lists each check with its commands, which also run on their own.
 
 Run mutation checks on the production files affected by the task:
 
@@ -198,8 +196,9 @@ Missed and timed-out mutants fail the check, as do CRAP scores above 12. The pin
 
 ## Continuous integration
 
-GitHub Actions runs every regular check for every pull request, push to `main`,
-and manual CI run. The only changed-file filter skips the native macOS jobs when a
+GitHub Actions runs every regular check for every pull request that is ready for review,
+push to `main`, and manual CI run. A draft runs no checks. Marking it ready starts them, and until then the
+required `CI passed` check stays missing. The only changed-file filter skips the native macOS jobs when a
 change cannot affect them. Portable checks use GitHub-hosted Ubuntu 24.04 runners;
 macOS runners cover platform compatibility and the native app. The workflows use read-only repository permissions, pinned
 action revisions, dependency and build caches, and seven-day report retention.
@@ -290,10 +289,16 @@ policy does not change the local before-handoff checks in `AGENTS.md`.
 
 ## Hooks
 
-The pre-commit hook checks Rust formatting and Swift formatting when staged changes affect the Swift style scope. Install the [Swift style tools](apps/swiftui/README.md#formatting-and-linting) before committing Swift changes. After cloning, point Git at the repository-owned hooks:
+After cloning, point Git at the repository-owned hooks. Use the relative path, so each worktree runs the hooks of its own branch:
 
 ```sh
 git config core.hooksPath .githooks
 ```
+
+The pre-commit hook checks Rust formatting and Swift formatting when staged changes affect the Swift style scope. Install the [Swift style tools](apps/swiftui/README.md#formatting-and-linting) before committing Swift changes.
+
+The pre-push hook runs the checks from `scripts/check.py` that the pushed commit hasn't passed yet. It tests the checkout, so the pushed branch must be checked out without uncommitted changes, unless the commit passed before. Tags, deleted branches and `pr-assets` need no checks.
+
+On a Mac that nobody works on, `git config tracker.uiSmoke true` adds the native UI smoke tests, which take over the screen.
 
 Completed worklogs require an end strictly later than their start after microsecond canonicalization. A stop or switch at the active start fails and keeps the timer running. Schema migration 7 deletes existing zero-duration worklogs. They cover no time, so totals do not change. Back up the database before upgrading if you want to keep those entries. See [ADR 0024](docs/architecture/adr/0024-id-only-worklog-cursors-and-positive-durations.md) for cursor compatibility and migration details. Regenerate saved history cursors and remote preview tokens after upgrading all clients and the server.
