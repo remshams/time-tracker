@@ -99,6 +99,10 @@ class CheckTests(RepositoryTestCase):
         self.assertEqual(self.run_checks(self.commit("docs/guide.html"), full=True), ["all"])
         self.assertEqual(self.run_checks(self.commit("crates/a/src/lib.rs"), full=True), ["rust", "all", "mutants"])
 
+    def test_a_change_to_the_check_list_discards_earlier_results(self):
+        self.run_checks(self.commit("crates/a/src/lib.rs"))
+        self.assertEqual(self.run_checks(self.commit("scripts/check.py")), ["rust", "all"])
+
     def test_a_failed_check_is_reported_after_the_others_ran_and_runs_again(self):
         self.checks.insert(0, self.check("broken", check.anything, "exit 3"))
         commit = self.commit("crates/a/src/lib.rs")
@@ -196,6 +200,18 @@ class CheckListTests(unittest.TestCase):
                 (".github/workflows/mutations.yml", every | {"Workflow lint"})):
             with self.subTest(path=path):
                 self.assertEqual(self.names(path), expected)
+
+    def test_the_commands_match_the_ci_workflow(self):
+        workflow = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        workflow = " ".join(workflow.replace("'", "").replace("\\\n", " ").split())
+        # CI installs its own actionlint, runs the whole UI suite and passes its own commits.
+        different = {"Workflow lint", "macOS UI smoke tests", "Swift mutation scope", "Swift mutation tests"}
+        for item in check.checks("base"):
+            for command in item.commands:
+                text = " ".join(command).replace(check.PYTHON, "python3")
+                if item.name not in different:
+                    with self.subTest(command=text):
+                        self.assertIn(text, workflow)
 
     def test_only_the_mutation_tests_wait_for_full(self):
         self.assertEqual([item.name for item in check.checks("base") if item.full], ["Swift mutation tests"])

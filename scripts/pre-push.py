@@ -34,7 +34,7 @@ def main() -> int:
         check.drop_hook_variables()
         for commit in pushed_commits(sys.stdin):
             check.run(commit, full=False)
-    except (check.CheckError, check.CI_SCOPE.ScopeError) as error:
+    except check.CheckError as error:
         print(f"pre-push: {error} Nothing was pushed.", file=sys.stderr)
         return 1
     return 0
