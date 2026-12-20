@@ -198,7 +198,8 @@ Missed and timed-out mutants fail the check, as do CRAP scores above 12. The pin
 
 GitHub Actions runs every regular check for every pull request that is ready for review,
 push to `main`, and manual CI run. A draft runs no checks. Marking it ready starts them, and until then the
-required `CI passed` check stays missing. The only changed-file filter skips the native macOS jobs when a
+required `CI passed` check stays missing. A PR turned back into a draft keeps the result of its last ready run
+until its next push, and GitHub doesn't merge a draft. The only changed-file filter skips the native macOS jobs when a
 change cannot affect them. Portable checks use GitHub-hosted Ubuntu 24.04 runners;
 macOS runners cover platform compatibility and the native app. The workflows use read-only repository permissions, pinned
 action revisions, dependency and build caches, and seven-day report retention.
@@ -210,7 +211,7 @@ action revisions, dependency and build caches, and seven-day report retention.
 | 3 | CI | Pinned Swift formatting and linting, portable Swift tests, and at least 95% executable line coverage on Linux | Every PR, push to `main`, and manual run |
 | 4 | CI, `swift-mutations` job | Focused portable Swift mutation checks for changed production files and mapped tests; reports are uploaded as `swift-pr-mutations` | Every pull request only |
 | 5 | CI | Four required native UI E2E groups, full Rust workspace tests and Swift package tests on macOS, native Debug and arm64 Release builds, and scene layout checks | Every manual run, and every PR or push to `main` with changes outside the native scope's skip list |
-| 6 | CI | `CI passed` requires every regular job to succeed. It accepts skipped native jobs only when the native scope found no change that affects them | Every PR, push to `main`, and manual run |
+| 6 | CI | `CI passed` requires every regular job to succeed. It accepts skipped native jobs only when the native scope found no change that affects them | Every ready PR, push to `main`, and manual run |
 | 7 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust and portable Swift mutation suites on Linux; missed, timed-out, and unresolved mutants fail their jobs | Manual only |
 | 8 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories | Monday at 06:23 UTC and manual runs |
 

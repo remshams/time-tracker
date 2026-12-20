@@ -43,16 +43,29 @@ class InstallError(Exception):
     pass
 
 
+def matches(variables: dict[str, str]) -> bool:
+    """Whether the swift on the PATH has the pinned major and minor version. Xcode ships its own patch release."""
+    swift = shutil.which("swift", path=variables.get("PATH"))
+    if not swift:
+        return False
+    try:
+        output = subprocess.run([swift, "--version"], env=variables, capture_output=True, text=True,
+                                timeout=60, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    major_minor = ".".join(VERSION.split(".")[:2])
+    return f"Swift version {major_minor}." in output or f"Swift version {major_minor} " in output
+
+
 def environment(variables: dict[str, str], directory: Path = DIRECTORY) -> dict[str, str] | None:
-    """The variables to run Swift with. None means that Swift is missing."""
-    if shutil.which("swift", path=variables.get("PATH")):
+    """The variables to run the pinned Swift with: the one on the PATH, or else the one this script installed. None
+    means that neither is there."""
+    if matches(variables):
         return variables
-    binaries = directory / NAME / "usr/bin"
-    if not (binaries / "swift").exists():
-        return None
     libraries = [str(directory / "swift-compat"), variables.get("LD_LIBRARY_PATH", "")]
-    return {**variables, "PATH": f"{binaries}{os.pathsep}{variables.get('PATH', '')}",
-            "LD_LIBRARY_PATH": os.pathsep.join(filter(None, libraries))}
+    installed = {**variables, "PATH": f"{directory / NAME / 'usr/bin'}{os.pathsep}{variables.get('PATH', '')}",
+                 "LD_LIBRARY_PATH": os.pathsep.join(filter(None, libraries))}
+    return installed if matches(installed) else None
 
 
 def download(destination: Path) -> None:

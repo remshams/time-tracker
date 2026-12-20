@@ -85,11 +85,13 @@ class CheckTests(RepositoryTestCase):
         commit = self.commit("crates/a/src/lib.rs")
         self.run_checks(commit)
         self.assertEqual(self.run_checks(commit), [])
-        self.assertIn("has passed every check", self.output.getvalue())
+        self.assertIn("needs no other check here", self.output.getvalue())
 
     def test_full_adds_only_what_the_push_left_out(self):
         commit = self.commit("crates/a/src/lib.rs")
         self.run_checks(commit)
+        self.assertIn("check.py --full", self.output.getvalue())
+        self.assertEqual(self.run_checks(commit), [])
         self.assertIn("check.py --full", self.output.getvalue())
         self.assertEqual(self.run_checks(commit, full=True), ["mutants"])
         self.assertNotIn("check.py --full", self.output.getvalue())
@@ -101,7 +103,8 @@ class CheckTests(RepositoryTestCase):
 
     def test_a_change_to_the_check_list_discards_earlier_results(self):
         self.run_checks(self.commit("crates/a/src/lib.rs"))
-        self.assertEqual(self.run_checks(self.commit("scripts/check.py")), ["rust", "all"])
+        for name in check.RUNNER_FILES:
+            self.assertEqual(self.run_checks(self.commit(name)), ["rust", "all"], name)
 
     def test_a_failed_check_is_reported_after_the_others_ran_and_runs_again(self):
         self.checks.insert(0, self.check("broken", check.anything, "exit 3"))
@@ -145,6 +148,9 @@ class CheckTests(RepositoryTestCase):
         self.assertEqual(self.run_checks(commit), [])
         self.assertIn("left to CI  elsewhere", self.output.getvalue())
         self.assertEqual(check.passed(commit), set())
+        # The second remote of a push needs no clean checkout for it.
+        (self.root / "README.md").write_text("edited after the push")
+        self.assertEqual(self.run_checks(commit), [])
 
     def test_ui_smoke_tests_run_only_on_a_mac_that_turned_them_on(self):
         smoke = self.check("smoke", check.anything, platform="darwin")
@@ -161,6 +167,12 @@ class CheckTests(RepositoryTestCase):
                 self.assertRaises(check.CheckError):
             self.run_checks(self.commit("README.md"))
         self.assertIn("gcovr is missing. Install it with: pip install gcovr", self.output.getvalue())
+
+    def test_a_missing_or_other_swift_fails_with_the_install_command(self):
+        self.checks = [self.check("swift", check.anything, tools=("swift",))]
+        with mock.patch.object(check.SWIFT, "environment", return_value=None), self.assertRaises(check.CheckError):
+            self.run_checks(self.commit("README.md"))
+        self.assertIn(f"Swift {check.SWIFT.VERSION} is missing", self.output.getvalue())
 
     def test_a_new_worktree_prepares_a_check_once(self):
         prepare = ("ready", ("sh", "-c", f"echo prepare >> '{self.log}'; touch ready"))
