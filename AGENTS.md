@@ -34,6 +34,7 @@ Each rule here has a check that fails when the rule is broken. Rules that need j
 | tt-desktop's E2E suite (`apps/omarchy/e2e`) and its exploratory tools (`apps/omarchy/explore`) don't import each other; both use `apps/omarchy/headless`, which imports neither. | `FolderDependencyTests` in `apps/omarchy/explore/test_tools.py`, run by `apps/omarchy/bin/test`. |
 | The crate diagram and table in the architecture document match the Cargo manifests. | `scripts/crate-dependencies.py`, run in CI. |
 | Each piece of shared state in the Swift app has one owning `*Store` class, which holds it as `private(set)` and changes it through its own methods. Other types read it from that store and never assign it ([ADR 0054](docs/architecture/adr/0054-keep-shared-state-in-one-owning-store.md)). | `scripts/swift-style.py` rejects a stored `var` of a `*Store` class in `apps/swiftui/Sources` or `apps/swiftui/TrackerClient/Sources` that other types can assign, settable closures included, unless the line or the comment above it says `owned-state-exception:` with a reason. |
+| A pushed branch passed the checks that its changes need. | `.githooks/pre-push` in a clone that set `core.hooksPath`. CI checks it again once the PR is ready. Nothing stops `--no-verify`. |
 | Spacing, type and opacity values come from design tokens ([ADR 0040](docs/architecture/adr/0040-use-design-tokens-for-spacing-type-and-color-in-the-macos-app.md), [ADR 0043](docs/architecture/adr/0043-use-design-tokens-for-spacing-type-and-opacity-in-the-omarchy-app.md)). | `scripts/swift-style.py` for the macOS app's views; `scripts/omarchy-qml-style.py`, run by `apps/omarchy/bin/lint`, for tt-desktop's QML. |
 
 When the operator corrects an agent, fix the mistake and add the rule to this table. If the rule was already written down and nothing enforced it, add the enforcement in the same change, at the highest level that works: a type the compiler checks, then a test, then a lint script.
@@ -87,11 +88,11 @@ unchanged while the architecture-docs standard is piloted; don't update it.
 
 - The macOS app target, its native UI tests and the design snapshots (`apps/swiftui/render-design-snapshots.sh`) build only on macOS with Xcode. On another machine, don't leave them to CI.
 - The Mac mini linked as a T3 environment is an unattended agent runner with Xcode and cargo. No one uses its desktop, so builds, UI tests and screenshots can take over its screen. List the linked machines with `t3_environment_links`.
-- For a change under `apps/swiftui/` other than `TrackerClient/Tests`, or to the bridge API the app calls in `crates/tracker-bridge`, push the branch and give a delegate on the Mac mini the work before you open the PR:
+- For a change under `apps/swiftui/` other than `TrackerClient/Tests`, or to the bridge API the app calls in `crates/tracker-bridge`, push the branch and give a delegate on the Mac mini the work before you mark the PR ready:
   - Build the app.
   - Run `apps/swiftui/check-native-ui.sh --group <group>` for the groups that cover the change (see "Native UI end-to-end tests" in `apps/swiftui/README.md`), and `apps/swiftui/check-native-layout.sh` for a layout change.
   - For a visible change, capture before and after screenshots, from the design snapshots or from the running app.
-- If the Mac mini isn't reachable, open the PR anyway and say in its description which macOS checks didn't run.
+- If the Mac mini isn't reachable, mark the PR ready anyway and say in its description which macOS checks didn't run.
 - Use the MacBook Air only for installs and light checks. It is the user's own laptop.
 
 ## Install the Omarchy app locally
@@ -107,9 +108,12 @@ unchanged while the architecture-docs standard is piloted; don't update it.
 
 ## Validation
 
-- After completing a task or feature, run `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, `python3 -m unittest discover -s scripts/tests -p 'test_*.py'`, `python3 scripts/crate-dependencies.py`, `cargo llvm-cov --lcov --output-path lcov.info` (it runs the full test suite, so a separate `cargo test` only rebuilds and reruns the same tests), and `cargo crap --workspace --lcov lcov.info` before handoff. Run mutation checks according to the scope rules below.
-- For changes under `apps/omarchy` or `crates/tracker-bridge`, also run `apps/omarchy/bin/lint` (clang-format, the QML design-token check, the list model check, the feature dependency check and clang-tidy) and `apps/omarchy/bin/test --coverage` (the Qt tests, a gcovr summary and the exploratory tools' unit tests; install gcovr with `pip install gcovr`). Run `apps/omarchy/bin/build release` when the build files change. Run `apps/omarchy/bin/e2e` when the app's behavior changes. It needs `sway`, `wtype`, `at-spi2-core`, `python-gobject`, and a C compiler with `wayland-scanner` for the pointer helper it builds, and runs in its own headless session.
-- For Swift production or portable unit-test changes, also run `python3 scripts/swift-style.py` and `python3 scripts/feature-dependencies.py --stack swift`. Install the style script's pinned tools with `python3 scripts/install-swift-style-tools.py` if needed. Native UI E2E and layout tests remain outside the initial style scope. For changes to the macOS app, also follow [Verify macOS changes on the Mac mini](#verify-macos-changes-on-the-mac-mini).
+- After completing a task or feature, commit it and run `python3 scripts/check.py`. It runs the formatting, lint, test, coverage and CRAP checks for the files the branch changed, and remembers which ones the commit passed. The pre-push hook runs the same checks, so a push after it starts at once. Don't skip the hook with `--no-verify`.
+- Open every PR as a draft. CI runs nothing on a draft. Before you mark it ready with `gh pr ready`, run `python3 scripts/check.py --full`, which adds the Swift mutation tests, finish the Mac mini checks and your own review rounds. If the PR needs larger changes later, turn it back into a draft with `gh pr ready --undo`.
+- Each clone needs `git config core.hooksPath .githooks` once. The relative path makes every worktree run the hooks of its own branch.
+- `check.py` leaves what a machine can't run to CI. Run the rest yourself: the Rust mutation checks below, and for macOS app changes the steps in [Verify macOS changes on the Mac mini](#verify-macos-changes-on-the-mac-mini).
+- `apps/omarchy/bin/test --coverage` needs gcovr (`pip install gcovr`). `apps/omarchy/bin/e2e` needs `sway`, `wtype`, `at-spi2-core`, `python-gobject`, and a C compiler with `wayland-scanner` for the pointer helper it builds, and runs in its own headless session.
+- The Swift checks run on Linux too. On Arch, `python3 scripts/install-swift-linux.py` installs the pinned toolchain in `~/.local/opt`, where `check.py` finds it. Native UI E2E and layout tests remain outside the initial Swift style scope.
 - Use cargo-mutants 27.1.0. Install it with `cargo install --locked cargo-mutants --version 27.1.0` if it is unavailable.
 - Use cargo-llvm-cov 0.9.0 and cargo-crap 0.4.3. Install them with `rustup component add llvm-tools-preview`, `cargo +stable install --locked --version 0.9.0 cargo-llvm-cov`, and `cargo +stable install --locked --version 0.4.3 cargo-crap` if they are unavailable.
 - Treat missed and timed-out mutants, and CRAP scores above the configured threshold, as failures. Report any that cannot be resolved.
