@@ -126,6 +126,8 @@ class CheckTests(RepositoryTestCase):
     def test_changed_and_untracked_files_stop_the_checks(self):
         commit = self.commit("crates/a/src/lib.rs")
         (self.root / "new.txt").write_text("not committed")
+        # Some users hide untracked files from git status.
+        self.git("config", "status.showUntrackedFiles", "no")
         with self.assertRaisesRegex(check.CheckError, "changes or untracked files"):
             self.run_checks(commit)
         self.assertFalse(self.log.exists())
@@ -240,6 +242,10 @@ class CheckListTests(unittest.TestCase):
             with self.subTest(tool=tool):
                 self.assertIn(f"--version {version} {tool}", workflow)
         self.assertIn(check.INSTALL_HINTS["gcovr"].split()[-1], workflow)
+        for guide in ("AGENTS.md", "README.md"):
+            with self.subTest(guide=guide):
+                self.assertIn(f"rustup toolchain install {check.RUST_TOOLCHAIN} ",
+                              (SCRIPTS.parent / guide).read_text(encoding="utf-8"))
 
     def test_only_the_mutation_tests_wait_for_full(self):
         self.assertEqual([item.name for item in check.checks("base") if item.full], ["Swift mutation tests"])

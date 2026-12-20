@@ -123,10 +123,11 @@ def checks(base: str) -> list[Check]:
         Check("Omarchy release build", omarchy, (("apps/omarchy/bin/build", "release"),), platform="linux"),
         Check("Omarchy E2E tests", omarchy, (("apps/omarchy/bin/e2e",),), platform="linux"),
         Check("macOS UI smoke tests", native, (("apps/swiftui/check-native-ui.sh", "--smoke"),), platform="darwin"),
+        # CI runs them on Linux, and the mutation runner doesn't work on macOS yet.
         Check("Swift mutation tests", mutations, (
             (PYTHON, "scripts/swift-muter-regressions.py"), select_mutants,
             (PYTHON, "scripts/swift-mutations.py", "--timeout", "7200", "--test-workers", workers, "--scope", scope)),
-              tools=("swift",), full=True,
+              tools=("swift",), full=True, platform="linux",
               prepare=(".build/swift-tools/muter", (PYTHON, "scripts/install-swift-muter.py"))),
     ]
 
@@ -205,7 +206,7 @@ def skip_reason(check: Check) -> str | None:
 def require_clean_checkout(commit: str) -> None:
     if git("rev-parse", "HEAD") != commit:
         raise CheckError(f"The checks test the checkout, and {commit[:12]} isn't checked out.")
-    if git("status", "--porcelain"):
+    if git("status", "--porcelain", "--untracked-files=all"):
         raise CheckError("The checkout has changes or untracked files. Commit or remove them first.")
 
 
