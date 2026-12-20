@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # A draft runs no checks. Marking it ready starts them.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   workflow_dispatch:
@@ -39,7 +41,7 @@ env:
 
 jobs:
   lint:
-    if: ${{ !inputs.native_benchmark }}
+    if: ${{ !inputs.native_benchmark && !github.event.pull_request.draft }}
     name: Formatting, lint, and Python tests
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -59,12 +61,7 @@ jobs:
       - name: Check Rust lint
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Verify the headless server dependencies
-        run: |
-          cargo tree --locked -p tracker-server-app --edges normal > server-dependencies.txt
-          if grep -Eq '(ratatui|crossterm|tracker-tui) v' server-dependencies.txt; then
-            cat server-dependencies.txt
-            exit 1
-          fi
+        run: python3 scripts/server-dependencies.py
       - name: Check the crate graph in architecture.md
         run: python3 scripts/crate-dependencies.py
       - name: Test Python scripts
@@ -80,7 +77,7 @@ jobs:
           "$RUNNER_TEMP/actionlint" -color
 
   rust-quality:
-    if: ${{ !inputs.native_benchmark }}
+    if: ${{ !inputs.native_benchmark && !github.event.pull_request.draft }}
     name: Rust tests, coverage, and CRAP
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -200,23 +197,8 @@ jobs:
             --output .build/swift-mutation-scope.json
       - name: Test the selected Swift mutants with the complete test suite
         run: |
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-          import subprocess
-          import sys
-
-          scope = json.loads(Path('.build/swift-mutation-scope.json').read_text())
-          if scope['status'] == 'empty' and not scope['files']:
-              print('No portable Swift production files changed or exercised by changed tests.')
-          elif scope['status'] == 'focused' and scope['files']:
-              subprocess.run([
-                  sys.executable, 'scripts/swift-mutations.py', '--timeout', '7200',
-                  '--test-workers', '16', '--files', *scope['files'],
-              ], check=True)
-          else:
-              raise SystemExit('The mutation scope needs review; refusing an implicit full run.')
-          PY
+          python3 scripts/swift-mutations.py --timeout 7200 --test-workers 16 \
+            --scope .build/swift-mutation-scope.json
       - name: Archive Swift mutation diagnostics for upload
         if: always()
         run: |
@@ -235,7 +217,7 @@ jobs:
           retention-days: 7
 
   omarchy:
-    if: ${{ !inputs.native_benchmark }}
+    if: ${{ !inputs.native_benchmark && !github.event.pull_request.draft }}
     name: Omarchy desktop lint, tests, release build, and E2E
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -285,7 +267,7 @@ jobs:
         run: apps/omarchy/bin/e2e
 
   native-scope:
-    if: ${{ !inputs.native_benchmark }}
+    if: ${{ !inputs.native_benchmark && !github.event.pull_request.draft }}
     name: Platform check scope
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -450,13 +432,16 @@ jobs:
           retention-days: 7
 
   ci-passed:
-    name: CI passed
+    # A skipped job would count as passed for branch protection, so on a draft this job runs under another name and
+    # the required `CI passed` stays missing.
+    name: ${{ github.event.pull_request.draft && 'CI waits until the PR is ready' || 'CI passed' }}
     needs: [lint, rust-quality, swift-quality, swift-mutations, omarchy, native-scope, native-macos]
     if: ${{ always() && !inputs.native_benchmark }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every CI job to succeed
+        if: ${{ !github.event.pull_request.draft }}
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
