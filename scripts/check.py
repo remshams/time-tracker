@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,18 +36,24 @@ def load(name: str):
 CI_SCOPE = load("ci-native-scope")
 SWIFT = load("install-swift-linux")
 
+SETUP_RUST = ".github/actions/setup-rust/action.yml"
+# CI's Rust version. A newer one could pass or fail lints that CI's doesn't, and rustup installs it on first use.
+RUST_TOOLCHAIN = re.search(r"^  toolchain:\n(?:    .*\n)*?    default: '([^']+)'",
+                           (ROOT / SETUP_RUST).read_text(encoding="utf-8"), re.MULTILINE)[1]
+
 RUST_DIRECTORIES = ("crates/", "apps/cli/", "apps/server/", "apps/tui/")
-RUST_FILES = {"Cargo.lock", "Cargo.toml", ".cargo/config.toml", ".cargo-crap.toml", "scripts/server-dependencies.py"}
+RUST_FILES = {"Cargo.lock", "Cargo.toml", ".cargo/config.toml", ".cargo-crap.toml", "scripts/server-dependencies.py",
+              SETUP_RUST}
 # tt-desktop links tracker-bridge, and its E2E tests start tt-cli.
 OMARCHY_DIRECTORIES = ("apps/omarchy/", "crates/", "apps/cli/")
-OMARCHY_FILES = {"Cargo.lock", "Cargo.toml", ".cargo/config.toml", "scripts/feature-dependencies.py",
+OMARCHY_FILES = {"Cargo.lock", "Cargo.toml", ".cargo/config.toml", SETUP_RUST, "scripts/feature-dependencies.py",
                  "scripts/omarchy-list-models.py", "scripts/omarchy-qml-style.py"}
 RUNNER_FILES = {"scripts/check.py", "scripts/ci-native-scope.py", "scripts/install-swift-linux.py"}
 INSTALL_HINTS = {
     "actionlint": "mise use -g actionlint, or brew install actionlint",
     "cargo-crap": "cargo +stable install --locked --version 0.4.3 cargo-crap",
     "cargo-llvm-cov": "cargo +stable install --locked --version 0.9.0 cargo-llvm-cov",
-    "gcovr": "pip install gcovr",
+    "gcovr": "pip install gcovr==8.8",
     "swift": "on Linux python3 scripts/install-swift-linux.py, on macOS Xcode 27",
 }
 
@@ -204,7 +211,7 @@ def require_clean_checkout(commit: str) -> None:
 
 def run_check(check: Check) -> str | None:
     """Runs the check. Returns why it failed, or None."""
-    variables = dict(os.environ)
+    variables = dict(os.environ, RUSTUP_TOOLCHAIN=RUST_TOOLCHAIN)
     if "swift" in check.tools:
         variables = SWIFT.environment(variables)
         if variables is None:

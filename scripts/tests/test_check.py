@@ -166,7 +166,12 @@ class CheckTests(RepositoryTestCase):
         with mock.patch.object(check.shutil, "which", return_value=None), \
                 self.assertRaises(check.CheckError):
             self.run_checks(self.commit("README.md"))
-        self.assertIn("gcovr is missing. Install it with: pip install gcovr", self.output.getvalue())
+        self.assertIn("gcovr is missing. Install it with: pip install gcovr==8.8", self.output.getvalue())
+
+    def test_a_check_runs_with_the_rust_toolchain_of_ci(self):
+        self.checks = [self.check("rust", check.anything, f"echo $RUSTUP_TOOLCHAIN >> '{self.log}'")]
+        with mock.patch.dict(os.environ, RUSTUP_TOOLCHAIN="nightly"):
+            self.assertEqual(self.run_checks(self.commit("README.md")), [check.RUST_TOOLCHAIN])
 
     def test_a_missing_or_other_swift_fails_with_the_install_command(self):
         self.checks = [self.check("swift", check.anything, tools=("swift",))]
@@ -209,7 +214,8 @@ class CheckListTests(unittest.TestCase):
                 ("apps/omarchy/src/main.cpp", every | omarchy),
                 ("apps/swiftui/Sources/TimeTrackerSwiftUI/App.swift", every | swift | smoke),
                 ("apps/swiftui/TrackerClient/Sources/TrackerClient/Store.swift", every | swift | mutations | smoke),
-                (".github/workflows/mutations.yml", every | {"Workflow lint"})):
+                (".github/workflows/mutations.yml", every | {"Workflow lint"}),
+                (".github/actions/setup-rust/action.yml", every | rust | omarchy | smoke | {"Workflow lint"})):
             with self.subTest(path=path):
                 self.assertEqual(self.names(path), expected)
 
@@ -224,6 +230,16 @@ class CheckListTests(unittest.TestCase):
                 if item.name not in different:
                     with self.subTest(command=text):
                         self.assertIn(text, workflow)
+
+    def test_the_checks_use_the_rust_and_tool_versions_of_ci(self):
+        workflow = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertRegex(check.RUST_TOOLCHAIN, r"^\d+\.\d+\.\d+$")
+        self.assertIn(f"RUSTUP_TOOLCHAIN: '{check.RUST_TOOLCHAIN}'", workflow)
+        for tool in ("cargo-crap", "cargo-llvm-cov"):
+            version = check.INSTALL_HINTS[tool].split("--version ")[1].split()[0]
+            with self.subTest(tool=tool):
+                self.assertIn(f"--version {version} {tool}", workflow)
+        self.assertIn(check.INSTALL_HINTS["gcovr"].split()[-1], workflow)
 
     def test_only_the_mutation_tests_wait_for_full(self):
         self.assertEqual([item.name for item in check.checks("base") if item.full], ["Swift mutation tests"])
