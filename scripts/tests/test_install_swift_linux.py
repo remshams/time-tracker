@@ -18,6 +18,10 @@ INSTALLER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(INSTALLER)
 
 
+# The wrappers need readlink. The tests leave out the rest of the PATH, so no other swift on it gets in the way.
+SYSTEM = os.pathsep + "/usr/bin" + os.pathsep + "/bin"
+
+
 class InstallSwiftLinuxTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="tracker-swift-")
@@ -30,7 +34,8 @@ class InstallSwiftLinuxTests(unittest.TestCase):
         binaries = self.root / "source" / INSTALLER.NAME / "usr/bin"
         binaries.mkdir(parents=True)
         for name in INSTALLER.WRAPPED:
-            (binaries / name).write_text('#!/bin/bash\necho "$1 $(readlink -f "$LD_LIBRARY_PATH")"\n')
+            (binaries / name).write_text('#!/bin/bash\n[ "$1" = --version ] && echo "Swift version 6.4.1 (test)"\n'
+                                         'echo "$1 $(readlink -f "$LD_LIBRARY_PATH")"\n')
             (binaries / name).chmod(0o755)
         (binaries / "swift").symlink_to("swift-driver")
         self.archive = self.root / "swift.tar.gz"
@@ -56,6 +61,7 @@ class InstallSwiftLinuxTests(unittest.TestCase):
         swift = self.directory / INSTALLER.NAME / "usr/bin/swift"
         output = subprocess.check_output([str(swift), "build"], env={"PATH": os.environ["PATH"]}, text=True)
         self.assertEqual(output.split(), ["build", str(libraries.resolve())])
+        self.assertTrue(INSTALLER.matches({"PATH": str(swift.parent) + SYSTEM}))
         self.assertEqual(sorted(path.name for path in self.directory.iterdir()), [INSTALLER.NAME, "swift-compat"])
 
     def test_the_version_matches_the_one_ci_installs(self):
@@ -86,15 +92,24 @@ class InstallSwiftLinuxTests(unittest.TestCase):
             self.install()
 
     def test_the_environment_prefers_swift_on_the_path_and_falls_back_to_the_installed_one(self):
-        variables = {"PATH": str(self.root / "empty"), "LD_LIBRARY_PATH": "/other"}
+        variables = {"PATH": str(self.root / "empty") + SYSTEM, "LD_LIBRARY_PATH": "/other"}
         self.assertIsNone(INSTALLER.environment(variables, self.directory))
         self.install()
         binaries = self.directory / INSTALLER.NAME / "usr/bin"
         found = INSTALLER.environment(variables, self.directory)
         self.assertEqual(found["PATH"], f"{binaries}:{variables['PATH']}")
         self.assertEqual(found["LD_LIBRARY_PATH"], f"{self.directory / 'swift-compat'}:/other")
-        with_swift = {"PATH": str(binaries)}
+        with_swift = {"PATH": str(binaries) + SYSTEM}
         self.assertEqual(INSTALLER.environment(with_swift, self.root / "nowhere"), with_swift)
+        other = self.root / "other"
+        other.mkdir()
+        (other / "swift").write_text('#!/bin/sh\necho "Swift version 6.2.3 (other)"\n')
+        (other / "swift").chmod(0o755)
+        # The pinned toolchain comes first when the PATH has another version, and nothing runs with the other one.
+        self.assertEqual(INSTALLER.environment({"PATH": str(other) + SYSTEM}, self.directory)["PATH"],
+                         f"{binaries}:{other}{SYSTEM}")
+        self.assertIsNone(INSTALLER.environment({"PATH": str(other) + SYSTEM}, self.root / "nowhere"))
+        self.assertFalse(INSTALLER.matches({"PATH": str(self.root / "empty")}))
 
 
 if __name__ == "__main__":

@@ -41,12 +41,13 @@ RUST_FILES = {"Cargo.lock", "Cargo.toml", ".cargo/config.toml", ".cargo-crap.tom
 OMARCHY_DIRECTORIES = ("apps/omarchy/", "crates/", "apps/cli/")
 OMARCHY_FILES = {"Cargo.lock", "Cargo.toml", ".cargo/config.toml", "scripts/feature-dependencies.py",
                  "scripts/omarchy-list-models.py", "scripts/omarchy-qml-style.py"}
+RUNNER_FILES = {"scripts/check.py", "scripts/ci-native-scope.py", "scripts/install-swift-linux.py"}
 INSTALL_HINTS = {
     "actionlint": "mise use -g actionlint, or brew install actionlint",
     "cargo-crap": "cargo +stable install --locked --version 0.4.3 cargo-crap",
     "cargo-llvm-cov": "cargo +stable install --locked --version 0.9.0 cargo-llvm-cov",
     "gcovr": "pip install gcovr",
-    "swift": "python3 scripts/install-swift-linux.py",
+    "swift": "on Linux python3 scripts/install-swift-linux.py, on macOS Xcode 27",
 }
 
 
@@ -163,8 +164,8 @@ def changed_paths(start: str, commit: str) -> list[str]:
 
 
 def affects(check: Check, path: str) -> bool:
-    # This file decides what each check runs, so a pass from before it changed says nothing.
-    if path == "scripts/check.py" or check.reads is anything:
+    # These files decide what each check runs and with which Swift, so a pass from before they changed says nothing.
+    if path in RUNNER_FILES or check.reads is anything:
         return True
     return check.reads(path) and not path.endswith(".md")
 
@@ -203,8 +204,10 @@ def require_clean_checkout(commit: str) -> None:
 def run_check(check: Check) -> str | None:
     """Runs the check. Returns why it failed, or None."""
     variables = dict(os.environ)
-    if "swift" in check.tools and sys.platform == "linux":
-        variables = SWIFT.environment(variables) or variables
+    if "swift" in check.tools:
+        variables = SWIFT.environment(variables)
+        if variables is None:
+            return f"Swift {SWIFT.VERSION} is missing. Install it: {INSTALL_HINTS['swift']}"
     for tool in check.tools:
         if not shutil.which(tool, path=variables.get("PATH")):
             return f"{tool} is missing. Install it with: {INSTALL_HINTS[tool]}"
@@ -228,15 +231,16 @@ def run(commit: str, *, full: bool) -> None:
     base = branch_start(commit)
     everything = needed(commit, base)
     due = [check for check in everything if full or not check.full]
+    # CI runs what this machine can't, so those checks never pass here and need no checkout.
+    lines = [f"left to CI  {check.name}: {reason}" for check in due if (reason := skip_reason(check))]
+    due = [check for check in due if not skip_reason(check)]
     if not due:
-        print(f"check: {commit[:12]} has passed every check it needs.")
+        print("\n".join([f"check: {line}" for line in lines] + [f"check: {commit[:12]} needs no other check here."]))
+        remind_full(everything, full)
         return
     require_clean_checkout(commit)
-    lines, failed = [], False
+    failed = False
     for check in due:
-        if reason := skip_reason(check):
-            lines.append(f"left to CI  {check.name}: {reason}")
-            continue
         started = time.monotonic()
         failure = run_check(check)
         seconds = f"{time.monotonic() - started:.0f}s"
@@ -254,7 +258,11 @@ def run(commit: str, *, full: bool) -> None:
     print("\n" + "\n".join(f"check: {line}" for line in lines))
     if failed:
         raise CheckError("Some checks failed.")
-    if len(due) < len(everything):
+    remind_full(everything, full)
+
+
+def remind_full(everything: list[Check], full: bool) -> None:
+    if not full and any(check.full and not skip_reason(check) for check in everything):
         print("check: Run `python3 scripts/check.py --full` before you mark the pull request ready.")
 
 
