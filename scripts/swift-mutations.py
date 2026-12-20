@@ -275,18 +275,37 @@ def collect(swift: str, muter: str, selected: list[str] | None = None, *, timeou
         return summary
 
 
+def scope_files(path: Path) -> list[str]:
+    """The files swift-mutation-scope.py selected. An empty list means that the change needs no mutants."""
+    try:
+        scope = json.loads(path.read_text(encoding="utf-8"))
+        status, files = scope["status"], scope["files"]
+    except (ValueError, KeyError, TypeError) as error:
+        raise MutationError(f"Cannot read the mutation scope {path}: {error}") from None
+    # collect() mutates the whole package without files, so a scope that is neither of these must not reach it.
+    if (status, bool(files)) not in (("empty", False), ("focused", True)):
+        raise MutationError("The mutation scope needs review; refusing an implicit full run.")
+    return files
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--swift", default="swift", help="Swift executable from the selected toolchain")
     parser.add_argument("--muter", default=str(DEFAULT_MUTER), help="Muter executable, default .build/swift-tools/muter")
-    parser.add_argument("--files", nargs="+", help="Package-relative production files for a focused diagnostic run")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--files", nargs="+", help="Package-relative production files for a focused diagnostic run")
+    selection.add_argument("--scope", type=Path, help="Scope JSON from swift-mutation-scope.py with the files to mutate")
     parser.add_argument("--timeout", type=float, default=1800,
                         help="Maximum seconds for the whole Muter run, default 1800")
     parser.add_argument("--test-workers", type=int, default=4,
                         help="XCTest workers, default 4; use 1 to run the full suite in one process")
     arguments = parser.parse_args()
     try:
-        collect(arguments.swift, arguments.muter, arguments.files, timeout=arguments.timeout,
+        files = scope_files(arguments.scope) if arguments.scope else arguments.files
+        if arguments.scope and not files:
+            print("No portable Swift production files changed or exercised by changed tests.")
+            return 0
+        collect(arguments.swift, arguments.muter, files, timeout=arguments.timeout,
                 test_workers=arguments.test_workers)
     except (MutationError, OSError) as error:
         print(f"Swift mutation testing failed: {error}", file=sys.stderr)
