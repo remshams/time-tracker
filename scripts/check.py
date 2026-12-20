@@ -231,15 +231,18 @@ def run(commit: str, *, full: bool) -> None:
     """Runs what the commit still needs. Every check runs, so one run shows every failure."""
     base = branch_start(commit)
     everything = needed(commit, base)
-    due = [check for check in everything if full or not check.full]
     # CI runs what this machine can't, so those checks never pass here and need no checkout.
-    lines = [f"left to CI  {check.name}: {reason}" for check in due if (reason := skip_reason(check))]
-    due = [check for check in due if not skip_reason(check)]
-    if not due:
-        print("\n".join([f"check: {line}" for line in lines] + [f"check: {commit[:12]} needs no other check here."]))
-        remind_full(everything, full)
-        return
-    require_clean_checkout(commit)
+    lines, due = [], []
+    for check in everything:
+        if full or not check.full:
+            if reason := skip_reason(check):
+                lines.append(f"left to CI  {check.name}: {reason}")
+            else:
+                due.append(check)
+    if due:
+        require_clean_checkout(commit)
+    else:
+        lines.append(f"{commit[:12]} needs no other check here.")
     failed = False
     for check in due:
         started = time.monotonic()
@@ -259,10 +262,6 @@ def run(commit: str, *, full: bool) -> None:
     print("\n" + "\n".join(f"check: {line}" for line in lines))
     if failed:
         raise CheckError("Some checks failed.")
-    remind_full(everything, full)
-
-
-def remind_full(everything: list[Check], full: bool) -> None:
     if not full and any(check.full and not skip_reason(check) for check in everything):
         print("check: Run `python3 scripts/check.py --full` before you mark the pull request ready.")
 
