@@ -23,7 +23,7 @@ Task names are trimmed, non-empty, at most 256 characters long, and free of cont
 - Linux or macOS
 - A terminal at least 60 columns wide. Narrower terminals show a resize message instead of the interactive interface.
 - Rust 1.88 or newer, installed with [rustup](https://rustup.rs). The workspace uses edition 2024, and Ratatui requires Rust 1.88.
-- For coverage: `rustup component add llvm-tools-preview`
+- For the checks and coverage, CI's Rust version: `rustup toolchain install 1.98.1 --component clippy,rustfmt,llvm-tools-preview`
 
 ## Build and run
 
