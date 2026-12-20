@@ -1,0 +1,280 @@
+"""Check which checks a commit needs, what it remembers, and what the pre-push hook lets through."""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("pre_push", SCRIPTS / "pre-push.py")
+pre_push = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(pre_push)
+check = pre_push.check
+NONE = "0" * 40
+
+
+class RepositoryTestCase(unittest.TestCase):
+    """A branch that left origin/main, in a repository whose checks are small shell commands."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix="tracker-check-")
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name) / "repository"
+        self.root.mkdir()
+        # A check writes here, outside the checkout, so it stays clean.
+        self.log = Path(directory.name) / "log"
+        self.git("init", "--initial-branch=feature")
+        self.git("config", "user.name", "Check fixture")
+        self.git("config", "user.email", "check@example.test")
+        self.main = self.commit("README.md")
+        self.git("update-ref", check.MAIN, self.main)
+        self.checks = [self.check("rust", check.rust), self.check("all", check.anything),
+                       self.check("mutants", check.rust, full=True)]
+        for patch in (mock.patch.object(check, "ROOT", self.root),
+                      mock.patch.object(check, "checks", lambda base: self.checks)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def check(self, name, reads, command=None, **options):
+        command = command or f"echo {name} >> '{self.log}'"
+        return check.Check(name, reads, (("sh", "-c", command),), **options)
+
+    def git(self, *arguments):
+        result = subprocess.run(["git", "-C", str(self.root), *arguments], capture_output=True, text=True, check=True)
+        return result.stdout.strip()
+
+    def commit(self, name):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a", encoding="utf-8") as file:
+            file.write("change\n")
+        self.git("add", "--all")
+        self.git("commit", "-m", f"Change {name}")
+        return self.git("rev-parse", "HEAD")
+
+    def run_checks(self, commit, full=False):
+        """Runs the checks and returns the names of those that ran."""
+        self.log.unlink(missing_ok=True)
+        self.output = io.StringIO()
+        with contextlib.redirect_stdout(self.output):
+            check.run(commit, full=full)
+        return self.log.read_text().split() if self.log.exists() else []
+
+
+class CheckTests(RepositoryTestCase):
+    def test_a_commit_runs_only_the_checks_that_read_its_files(self):
+        self.assertEqual(self.run_checks(self.commit("docs/guide.html")), ["all"])
+        self.assertEqual(self.run_checks(self.commit("crates/a/src/lib.rs")), ["rust", "all"])
+
+    def test_markdown_beside_the_code_counts_only_for_checks_that_read_everything(self):
+        self.assertEqual(self.run_checks(self.commit("crates/a/README.md")), ["all"])
+
+    def test_a_commit_on_main_needs_nothing(self):
+        self.assertEqual(self.run_checks(self.main), [])
+
+    def test_a_passed_commit_runs_nothing_again(self):
+        commit = self.commit("crates/a/src/lib.rs")
+        self.run_checks(commit)
+        self.assertEqual(self.run_checks(commit), [])
+        self.assertIn("has passed every check", self.output.getvalue())
+
+    def test_full_adds_only_what_the_push_left_out(self):
+        commit = self.commit("crates/a/src/lib.rs")
+        self.run_checks(commit)
+        self.assertIn("check.py --full", self.output.getvalue())
+        self.assertEqual(self.run_checks(commit, full=True), ["mutants"])
+        self.assertNotIn("check.py --full", self.output.getvalue())
+
+    def test_a_later_commit_runs_the_checks_whose_files_changed_since_they_passed(self):
+        self.run_checks(self.commit("crates/a/src/lib.rs"), full=True)
+        self.assertEqual(self.run_checks(self.commit("docs/guide.html"), full=True), ["all"])
+        self.assertEqual(self.run_checks(self.commit("crates/a/src/lib.rs"), full=True), ["rust", "all", "mutants"])
+
+    def test_a_failed_check_is_reported_after_the_others_ran_and_runs_again(self):
+        self.checks.insert(0, self.check("broken", check.anything, "exit 3"))
+        commit = self.commit("crates/a/src/lib.rs")
+        with self.assertRaisesRegex(check.CheckError, "Some checks failed"):
+            self.run_checks(commit)
+        self.assertIn("failed      broken", self.output.getvalue())
+        self.assertIn("passed      rust", self.output.getvalue())
+        self.checks[0] = self.check("broken", check.anything)
+        self.assertEqual(self.run_checks(commit), ["broken"])
+
+    def test_a_failure_before_a_later_commit_is_not_forgotten(self):
+        self.checks = [self.check("rust", check.rust, "exit 1")]
+        with self.assertRaises(check.CheckError):
+            self.run_checks(self.commit("crates/a/src/lib.rs"))
+        self.checks = [self.check("rust", check.rust)]
+        self.assertEqual(self.run_checks(self.commit("docs/guide.html")), ["rust"])
+
+    def test_changed_and_untracked_files_stop_the_checks(self):
+        commit = self.commit("crates/a/src/lib.rs")
+        (self.root / "new.txt").write_text("not committed")
+        with self.assertRaisesRegex(check.CheckError, "changes or untracked files"):
+            self.run_checks(commit)
+        self.assertFalse(self.log.exists())
+
+    def test_a_file_that_changes_during_a_check_keeps_it_from_passing(self):
+        self.checks = [self.check("rust", check.rust, "echo changed >> README.md")]
+        commit = self.commit("crates/a/src/lib.rs")
+        with self.assertRaisesRegex(check.CheckError, "changes or untracked files"):
+            self.run_checks(commit)
+        self.assertEqual(check.passed(commit), set())
+
+    def test_a_branch_without_a_known_main_names_the_command_to_run(self):
+        self.git("update-ref", "-d", check.MAIN)
+        with self.assertRaisesRegex(check.CheckError, "git fetch origin main"):
+            self.run_checks(self.commit("crates/a/src/lib.rs"))
+
+    def test_a_check_for_another_platform_is_left_to_ci_and_not_recorded(self):
+        self.checks = [self.check("elsewhere", check.anything, platform="plan9")]
+        commit = self.commit("README.md")
+        self.assertEqual(self.run_checks(commit), [])
+        self.assertIn("left to CI  elsewhere", self.output.getvalue())
+        self.assertEqual(check.passed(commit), set())
+
+    def test_ui_smoke_tests_run_only_on_a_mac_that_turned_them_on(self):
+        smoke = self.check("smoke", check.anything, platform="darwin")
+        with mock.patch.object(sys, "platform", "darwin"):
+            self.assertIn("tracker.uiSmoke", check.skip_reason(smoke))
+            self.git("config", "tracker.uiSmoke", "true")
+            self.assertIsNone(check.skip_reason(smoke))
+        with mock.patch.object(sys, "platform", "linux"):
+            self.assertEqual(check.skip_reason(smoke), "needs macOS")
+
+    def test_a_missing_tool_fails_with_the_command_that_installs_it(self):
+        self.checks = [self.check("coverage", check.anything, tools=("gcovr",))]
+        with mock.patch.object(check.shutil, "which", return_value=None), \
+                self.assertRaises(check.CheckError):
+            self.run_checks(self.commit("README.md"))
+        self.assertIn("gcovr is missing. Install it with: pip install gcovr", self.output.getvalue())
+
+    def test_a_new_worktree_prepares_a_check_once(self):
+        prepare = ("ready", ("sh", "-c", f"echo prepare >> '{self.log}'; touch ready"))
+        (self.root / ".gitignore").write_text("ready\n")
+        self.checks = [self.check("style", check.anything, prepare=prepare)]
+        self.assertEqual(self.run_checks(self.commit("README.md")), ["prepare", "style"])
+        self.assertEqual(self.run_checks(self.commit("README.md")), ["style"])
+
+    def test_worktrees_share_what_passed(self):
+        commit = self.commit("crates/a/src/lib.rs")
+        self.run_checks(commit)
+        worktree = self.root.parent / "worktree"
+        self.git("worktree", "add", "--detach", str(worktree), commit)
+        with mock.patch.object(check, "ROOT", worktree):
+            self.assertEqual(check.passed(commit), {"rust", "all"})
+
+
+class CheckListTests(unittest.TestCase):
+    def names(self, path):
+        return {item.name for item in check.checks("base") if item.reads(path)}
+
+    def test_each_part_of_the_repository_runs_its_checks(self):
+        every = {"Crate graph", "Python tests"}
+        rust = {"Rust formatting", "Rust lint", "Rust tests, coverage and CRAP"}
+        omarchy = {"Omarchy lint", "Omarchy tests", "Omarchy release build", "Omarchy E2E tests"}
+        swift = {"Swift style", "Swift tests and coverage"}
+        mutations = {"Swift mutation scope", "Swift mutation tests"}
+        smoke = {"macOS UI smoke tests"}
+        for path, expected in (
+                ("docs/guide.html", every),
+                ("apps/tui/src/main.rs", every | rust),
+                ("crates/tracker-domain/src/lib.rs", every | rust | omarchy | smoke),
+                ("crates/tracker-server/tests/http.rs", every | rust),
+                ("apps/omarchy/src/main.cpp", every | omarchy),
+                ("apps/swiftui/Sources/TimeTrackerSwiftUI/App.swift", every | swift | smoke),
+                ("apps/swiftui/TrackerClient/Sources/TrackerClient/Store.swift", every | swift | mutations | smoke),
+                (".github/workflows/mutations.yml", every | {"Workflow lint"})):
+            with self.subTest(path=path):
+                self.assertEqual(self.names(path), expected)
+
+    def test_only_the_mutation_tests_wait_for_full(self):
+        self.assertEqual([item.name for item in check.checks("base") if item.full], ["Swift mutation tests"])
+
+    def test_every_tool_has_an_install_command_and_every_script_exists(self):
+        for item in check.checks("base"):
+            for tool in item.tools:
+                self.assertIn(tool, check.INSTALL_HINTS)
+            for command in (*item.commands, *([item.prepare[1]] if item.prepare else [])):
+                script = command[1] if command[0] == check.PYTHON else command[0]
+                if "/" in script:
+                    self.assertTrue((SCRIPTS.parent / script).is_file(), script)
+
+
+class PrePushTests(RepositoryTestCase):
+    def push(self, *lines):
+        self.log.unlink(missing_ok=True)
+        output = io.StringIO()
+        with mock.patch.object(sys, "stdin", io.StringIO("".join(f"{line}\n" for line in lines))), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            status = pre_push.main()
+        self.output = output.getvalue()
+        return status, self.log.read_text().split() if self.log.exists() else []
+
+    def test_a_push_runs_the_checks_once_for_several_remotes(self):
+        line = f"refs/heads/feature {self.commit('crates/a/src/lib.rs')} refs/heads/feature {NONE}"
+        self.assertEqual(self.push(line), (0, ["rust", "all"]))
+        self.assertEqual(self.push(line), (0, []))
+
+    def test_a_failed_check_stops_the_push(self):
+        self.checks = [self.check("rust", check.rust, "exit 1")]
+        commit = self.commit("crates/a/src/lib.rs")
+        self.assertEqual(self.push(f"refs/heads/feature {commit} refs/heads/feature {NONE}")[0], 1)
+        self.assertIn("Nothing was pushed", self.output)
+
+    def test_tags_deleted_branches_and_screenshots_need_no_checks(self):
+        commit = self.commit("crates/a/src/lib.rs")
+        self.assertEqual(self.push(f"refs/tags/v1 {commit} refs/tags/v1 {NONE}",
+                                   f"(delete) {NONE} refs/heads/old {commit}",
+                                   f"refs/heads/pr-assets {commit} refs/heads/pr-assets {NONE}"), (0, []))
+
+    def test_main_can_be_pushed_from_a_feature_branch(self):
+        self.commit("crates/a/src/lib.rs")
+        self.assertEqual(self.push(f"refs/remotes/origin/main {self.main} refs/heads/main {NONE}"), (0, []))
+
+    def test_a_branch_that_is_not_checked_out_needs_to_have_passed(self):
+        commit = self.commit("crates/a/src/lib.rs")
+        self.git("switch", "--create", "other", self.main)
+        line = f"refs/heads/feature {commit} refs/heads/feature {NONE}"
+        self.assertEqual(self.push(line), (1, []))
+        self.assertIn("isn't checked out", self.output)
+        self.git("switch", "feature")
+        self.assertEqual(self.push(line)[0], 0)
+        self.git("switch", "other")
+        self.assertEqual(self.push(line), (0, []))
+
+    def test_the_hooks_git_variables_do_not_reach_the_checks(self):
+        self.checks = [self.check("environment", check.anything, f"echo \"[$GIT_DIR]\" >> '{self.log}'")]
+        commit = self.commit("README.md")
+        with mock.patch.dict(os.environ, {"GIT_DIR": str(self.root / ".git")}):
+            self.assertEqual(self.push(f"refs/heads/feature {commit} refs/heads/feature {NONE}"), (0, ["[]"]))
+
+    def test_git_runs_the_hook_from_the_worktree_it_pushes(self):
+        remote = self.root.parent / "remote.git"
+        subprocess.run(["git", "init", "--bare", str(remote)], capture_output=True, check=True)
+        hook = self.root / ".githooks/pre-push"
+        hook.parent.mkdir()
+        hook.write_text((SCRIPTS.parent / ".githooks/pre-push").read_text())
+        hook.chmod(0o755)
+        script = self.root / "scripts/pre-push.py"
+        script.parent.mkdir()
+        script.write_text("import sys\nprint('hook saw', sys.stdin.read())\nsys.exit(1)\n")
+        commit = self.commit("README.md")
+        self.git("config", "core.hooksPath", ".githooks")
+        result = subprocess.run(["git", "-C", str(self.root), "push", str(remote), "feature"],
+                                capture_output=True, text=True, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"hook saw refs/heads/feature {commit}", result.stdout + result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
