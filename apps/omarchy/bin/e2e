@@ -23,4 +23,5 @@ if [ -z "${TT_E2E_INSIDE:-}" ]; then
 fi
 
 cd "$app_dir/e2e"
-exec python3 -m unittest -v "$@"
+# python-gobject belongs to the system Python. A version manager's python3 on PATH can't import it.
+exec /usr/bin/python3 -m unittest -v "$@"
