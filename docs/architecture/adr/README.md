@@ -28,8 +28,8 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0011](0011-use-one-tui-event-loop-with-a-fixed-redraw-tick.md) | Use one TUI event loop with a fixed redraw tick | Accepted |
 | [0012](0012-share-client-query-and-failure-policies.md) | Share client query and failure policies | Partially superseded by ADR 0013 and ADR 0031; all other decisions remain accepted. |
 | [0013](0013-remove-remote-archive-candidate-fingerprints.md) | Remove remote archive candidate fingerprints | Partially superseded by ADR 0031; all other decisions remain accepted. |
-| [0014](0014-scope-mutation-checks-to-task-changes.md) | Scope mutation checks to task changes | Partially superseded by ADR 0015; all other decisions remain accepted. |
-| [0015](0015-use-github-hosted-runners-for-ci.md) | Use GitHub-hosted runners for CI | Partially superseded by ADR 0025; all other decisions remain accepted. |
+| [0014](0014-scope-mutation-checks-to-task-changes.md) | Scope mutation checks to task changes | Partially superseded by ADR 0015 and ADR 0058; all other decisions remain accepted. |
+| [0015](0015-use-github-hosted-runners-for-ci.md) | Use GitHub-hosted runners for CI | Partially superseded by ADR 0025 and ADR 0058; all other decisions remain accepted. |
 | [0016](0016-configurable-inactive-task-archiving.md) | Configurable inactive task archiving | Partially superseded by ADR 0017, ADR 0029 and ADR 0031; all other decisions remain accepted. |
 | [0017](0017-separate-http-resources-from-client-refreshes.md) | Separate HTTP resources from client refreshes | Partially superseded by ADR 0019, ADR 0024 and ADR 0031; independent resources and guarded writes remain accepted. |
 | [0018](0018-compose-resource-state-in-client-workflows.md) | Compose resource state in client workflows | Partially superseded by ADR 0019, ADR 0029, ADR 0031 and ADR 0048; observations, command recovery and lifecycle remain accepted. |
@@ -71,3 +71,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0055](0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md) | Let the presentation gate decide whether a dialog can open | Proposed |
 | [0056](0056-pick-task-colors-from-a-24-entry-hue-wheel.md) | Pick task colors from a 24-entry hue wheel | Proposed |
 | [0057](0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md) | Suggest and read backdated switch times in the Rust core | Proposed |
+| [0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) | Check pushes locally and start CI when a PR is ready | Proposed |

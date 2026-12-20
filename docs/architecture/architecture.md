@@ -674,30 +674,34 @@ also apply to local clients that never reach the server.
 
 Unit tests sit next to the code. Black-box E2E tests drive the clients and the
 HTTP API through their public interfaces. `scripts/check.py` runs the checks that a
-branch's changes need, and the pre-push hook runs the ones a pushed commit hasn't
-passed yet. Rust changes run `cargo fmt --all --check`, Clippy with warnings as
-errors, `cargo llvm-cov` for the full test suite with coverage and `cargo crap`.
-Every change runs the Python script tests and the crate graph check. Swift changes
-also run `scripts/swift-style.py` and the Swift feature dependency check. Changes to
-`tt-desktop` or `tracker-bridge` also run `apps/omarchy/bin/lint` (clang-format, the
-QML design tokens, the list model check, the feature dependency check and
-clang-tidy)
-and `apps/omarchy/bin/test --coverage` (Qt Test, then the unit tests of the
-exploratory test tools in `apps/omarchy/explore` and a check that they and the
-E2E suite in `apps/omarchy/e2e` don't import each other). Mutation checks with
-cargo-mutants and `scripts/swift-mutations.py` cover the files a task changed
+branch's changes need, with CI's Rust and Swift versions, and the pre-push hook runs
+the ones a pushed commit hasn't passed yet. `check.py --full` adds the focused Swift
+mutation check before a pull request is marked ready
+([ADR 0058](adr/0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md)).
+Rust changes run `cargo fmt --all --check`, Clippy with warnings as errors,
+`cargo llvm-cov` for the full test suite with coverage and `cargo crap`. Every
+change runs the Python script tests and the crate graph check. Swift changes also
+run `scripts/swift-style.py`, the Swift feature dependency check and the Swift tests
+with coverage. Changes to `tt-desktop`, the Rust crates or `tt-cli` run
+`apps/omarchy/bin/lint` (clang-format, the QML design tokens, the list model check,
+the feature dependency check and clang-tidy), `apps/omarchy/bin/test --coverage`
+(Qt Test, then the unit tests of the exploratory test tools in
+`apps/omarchy/explore` and a check that they and the E2E suite in
+`apps/omarchy/e2e` don't import each other), the release build and the E2E tests.
+A machine leaves the checks it can't run to CI. Mutation checks with cargo-mutants
+and `scripts/swift-mutations.py` cover the files a task changed
 ([ADR 0014](adr/0014-scope-mutation-checks-to-task-changes.md)).
 
 CI starts when a pull request is ready for review. It runs formatting, lint, the
-crate graph check and Python tests, Rust tests with coverage and CRAP, the Swift feature dependency check, Swift style, tests and
-coverage on Linux, a focused Swift mutation check on pull
-requests, native macOS UI tests, and the `tt-desktop` lint, tests, release
-build and E2E tests in an Arch Linux container
+crate graph check and Python tests, Rust tests with coverage and CRAP, the Swift
+feature dependency check, Swift style, tests and coverage on Linux, a focused Swift
+mutation check on pull requests, native macOS UI tests, and the `tt-desktop` lint,
+tests, release build and E2E tests in an Arch Linux container
 ([ADR 0015](adr/0015-use-github-hosted-runners-for-ci.md),
 [ADR 0025](adr/0025-fit-native-ci-within-the-macos-runner-limit.md)). The native,
 Swift and Swift mutation jobs run only when a change touches the paths they read
-([ADR 0051](adr/0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)). Full Rust
-and Swift mutation runs are manual.
+([ADR 0051](adr/0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)). Full
+Rust and Swift mutation runs are manual.
 
 ## Decisions
 
