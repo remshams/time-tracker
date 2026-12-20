@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import contextlib
 import copy
 import importlib.util
+import io
 import json
 import os
 import signal
@@ -173,6 +175,23 @@ class SwiftMutationTests(unittest.TestCase):
                          ["Sources/TrackerClient/Session.swift", "Sources/TrackerClient/Session.swift"]):
             with self.subTest(selected=selected), self.assertRaises(mutations.MutationError):
                 mutations.production_files(self.package, selected)
+
+    def test_a_selected_scope_never_becomes_a_full_run(self) -> None:
+        path = self.directory / "scope.json"
+
+        def run(content: str) -> tuple[int, list]:
+            path.write_text(content, encoding="utf-8")
+            with patch.object(mutations, "collect") as collect, \
+                    patch.object(sys, "argv", ["swift-mutations.py", "--scope", str(path)]), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                return mutations.main(), [call.args[2] for call in collect.call_args_list]
+
+        self.assertEqual(run('{"status": "focused", "files": ["A.swift"]}'), (0, [["A.swift"]]))
+        self.assertEqual(run('{"status": "empty", "files": []}'), (0, []))
+        for content in ('{"status": "review-required", "files": ["A.swift"]}', '{"status": "focused", "files": []}',
+                        '{"status": "empty", "files": ["A.swift"]}', "{}", "not JSON"):
+            with self.subTest(content=content):
+                self.assertEqual(run(content), (1, []))
 
     def test_duplicate_source_basenames_fail_even_for_focused_runs(self) -> None:
         duplicate = self.source.parent / "OtherFeature/Session.swift"
