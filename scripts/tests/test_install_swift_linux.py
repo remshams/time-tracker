@@ -3,8 +3,8 @@ import hashlib
 import importlib.util
 import io
 import os
-import shutil
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -17,8 +17,6 @@ SPEC = importlib.util.spec_from_file_location("install_swift_linux",
                                               Path(__file__).parents[1] / "install-swift-linux.py")
 INSTALLER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(INSTALLER)
-
-
 
 
 class InstallSwiftLinuxTests(unittest.TestCase):
