@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Rust bridge and tt-desktop into build/tt-desktop.
+# Builds the Rust bridge and tt-desktop. build/tt-desktop points at the profile built last.
 # Usage: bin/build [debug|release]
 set -euo pipefail
 app_dir=$(cd "$(dirname "$0")/.." && pwd)
@@ -9,7 +9,9 @@ if [ "$profile" = release ]; then
     cargo_flags+=(--release)
 fi
 cargo build --manifest-path "$app_dir/../../Cargo.toml" "${cargo_flags[@]}"
-mkdir -p "$app_dir/build"
-cd "$app_dir/build"
+# make doesn't rebuild an object when only the compiler flags change, so each profile keeps its own.
+mkdir -p "$app_dir/build/$profile"
+cd "$app_dir/build/$profile"
 qmake6 "$app_dir/tt-desktop.pro" "CONFIG+=$profile"
 make -j"$(nproc)"
+ln -sfn "$profile/tt-desktop" "$app_dir/build/tt-desktop"
