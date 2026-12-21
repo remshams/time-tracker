@@ -12,18 +12,20 @@ Proposed
 
 The user works on several projects and wants to see the time each one took. Time is tracked in worklogs, and every worklog belongs to a task. The project could sit on the worklog, on the task, or on both.
 
-Quick Track will find a project by its name, so two projects with equal names would be ambiguous. Older clients reject unknown fields in a task response.
+Quick Track will find a project by its name, so two projects with equal names would be ambiguous. The server and every client run the same version and are updated together, so no older client has to keep working.
 
 ## Decision
 
-- A task has one project or none. A worklog has no project of its own and counts for the project of its task. The same work for two projects is two tasks, and task names don't have to be unique.
+- A task has one project or none, and the domain `Task` holds it as `Option<ProjectId>`. A worklog has no project of its own and counts for the project of its task. The same work for two projects is two tasks, and task names don't have to be unique.
 - Moving a task to another project therefore moves all its time, including earlier time. To correct time tracked for the wrong project, the user moves the worklog to another task.
+- A move carries the project the user saw, with "no project" as a valid value, and fails when the stored project differs ([ADR 0048](0048-let-the-server-refuse-stale-writes.md)). It doesn't check the task name, so a rename in the meantime doesn't block it. A move advances the task's `updated_at` like a rename; moving to the current project changes nothing. Running and archived tasks can move, and their worklogs stay as they are.
+- An archived project keeps its tasks but takes no new ones: creating a task in it or moving one into it fails. A missing project fails too. Storage checks both in the write transaction, and `Project::takes_tasks` decides.
 - Project names follow the rules of task names. No two projects can have the same name when case is ignored, and archived projects count too, so restoring one never causes a conflict.
 - The domain decides which names are the same, in `ProjectName::matches`. Storage reads the names and compares them in the write transaction, under the write lock. A unique index can't express the rule, because SQLite folds only ASCII letters. A stored folded name with a unique index was the alternative. It would freeze today's folding in the data and need a migration for every change to it.
 - Projects are archived, never deleted, so tasks and their time keep their project.
 - A rename carries the reviewed name and fails when the stored name differs ([ADR 0048](0048-let-the-server-refuse-stale-writes.md)).
 - Migration 9 adds the STRICT table `projects` and the nullable column `tasks.project_id`, which references it. Existing tasks get no project.
-- Projects will travel in their own server requests. The task response and protocol 6 stay as they are, as for daily notes ([ADR 0047](0047-keep-a-daily-note-per-task-and-local-date.md)).
+- The task response gets the task's project, which raises the protocol to 7. The reads that return the task list also return all projects, archived ones included. There is no separate project route.
 
 ## Consequences
 
@@ -33,4 +35,4 @@ A direct SQL write can store two equal project names, because no constraint guar
 
 Every project write reads all projects. One person has few of them, so this costs less than keeping a second copy of each name.
 
-An older build refuses a database at schema 9. All apps that share a local `tt.db` need the update together.
+An older build refuses a database at schema 9. All apps that share a local `tt.db` need the update together. Protocol 7 has the same effect for a server and its remote clients.
