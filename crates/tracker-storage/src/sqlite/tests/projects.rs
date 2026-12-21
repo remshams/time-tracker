@@ -120,19 +120,21 @@ fn a_second_connection_sees_the_name_that_the_first_one_took() {
 }
 
 #[test]
-fn stored_values_that_break_the_rules_are_corrupt() {
-    for (id, stored, updated, field) in [
+fn stored_values_that_break_the_rules_are_rejected() {
+    let id = project_id(1).to_string();
+    for (id, stored, updated, message) in [
+        ("1", "Globex", 100, "stored identifier is invalid"),
         (
-            project_id(1).to_string(),
+            &id,
             " Globex\u{7}",
             100,
-            "project name",
+            "stored data is invalid: project name",
         ),
         (
-            project_id(1).to_string(),
+            &id,
             "Globex",
             99,
-            "project timestamps",
+            "stored data is invalid: project timestamps",
         ),
     ] {
         let repository = repo();
@@ -146,9 +148,7 @@ fn stored_values_that_break_the_rules_are_corrupt() {
                 rusqlite::params![id, stored, updated],
             )
             .unwrap();
-        assert!(matches!(
-            repository.projects(),
-            Err(StorageError::CorruptData(found)) if found == field
-        ));
+        let error = repository.projects().unwrap_err().to_string();
+        assert!(error.starts_with(message), "{error}");
     }
 }
