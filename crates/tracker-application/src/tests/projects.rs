@@ -159,3 +159,18 @@ fn a_stale_move_fails_and_shows_the_stored_project() {
         Some(globex)
     );
 }
+
+#[test]
+fn moving_to_the_current_archived_project_changes_nothing() {
+    let (repository, mut application, globex, _) = with_projects();
+    let task = application
+        .create_task_in_project(task_name("Code review"), Some(globex), at(10))
+        .unwrap();
+    let archived = Project::rehydrate(globex, name("Globex"), true, at(1), at(15)).unwrap();
+    repository.0.borrow_mut().projects = vec![archived];
+
+    assert_eq!(
+        application.move_task_to_project(task.id(), Some(globex), Some(globex), at(20)),
+        Ok(task)
+    );
+}
