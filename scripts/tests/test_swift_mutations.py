@@ -87,6 +87,9 @@ class SwiftMutationTests(unittest.TestCase):
         log.write_text("Test Case 'SessionTests.testStart' started.\nSwift/ContiguousArrayBuffer.swift:695: Faterror: "
                        "Process 'TrackerClientTests-test-runner' exited with unexpected signal code 4\n", encoding="utf-8")
         mutations.check_mutations(self.summarize(report, logs=logs))
+        log.write_text("Test Case 'SessionTests.testStart' started.\n"
+                       "error: Process 'x' exited with unexpected signal code 11\n", encoding="utf-8")
+        mutations.check_mutations(self.summarize(report, logs=logs))
         log.write_text("error: Exited with unexpected signal code 4\n"
                        "Test Case 'SessionTests.testStart' started.\n", encoding="utf-8")
         with self.assertRaisesRegex(mutations.MutationError, "runtimeError"):
