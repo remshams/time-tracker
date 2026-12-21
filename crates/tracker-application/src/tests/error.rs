@@ -6,6 +6,7 @@ use tracker_domain::WorklogMoveError;
 fn repository_failures_have_stable_semantic_classifications_and_sanitized_messages() {
     let task_id = TaskId::from_uuid(uuid::Uuid::from_u128(1));
     let worklog_id = WorklogId::from_uuid(uuid::Uuid::from_u128(2));
+    let project_id = ProjectId::from_uuid(uuid::Uuid::from_u128(3));
     let cases = [
         (
             RepositoryError::TaskNotFound { id: task_id },
@@ -81,6 +82,21 @@ fn repository_failures_have_stable_semantic_classifications_and_sanitized_messag
             RepositoryError::InactiveTaskCandidatesChanged,
             ApplicationFailureCategory::InactiveTaskCandidatesChanged,
             "Inactive task list changed. Preview again",
+        ),
+        (
+            RepositoryError::ProjectNotFound { id: project_id },
+            ApplicationFailureCategory::General,
+            "Project not found",
+        ),
+        (
+            RepositoryError::ProjectChanged { id: project_id },
+            ApplicationFailureCategory::General,
+            "Project changed in another client",
+        ),
+        (
+            RepositoryError::ProjectNameTaken { id: project_id },
+            ApplicationFailureCategory::General,
+            "Another project already has this name",
         ),
         (
             RepositoryError::Constraint {
