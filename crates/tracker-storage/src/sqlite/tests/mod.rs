@@ -15,7 +15,7 @@ use std::sync::{
 use std::thread;
 use std::time::Duration;
 
-use crate::{SqliteRepository, StorageError};
+use crate::{SqliteRepository, StorageError, migrate::LATEST_VERSION};
 use chrono::{DateTime, Utc};
 use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
 use tempfile::TempDir;
@@ -239,6 +239,19 @@ fn create_v2_database(path: &std::path::Path, intervals: &[(u32, i64, Option<i64
     }
 }
 
+/// Drops what the migrations after version 7 added.
+fn revert_to_version_7(repository: &SqliteRepository) {
+    repository
+        .connection()
+        .execute_batch(
+            "ALTER TABLE tasks DROP COLUMN project_id;
+             DROP TABLE projects;
+             DROP TABLE daily_notes;
+             PRAGMA user_version = 7;",
+        )
+        .unwrap();
+}
+
 fn user_version(repository: &SqliteRepository) -> i64 {
     repository
         .connection()
@@ -295,6 +308,7 @@ mod global_history;
 mod history;
 mod migrations;
 mod moves;
+mod projects;
 mod range;
 mod reports;
 mod splits;

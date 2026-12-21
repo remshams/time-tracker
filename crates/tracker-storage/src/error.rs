@@ -1,7 +1,7 @@
 //! Errors reported by SQLite persistence.
 
 use tracker_application::RepositoryError;
-use tracker_domain::{NoteDate, TaskId, WorklogId};
+use tracker_domain::{NoteDate, ProjectId, TaskId, WorklogId};
 
 /// Why a storage operation failed.
 #[derive(Debug, thiserror::Error)]
@@ -54,6 +54,15 @@ pub enum StorageError {
     /// The stored note text no longer matches the reviewed text.
     #[error("daily note for task {task_id} on {date} changed since it was read")]
     DailyNoteChanged { task_id: TaskId, date: NoteDate },
+    /// No project exists with this identifier.
+    #[error("project {id} not found")]
+    ProjectNotFound { id: ProjectId },
+    /// The stored project name no longer matches the reviewed name.
+    #[error("project {id} changed since it was read")]
+    ProjectChanged { id: ProjectId },
+    /// The given project already has this name, ignoring case.
+    #[error("project {id} already has this name")]
+    ProjectNameTaken { id: ProjectId },
     /// Subtracting the inactivity period exceeded the supported timestamp range.
     #[error("inactive task cutoff is outside the supported timestamp range")]
     InvalidInactiveTaskTime,
@@ -126,7 +135,7 @@ impl From<StorageError> for RepositoryError {
     }
 }
 
-/// Preserves task failure semantics and converts remaining SQLite failures to repository diagnostics.
+/// Preserves task, note and project failure semantics and converts remaining SQLite failures to repository diagnostics.
 fn task_or_backend_error(error: StorageError) -> RepositoryError {
     match error {
         StorageError::TaskNotFound { id } => RepositoryError::TaskNotFound { id },
@@ -140,6 +149,9 @@ fn task_or_backend_error(error: StorageError) -> RepositoryError {
         StorageError::DailyNoteChanged { task_id, date } => {
             RepositoryError::DailyNoteChanged { task_id, date }
         }
+        StorageError::ProjectNotFound { id } => RepositoryError::ProjectNotFound { id },
+        StorageError::ProjectChanged { id } => RepositoryError::ProjectChanged { id },
+        StorageError::ProjectNameTaken { id } => RepositoryError::ProjectNameTaken { id },
         other => backend_error(other),
     }
 }
