@@ -1,4 +1,4 @@
-//! Stable identifiers for tasks and worklogs.
+//! Stable identifiers for tasks, projects and worklogs.
 //!
 //! New identifiers are UUIDv7, so sorting by identifier approximates creation
 //! order. Parsing accepts any UUID text form; the domain only ever generates
@@ -54,6 +54,11 @@ id_type!(
 );
 
 id_type!(
+    /// The identifier of a project.
+    ProjectId
+);
+
+id_type!(
     /// The identifier of a worklog.
     WorklogId
 );
@@ -77,6 +82,17 @@ mod tests {
         let second = WorklogId::generate();
         assert_eq!(first.as_uuid().get_version_num(), 7);
         assert_ne!(first, second);
+    }
+
+    #[test]
+    fn project_ids_are_v7_and_round_trip_through_uuid_and_text() {
+        let id = ProjectId::generate();
+        assert_eq!(id.as_uuid().get_version_num(), 7);
+        assert_ne!(id, ProjectId::generate());
+        assert_eq!(ProjectId::from_uuid(id.as_uuid()), id);
+        assert_eq!(id.to_string(), id.as_uuid().to_string());
+        assert_eq!(id.to_string().parse::<ProjectId>(), Ok(id));
+        assert!("not-a-uuid".parse::<ProjectId>().is_err());
     }
 
     #[test]
