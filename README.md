@@ -206,7 +206,7 @@ action revisions, dependency and build caches, and seven-day report retention.
 
 | # | Workflow | Checks | Trigger |
 |---|---|---|---|
-| 1 | [CI](.github/workflows/ci.yml) | Rust formatting, Clippy with warnings denied, a check that `tt-server` has no terminal UI dependencies, Python script tests, and actionlint | Every ready PR, push to `main`, and manual run |
+| 1 | [CI](.github/workflows/ci.yml) | Rust formatting, Clippy with warnings denied, a check that `tt-server` has no terminal UI dependencies, Python script tests, and arbitre with shellcheck for the workflows | Every ready PR, push to `main`, and manual run |
 | 2 | CI | Full Rust workspace tests on Linux under coverage, including existing integration and TUI E2E tests, and the configured CRAP threshold of 12 | Every ready PR, push to `main`, and manual run |
 | 3 | CI | Pinned Swift formatting and linting, portable Swift tests, and at least 95% executable line coverage on Linux | Every ready PR, push to `main`, and manual run |
 | 4 | CI, `swift-mutations` job | Focused portable Swift mutation checks for changed production files and mapped tests; reports are uploaded as `swift-pr-mutations` | Every ready pull request only |
