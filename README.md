@@ -201,8 +201,9 @@ push to `main`, and manual CI run. A draft runs no checks. Marking it ready star
 required `CI passed` check stays missing. A PR turned back into a draft keeps the result of its last ready run
 until its next push, and GitHub doesn't merge a draft. The only changed-file filter skips the native macOS jobs when a
 change cannot affect them. Portable checks use GitHub-hosted Ubuntu 24.04 runners;
-macOS runners cover platform compatibility and the native app. The workflows use read-only repository permissions, pinned
-action revisions, dependency and build caches, and seven-day report retention.
+macOS runners cover platform compatibility and the native app. The workflows use read-only repository permissions, except
+the audit's reporting job, which can only write issues. They also use pinned action revisions, dependency and build
+caches, and seven-day report retention.
 
 | # | Workflow | Checks | Trigger |
 |---|---|---|---|
@@ -213,7 +214,7 @@ action revisions, dependency and build caches, and seven-day report retention.
 | 5 | CI | Four required native UI E2E groups, full Rust workspace tests and Swift package tests on macOS, native Debug and arm64 Release builds, and scene layout checks | Every manual run, and every ready PR or push to `main` with changes outside the native scope's skip list |
 | 6 | CI | `CI passed` requires every regular job to succeed. It accepts skipped native jobs only when the native scope found no change that affects them | Every ready PR, push to `main`, and manual run |
 | 7 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust and portable Swift mutation suites on Linux; missed, timed-out, and unresolved mutants fail their jobs | Manual only |
-| 8 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories | Monday at 06:23 UTC and manual runs |
+| 8 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories. When a scheduled run doesn't succeed, it opens an issue or comments on the one still open | Monday at 06:23 UTC and manual runs |
 
 The focused Swift job always runs `python3 scripts/swift-muter-regressions.py`, then selects mutation scope from the full pull request diff:
 
