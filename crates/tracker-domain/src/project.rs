@@ -102,6 +102,12 @@ impl Project {
         self.archived
     }
 
+    /// Whether a task can be created in this project or moved into it. An
+    /// archived project keeps its tasks but takes no new ones.
+    pub fn takes_tasks(&self) -> bool {
+        !self.archived
+    }
+
     /// Returns the project creation timestamp.
     pub fn created_at(&self) -> DateTime<Utc> {
         self.created_at
@@ -218,6 +224,7 @@ mod tests {
         assert_eq!(project.id(), id);
         assert_eq!(project.name(), &name("Globex"));
         assert!(!project.is_archived());
+        assert!(project.takes_tasks());
         assert_eq!(project.created_at(), at(10));
         assert_eq!(project.updated_at(), at(10));
     }
@@ -227,6 +234,7 @@ mod tests {
         let id = ProjectId::generate();
         let project = Project::rehydrate(id, name("Globex"), true, at(10), at(20)).unwrap();
         assert!(project.is_archived());
+        assert!(!project.takes_tasks());
         assert_eq!(
             (project.created_at(), project.updated_at()),
             (at(10), at(20))
