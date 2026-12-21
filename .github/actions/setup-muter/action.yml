@@ -8,7 +8,7 @@ runs:
         python-version: '3.12'
     - uses: ./.github/actions/setup-swift
       with:
-        swift-version: '6.4.1'
+        swift-version: '6.4.4'
     - name: Cache the pinned Muter binary
       id: tools
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -16,7 +16,7 @@ runs:
         path: |
           .build/swift-tools/muter
           .build/swift-tools/muter-revision.txt
-        key: muter-${{ runner.os }}-${{ runner.arch }}-swift-6.4.1-${{ hashFiles('scripts/install-swift-muter.py') }}
+        key: muter-${{ runner.os }}-${{ runner.arch }}-swift-6.4.4-${{ hashFiles('scripts/install-swift-muter.py') }}
     - name: Build the pinned Muter binary
       if: steps.tools.outputs.cache-hit != 'true'
       shell: bash

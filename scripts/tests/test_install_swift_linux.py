@@ -31,7 +31,7 @@ class InstallSwiftLinuxTests(unittest.TestCase):
         binaries = self.root / "source" / INSTALLER.NAME / "usr/bin"
         binaries.mkdir(parents=True)
         for name in INSTALLER.WRAPPED:
-            (binaries / name).write_text('#!/bin/bash\n[ "$1" = --version ] && echo "Swift version 6.4.1 (test)"\n'
+            (binaries / name).write_text('#!/bin/bash\n[ "$1" = --version ] && echo "Swift version 6.4.4 (test)"\n'
                                          'echo "$1 $(readlink -f "$LD_LIBRARY_PATH")"\n')
             (binaries / name).chmod(0o755)
         (binaries / "swift").symlink_to("swift-driver")

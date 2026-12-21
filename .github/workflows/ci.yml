@@ -137,7 +137,7 @@ jobs:
         run: python3 scripts/feature-dependencies.py --stack swift
       - uses: ./.github/actions/setup-swift
         with:
-          swift-version: '6.4.1'
+          swift-version: '6.4.4'
       - name: Cache pinned Swift style tools
         id: style-tools
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
@@ -145,7 +145,7 @@ jobs:
           path: |
             .build/swift-style/swift-format
             .build/swift-style/swiftlint
-          key: swift-style-${{ runner.os }}-${{ runner.arch }}-6.4.1-${{ hashFiles('scripts/install-swift-style-tools.py', 'scripts/swift-style-tools.resolved') }}
+          key: swift-style-${{ runner.os }}-${{ runner.arch }}-6.4.4-${{ hashFiles('scripts/install-swift-style-tools.py', 'scripts/swift-style-tools.resolved') }}
       - name: Install pinned Swift style tools
         if: steps.style-tools.outputs.cache-hit != 'true'
         run: python3 scripts/install-swift-style-tools.py
@@ -157,9 +157,9 @@ jobs:
           path: |
             .build/swift-coverage/build
             .build/swift-coverage/cache
-          key: swift-coverage-${{ runner.os }}-${{ runner.arch }}-6.4.1-${{ hashFiles('apps/swiftui/TrackerClient/**/*.swift') }}
+          key: swift-coverage-${{ runner.os }}-${{ runner.arch }}-6.4.4-${{ hashFiles('apps/swiftui/TrackerClient/**/*.swift') }}
           restore-keys: |
-            swift-coverage-${{ runner.os }}-${{ runner.arch }}-6.4.1-
+            swift-coverage-${{ runner.os }}-${{ runner.arch }}-6.4.4-
       - name: Test Swift and enforce 95 percent line coverage
         run: python3 scripts/swift-coverage.py
       - name: Upload Swift coverage reports
