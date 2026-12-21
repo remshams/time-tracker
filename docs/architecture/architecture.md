@@ -248,9 +248,10 @@ such as `Features/WorklogCorrection` in both targets.
   `SqliteRepository` implements the repository contract with database paths,
   [migrations](../../crates/tracker-storage/src/migrate.rs), coherent reads and
   transactional writes. Constraints and triggers also guard direct SQL writes.
-  The range read joins worklogs and their tasks in one query. It checks that
-  project names are unique in Rust under the write lock, because SQLite folds
-  only ASCII letters.
+  The range read joins worklogs and their tasks in one query. Creating or
+  renaming a project checks in Rust, under the write lock, that the name is
+  unique, because SQLite folds only ASCII letters. No constraint guards this
+  against direct SQL writes.
 - [tracker-protocol](../../crates/tracker-protocol/src/lib.rs): protocol 6 JSON
   requests, resource reads and command receipts, and `parse_worklog_cursor`, the
   one cursor validation rule. No HTTP client, server or database
