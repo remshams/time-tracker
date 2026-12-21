@@ -97,7 +97,7 @@ def checks(base: str) -> list[Check]:
     swift, native, mutations = (CI_SCOPE.CHECKS[name][1] for name in ("swift", "native", "swift_mutations"))
     scope = ".build/swift-mutation-scope.json"
     select_mutants = (PYTHON, "scripts/swift-mutation-scope.py", "--base", base, "--head", "HEAD", "--output", scope)
-    workers = str(min(16, os.cpu_count() or 1))
+    workers = str(min(8, os.cpu_count() or 1))
     return [
         Check("Rust formatting", rust, (("cargo", "fmt", "--all", "--check"),)),
         Check("Crate graph", anything, ((PYTHON, "scripts/crate-dependencies.py"),)),
@@ -123,12 +123,11 @@ def checks(base: str) -> list[Check]:
         Check("Omarchy release build", omarchy, (("apps/omarchy/bin/build", "release"),), platform="linux"),
         Check("Omarchy E2E tests", omarchy, (("apps/omarchy/bin/e2e",),), platform="linux"),
         Check("macOS UI smoke tests", native, (("apps/swiftui/check-native-ui.sh", "--smoke"),), platform="darwin"),
-        # CI runs them on Linux, and the mutation runner doesn't work on macOS yet.
+        # The installer builds Muter only when the pin changed.
         Check("Swift mutation tests", mutations, (
-            (PYTHON, "scripts/swift-muter-regressions.py"), select_mutants,
-            (PYTHON, "scripts/swift-mutations.py", "--timeout", "7200", "--test-workers", workers, "--scope", scope)),
-              tools=("swift",), full=True, platform="linux",
-              prepare=(".build/swift-tools/muter", (PYTHON, "scripts/install-swift-muter.py"))),
+            (PYTHON, "scripts/install-swift-muter.py"), (PYTHON, "scripts/swift-muter-regressions.py"), select_mutants,
+            (PYTHON, "scripts/swift-mutations.py", "--timeout", "7200", "--workers", workers, "--scope", scope)),
+              tools=("swift",), full=True),
     ]
 
 
