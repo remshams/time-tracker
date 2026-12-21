@@ -2629,14 +2629,15 @@ dependencies = [
 
 [[package]]
 name = "termlens"
-version = "0.8.0"
+version = "0.11.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "39a9a3fa530273a2584c50d694690a493a5018b5d5b35f232d6c533825e1b990"
+checksum = "2f681f5a3158c7a0b0099ecf562b768b0a5ff8067947bf662292c4170d5fd29f"
 dependencies = [
  "libc",
  "portable-pty",
  "thiserror 2.0.21",
  "unicode-normalization",
+ "unicode-width",
  "vt100",
 ]
 
@@ -3163,9 +3164,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vt100"
-version = "0.16.2"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "054ff75fb8fa83e609e685106df4faeffdf3a735d3c74ebce97ec557d5d36fd9"
+checksum = "eb05cdd19ae8707bf6a0a269972c07e6358103a7079faec749dec318a5b3dc23"
 dependencies = [
  "itoa",
  "unicode-width",
