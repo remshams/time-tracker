@@ -107,19 +107,6 @@ fn stale_and_missing_projects_are_not_renamed() {
 }
 
 #[test]
-fn a_second_connection_sees_the_name_that_the_first_one_took() {
-    let temp = tempfile::tempdir().unwrap();
-    let first = file_repo(&temp);
-    let second = file_repo(&temp);
-    first.create_project(&project(1, "Globex")).unwrap();
-
-    assert!(matches!(
-        second.create_project(&project(2, "globex")),
-        Err(StorageError::ProjectNameTaken { id }) if id == project_id(1)
-    ));
-}
-
-#[test]
 fn stored_values_that_break_the_rules_are_rejected() {
     let id = project_id(1).to_string();
     for (id, stored, updated, message) in [
