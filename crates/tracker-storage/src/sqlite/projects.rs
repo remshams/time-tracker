@@ -9,10 +9,16 @@ use super::SqliteRepository;
 use super::mapping::{project_from_row, timestamp_to_us};
 use crate::{StorageError, error};
 
+/// Selects the columns that `project_from_row` reads. A macro, because
+/// `concat!` accepts only literals.
+macro_rules! project_select {
+    () => {
+        "SELECT id, name, archived, created_at_us, updated_at_us FROM projects"
+    };
+}
+
 fn projects_on(conn: &Connection) -> Result<Vec<Project>, StorageError> {
-    let mut statement = conn.prepare(
-        "SELECT id, name, archived, created_at_us, updated_at_us FROM projects ORDER BY id",
-    )?;
+    let mut statement = conn.prepare(concat!(project_select!(), " ORDER BY id"))?;
     statement.query_and_then([], project_from_row)?.collect()
 }
 
@@ -38,9 +44,7 @@ pub(crate) fn ensure_project_takes_tasks(
     id: ProjectId,
 ) -> Result<(), StorageError> {
     let project = conn
-        .prepare(
-            "SELECT id, name, archived, created_at_us, updated_at_us FROM projects WHERE id = ?1",
-        )?
+        .prepare(concat!(project_select!(), " WHERE id = ?1"))?
         .query_and_then([id.to_string()], project_from_row)?
         .next()
         .transpose()?
