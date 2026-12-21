@@ -190,7 +190,7 @@ Run mutation checks on the production files affected by the task:
 cargo mutants --workspace --file crates/tracker-domain/src/task.rs
 ```
 
-Repeat `--file` for multiple files, or use `--package <name>` for an affected crate. Add `--test-workspace true` when selected mutants rely on tests in other crates. Include production code exercised by changed tests and widen the scope for shared code or build input changes. Documentation-only changes skip mutation checks. The scope rules in `AGENTS.md` also cover the portable Swift client. Pull requests run the focused Swift mutation check; full Rust and Swift mutation runs remain manual.
+Repeat `--file` for multiple files, or use `--package <name>` for an affected crate. Add `--test-workspace true` when selected mutants rely on tests in other crates. Include production code exercised by changed tests and widen the scope for shared code or build input changes. Documentation-only changes skip mutation checks. The scope rules in `AGENTS.md` also cover the portable Swift client. Pull requests run the focused Swift mutation check; full Rust and Swift mutation runs remain manual, apart from the weekly task that updates the pinned Muter.
 
 Missed and timed-out mutants fail the check, as do CRAP scores above 12. The pinned tool versions and full rules live in `AGENTS.md`.
 
