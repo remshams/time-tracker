@@ -95,11 +95,11 @@ jobs:
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: .build/coverage-tools
-          key: coverage-tools-${{ runner.os }}-${{ runner.arch }}-rust-${{ env.RUSTUP_TOOLCHAIN }}-llvm-cov-0.9.0-crap-0.4.3
+          key: coverage-tools-${{ runner.os }}-${{ runner.arch }}-rust-${{ env.RUSTUP_TOOLCHAIN }}-llvm-cov-0.9.4-crap-0.4.3
       - name: Install coverage tools
         if: steps.tools.outputs.cache-hit != 'true'
         run: |
-          cargo install --locked --root .build/coverage-tools --version 0.9.0 cargo-llvm-cov
+          cargo install --locked --root .build/coverage-tools --version 0.9.4 cargo-llvm-cov
           cargo install --locked --root .build/coverage-tools --version 0.4.3 cargo-crap
       - name: Add coverage tools to PATH
         run: echo "$GITHUB_WORKSPACE/.build/coverage-tools/bin" >> "$GITHUB_PATH"
@@ -259,7 +259,7 @@ jobs:
         run: |
           # System packages stay visible, because the E2E tests import python-gobject.
           python -m venv --system-site-packages .build/gcovr
-          .build/gcovr/bin/pip install gcovr==8.8
+          .build/gcovr/bin/pip install gcovr==8.9
           echo "$GITHUB_WORKSPACE/.build/gcovr/bin" >> "$GITHUB_PATH"
       - name: Check C++ formatting, QML design tokens, feature dependencies, and clang-tidy
         run: apps/omarchy/bin/lint

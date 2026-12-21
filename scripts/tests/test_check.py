@@ -168,7 +168,7 @@ class CheckTests(RepositoryTestCase):
         with mock.patch.object(check.shutil, "which", return_value=None), \
                 self.assertRaises(check.CheckError):
             self.run_checks(self.commit("README.md"))
-        self.assertIn("gcovr is missing. Install it with: pip install gcovr==8.8", self.output.getvalue())
+        self.assertIn("gcovr is missing. Install it with: pip install gcovr==8.9", self.output.getvalue())
 
     def test_a_check_runs_with_the_rust_toolchain_of_ci(self):
         self.checks = [self.check("rust", check.anything, f"echo $RUSTUP_TOOLCHAIN >> '{self.log}'")]
