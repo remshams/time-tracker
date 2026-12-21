@@ -228,7 +228,7 @@ jobs:
       # arbitre ignore=unpinned-images
       image: archlinux:latest
     env:
-      RUSTUP_TOOLCHAIN: '1.98.1'
+      RUSTUP_TOOLCHAIN: '1.100.1'
     steps:
       - name: Install the Qt, LLVM, and Rust toolchains
         run: |
