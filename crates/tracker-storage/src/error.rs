@@ -139,7 +139,8 @@ impl From<StorageError> for RepositoryError {
     }
 }
 
-/// Preserves task, note and project failure semantics and converts remaining SQLite failures to repository diagnostics.
+/// Preserves task and note failure semantics and passes the rest on to
+/// [`project_or_backend_error`].
 fn task_or_backend_error(error: StorageError) -> RepositoryError {
     match error {
         StorageError::TaskNotFound { id } => RepositoryError::TaskNotFound { id },
@@ -153,6 +154,14 @@ fn task_or_backend_error(error: StorageError) -> RepositoryError {
         StorageError::DailyNoteChanged { task_id, date } => {
             RepositoryError::DailyNoteChanged { task_id, date }
         }
+        other => project_or_backend_error(other),
+    }
+}
+
+/// Preserves project failure semantics and converts remaining SQLite failures
+/// to repository diagnostics.
+fn project_or_backend_error(error: StorageError) -> RepositoryError {
+    match error {
         StorageError::ProjectNotFound { id } => RepositoryError::ProjectNotFound { id },
         StorageError::ProjectChanged { id } => RepositoryError::ProjectChanged { id },
         StorageError::ProjectNameTaken { id } => RepositoryError::ProjectNameTaken { id },
