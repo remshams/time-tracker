@@ -358,6 +358,26 @@ fn apply_daily_notes(transaction: &Transaction<'_>) -> Result<(), StorageError> 
     Ok(())
 }
 
+/// Stores projects and gives each task an optional one.
+///
+/// Existing tasks get no project. Projects are archived, never deleted, so the
+/// task reference needs no delete action. The repository checks that names are
+/// unique ignoring case, because SQLite only folds ASCII letters.
+fn apply_projects(transaction: &Transaction<'_>) -> Result<(), StorageError> {
+    transaction.execute_batch(
+        "CREATE TABLE projects (
+             id TEXT PRIMARY KEY NOT NULL,
+             name TEXT NOT NULL,
+             archived INTEGER NOT NULL CHECK (archived IN (0, 1)),
+             created_at_us INTEGER NOT NULL,
+             updated_at_us INTEGER NOT NULL,
+             CHECK (updated_at_us >= created_at_us)
+         ) STRICT;
+         ALTER TABLE tasks ADD COLUMN project_id TEXT REFERENCES projects (id);",
+    )?;
+    Ok(())
+}
+
 type Migration = fn(&Transaction<'_>) -> Result<(), StorageError>;
 
 /// The migrations in order; index plus one is the version each one produces.
@@ -370,6 +390,7 @@ const MIGRATIONS: &[Migration] = &[
     apply_global_worklog_revision,
     apply_positive_worklog_duration,
     apply_daily_notes,
+    apply_projects,
 ];
 
 /// The newest schema version this build understands.
@@ -399,13 +420,26 @@ pub(crate) fn migrate(conn: &Connection) -> Result<(), StorageError> {
     Ok(())
 }
 
+/// Builds the schema of an older version in an empty database.
+#[cfg(test)]
+pub(crate) fn create_schema(conn: &Connection, version: i64) {
+    let transaction = conn.unchecked_transaction().unwrap();
+    for apply in &MIGRATIONS[..version as usize] {
+        apply(&transaction).unwrap();
+    }
+    transaction
+        .pragma_update(None, "user_version", version)
+        .unwrap();
+    transaction.commit().unwrap();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn latest_version_counts_the_scripts() {
-        assert_eq!(LATEST_VERSION, 8);
+        assert_eq!(LATEST_VERSION, 9);
     }
 
     #[test]

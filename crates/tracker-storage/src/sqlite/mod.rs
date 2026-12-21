@@ -2,6 +2,7 @@
 
 mod daily_notes;
 mod mapping;
+mod projects;
 mod reports;
 mod tasks;
 mod tracking;
@@ -18,8 +19,8 @@ use tracker_application::{
     WorklogCorrection, WorklogCursor, WorklogDeletion, WorklogMove, WorklogPage, WorklogSplit,
 };
 use tracker_domain::{
-    DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Task, TaskId, TaskName, Worklog,
-    WorklogId, WorklogTimes,
+    DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Project, ProjectId, ProjectName, Task,
+    TaskId, TaskName, Worklog, WorklogId, WorklogTimes,
 };
 
 use crate::{StorageError, error, migrate, paths};
@@ -312,6 +313,25 @@ impl TrackerRepository for SqliteRepository {
             occurred_at,
         )
         .map_err(Into::into)
+    }
+
+    fn projects(&self) -> Result<Vec<Project>, RepositoryError> {
+        SqliteRepository::projects(self).map_err(Into::into)
+    }
+
+    fn create_project(&self, project: &Project) -> Result<(), RepositoryError> {
+        SqliteRepository::create_project(self, project).map_err(Into::into)
+    }
+
+    fn compare_and_rename_project(
+        &self,
+        id: ProjectId,
+        expected_name: &ProjectName,
+        name: ProjectName,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<Project, RepositoryError> {
+        SqliteRepository::compare_and_rename_project(self, id, expected_name, name, occurred_at)
+            .map_err(Into::into)
     }
 }
 

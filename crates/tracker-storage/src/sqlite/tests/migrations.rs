@@ -16,7 +16,7 @@ fn migrations_create_the_schema_triggers_and_are_idempotent() {
     }
     // Reopening applies no migration again and keeps the data.
     let reopened = SqliteRepository::open(&path).unwrap();
-    assert_eq!(user_version(&reopened), 8);
+    assert_eq!(user_version(&reopened), LATEST_VERSION);
     let tasks = reopened.list_tasks().unwrap();
     assert_eq!(tasks.len(), 1);
     assert_eq!(tasks[0].name().as_str(), "first");
@@ -97,11 +97,11 @@ fn version_5_database_gains_global_history_without_changing_worklogs() {
                 ],
             )
             .unwrap();
+        revert_to_version_7(&repository);
         repository
             .connection()
             .execute_batch(
-                "DROP TABLE daily_notes;
-             DROP TRIGGER worklogs_reject_nonpositive_duration_insert;
+                "DROP TRIGGER worklogs_reject_nonpositive_duration_insert;
              DROP TRIGGER worklogs_reject_nonpositive_duration_update;
              DROP TRIGGER worklogs_bump_global_revision_insert;
              DROP TRIGGER worklogs_bump_global_revision_update;
@@ -113,7 +113,7 @@ fn version_5_database_gains_global_history_without_changing_worklogs() {
             .unwrap();
     }
     let repository = SqliteRepository::open(&path).unwrap();
-    assert_eq!(user_version(&repository), 8);
+    assert_eq!(user_version(&repository), LATEST_VERSION);
     assert_eq!(
         repository.global_worklog_page(None).unwrap().worklogs[0].id(),
         worklog_id(1)
@@ -139,7 +139,7 @@ fn a_version_1_database_migrates_to_the_latest_version_and_keeps_every_record() 
     let before = Utc::now();
     let repository = SqliteRepository::open(&path).unwrap();
     let after = Utc::now();
-    assert_eq!(user_version(&repository), 8);
+    assert_eq!(user_version(&repository), LATEST_VERSION);
     let backfill = repository.list_tasks().unwrap()[0].created_at();
 
     // Every task id, name, and archive flag survived.
@@ -212,7 +212,7 @@ fn version_2_migration_preserves_identity_and_timestamp_values_exactly() {
 
     let repository = SqliteRepository::open(&path).unwrap();
 
-    assert_eq!(user_version(&repository), 8);
+    assert_eq!(user_version(&repository), LATEST_VERSION);
     let task_values: (String, i64, i64) = repository
         .connection()
         .query_row(
@@ -306,7 +306,7 @@ fn a_migration_is_not_applied_twice() {
     drop(first);
 
     let second = SqliteRepository::open(&path).unwrap();
-    assert_eq!(user_version(&second), 8);
+    assert_eq!(user_version(&second), LATEST_VERSION);
     assert_eq!(second.find_task(task_id(1)).unwrap(), Some(task));
 }
 
@@ -390,7 +390,7 @@ fn a_database_from_a_newer_version_is_rejected_without_changes() {
     match error {
         StorageError::DatabaseTooNew { found, latest } => {
             assert_eq!(found, 99);
-            assert_eq!(latest, 8);
+            assert_eq!(latest, LATEST_VERSION);
             assert!(error.to_string().contains("newer"));
         }
         other => panic!("expected DatabaseTooNew, got {other:?}"),
@@ -415,11 +415,11 @@ fn a_version_4_database_gains_the_active_delete_guard() {
         repository.create_task(task.clone()).unwrap();
         repository.insert_worklog(&completed).unwrap();
         repository.insert_worklog(&active).unwrap();
+        revert_to_version_7(&repository);
         repository
             .connection()
             .execute_batch(
-                "DROP TABLE daily_notes;
-                 DROP TRIGGER worklogs_reject_nonpositive_duration_insert;
+                "DROP TRIGGER worklogs_reject_nonpositive_duration_insert;
                  DROP TRIGGER worklogs_reject_nonpositive_duration_update;
                  DROP TRIGGER worklogs_reject_active_delete;
                  DROP TRIGGER worklogs_bump_global_revision_insert;
@@ -433,7 +433,7 @@ fn a_version_4_database_gains_the_active_delete_guard() {
     }
 
     let migrated = SqliteRepository::open(&path).unwrap();
-    assert_eq!(user_version(&migrated), 8);
+    assert_eq!(user_version(&migrated), LATEST_VERSION);
     assert!(
         migrated
             .connection()
@@ -463,7 +463,7 @@ fn overlap_migration_uses_an_ordered_indexed_sweep_for_large_valid_history() {
     create_v2_database(&path, &rows);
 
     let repository = SqliteRepository::open(&path).unwrap();
-    assert_eq!(user_version(&repository), 8);
+    assert_eq!(user_version(&repository), LATEST_VERSION);
     let plan: Vec<String> = repository
         .connection()
         .prepare("EXPLAIN QUERY PLAN SELECT id FROM worklogs WHERE task_id = ?1 ORDER BY start_us DESC, id")
@@ -525,7 +525,7 @@ fn version_3_database_gets_indexed_overlap_and_active_delete_guards() {
     drop(connection);
 
     let repository = SqliteRepository::open(&path).unwrap();
-    assert_eq!(user_version(&repository), 8);
+    assert_eq!(user_version(&repository), LATEST_VERSION);
     let active_id = worklog_id(1);
     let error = repository
         .connection()
@@ -623,11 +623,7 @@ fn zero_duration_migration_deletes_only_zero_duration_rows_from_every_legacy_ver
         let migrated: i64 = connection
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(
-            migrated,
-            crate::migrate::LATEST_VERSION,
-            "version {version}"
-        );
+        assert_eq!(migrated, LATEST_VERSION, "version {version}");
         assert_eq!(worklog_rows(&connection), retained, "version {version}");
         let guards: i64 = connection
             .query_row(
@@ -712,11 +708,11 @@ fn legacy_database_with_durations(
         repository
             .insert_worklog(&Worklog::begin(worklog_id(11), task_id(1), at(300)))
             .unwrap();
+        revert_to_version_7(&repository);
         repository
             .connection()
             .execute_batch(
-                "DROP TABLE daily_notes;
-                DROP TRIGGER worklogs_reject_nonpositive_duration_insert;
+                "DROP TRIGGER worklogs_reject_nonpositive_duration_insert;
                 DROP TRIGGER worklogs_reject_nonpositive_duration_update;",
             )
             .unwrap();
@@ -813,4 +809,76 @@ fn positive_duration_guards_reject_sql_inserts_and_updates_without_revision_chan
             .is_err()
     );
     assert_eq!(database_snapshot(connection), before);
+}
+
+/// Every row of the tables that exist at schema 8, as text per table.
+fn rows_of_version_8_tables(connection: &rusqlite::Connection) -> Vec<Vec<String>> {
+    [
+        "SELECT concat_ws('|', id, name, archived, created_at_us, updated_at_us,
+             history_order_revision) FROM tasks ORDER BY 1",
+        "SELECT concat_ws('|', id, task_id, start_us, ifnull(end_us, 'running'))
+             FROM worklogs ORDER BY 1",
+        "SELECT concat_ws('|', task_id, note_date, text, updated_at_us)
+             FROM daily_notes ORDER BY 1",
+        "SELECT concat_ws('|', id, revision) FROM global_worklog_revision",
+    ]
+    .into_iter()
+    .map(|sql| {
+        connection
+            .prepare(sql)
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    })
+    .collect()
+}
+
+#[test]
+fn a_version_8_database_gains_projects_and_keeps_every_row() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("tracker.db");
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    crate::migrate::create_schema(&connection, 8);
+    connection
+        .execute_batch(&format!(
+            "INSERT INTO tasks (id, name, archived, created_at_us, updated_at_us,
+                 history_order_revision)
+             VALUES ('{first}', 'Code review', 0, 100, 200, 3),
+                    ('{second}', 'Code review', 0, 100, 100, 0);
+             INSERT INTO worklogs (id, task_id, start_us, end_us)
+             VALUES ('{done}', '{first}', 100, 200), ('{running}', '{second}', 300, NULL);
+             UPDATE tasks SET archived = 1 WHERE id = '{first}';
+             INSERT INTO daily_notes (task_id, note_date, text, updated_at_us)
+             VALUES ('{first}', '2026-12-02', 'Reviewed', 400);",
+            first = task_id(1),
+            second = task_id(2),
+            done = worklog_id(1),
+            running = worklog_id(2),
+        ))
+        .unwrap();
+    let before = rows_of_version_8_tables(&connection);
+    assert_eq!(
+        before.iter().map(Vec::len).collect::<Vec<_>>(),
+        [2, 2, 1, 1]
+    );
+    drop(connection);
+
+    let repository = SqliteRepository::open(&path).unwrap();
+
+    assert_eq!(user_version(&repository), LATEST_VERSION);
+    let connection = repository.connection();
+    assert_eq!(rows_of_version_8_tables(connection), before);
+    let assigned: i64 = connection
+        .query_row("SELECT count(project_id) FROM tasks", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(assigned, 0, "existing tasks have no project");
+    assert!(repository.projects().unwrap().is_empty());
+    assert!(
+        connection
+            .execute("UPDATE tasks SET project_id = ?1", [task_id(9).to_string()])
+            .is_err(),
+        "a task can't reference a missing project"
+    );
 }

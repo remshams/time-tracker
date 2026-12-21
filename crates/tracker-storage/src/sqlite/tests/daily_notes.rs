@@ -330,13 +330,10 @@ fn a_version_7_database_gains_an_empty_daily_notes_table() {
     {
         let repository = SqliteRepository::open(&path).unwrap();
         repository.create_task(named_task(1, "first")).unwrap();
-        repository
-            .connection()
-            .execute_batch("DROP TABLE daily_notes; PRAGMA user_version = 7;")
-            .unwrap();
+        revert_to_version_7(&repository);
     }
     let repository = SqliteRepository::open(&path).unwrap();
-    assert_eq!(user_version(&repository), 8);
+    assert_eq!(user_version(&repository), LATEST_VERSION);
     assert!(stored_rows(&repository).is_empty());
     assert_eq!(repository.list_tasks().unwrap().len(), 1);
 }
