@@ -83,8 +83,9 @@ def runtime_crash_evidence(point: dict, logs: Path | None) -> bool:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         started = re.search(r"(?m)^(?:Test Case .+ started(?: at |\.?$)|◇ Test .+ started\.)", text)
+        # Signals 9 and 15 come from outside, for example when memory runs out, so they prove no crash.
         crashed = started and re.search(r"Fatal error:|(?:Program|Thread [0-9]+) crashed:|"
-                            r"\*\*\* Signal [0-9]+:|[Ee]xited with unexpected signal code [0-9]+",
+                            r"\*\*\* Signal [0-9]+:|[Ee]xited with unexpected signal code (?!(?:9|15)\b)[0-9]+",
                             text[started.end():])
         if crashed:
             return True
