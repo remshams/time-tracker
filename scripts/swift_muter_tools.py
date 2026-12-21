@@ -7,7 +7,33 @@ import subprocess
 import tempfile
 
 
+def descendants(root: int) -> list[int]:
+    """The processes that this one started, directly or through others."""
+    children: dict[int, list[int]] = {}
+    for line in subprocess.check_output(["ps", "-Ao", "pid=,ppid="], text=True).splitlines():
+        pid, parent = map(int, line.split())
+        children.setdefault(parent, []).append(pid)
+    found = [root]
+    for pid in found:
+        found.extend(children.get(pid, []))
+    return found[1:]
+
+
 def terminate_group(process: subprocess.Popen) -> None:
+    # SwiftPM runs the tests in a process group of their own, which killpg doesn't reach. A process that ended has no
+    # descendants left to find, and its ID can belong to another process by now.
+    started = descendants(process.pid) if process.poll() is None else []
+    try:
+        stop_group(process)
+    finally:
+        for pid in started:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def stop_group(process: subprocess.Popen) -> None:
     try:
         os.killpg(process.pid, signal.SIGTERM)
     except ProcessLookupError:
