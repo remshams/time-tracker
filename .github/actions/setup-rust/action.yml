@@ -29,7 +29,13 @@ runs:
       shell: bash
       env:
         TRACKER_RUST_TOOLCHAIN: ${{ inputs.toolchain }}
-      run: echo "RUSTUP_TOOLCHAIN=$TRACKER_RUST_TOOLCHAIN" >> "$GITHUB_ENV"
+      run: |
+        # A line break in the value would set more variables for the next steps.
+        if [[ ! "$TRACKER_RUST_TOOLCHAIN" =~ ^[A-Za-z0-9._-]+$ ]]; then
+          echo "::error::The toolchain input isn't a Rust version."
+          exit 1
+        fi
+        echo "RUSTUP_TOOLCHAIN=$TRACKER_RUST_TOOLCHAIN" >> "$GITHUB_ENV"
     - name: Cache Cargo dependencies
       uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
       with:
