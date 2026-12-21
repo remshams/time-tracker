@@ -68,13 +68,19 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   within a period, 14 days by default, captured at a fixed time. Confirmation
   rechecks eligibility in one transaction
   ([ADR 0016](adr/0016-configurable-inactive-task-archiving.md)).
+- **Project**: groups tasks. A task has one project or none; a worklog has
+  none of its own and counts for its task's project. Names are unique ignoring
+  case, also among archived projects, and projects are archived, never deleted.
+  No client can assign or show projects yet. Owner:
+  [project model](../../crates/tracker-domain/src/project.rs)
+  ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)).
 - **Daily note**: what was worked on for one task on one local calendar date,
   separate from its worklogs. The client picks the date; each task has at most
   one note per date, and saving empty text deletes it. Owner:
   [daily note model](../../crates/tracker-domain/src/daily_note.rs)
   ([ADR 0047](adr/0047-keep-a-daily-note-per-task-and-local-date.md)).
-- **Reviewed values**: the values a user saw before a write, such as a task name,
-  the active worklog or a daily note's text. Guarded writes carry them, and storage rejects the write
+- **Reviewed values**: the values a user saw before a write, such as a task or
+  project name, the active worklog or a daily note's text. Guarded writes carry them, and storage rejects the write
   when the stored values differ
   ([ADR 0023](adr/0023-enforce-reviewed-intent-at-application-boundaries.md)).
 
@@ -220,8 +226,8 @@ such as `Features/WorklogCorrection` in both targets.
 
 ### Module responsibilities
 
-- [tracker-domain](../../crates/tracker-domain/src/lib.rs): task and worklog
-  identities, validated names, interval rules, tracking transitions,
+- [tracker-domain](../../crates/tracker-domain/src/lib.rs): task, project and
+  worklog identities, validated names, interval rules, tracking transitions,
   inactivity periods and daily note dates and text. No database, network or UI work; operation instants are
   inputs.
 - [tracker-application](../../crates/tracker-application/src/service/mod.rs):
@@ -242,7 +248,9 @@ such as `Features/WorklogCorrection` in both targets.
   `SqliteRepository` implements the repository contract with database paths,
   [migrations](../../crates/tracker-storage/src/migrate.rs), coherent reads and
   transactional writes. Constraints and triggers also guard direct SQL writes.
-  The range read joins worklogs and their tasks in one query.
+  The range read joins worklogs and their tasks in one query. It checks that
+  project names are unique in Rust under the write lock, because SQLite folds
+  only ASCII letters.
 - [tracker-protocol](../../crates/tracker-protocol/src/lib.rs): protocol 6 JSON
   requests, resource reads and command receipts, and `parse_worklog_cursor`, the
   one cursor validation rule. No HTTP client, server or database
