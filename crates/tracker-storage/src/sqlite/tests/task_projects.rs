@@ -218,11 +218,8 @@ fn a_stale_or_refused_move_changes_nothing() {
 
 #[test]
 fn moving_to_the_current_project_changes_nothing_even_when_it_is_archived() {
-    let repository = repo();
-    repository.create_project(&project(2, "Initech")).unwrap();
-    repository
-        .create_task(task_in(1, "Code review", Some(project_id(2))))
-        .unwrap();
+    let repository = seeded();
+    // No use case archives a project yet.
     repository
         .conn
         .execute("UPDATE projects SET archived = 1", [])
@@ -232,8 +229,8 @@ fn moving_to_the_current_project_changes_nothing_even_when_it_is_archived() {
     let unchanged = repository
         .compare_and_move_task_to_project(
             task_id(1),
-            Some(project_id(2)),
-            Some(project_id(2)),
+            Some(project_id(1)),
+            Some(project_id(1)),
             at(300),
         )
         .unwrap();
