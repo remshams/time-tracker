@@ -71,7 +71,9 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
 - **Project**: groups tasks. A task has one project or none; a worklog has
   none of its own and counts for its task's project. Names are unique ignoring
   case, also among archived projects, and projects are archived, never deleted.
-  No client can assign or show projects yet. Owner:
+  An archived project keeps its tasks but takes no new ones. Moving a task
+  moves all its time. The core can create a task in a project and move it,
+  but no client can assign or show projects yet. Owner:
   [project model](../../crates/tracker-domain/src/project.rs)
   ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)).
 - **Daily note**: what was worked on for one task on one local calendar date,
@@ -80,7 +82,7 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   [daily note model](../../crates/tracker-domain/src/daily_note.rs)
   ([ADR 0047](adr/0047-keep-a-daily-note-per-task-and-local-date.md)).
 - **Reviewed values**: the values a user saw before a write, such as a task or
-  project name, the active worklog or a daily note's text. Guarded writes carry them, and storage rejects the write
+  project name, a task's project, the active worklog or a daily note's text. Guarded writes carry them, and storage rejects the write
   when the stored values differ
   ([ADR 0023](adr/0023-enforce-reviewed-intent-at-application-boundaries.md)).
 
@@ -251,7 +253,8 @@ such as `Features/WorklogCorrection` in both targets.
   The range read joins worklogs and their tasks in one query. Creating or
   renaming a project checks in Rust, under the write lock, that the name is
   unique, because SQLite folds only ASCII letters. No constraint guards this
-  against direct SQL writes.
+  against direct SQL writes. Creating a task in a project or moving it to one
+  checks in the same transaction that the project exists and isn't archived.
 - [tracker-protocol](../../crates/tracker-protocol/src/lib.rs): protocol 6 JSON
   requests, resource reads and command receipts, and `parse_worklog_cursor`, the
   one cursor validation rule. No HTTP client, server or database
