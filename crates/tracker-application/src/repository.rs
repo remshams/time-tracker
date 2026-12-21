@@ -19,12 +19,13 @@
 //! worklogs. The range read returns every worklog that overlaps a half-open
 //! time range, across all tasks, with its task. Daily notes are keyed by task
 //! and local date and are written only while the stored text still matches
-//! the reviewed text.
+//! the reviewed text. Project names are unique ignoring case, also among
+//! archived projects.
 
 use chrono::{DateTime, Utc};
 use tracker_domain::{
-    DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Task, TaskId, TaskName, Worklog,
-    WorklogId, WorklogTimes,
+    DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Project, ProjectId, ProjectName, Task,
+    TaskId, TaskName, Worklog, WorklogId, WorklogTimes,
 };
 
 use crate::{
@@ -68,6 +69,12 @@ pub enum RepositoryError {
     InactiveTaskCandidatesChanged,
     #[error("daily note for task {task_id} on {date} changed since it was read")]
     DailyNoteChanged { task_id: TaskId, date: NoteDate },
+    #[error("project {id} not found")]
+    ProjectNotFound { id: ProjectId },
+    #[error("project {id} changed since it was read")]
+    ProjectChanged { id: ProjectId },
+    #[error("project {id} already has this name")]
+    ProjectNameTaken { id: ProjectId },
     #[error("{message}")]
     Constraint { message: String },
     #[error("stored data is invalid: {field}")]
@@ -350,4 +357,20 @@ pub trait TrackerRepository {
         text: Option<&DailyNoteText>,
         occurred_at: DateTime<Utc>,
     ) -> Result<Option<DailyNote>, RepositoryError>;
+
+    /// Reads every project, archived ones included, ordered by identifier.
+    fn projects(&self) -> Result<Vec<Project>, RepositoryError>;
+
+    /// Stores a new project unless another one has a matching name.
+    fn create_project(&self, project: &Project) -> Result<(), RepositoryError>;
+
+    /// Renames only while the stored name equals the reviewed name and no
+    /// other project has a matching name.
+    fn compare_and_rename_project(
+        &self,
+        id: ProjectId,
+        expected_name: &ProjectName,
+        name: ProjectName,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<Project, RepositoryError>;
 }

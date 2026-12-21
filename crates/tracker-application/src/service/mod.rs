@@ -1,6 +1,7 @@
 //! Application services and client-facing use-case contracts.
 
 mod daily_notes;
+mod projects;
 mod reports;
 mod tasks;
 mod tracking;

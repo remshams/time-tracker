@@ -478,6 +478,9 @@ fn repository_error_message(error: &RepositoryError) -> &'static str {
         | RepositoryError::SameTaskWorklogOverlap { .. }
         | RepositoryError::WorklogAlreadyExists { .. }
         | RepositoryError::ActiveWorklogExists => worklog_error_message(error),
+        RepositoryError::ProjectNotFound { .. } => "Project not found",
+        RepositoryError::ProjectChanged { .. } => "Project changed in another client",
+        RepositoryError::ProjectNameTaken { .. } => "Another project already has this name",
         RepositoryError::TaskNotFound { .. }
         | RepositoryError::TaskChanged { .. }
         | RepositoryError::TaskAlreadyExists { .. }

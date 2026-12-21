@@ -4,8 +4,9 @@ use std::rc::Rc;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use tracker_domain::{
-    ActiveWorklog, DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Task, TaskId, TaskName,
-    TrackingError, TrackingState, Worklog, WorklogCorrectionError, WorklogId, WorklogTimes,
+    ActiveWorklog, DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Project, ProjectId,
+    ProjectName, Task, TaskId, TaskName, TrackingError, TrackingState, Worklog,
+    WorklogCorrectionError, WorklogId, WorklogTimes,
 };
 
 use super::*;
@@ -28,6 +29,7 @@ struct Data {
     inactive_archive_request: Option<(DateTime<Utc>, InactivityPeriod)>,
     history_revisions: Vec<(TaskId, i64)>,
     daily_notes: Vec<(DailyNote, DateTime<Utc>)>,
+    projects: Vec<Project>,
 }
 
 #[derive(Clone, Default)]
@@ -1063,6 +1065,41 @@ impl TrackerRepository for MemoryRepository {
         }
         Ok(note)
     }
+
+    fn projects(&self) -> Result<Vec<Project>, RepositoryError> {
+        self.read_guard()?;
+        Ok(self.0.borrow().projects.clone())
+    }
+
+    /// Stores the project as is; the storage tests cover the name rule.
+    fn create_project(&self, project: &Project) -> Result<(), RepositoryError> {
+        if let Some(error) = self.take_write_failure() {
+            return Err(error);
+        }
+        self.0.borrow_mut().projects.push(project.clone());
+        Ok(())
+    }
+
+    /// Models the reviewed-name check; the storage tests cover the name rule.
+    fn compare_and_rename_project(
+        &self,
+        id: ProjectId,
+        expected_name: &ProjectName,
+        name: ProjectName,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<Project, RepositoryError> {
+        let mut data = self.0.borrow_mut();
+        let project = data
+            .projects
+            .iter_mut()
+            .find(|project| project.id() == id)
+            .ok_or(RepositoryError::ProjectNotFound { id })?;
+        if project.name() != expected_name {
+            return Err(RepositoryError::ProjectChanged { id });
+        }
+        project.rename(name, occurred_at);
+        Ok(project.clone())
+    }
 }
 
 fn has_same_task_overlap(
@@ -1134,6 +1171,7 @@ fn ordered_names(
 mod daily_notes;
 mod error;
 mod model;
+mod projects;
 mod reports;
 mod service;
 mod splits;
