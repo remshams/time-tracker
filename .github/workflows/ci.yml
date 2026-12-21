@@ -69,12 +69,13 @@ jobs:
       - name: Validate GitHub Actions workflows
         run: |
           curl --fail --silent --show-error --location --retry 3 \
-            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
-            --output "$RUNNER_TEMP/actionlint.tar.gz"
-          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tar.gz' \
+            https://github.com/jdx/arbitre/releases/download/v3.1.0/arbitre_3.1.0_linux_amd64.tar.gz \
+            --output "$RUNNER_TEMP/arbitre.tar.gz"
+          echo '158fc62366da34cf3461e2b606ca64026c62bbc1c85b2e4b97d31a64ed9a13e9  arbitre.tar.gz' \
             | (cd "$RUNNER_TEMP" && sha256sum --check)
-          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" -color
+          tar -xzf "$RUNNER_TEMP/arbitre.tar.gz" -C "$RUNNER_TEMP" arbitre
+          # Naming shellcheck makes arbitre fail when the runner lacks it, instead of skipping the scripts.
+          "$RUNNER_TEMP/arbitre" --color --shellcheck shellcheck
 
   rust-quality:
     if: ${{ !inputs.native_benchmark && !github.event.pull_request.draft }}
@@ -222,6 +223,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
+      # The first step upgrades every package of this rolling release, so a digest would pin nothing the job uses
+      # and the upgrade from an old image would break in time.
+      # arbitre ignore=unpinned-images
       image: archlinux:latest
     env:
       RUSTUP_TOOLCHAIN: '1.98.1'
