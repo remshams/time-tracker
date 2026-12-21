@@ -1,0 +1,34 @@
+# One grouped pull request a month for each ecosystem, plus one per major update.
+# The weekly dependency audit covers security fixes in between.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    # Leaves time for a broken or malicious release to be yanked.
+    cooldown:
+      default-days: 7
+    groups:
+      cargo:
+        patterns: ['*']
+        # Majors get their own pull requests. Dependabot counts 0.43 -> 0.44 as
+        # minor, so breaking updates of 0.x crates still land in this group.
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build(Workspace)
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ['*']
+        # Majors get their own pull requests.
+        update-types: [minor, patch]
+    commit-message:
+      prefix: ci(GitHubActions)

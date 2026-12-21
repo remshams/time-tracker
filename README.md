@@ -216,6 +216,15 @@ caches, and seven-day report retention.
 | 7 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust and portable Swift mutation suites on Linux; missed, timed-out, and unresolved mutants fail their jobs | Manual only |
 | 8 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories. When a scheduled run doesn't succeed, it opens an issue or comments on the one still open | Monday at 06:23 UTC and manual runs |
 
+[Dependabot](.github/dependabot.yml) opens one grouped pull request a month for the
+minor and patch updates of the Cargo dependencies and one for the GitHub Actions.
+Each major update gets its own pull request. Dependabot counts a 0.x bump such as
+0.43 to 0.44 as minor, so a breaking update of a 0.x crate still lands in the grouped
+pull request. Dependabot skips releases younger than seven days. Update the rest by
+hand: the Swift toolchain and swiftly, Xcode, Muter, arbitre, cargo-audit in
+`dependencies.yml`, the versions in `AGENTS.md` and their pins in the workflows,
+`setup-rust` and `check.py`, and the `rust_image` in the server's `deploy.json`.
+
 The focused Swift job always runs `python3 scripts/swift-muter-regressions.py`, then selects mutation scope from the full pull request diff:
 
 ```sh
