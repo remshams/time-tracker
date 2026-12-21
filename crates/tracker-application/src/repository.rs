@@ -20,7 +20,8 @@
 //! time range, across all tasks, with its task. Daily notes are keyed by task
 //! and local date and are written only while the stored text still matches
 //! the reviewed text. Project names are unique ignoring case, also among
-//! archived projects.
+//! archived projects. A task is created in or moved into only a project that
+//! exists and is not archived, and a move checks the reviewed project.
 
 use chrono::{DateTime, Utc};
 use tracker_domain::{
@@ -75,6 +76,8 @@ pub enum RepositoryError {
     ProjectChanged { id: ProjectId },
     #[error("project {id} already has this name")]
     ProjectNameTaken { id: ProjectId },
+    #[error("project {id} is archived")]
+    ProjectArchived { id: ProjectId },
     #[error("{message}")]
     Constraint { message: String },
     #[error("stored data is invalid: {field}")]
@@ -179,7 +182,21 @@ pub trait TrackerRepository {
     /// Reads only task metadata and per-task latest-work aggregates.
     fn load_task_catalog(&self) -> Result<Vec<TaskListItem>, RepositoryError>;
 
+    /// Stores a new task. A task in a missing or archived project fails
+    /// with `ProjectNotFound` or `ProjectArchived` and stores nothing.
     fn create_task(&self, task: Task) -> Result<(), RepositoryError>;
+
+    /// Moves the task to `project_id`, or out of any project for `None`,
+    /// only while its stored project equals the reviewed
+    /// `expected_project_id`. The target project must exist and not be
+    /// archived. Returns the stored task.
+    fn compare_and_move_task_to_project(
+        &self,
+        id: TaskId,
+        expected_project_id: Option<ProjectId>,
+        project_id: Option<ProjectId>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<Task, RepositoryError>;
 
     /// Reads task-list aggregates and global active tracking in one coherent
     /// backend snapshot.

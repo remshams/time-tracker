@@ -99,6 +99,11 @@ fn repository_failures_have_stable_semantic_classifications_and_sanitized_messag
             "Another project already has this name",
         ),
         (
+            RepositoryError::ProjectArchived { id: project_id },
+            ApplicationFailureCategory::General,
+            "Project is archived",
+        ),
+        (
             RepositoryError::Constraint {
                 message: "private constraint".to_owned(),
             },

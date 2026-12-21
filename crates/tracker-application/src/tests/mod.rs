@@ -66,6 +66,14 @@ impl MemoryRepository {
             .collect())
     }
 
+    fn ensure_project_takes_tasks(data: &Data, id: ProjectId) -> Result<(), RepositoryError> {
+        match data.projects.iter().find(|project| project.id() == id) {
+            None => Err(RepositoryError::ProjectNotFound { id }),
+            Some(project) if project.is_archived() => Err(RepositoryError::ProjectArchived { id }),
+            Some(_) => Ok(()),
+        }
+    }
+
     fn global_revision(data: &Data) -> i64 {
         let mut rows = data.worklogs.iter().collect::<Vec<_>>();
         rows.sort_by_key(|worklog| worklog.id());
@@ -220,12 +228,42 @@ impl TrackerRepository for MemoryRepository {
         if data.tasks.iter().any(|item| item.task.id() == task.id()) {
             return Err(RepositoryError::TaskAlreadyExists { id: task.id() });
         }
+        if let Some(project_id) = task.project_id() {
+            Self::ensure_project_takes_tasks(&data, project_id)?;
+        }
         data.tasks.push(TaskListItem {
             task,
             latest_work_start: None,
         });
         data.tasks.sort_by_key(|a| a.task.id());
         Ok(())
+    }
+
+    /// Models the reviewed-project check and the target project rule.
+    fn compare_and_move_task_to_project(
+        &self,
+        id: TaskId,
+        expected_project_id: Option<ProjectId>,
+        project_id: Option<ProjectId>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<Task, RepositoryError> {
+        if let Some(error) = self.take_write_failure() {
+            return Err(error);
+        }
+        let mut data = self.0.borrow_mut();
+        if let Some(project_id) = project_id {
+            Self::ensure_project_takes_tasks(&data, project_id)?;
+        }
+        let item = data
+            .tasks
+            .iter_mut()
+            .find(|item| item.task.id() == id)
+            .ok_or(RepositoryError::TaskNotFound { id })?;
+        if item.task.project_id() != expected_project_id {
+            return Err(RepositoryError::TaskChanged { id });
+        }
+        item.task.move_to_project(project_id, occurred_at);
+        Ok(item.task.clone())
     }
 
     fn load_task_tracking_resources(
@@ -1133,6 +1171,7 @@ fn stamped_task(tag: u128, name: &str, created: i64, updated: i64) -> Task {
         TaskId::from_uuid(uuid::Uuid::from_u128(tag)),
         TaskName::new(name).unwrap(),
         false,
+        None,
         at(created),
         at(updated),
     )

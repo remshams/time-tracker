@@ -51,3 +51,111 @@ fn repository_failures_reach_the_caller_unchanged() {
     repository.0.borrow_mut().fail_reads = true;
     assert!(application.projects().is_err());
 }
+
+fn task_name(raw: &str) -> TaskName {
+    TaskName::new(raw).unwrap()
+}
+
+/// An application with an active project "Globex" and an archived one.
+fn with_projects() -> (
+    MemoryRepository,
+    TrackerApplication<MemoryRepository>,
+    ProjectId,
+    ProjectId,
+) {
+    let repository = MemoryRepository::default();
+    let mut application = TrackerApplication::load(repository.clone()).unwrap();
+    let globex = application.create_project(name("Globex"), at(1)).unwrap();
+    let initech =
+        Project::rehydrate(ProjectId::generate(), name("Initech"), true, at(1), at(2)).unwrap();
+    repository.0.borrow_mut().projects.push(initech.clone());
+    (repository, application, globex.id(), initech.id())
+}
+
+#[test]
+fn a_task_is_created_in_a_project_or_in_none() {
+    let (_, mut application, globex, _) = with_projects();
+
+    let in_project = application
+        .create_task_in_project(task_name("Code review"), Some(globex), at_nanos(10, 1_234))
+        .unwrap();
+    let without = application
+        .create_task_in_project(task_name("Write docs"), None, at(20))
+        .unwrap();
+
+    assert_eq!(in_project.project_id(), Some(globex));
+    assert_eq!(in_project.created_at(), at_nanos(10, 1_000));
+    assert_eq!(without.project_id(), None);
+    assert_eq!(application.task(in_project.id()), Some(&in_project));
+    assert_eq!(application.task(without.id()), Some(&without));
+}
+
+#[test]
+fn a_task_in_a_missing_or_archived_project_is_not_created() {
+    let (_, mut application, _, initech) = with_projects();
+    let missing = ProjectId::generate();
+
+    assert_eq!(
+        application.create_task_in_project(task_name("Plan"), Some(missing), at(10)),
+        Err(ApplicationError::Repository(
+            RepositoryError::ProjectNotFound { id: missing }
+        ))
+    );
+    assert_eq!(
+        application.create_task_in_project(task_name("Plan"), Some(initech), at(10)),
+        Err(ApplicationError::Repository(
+            RepositoryError::ProjectArchived { id: initech }
+        ))
+    );
+    assert!(application.tasks(TaskOrdering::default()).is_empty());
+}
+
+#[test]
+fn a_move_is_adopted_with_a_canonical_timestamp() {
+    let (_, mut application, globex, _) = with_projects();
+    let task = application
+        .create_task(task_name("Code review"), at(10))
+        .unwrap();
+
+    let moved = application
+        .move_task_to_project(task.id(), None, Some(globex), at_nanos(20, 5_678))
+        .unwrap();
+
+    assert_eq!(moved.project_id(), Some(globex));
+    assert_eq!(moved.updated_at(), at_nanos(20, 5_000));
+    assert_eq!(application.task(task.id()), Some(&moved));
+}
+
+#[test]
+fn a_stale_move_fails_and_shows_the_stored_project() {
+    let (repository, mut application, globex, initech) = with_projects();
+    let task = application
+        .create_task(task_name("Code review"), at(10))
+        .unwrap();
+    // Another client moved the task in the meantime.
+    repository
+        .compare_and_move_task_to_project(task.id(), None, Some(globex), at(15))
+        .unwrap();
+
+    assert_eq!(
+        application.move_task_to_project(task.id(), None, None, at(20)),
+        Err(ApplicationError::Repository(RepositoryError::TaskChanged {
+            id: task.id()
+        }))
+    );
+    assert_eq!(
+        application.task(task.id()).unwrap().project_id(),
+        Some(globex),
+        "the failure refreshes the task list"
+    );
+    assert_eq!(
+        application.move_task_to_project(task.id(), Some(globex), Some(initech), at(20)),
+        Err(ApplicationError::Repository(
+            RepositoryError::ProjectArchived { id: initech }
+        ))
+    );
+    assert_eq!(
+        application.task(task.id()).unwrap().project_id(),
+        Some(globex)
+    );
+}

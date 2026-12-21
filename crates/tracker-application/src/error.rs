@@ -481,6 +481,7 @@ fn repository_error_message(error: &RepositoryError) -> &'static str {
         RepositoryError::ProjectNotFound { .. } => "Project not found",
         RepositoryError::ProjectChanged { .. } => "Project changed in another client",
         RepositoryError::ProjectNameTaken { .. } => "Another project already has this name",
+        RepositoryError::ProjectArchived { .. } => "Project is archived",
         RepositoryError::TaskNotFound { .. }
         | RepositoryError::TaskChanged { .. }
         | RepositoryError::TaskAlreadyExists { .. }
