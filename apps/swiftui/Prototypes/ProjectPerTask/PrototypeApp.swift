@@ -70,6 +70,8 @@ final class QuitOnClose: NSObject, NSApplicationDelegate {
         let arguments = CommandLine.arguments
         if arguments.contains("--demo") {
             window.title = "Time Tracker"
+            // Stays in the picture when something else on this Mac switches Spaces or opens Mission Control.
+            window.collectionBehavior = [.canJoinAllSpaces, .stationary]
             window.appearance = NSAppearance(named: .aqua)
             window.setFrameTopLeftPoint(NSPoint(x: 740, y: NSScreen.screens[0].frame.maxY - 50))
             store.startDemoDay()

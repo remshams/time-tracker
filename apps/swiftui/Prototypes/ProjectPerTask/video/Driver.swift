@@ -109,9 +109,20 @@ nonisolated func button(_ title: String) -> AXUIElement {
     }
 }
 nonisolated func menuItem(_ title: String) -> AXUIElement {
-    locate("menu item " + title) {
-        value($0, kAXRoleAttribute) as? String == kAXMenuItemRole && value($0, kAXTitleAttribute) as? String == title
+    // An item with a subtitle can carry both texts in its title.
+    var seen: Set<String> = []
+    for _ in 0..<40 {
+        let found = find(AXUIElementCreateApplication(pid)) {
+            guard value($0, kAXRoleAttribute) as? String == kAXMenuItemRole, frame($0).width > 0 else { return false }
+            let item = $0
+            let texts = [kAXTitleAttribute, kAXDescriptionAttribute].compactMap { value(item, $0) as? String }
+            seen.formUnion(texts)
+            return texts.contains { $0.hasPrefix(title) }
+        }
+        if let found { return found }
+        wait(0.1)
     }
+    fail("NOT FOUND menu item \(title), saw \(seen)")
 }
 
 // MARK: Pointer and input
@@ -131,6 +142,8 @@ nonisolated func glide(_ target: CGPoint, _ duration: Double = 0.7) {
 /// Moves the drawn pointer onto the element, shows a click and presses it through Accessibility.
 nonisolated func click(_ element: AXUIElement, hold: Double = 0.35) {
     glide(center(element))
+    // Menus open only in the active app, and other apps on this Mac can take that role in the meantime.
+    AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     if value(element, kAXRoleAttribute) as? String == kAXMenuItemRole {
         AXUIElementSetAttributeValue(element, kAXSelectedAttribute as CFString, kCFBooleanTrue)
     }
@@ -337,8 +350,8 @@ nonisolated func story(_ recorder: Recorder?) {
     say("13. Start from the menu bar", "One click is enough, because the task knows its project.", hold: 0.8)
     click(id("status-item"))
     wait(1.4)
-    click(menuItem("Checkout redesign"), hold: 1)
-    expect("Checkout redesign", "Acme")
+    click(menuItem("Onboarding emails"), hold: 1)
+    expect("Onboarding emails", "Internal")
     park()
     wait(1.6)
     click(id("pill"), hold: 0.6)

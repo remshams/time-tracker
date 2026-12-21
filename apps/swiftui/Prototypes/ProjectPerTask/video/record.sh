@@ -7,7 +7,7 @@ build="$here/../../../../../.build/project-per-task-prototype"
 "$here/../run.sh" --build-only
 xcrun swiftc -swift-version 6 -default-isolation MainActor -parse-as-library "$here/Driver.swift" -o "$build/driver"
 # The prototype becomes the active app while it records, so wait until no UI test needs the screen.
-while pgrep -f "UITests-Runner|xcodebuild .*test" >/dev/null; do sleep 10; done
+while pgrep -f "^[^ ]*(UITests-Runner|xcodebuild .*test)" >/dev/null; do sleep 10; done
 "$build/project-prototype" --demo & app=$!
 trap 'kill $app 2>/dev/null || true' EXIT
 sleep 2
