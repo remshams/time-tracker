@@ -65,7 +65,7 @@ To set up a new host, create `ROOT` and `ROOT/deploy.json`. The script creates `
   "live_binary": "/usr/local/bin/tt",
   "database": "data/tt-server.db",
   "base_url": "http://<tailscale-ip>:8765",
-  "rust_image": "rust:1.98.1-bookworm"
+  "rust_image": "rust:1.100.1-bookworm"
 }
 ```
 

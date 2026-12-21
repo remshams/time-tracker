@@ -9,7 +9,7 @@ inputs:
     default: 'true'
   toolchain:
     description: Rust version used by every CI workflow.
-    default: '1.98.1'
+    default: '1.100.1'
   components:
     description: Additional rustup components, such as rustfmt,clippy for jobs that format or lint.
     default: ''
