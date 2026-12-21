@@ -228,10 +228,10 @@ Broad dependency or shared test-support changes, deleted production files, and c
 
 CI pins Rust 1.100.1 in the [shared Rust setup action](.github/actions/setup-rust/action.yml),
 Swift 6.4.4 for Linux through the
-[swiftly setup action](.github/actions/setup-swift/action.yml), and Xcode 27.0,
+[swiftly setup action](.github/actions/setup-swift/action.yml), and Xcode 27.1,
 which ships Swift 6.4, for the native app. Coverage and mutation tool
 versions follow `AGENTS.md`. The macOS jobs use
-GitHub's `xcode-27` public preview image, which includes macOS 27, Xcode 27.0,
+GitHub's `xcode-27` image, which includes macOS 27, Xcode 27.1,
 and the macOS 27 SDK. The `mac` native group also runs the Rust workspace tests,
 so each CI run needs at most four macOS runners. GitHub allows this personal
 account five concurrent macOS jobs.
