@@ -1,7 +1,7 @@
 //! Project reads and writes.
 
 use chrono::{DateTime, Utc};
-use rusqlite::{Connection, Transaction, TransactionBehavior};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use tracker_application::timestamps::canonical_timestamp;
 use tracker_domain::{Project, ProjectId, ProjectName};
 
@@ -28,6 +28,26 @@ fn ensure_name_is_free(
     {
         Some(project) => Err(StorageError::ProjectNameTaken { id: project.id() }),
         None => Ok(()),
+    }
+}
+
+/// Rejects a project that is missing or archived, because no task can be
+/// created in it or moved into it.
+pub(crate) fn ensure_project_takes_tasks(
+    conn: &Connection,
+    id: ProjectId,
+) -> Result<(), StorageError> {
+    let archived: Option<bool> = conn
+        .query_row(
+            "SELECT archived FROM projects WHERE id = ?1",
+            [id.to_string()],
+            |row| row.get(0),
+        )
+        .optional()?;
+    match archived {
+        None => Err(StorageError::ProjectNotFound { id }),
+        Some(true) => Err(StorageError::ProjectArchived { id }),
+        Some(false) => Ok(()),
     }
 }
 

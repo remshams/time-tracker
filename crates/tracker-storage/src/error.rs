@@ -60,6 +60,10 @@ pub enum StorageError {
     /// The stored project name no longer matches the reviewed name.
     #[error("project {id} changed since it was read")]
     ProjectChanged { id: ProjectId },
+    /// The project is archived, so no task can be created in it or moved
+    /// into it.
+    #[error("project {id} is archived")]
+    ProjectArchived { id: ProjectId },
     /// The given project already has this name, ignoring case.
     #[error("project {id} already has this name")]
     ProjectNameTaken { id: ProjectId },
@@ -152,6 +156,7 @@ fn task_or_backend_error(error: StorageError) -> RepositoryError {
         StorageError::ProjectNotFound { id } => RepositoryError::ProjectNotFound { id },
         StorageError::ProjectChanged { id } => RepositoryError::ProjectChanged { id },
         StorageError::ProjectNameTaken { id } => RepositoryError::ProjectNameTaken { id },
+        StorageError::ProjectArchived { id } => RepositoryError::ProjectArchived { id },
         other => backend_error(other),
     }
 }

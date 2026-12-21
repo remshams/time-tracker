@@ -104,6 +104,7 @@ fn stamped_task(tag: u32, name: &str, created: i64, updated: i64) -> Task {
         task_id(tag),
         TaskName::new(name).unwrap(),
         false,
+        None,
         at(created),
         at(updated),
     )
@@ -312,5 +313,6 @@ mod projects;
 mod range;
 mod reports;
 mod splits;
+mod task_projects;
 mod tasks;
 mod tracking;
