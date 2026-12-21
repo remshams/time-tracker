@@ -22,7 +22,7 @@ if arguments[0] != "api":
     with open(os.environ["LOG"], "a", encoding="utf-8") as log:
         log.write(json.dumps(arguments) + "\\n")
     sys.exit()
-if os.environ["ISSUES"] == "unreachable":
+if os.environ["ISSUES"] == "null":
     sys.exit("gh: HTTP 502")
 assert arguments[:4] == ["api", "--method", "GET", "repos/owner/repository/issues"], arguments
 fields = dict(value.split("=", 1) for flag, value in zip(arguments, arguments[1:]) if flag in ("-f", "-F"))
@@ -43,7 +43,8 @@ class DependencyAuditReportTests(unittest.TestCase):
         self.title = re.search(r"^ +TITLE: (.+)$", self.job, re.MULTILINE)[1]
 
     def report(self, issues):
-        """Runs the step and returns its exit status and the gh calls that write."""
+        """Runs the step and returns its exit status and the gh calls that write. With None for the issues, their lookup
+        fails."""
         with tempfile.TemporaryDirectory(prefix="tracker-audit-") as directory:
             gh, log = Path(directory, "gh"), Path(directory, "log")
             gh.write_text(GH, encoding="utf-8")
@@ -51,13 +52,20 @@ class DependencyAuditReportTests(unittest.TestCase):
             log.touch()
             variables = dict(
                 os.environ, PATH=f"{directory}{os.pathsep}{os.environ['PATH']}", LOG=str(log), TITLE=self.title,
-                ISSUES=issues if isinstance(issues, str) else json.dumps(issues), GH_REPO="owner/repository",
-                RESULT="failure", RUN_URL=RUN_URL)
+                ISSUES=json.dumps(issues),
+                GH_REPO="owner/repository", RESULT="failure", RUN_URL=RUN_URL)
             script = textwrap.dedent(self.job.split("        run: |\n")[1])
             # The options GitHub uses for `shell: bash`.
             result = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script],
                                     env=variables, capture_output=True, text=True)
             return result.returncode, [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+    def test_every_scheduled_audit_without_success_is_reported(self):
+        # Without always(), GitHub skips the job when the audit fails.
+        for line in ("needs: audit",
+                     "if: always() && needs.audit.result != 'success' && github.event_name == 'schedule'",
+                     "permissions:\n      issues: write\n    steps:"):
+            self.assertIn(f"\n    {line}\n", f"\n{self.job}")
 
     def test_opens_an_issue_when_none_is_open(self):
         for issues in ([], [issue(1, self.title, state="closed")], [issue(2, "Another report")],
@@ -75,7 +83,7 @@ class DependencyAuditReportTests(unittest.TestCase):
         self.assertIn(RUN_URL, calls[0][4])
 
     def test_fails_without_opening_a_duplicate_when_the_lookup_fails(self):
-        status, calls = self.report("unreachable")
+        status, calls = self.report(None)
         self.assertNotEqual(status, 0)
         self.assertEqual(calls, [])
 

@@ -70,5 +70,5 @@ jobs:
           else
             gh issue create --title "$TITLE" --body "$message
 
-          The log names the advisories, or the step that failed before \`cargo audit\` ran. Close this issue when the audit passes again. Until then, further failed audits add a comment here."
+          The run's log shows the advisories or the step that failed. Close this issue when the audit passes again. Until then, further failed audits add a comment here."
           fi
