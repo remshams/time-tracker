@@ -100,7 +100,8 @@ fn decode_task(dto: TaskDto) -> Result<Task, RemoteError> {
         .map_err(|_| RemoteError::Protocol("invalid task id".into()))?;
     let name =
         TaskName::new(&dto.name).map_err(|_| RemoteError::Protocol("invalid task name".into()))?;
-    Task::rehydrate(id, name, dto.archived, dto.created_at, dto.updated_at)
+    // TaskDto has no project yet; #501 adds it.
+    Task::rehydrate(id, name, dto.archived, None, dto.created_at, dto.updated_at)
         .map_err(|error| RemoteError::Protocol(error.to_string()))
 }
 
