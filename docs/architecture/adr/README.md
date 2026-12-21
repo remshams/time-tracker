@@ -72,3 +72,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0056](0056-pick-task-colors-from-a-24-entry-hue-wheel.md) | Pick task colors from a 24-entry hue wheel | Proposed |
 | [0057](0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md) | Suggest and read backdated switch times in the Rust core | Proposed |
 | [0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) | Check pushes locally and start CI when a PR is ready | Proposed |
+| [0059](0059-give-each-task-an-optional-project.md) | Give each task an optional project | Proposed |
