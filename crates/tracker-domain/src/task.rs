@@ -4,7 +4,7 @@ use std::fmt;
 
 use chrono::{DateTime, Utc};
 
-use crate::ids::TaskId;
+use crate::ids::{ProjectId, TaskId};
 
 /// The name of a task.
 ///
@@ -81,7 +81,8 @@ pub enum TaskError {
 /// Tasks are archived instead of deleted so past worklogs keep their context.
 /// Both timestamps are client-created UTC values. Creating a task sets them
 /// to the same instant; only semantic metadata changes (rename, archive,
-/// restore) ever advance `updated_at`, and it never moves backward.
+/// restore, moving to another project) ever advance `updated_at`, and it
+/// never moves backward.
 /// Tracking operations leave both timestamps untouched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Task {
@@ -91,6 +92,8 @@ pub struct Task {
     name: TaskName,
     /// Whether the task is archived. Archived tasks cannot start tracking.
     archived: bool,
+    /// The project the task and all its time belong to, if any.
+    project_id: Option<ProjectId>,
     /// When the task was created, in UTC.
     created_at: DateTime<Utc>,
     /// When the task's metadata last changed semantically, in UTC.
@@ -113,6 +116,11 @@ impl Task {
         self.archived
     }
 
+    /// Returns the task's project, or `None` for a task without one.
+    pub fn project_id(&self) -> Option<ProjectId> {
+        self.project_id
+    }
+
     /// Returns the task creation timestamp.
     pub fn created_at(&self) -> DateTime<Utc> {
         self.created_at
@@ -127,10 +135,22 @@ impl Task {
     /// timestamp. Creation sets `created_at` and `updated_at` to the same
     /// value.
     pub fn create(id: TaskId, name: TaskName, created_at: DateTime<Utc>) -> Self {
+        Self::create_in_project(id, name, None, created_at)
+    }
+
+    /// Creates a new task like [`Task::create`], in the given project or in
+    /// none.
+    pub fn create_in_project(
+        id: TaskId,
+        name: TaskName,
+        project_id: Option<ProjectId>,
+        created_at: DateTime<Utc>,
+    ) -> Self {
         Self {
             id,
             name,
             archived: false,
+            project_id,
             created_at,
             updated_at: created_at,
         }
@@ -142,6 +162,7 @@ impl Task {
         id: TaskId,
         name: TaskName,
         archived: bool,
+        project_id: Option<ProjectId>,
         created_at: DateTime<Utc>,
         updated_at: DateTime<Utc>,
     ) -> Result<Self, TaskError> {
@@ -152,6 +173,7 @@ impl Task {
             id,
             name,
             archived,
+            project_id,
             created_at,
             updated_at,
         })
@@ -200,6 +222,24 @@ impl Task {
         true
     }
 
+    /// Moves the task, and with it all its time, to `project_id`, or out of
+    /// any project for `None`. Archived tasks can move too.
+    ///
+    /// Moving to the current project is an idempotent no-op. Returns whether
+    /// the task changed.
+    pub fn move_to_project(
+        &mut self,
+        project_id: Option<ProjectId>,
+        occurred_at: DateTime<Utc>,
+    ) -> bool {
+        if project_id == self.project_id {
+            return false;
+        }
+        self.project_id = project_id;
+        self.touch(occurred_at);
+        true
+    }
+
     /// Advances `updated_at` to the later of the stored value and `at`.
     fn touch(&mut self, at: DateTime<Utc>) {
         self.updated_at = self.updated_at.max(at);
@@ -228,8 +268,50 @@ mod tests {
         assert_eq!(task.id(), id(1));
         assert_eq!(task.name.as_str(), "Write tests");
         assert!(!task.archived);
+        assert_eq!(task.project_id(), None);
         assert_eq!(task.created_at, at(500));
         assert_eq!(task.updated_at, at(500));
+    }
+
+    fn project(tag: u32) -> ProjectId {
+        ProjectId::from_uuid(uuid::Uuid::from_u128(tag as u128))
+    }
+
+    #[test]
+    fn create_in_project_keeps_the_project() {
+        let task = Task::create_in_project(
+            id(1),
+            TaskName::new("Write tests").unwrap(),
+            Some(project(7)),
+            at(500),
+        );
+        assert_eq!(task.project_id(), Some(project(7)));
+        assert_eq!(task.updated_at, at(500));
+    }
+
+    #[test]
+    fn moving_to_another_project_advances_updated_at_forward_only() {
+        let mut task = created(1, 100);
+        assert!(task.move_to_project(Some(project(7)), at(300)));
+        assert_eq!(task.project_id(), Some(project(7)));
+        assert_eq!(task.updated_at, at(300));
+        assert!(
+            task.move_to_project(None, at(200)),
+            "a late clock cannot rewind"
+        );
+        assert_eq!(task.project_id(), None);
+        assert_eq!(task.updated_at, at(300));
+    }
+
+    #[test]
+    fn moving_to_the_current_project_changes_nothing() {
+        let mut task = created(1, 100);
+        task.move_to_project(Some(project(7)), at(300));
+        assert!(!task.move_to_project(Some(project(7)), at(400)));
+        assert_eq!(task.updated_at, at(300));
+        let mut unassigned = created(2, 100);
+        assert!(!unassigned.move_to_project(None, at(400)));
+        assert_eq!(unassigned.updated_at, at(100));
     }
 
     #[test]
@@ -238,11 +320,13 @@ mod tests {
             id(1),
             TaskName::new("kept").unwrap(),
             true,
+            Some(project(3)),
             at(100),
             at(100),
         )
         .unwrap();
         assert!(equal.archived);
+        assert_eq!(equal.project_id(), Some(project(3)));
         assert_eq!(equal.created_at, at(100));
         assert_eq!(equal.updated_at, at(100));
 
@@ -250,6 +334,7 @@ mod tests {
             id(2),
             TaskName::new("edited").unwrap(),
             false,
+            None,
             at(100),
             at(350),
         )
@@ -263,6 +348,7 @@ mod tests {
             id(1),
             TaskName::new("broken").unwrap(),
             false,
+            None,
             at(200),
             at(199),
         )
