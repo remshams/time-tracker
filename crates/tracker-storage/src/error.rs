@@ -177,7 +177,7 @@ fn backend_error(error: StorageError) -> RepositoryError {
 /// failure.
 fn extended_code(error: &rusqlite::Error) -> Option<i32> {
     match error {
-        rusqlite::Error::SqliteFailure(failure, _) => Some(failure.extended_code),
+        rusqlite::Error::SqliteFailure(failure, _) => Some(failure.extended_code.get()),
         _ => None,
     }
 }
