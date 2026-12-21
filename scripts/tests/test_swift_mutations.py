@@ -71,7 +71,9 @@ class SwiftMutationTests(unittest.TestCase):
         for text in ("error: emit-module command failed\n", "*** Signal 11: Backtracing\n",
                      "Test Suite 'All tests' started\nFatal error: missing resource\n",
                      "*** Signal 11: Backtracing\nTest Case 'SessionTests.testStart' started.\n",
-                     "Test Case 'SessionTests.testStart' started.\ncompiler crashed\n"):
+                     "Test Case 'SessionTests.testStart' started.\ncompiler crashed\n",
+                     "Test Case 'SessionTests.testStart' started.\nerror: Process 'x' exited with unexpected signal code 9\n",
+                     "Test Case 'SessionTests.testStart' started.\nerror: Exited with unexpected signal code 15\n"):
             log.write_text(text, encoding="utf-8")
             with self.subTest(text=text), self.assertRaisesRegex(mutations.MutationError, "runtimeError"):
                 mutations.check_mutations(self.summarize(report, logs=logs))
