@@ -9,6 +9,7 @@ import math
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,8 @@ OUTPUT = ROOT / ".build/swift-mutations"
 DEFAULT_MUTER = ROOT / ".build/swift-tools/muter"
 OUTCOMES = {"passed", "failed", "runtimeError", "buildError", "timeout", "noCoverage"}
 KILLED = {"failed", "runtimeError"}
-OPERATORS = {"RelationalOperatorReplacement", "RemoveSideEffects", "ChangeLogicalConnector", "SwapTernary"}
+# Named here so that a newer Muter adds no new kinds. Its SwapRangeOperator can make code that doesn't compile.
+OPERATORS = ("RelationalOperatorReplacement", "RemoveSideEffects", "ChangeLogicalConnector", "SwapTernary")
 # A crashing mutant can crash hundreds of tests. Symbolicated backtraces make
 # that run exceed Muter's per-mutant timeout; the runtime's "Fatal error"
 # line and the test runner's signal report still identify the crash.
@@ -207,7 +209,7 @@ def found_no_mutable_code(log: Path) -> bool:
 
 
 def collect(swift: str, muter: str, selected: list[str] | None = None, *, timeout: float = 1800,
-            test_workers: int = 4) -> dict:
+            workers: int = 4) -> dict:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     report_path = OUTPUT / "report.json"
     summary_path = OUTPUT / "summary.json"
@@ -217,22 +219,23 @@ def collect(swift: str, muter: str, selected: list[str] | None = None, *, timeou
     if logs_path.exists():
         shutil.rmtree(logs_path)
     positive_timeout(timeout)
-    if test_workers < 1:
-        raise MutationError("Test worker count must be positive")
+    if workers < 1:
+        raise MutationError("Worker count must be positive")
     swift, muter = executable(swift), executable(muter)
     expected = production_files(PACKAGE, selected)
     relative_files = [path.relative_to(PACKAGE).as_posix() for path in expected]
     with tempfile.TemporaryDirectory(prefix="tracker-swift-mutations-") as directory:
-        package = Path(directory) / "TrackerClient"
+        # On macOS the temporary folder is behind a symlink, and Muter reports the resolved paths.
+        package = Path(directory).resolve() / "TrackerClient"
         package.mkdir()
         shutil.copy2(PACKAGE / "Package.swift", package / "Package.swift")
         for name in ("Sources", "Tests"):
             shutil.copytree(PACKAGE / name, package / name)
-        test_arguments = ["test", "-j", "2"]
-        if test_workers > 1:
-            test_arguments.extend(["--parallel", "--num-workers", str(test_workers)])
+        # SwiftPM's --parallel starts a process for each test, which takes longer than the whole suite in one process.
+        test_arguments = ["test", "-j", "2", "--no-parallel"]
         configuration = {"executable": swift, "arguments": test_arguments,
-                         "exclude": ["/Tests/", "/Package.swift"], "mutationTestTimeout": 180}
+                         "exclude": ["/Tests/", "/Package.swift"], "mutationTestTimeout": 180,
+                         "mutationTestWorkers": workers}
         configuration_path = package / "muter.conf.yml"
         configuration_path.write_text(json.dumps(configuration, indent=2) + "\n", encoding="utf-8")
         try:
@@ -243,7 +246,7 @@ def collect(swift: str, muter: str, selected: list[str] | None = None, *, timeou
                 if (package / ".build").exists():
                     shutil.rmtree(package / ".build")
                 command = [muter, "--configuration", str(configuration_path), "--skip-update-check", "--skip-coverage",
-                           "--format", "json", "--output", str(report_path)]
+                           "--format", "json", "--output", str(report_path), "--operators", *OPERATORS]
                 if selected is not None:
                     for filename in relative_files:
                         command.extend(["--files-to-mutate", filename])
@@ -297,16 +300,18 @@ def main() -> int:
     selection.add_argument("--scope", type=Path, help="Scope JSON from swift-mutation-scope.py with the files to mutate")
     parser.add_argument("--timeout", type=float, default=1800,
                         help="Maximum seconds for the whole Muter run, default 1800")
-    parser.add_argument("--test-workers", type=int, default=4,
-                        help="XCTest workers, default 4; use 1 to run the full suite in one process")
+    parser.add_argument("--workers", type=int, default=4,
+                        help="Mutants to test at once, each in its own copy of the package, default 4")
     arguments = parser.parse_args()
+    # A stopped run cleans up too. Otherwise a mutant that loops forever keeps a CPU core busy.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     try:
         files = scope_files(arguments.scope) if arguments.scope else arguments.files
         if arguments.scope and not files:
             print("No portable Swift production files changed or exercised by changed tests.")
             return 0
         collect(arguments.swift, arguments.muter, files, timeout=arguments.timeout,
-                test_workers=arguments.test_workers)
+                workers=arguments.workers)
     except (MutationError, OSError) as error:
         print(f"Swift mutation testing failed: {error}", file=sys.stderr)
         print(f"Log: {OUTPUT / 'run.log'}", file=sys.stderr)

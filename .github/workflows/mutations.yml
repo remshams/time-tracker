@@ -57,7 +57,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-muter
       - name: Test all Swift mutants
-        run: python3 scripts/swift-mutations.py --timeout 7200 --test-workers 16
+        run: python3 scripts/swift-mutations.py --timeout 7200 --workers 4
       - name: Upload Swift mutation results and logs
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
