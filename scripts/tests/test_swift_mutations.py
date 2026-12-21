@@ -108,6 +108,14 @@ class SwiftMutationTests(unittest.TestCase):
                 with self.assertRaisesRegex(mutations.MutationError, outcome):
                     mutations.check_mutations(summary)
 
+    def test_a_timeout_that_muter_counts_as_killed_is_reported_as_unresolved(self) -> None:
+        report = self.report(("failed", "timeout"))
+        report["numberOfKilledMutants"] = 2
+        summary = self.summarize(report)
+        self.assertEqual(summary["killed_mutants"], 1)
+        with self.assertRaisesRegex(mutations.MutationError, "1 unresolved mutants: .*Session.swift:1 .* timeout"):
+            mutations.check_mutations(summary)
+
     def test_focused_success_is_not_reported_as_full_package(self) -> None:
         summary = self.summarize(self.report(), focused=True)
         self.assertEqual(summary["scope"], "focused")
