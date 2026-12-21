@@ -307,7 +307,7 @@ jobs:
     # The UI tests alone take 27-29 minutes, plus room for one retry; a Rust dependency change adds a cold Rust build.
     timeout-minutes: 63
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -332,9 +332,9 @@ jobs:
             .build/native-debug
             .build/native-release
             apps/swiftui/TrackerClient/.build
-          key: native-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-rust-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '**/*.rs', 'apps/swiftui/**/*.swift', 'apps/swiftui/**/*.h', 'crates/tracker-bridge/include/*.h', 'apps/swiftui/**/*.pbxproj', 'apps/swiftui/**/*.plist', 'apps/swiftui/**/*.sh') }}
+          key: native-${{ runner.os }}-${{ runner.arch }}-xcode-27.1-rust-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml', '**/*.rs', 'apps/swiftui/**/*.swift', 'apps/swiftui/**/*.h', 'crates/tracker-bridge/include/*.h', 'apps/swiftui/**/*.pbxproj', 'apps/swiftui/**/*.plist', 'apps/swiftui/**/*.sh') }}
           restore-keys: |
-            native-${{ runner.os }}-${{ runner.arch }}-xcode-27.0-rust-${{ env.RUSTUP_TOOLCHAIN }}-
+            native-${{ runner.os }}-${{ runner.arch }}-xcode-27.1-rust-${{ env.RUSTUP_TOOLCHAIN }}-
       - name: Test the Swift package on macOS
         if: matrix.group == 'mac'
         run: swift test --package-path apps/swiftui/TrackerClient
@@ -391,7 +391,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 30
     env:
-      DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
       BASELINE_REF: ${{ inputs.baseline_ref }}
       BASELINE_LAST: ${{ inputs.baseline_last }}
       HISTORY_BINDING: ${{ inputs.history_binding }}
