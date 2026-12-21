@@ -26,7 +26,7 @@ class SwiftMutationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.directory = Path(self.temporary.name)
+        self.directory = Path(self.temporary.name).resolve()
         self.package = self.directory / "TrackerClient"
         self.source = self.package / "Sources/TrackerClient/Session.swift"
         self.source.parent.mkdir(parents=True)
@@ -299,7 +299,12 @@ class SwiftMutationTests(unittest.TestCase):
                 self.assertFalse((package / ".build").exists())
                 config = json.loads((package / "muter.conf.yml").read_text(encoding="utf-8"))
                 self.assertEqual(config["mutationTestTimeout"], 180)
-                self.assertEqual(config["arguments"], ["test", "-j", "2", "--parallel", "--num-workers", "4"])
+                self.assertEqual(config["arguments"], ["test", "-j", "2", "--no-parallel"])
+                self.assertEqual(config["mutationTestWorkers"], 3)
+                self.assertEqual(package, package.resolve())
+                operators = arguments[arguments.index("--operators") + 1:arguments.index("--files-to-mutate")]
+                self.assertEqual(operators, ["RelationalOperatorReplacement", "RemoveSideEffects",
+                                             "ChangeLogicalConnector", "SwapTernary"])
                 self.assertIn("--skip-coverage", arguments)
                 self.assertIn("--skip-update-check", arguments)
                 copied = package / "Sources/TrackerClient/Session.swift"
@@ -310,9 +315,9 @@ class SwiftMutationTests(unittest.TestCase):
         with patch.object(mutations, "PACKAGE", self.package), patch.object(mutations, "OUTPUT", self.output), \
                 patch.object(mutations, "executable", side_effect=lambda command: command), \
                 patch.object(mutations, "run", side_effect=fake_run):
-            summary = mutations.collect("swift", "muter", ["Sources/TrackerClient/Session.swift"])
+            summary = mutations.collect("swift", "muter", ["Sources/TrackerClient/Session.swift"], workers=3)
         self.assertEqual(summary["scope"], "focused")
-        self.assertEqual(calls[0], ["swift", "test", "-j", "2", "--parallel", "--num-workers", "4"])
+        self.assertEqual(calls[0], ["swift", "test", "-j", "2", "--no-parallel"])
         self.assertIn("--files-to-mutate", calls[1])
         self.assertEqual(self.source.read_text(encoding="utf-8"), "func start() {}\n")
         self.assertTrue((self.output / "report.json").is_file())
@@ -353,8 +358,8 @@ class SwiftMutationTests(unittest.TestCase):
 
     def test_invalid_worker_count_fails_before_spawning(self) -> None:
         for workers in (0, -1):
-            with self.subTest(workers=workers), self.assertRaisesRegex(mutations.MutationError, "worker count"):
-                mutations.collect("swift", "muter", test_workers=workers)
+            with self.subTest(workers=workers), self.assertRaisesRegex(mutations.MutationError, "Worker count"):
+                mutations.collect("swift", "muter", workers=workers)
 
     def assert_child_stopped(self, marker: Path) -> None:
         self.assertTrue(marker.exists(), "The subprocess did not reach its child-process fixture")
@@ -388,6 +393,29 @@ class SwiftMutationTests(unittest.TestCase):
         with (self.directory / "timeout.log").open("w", encoding="utf-8") as log:
             with self.assertRaisesRegex(mutations.MutationError, "timed out"):
                 mutations.run([sys.executable, "-c", parent, child, str(marker)], self.package, log, timeout=1)
+        self.assert_child_stopped(marker)
+
+    def test_a_terminated_run_stops_tests_in_their_own_process_group(self) -> None:
+        marker = self.directory / "child.pid"
+        child = "import os, sys, time; from pathlib import Path; Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)"
+        muter = self.directory / "muter"
+        muter.write_text(f"#!{sys.executable}\nimport subprocess, sys\n"
+                         f"subprocess.run([sys.executable, '-c', {child!r}, {str(marker)!r}], start_new_session=True)\n",
+                         encoding="utf-8")
+        muter.chmod(0o755)
+        runner = ("import importlib.util, pathlib, sys; "
+                  "spec = importlib.util.spec_from_file_location('runner', sys.argv.pop(1)); "
+                  "runner = importlib.util.module_from_spec(spec); spec.loader.exec_module(runner); "
+                  "runner.OUTPUT = pathlib.Path(sys.argv.pop(1)); runner.PACKAGE = pathlib.Path(sys.argv.pop(1)); "
+                  "sys.exit(runner.main())")
+        process = subprocess.Popen([sys.executable, "-c", runner, str(SCRIPT), str(self.output), str(self.package),
+                                    "--swift", "true", "--muter", str(muter)], stdout=subprocess.DEVNULL)
+        self.addCleanup(process.kill)
+        deadline = time.monotonic() + 10
+        while not (marker.exists() and marker.read_text(encoding="utf-8")) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        process.terminate()
+        self.assertEqual(process.wait(timeout=10), 1)
         self.assert_child_stopped(marker)
 
     @unittest.skipUnless(os.name == "posix", "Process groups require POSIX")

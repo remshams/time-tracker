@@ -198,7 +198,7 @@ jobs:
             --output .build/swift-mutation-scope.json
       - name: Test the selected Swift mutants with the complete test suite
         run: |
-          python3 scripts/swift-mutations.py --timeout 7200 --test-workers 16 \
+          python3 scripts/swift-mutations.py --timeout 7200 --workers 4 \
             --scope .build/swift-mutation-scope.json
       - name: Archive Swift mutation diagnostics for upload
         if: always()
