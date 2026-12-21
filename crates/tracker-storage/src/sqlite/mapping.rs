@@ -25,6 +25,10 @@ pub(crate) fn task_id_from_stored(value: &str) -> Result<TaskId, StorageError> {
     TaskId::from_str(value).map_err(StorageError::InvalidId)
 }
 
+pub(crate) fn project_id_from_stored(value: &str) -> Result<ProjectId, StorageError> {
+    ProjectId::from_str(value).map_err(StorageError::InvalidId)
+}
+
 pub(crate) fn worklog_id_from_stored(value: &str) -> Result<WorklogId, StorageError> {
     WorklogId::from_str(value).map_err(StorageError::InvalidId)
 }
@@ -35,6 +39,7 @@ pub(crate) fn task_from_stored(
     id: String,
     name: String,
     archived: bool,
+    project_id: Option<String>,
     created_us: i64,
     updated_us: i64,
 ) -> Result<Task, StorageError> {
@@ -44,6 +49,10 @@ pub(crate) fn task_from_stored(
         task_id_from_stored(&id)?,
         TaskName::new(&name).map_err(|_| StorageError::CorruptData("task name"))?,
         archived,
+        project_id
+            .as_deref()
+            .map(project_id_from_stored)
+            .transpose()?,
         created_at,
         updated_at,
     )
@@ -55,7 +64,7 @@ pub(crate) fn task_from_stored(
 /// Builds a project from a row, rejecting values that break domain rules.
 pub(crate) fn project_from_row(row: &Row<'_>) -> Result<Project, StorageError> {
     Project::rehydrate(
-        ProjectId::from_str(&row.get::<_, String>("id")?).map_err(StorageError::InvalidId)?,
+        project_id_from_stored(&row.get::<_, String>("id")?)?,
         ProjectName::new(&row.get::<_, String>("name")?)
             .map_err(|_| StorageError::CorruptData("project name"))?,
         row.get("archived")?,
@@ -89,7 +98,7 @@ pub(crate) fn worklog_from_stored(
     })
 }
 
-pub(crate) type RawTask = (String, String, bool, i64, i64);
+pub(crate) type RawTask = (String, String, bool, Option<String>, i64, i64);
 pub(crate) type RawTaskItem = (RawTask, Option<i64>);
 /// One worklog's raw stored columns.
 pub(crate) type RawWorklog = (String, String, i64, Option<i64>);
@@ -100,6 +109,7 @@ pub(crate) fn raw_task(row: &Row<'_>) -> rusqlite::Result<RawTask> {
         row.get("id")?,
         row.get("name")?,
         row.get("archived")?,
+        row.get("project_id")?,
         row.get("created_at_us")?,
         row.get("updated_at_us")?,
     ))
@@ -117,7 +127,7 @@ pub(crate) fn raw_worklog(row: &Row<'_>) -> rusqlite::Result<RawWorklog> {
 
 /// Builds a task from raw stored columns, rejecting domain-rule breaks.
 pub(crate) fn task_from_raw(raw: RawTask) -> Result<Task, StorageError> {
-    task_from_stored(raw.0, raw.1, raw.2, raw.3, raw.4)
+    task_from_stored(raw.0, raw.1, raw.2, raw.3, raw.4, raw.5)
 }
 
 /// Builds a worklog from raw stored columns, rejecting domain-rule breaks.

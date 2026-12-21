@@ -91,6 +91,23 @@ impl TrackerRepository for SqliteRepository {
         SqliteRepository::create_task(self, task).map_err(Into::into)
     }
 
+    fn compare_and_move_task_to_project(
+        &self,
+        id: TaskId,
+        expected_project_id: Option<ProjectId>,
+        project_id: Option<ProjectId>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<Task, RepositoryError> {
+        SqliteRepository::compare_and_move_task_to_project(
+            self,
+            id,
+            expected_project_id,
+            project_id,
+            occurred_at,
+        )
+        .map_err(Into::into)
+    }
+
     fn load_task_tracking_resources(
         &self,
     ) -> Result<(Vec<TaskListItem>, Option<Worklog>), RepositoryError> {
@@ -387,6 +404,7 @@ mod unit_tests {
             TaskId::generate().to_string(),
             "bad \u{1b} name".to_owned(),
             false,
+            None,
             0,
             0,
         )
@@ -397,11 +415,26 @@ mod unit_tests {
             TaskId::generate().to_string(),
             "a".repeat(TaskName::MAX_LEN + 1),
             false,
+            None,
             0,
             0,
         )
         .expect_err("an oversized name is corrupt");
         assert!(matches!(error, StorageError::CorruptData("task name")));
+    }
+
+    #[test]
+    fn stored_task_values_reject_an_invalid_project_id() {
+        let error = task_from_stored(
+            TaskId::generate().to_string(),
+            "Code review".to_owned(),
+            false,
+            Some("not-a-uuid".to_owned()),
+            0,
+            0,
+        )
+        .expect_err("a project id must be a UUID");
+        assert!(matches!(error, StorageError::InvalidId(_)));
     }
 
     #[test]

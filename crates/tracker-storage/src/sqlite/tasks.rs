@@ -5,20 +5,21 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use tracker_application::{
     InactiveTaskArchive, InactiveTaskPreviewRead, TaskListItem, timestamps::canonical_timestamp,
 };
-use tracker_domain::{InactivityPeriod, Task, TaskId, TaskName};
+use tracker_domain::{InactivityPeriod, ProjectId, Task, TaskId, TaskName};
 
 use super::{
     SqliteRepository, error,
     mapping::{
         RawTaskItem, raw_task, raw_task_item, task_from_raw, timestamp_to_us, us_to_timestamp,
     },
+    projects::ensure_project_takes_tasks,
     tracking::active_tracking_read_on,
 };
 use crate::StorageError;
 
 pub(crate) fn task_by_id_on(conn: &Connection, id: TaskId) -> Result<Option<Task>, StorageError> {
     let mut statement = conn.prepare(
-        "SELECT id, name, archived, created_at_us, updated_at_us FROM tasks WHERE id = ?1",
+        "SELECT id, name, archived, project_id, created_at_us, updated_at_us FROM tasks WHERE id = ?1",
     )?;
     statement
         .query_row([id.to_string()], raw_task)
@@ -32,7 +33,7 @@ pub(crate) fn task_by_id_on(conn: &Connection, id: TaskId) -> Result<Option<Task
 /// worklog. A macro, because `concat!` accepts only literals.
 macro_rules! task_item_select {
     () => {
-        "SELECT t.id, t.name, t.archived, t.created_at_us, t.updated_at_us,
+        "SELECT t.id, t.name, t.archived, t.project_id, t.created_at_us, t.updated_at_us,
                 (SELECT MAX(w.start_us) FROM worklogs AS w WHERE w.task_id = t.id) AS latest_start_us
          FROM tasks AS t"
     };
@@ -74,7 +75,8 @@ const DAY_US: i64 = 24 * 60 * 60 * 1_000_000;
 
 /// Running worklogs and positive-duration work after the cutoff prevent
 /// archiving, including work recorded after the preview's original time.
-const INACTIVE_TASKS_SQL: &str = "SELECT t.id, t.name, t.archived, t.created_at_us, t.updated_at_us
+const INACTIVE_TASKS_SQL: &str =
+    "SELECT t.id, t.name, t.archived, t.project_id, t.created_at_us, t.updated_at_us
      FROM tasks AS t
      WHERE t.archived = 0 AND t.created_at_us < ?1 AND t.updated_at_us < ?1
        AND NOT EXISTS (
@@ -113,21 +115,64 @@ fn inactive_tasks_on(
 }
 
 impl SqliteRepository {
+    /// Checks the task's project, if it has one, and stores the task under
+    /// one write lock. A missing or archived project stores nothing.
     pub fn create_task(&self, task: Task) -> Result<(), StorageError> {
-        self.conn
+        let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        if let Some(project_id) = task.project_id() {
+            ensure_project_takes_tasks(&transaction, project_id)?;
+        }
+        transaction
             .execute(
-                "INSERT INTO tasks (id, name, archived, created_at_us, updated_at_us)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO tasks (id, name, archived, project_id, created_at_us, updated_at_us)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 rusqlite::params![
                     task.id().to_string(),
                     task.name().as_str(),
                     task.is_archived(),
+                    task.project_id().map(|id| id.to_string()),
                     timestamp_to_us(task.created_at()),
                     timestamp_to_us(task.updated_at()),
                 ],
             )
-            .map(|_| ())
-            .map_err(|error| error::create_task_error(error, task.id()))
+            .map_err(|error| error::create_task_error(error, task.id()))?;
+        transaction.commit()?;
+        Ok(())
+    }
+
+    /// Moves the task to `project_id`, or out of any project for `None`,
+    /// only while its stored project is still `expected_project_id`. The
+    /// task's name, archive state and worklogs stay as they are. Moving to
+    /// the current project changes nothing.
+    pub fn compare_and_move_task_to_project(
+        &self,
+        id: TaskId,
+        expected_project_id: Option<ProjectId>,
+        project_id: Option<ProjectId>,
+        occurred_at: DateTime<Utc>,
+    ) -> Result<Task, StorageError> {
+        let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let mut task = task_by_id_on(&transaction, id)?.ok_or(StorageError::TaskNotFound { id })?;
+        if task.project_id() != expected_project_id {
+            return Err(StorageError::TaskChanged { id });
+        }
+        if task.move_to_project(project_id, canonical_timestamp(occurred_at)) {
+            if let Some(project_id) = project_id {
+                ensure_project_takes_tasks(&transaction, project_id)?;
+            }
+            transaction
+                .execute(
+                    "UPDATE tasks SET project_id = ?1, updated_at_us = ?2 WHERE id = ?3",
+                    rusqlite::params![
+                        project_id.map(|id| id.to_string()),
+                        timestamp_to_us(task.updated_at()),
+                        id.to_string(),
+                    ],
+                )
+                .map_err(error::classify_write_error)?;
+        }
+        transaction.commit()?;
+        Ok(task)
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -141,7 +186,7 @@ impl SqliteRepository {
     #[cfg(any(test, feature = "test-support"))]
     pub fn list_tasks(&self) -> Result<Vec<Task>, StorageError> {
         let mut statement = self.conn.prepare(
-            "SELECT id, name, archived, created_at_us, updated_at_us FROM tasks ORDER BY id",
+            "SELECT id, name, archived, project_id, created_at_us, updated_at_us FROM tasks ORDER BY id",
         )?;
         let mut rows = statement.query([])?;
         let mut tasks = Vec::new();

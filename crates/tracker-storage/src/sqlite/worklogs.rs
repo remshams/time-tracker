@@ -312,7 +312,7 @@ impl SqliteRepository {
     ) -> Result<Vec<TaskWorklog>, StorageError> {
         let mut statement = self.conn.prepare(
             "SELECT w.id, w.task_id, w.start_us, w.end_us,
-                    t.id, t.name, t.archived, t.created_at_us, t.updated_at_us
+                    t.id, t.name, t.archived, t.project_id, t.created_at_us, t.updated_at_us
              FROM worklogs AS w
              JOIN tasks AS t ON t.id = w.task_id
              WHERE ?1 < ?2 AND w.start_us < ?2 AND (w.end_us IS NULL OR w.end_us > ?1)
@@ -328,6 +328,7 @@ impl SqliteRepository {
                     row.get(6)?,
                     row.get(7)?,
                     row.get(8)?,
+                    row.get(9)?,
                 );
                 Ok((worklog, task))
             },
