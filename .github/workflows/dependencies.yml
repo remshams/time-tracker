@@ -41,3 +41,34 @@ jobs:
         run: echo "$GITHUB_WORKSPACE/.build/audit-tools/bin" >> "$GITHUB_PATH"
       - name: Check Cargo.lock against RustSec advisories
         run: cargo audit
+
+  report:
+    name: Report the failed audit
+    needs: audit
+    # A job that hits its time limit counts as cancelled, so report every result except success. Whoever starts a run
+    # by hand sees its result, so only scheduled runs report.
+    if: always() && needs.audit.result != 'success' && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # Everyone can open issues in a public repository, so the lookup accepts only those that a workflow opened.
+      - name: Open an issue or comment on the open one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Scheduled dependency audit failed
+          RESULT: ${{ needs.audit.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          issue="$(gh api --method GET "repos/$GH_REPO/issues" -f state=open -f creator='github-actions[bot]' \
+            -F per_page=100 --jq 'map(select(.title == env.TITLE)) | .[0].number // empty')"
+          message="The scheduled dependency audit ended with the result \"$RESULT\": $RUN_URL"
+          if [[ -n "$issue" ]]; then
+            gh issue comment "$issue" --body "$message"
+          else
+            gh issue create --title "$TITLE" --body "$message
+
+          The log names the advisories, or the step that failed before \`cargo audit\` ran. Close this issue when the audit passes again. Until then, further failed audits add a comment here."
+          fi
