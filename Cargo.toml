@@ -27,7 +27,7 @@ crossterm = "0.29.0"
 futures-util = "0.3.34"
 libc = "0.2.178"
 ratatui = "0.30.2"
-dirs = "6.0.0"
+dirs = "7.0.0"
 iana-time-zone = "0.1.65"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 tempfile = "3.27.0"
