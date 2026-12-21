@@ -24,7 +24,8 @@ PACKAGE = ROOT / "apps/swiftui/TrackerClient"
 OUTPUT = ROOT / ".build/swift-mutations"
 DEFAULT_MUTER = ROOT / ".build/swift-tools/muter"
 OUTCOMES = {"passed", "failed", "runtimeError", "buildError", "timeout", "noCoverage"}
-KILLED = {"failed", "runtimeError"}
+# What Muter counts as killed. A timeout still stays unresolved here.
+KILLED = {"failed", "runtimeError", "timeout"}
 # Named here so that a newer Muter adds no new kinds. Its SwapRangeOperator can make code that doesn't compile.
 OPERATORS = ("RelationalOperatorReplacement", "RemoveSideEffects", "ChangeLogicalConnector", "SwapTernary")
 # A crashing mutant can crash hundreds of tests. Symbolicated backtraces make
