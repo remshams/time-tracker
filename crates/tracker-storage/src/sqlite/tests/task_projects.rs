@@ -196,6 +196,11 @@ fn a_stale_or_refused_move_changes_nothing() {
         Err(RepositoryError::TaskChanged { id: task_id(1) })
     );
     assert_eq!(
+        mv(Some(project_id(2)), Some(project_id(9))),
+        Err(RepositoryError::TaskChanged { id: task_id(1) }),
+        "a stale move fails as stale before the target is checked"
+    );
+    assert_eq!(
         mv(Some(project_id(1)), Some(project_id(9))),
         Err(RepositoryError::ProjectNotFound { id: project_id(9) })
     );
@@ -237,4 +242,37 @@ fn moving_to_the_current_project_changes_nothing_even_when_it_is_archived() {
 
     assert_eq!(unchanged, before);
     assert_eq!(repository.find_task(task_id(1)).unwrap(), Some(before));
+}
+
+#[test]
+fn other_task_writes_keep_the_project() {
+    let repository = seeded();
+    let keeps = |task: Task| assert_eq!(task.project_id(), Some(project_id(1)));
+
+    keeps(
+        repository
+            .rename_task(task_id(1), TaskName::new("Review").unwrap(), at(200))
+            .unwrap(),
+    );
+    keeps(
+        repository
+            .compare_and_rename_task(
+                task_id(1),
+                &TaskName::new("Review").unwrap(),
+                TaskName::new("Code review").unwrap(),
+                at(300),
+            )
+            .unwrap(),
+    );
+    keeps(repository.archive_task(task_id(1), at(400)).unwrap());
+    keeps(repository.unarchive_task(task_id(1), at(500)).unwrap());
+    let archived = repository
+        .archive_inactive_tasks_with_period(
+            &[task_id(1)],
+            at(100_000_000),
+            InactivityPeriod::new(30).unwrap(),
+        )
+        .unwrap();
+    keeps(archived.tasks[0].clone());
+    keeps(repository.find_task(task_id(1)).unwrap().unwrap());
 }
