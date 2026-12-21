@@ -31,7 +31,7 @@ Quick Track will find a project by its name, so two projects with equal names wo
 
 A worklog can't be billed to a project other than its task's. Changing that later needs a new column and a rule for existing worklogs.
 
-A direct SQL write can store two equal project names, because no constraint guards the rule.
+A direct SQL write can store two equal project names, or put a task in an archived project, because no constraint guards these rules.
 
 Every project write reads all projects. One person has few of them, so this costs less than keeping a second copy of each name.
 
