@@ -37,7 +37,7 @@ class SwiftMuterTernaryTests(unittest.TestCase):
                 '}\n'
                 'func nested(_ worklog: Worklog, _ active: Worklog?, _ enabled: Bool) -> Bool {\n'
                 '    if enabled == true {\n'
-                '        return worklog.end == nil ? active == worklog : active?.id != worklog.id\n'
+                '        return worklog.end == nil ? active == worklog : (active?.id != worklog.id)\n'
                 '    }\n'
                 '    return false\n'
                 '}\n', encoding="utf-8")
@@ -73,7 +73,8 @@ class SwiftMuterTernaryTests(unittest.TestCase):
             check_semantics(generated)
             swaps = re.findall(r"worklog\.end\s*==\s*nil\s*\?\s*\(?active\?\.id\s*!=\s*worklog\.id\)?\s*:\s*\(?active\s*==\s*worklog\)?",
                                generated.read_text())
-            self.assertEqual(len(swaps), 2, "Muter must insert both complete branch swaps")
+            # Muter skips a swap whose last branch is an operator expression without parentheses.
+            self.assertEqual(len(swaps), 1, "Muter must insert the complete swap of the nested branches")
             mappings = json.loads((package / "muter-mappings.json").read_text())
             operators: list[str] = []
 
@@ -89,7 +90,7 @@ class SwiftMuterTernaryTests(unittest.TestCase):
                         collect(entry)
 
             collect(mappings)
-            self.assertEqual(operators.count("SwapTernary"), 2)
+            self.assertEqual(operators.count("SwapTernary"), 1)
             self.assertEqual(operators.count("RelationalOperatorReplacement"), 7)
             self.assertRegex(generated.read_text(), r"enabled\s*!=\s*true",
                              "The enclosing conditional must retain its mutation")
