@@ -9,6 +9,7 @@ Time Tracker shares a Rust core across a terminal UI, an automation CLI, a nativ
 - The user may switch between computers but rarely sends commands from two of them at once. Concurrent use of several windows or machines can happen, but don't optimize for it.
 - Don't complicate the code for rare cases. If another window or machine changed data in the meantime, telling the user to reload is acceptable when handling the change automatically would add a lot of code or effort.
 - Don't make the bridge or the Rust clients refuse a write because an earlier request failed or the cached data may be stale. Writes carry the values the user reviewed and the server refuses stale ones ([ADR 0048](docs/architecture/adr/0048-let-the-server-refuse-stale-writes.md)).
+- Don't keep compatibility with older clients or older servers. The server and every client (the macOS app, tt-desktop, `tt` and `tt-cli`) run the same version and are updated together, and the health check refuses a protocol mismatch. A change may raise the protocol version or change wire types instead of adding workarounds for older versions.
 - Simple doesn't mean sloppy. The quality bar stays the same: correct behavior, clear errors, tests, and the validation steps below.
 
 ## Code organization
@@ -68,7 +69,7 @@ unchanged while the architecture-docs standard is piloted; don't update it.
 
 - Use the `pull-request-description` skill when creating or updating a PR description. Apply the `unslop` skill to the description before publishing it.
 - Take module names from the crates and clients in the [architecture document](docs/architecture/architecture.md#module-responsibilities). Also name the affected [domain concepts](docs/architecture/architecture.md#domain-language), such as worklog overlap or active tracking.
-- For post-merge steps, read [Deploy a server](docs/deployment.md) for server rollout, migrations and rollback. For a protocol change, state which server and client versions work together and whether the upgrade order matters. The [protocol and schema upgrade notes](docs/deployment.md#protocol-and-schema-upgrades) show earlier examples.
+- For post-merge steps, read [Deploy a server](docs/deployment.md) for server rollout, migrations and rollback. For a protocol change, state which server and client versions work together and whether the upgrade order matters. Usually the answer is: deploy the server, then update every client together. The [protocol and schema upgrade notes](docs/deployment.md#protocol-and-schema-upgrades) show earlier examples.
 
 ## Install the macOS app locally
 
