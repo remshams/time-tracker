@@ -5,9 +5,8 @@
 //! migrations, and database-level rules back the domain invariants: at most
 //! one active worklog, no stopped worklog that ends at or before its start, no
 //! same-task interval overlap, no worklogs on archived tasks, no deletion of an
-//! active worklog, and no archiving of a task with an active worklog. Project
-//! names are compared in Rust under the write lock, because SQLite ignores
-//! case only for ASCII letters. Task timestamps are stored as strict integer microseconds, and `updated_at`
+//! active worklog, and no archiving of a task with an active worklog. Task
+//! timestamps are stored as strict integer microseconds, and `updated_at`
 //! never moves backward. This crate
 //! depends on the application and domain crates, never the other way around.
 

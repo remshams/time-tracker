@@ -52,16 +52,15 @@ pub(crate) fn task_from_stored(
     })
 }
 
-/// Builds a project from raw stored columns, rejecting domain-rule breaks.
-pub(crate) fn project_from_raw(
-    (id, name, archived, created_us, updated_us): RawProject,
-) -> Result<Project, StorageError> {
+/// Builds a project from a row, rejecting values that break domain rules.
+pub(crate) fn project_from_row(row: &Row<'_>) -> Result<Project, StorageError> {
     Project::rehydrate(
-        ProjectId::from_str(&id).map_err(StorageError::InvalidId)?,
-        ProjectName::new(&name).map_err(|_| StorageError::CorruptData("project name"))?,
-        archived,
-        us_to_timestamp(created_us)?,
-        us_to_timestamp(updated_us)?,
+        ProjectId::from_str(&row.get::<_, String>("id")?).map_err(StorageError::InvalidId)?,
+        ProjectName::new(&row.get::<_, String>("name")?)
+            .map_err(|_| StorageError::CorruptData("project name"))?,
+        row.get("archived")?,
+        us_to_timestamp(row.get("created_at_us")?)?,
+        us_to_timestamp(row.get("updated_at_us")?)?,
     )
     .map_err(|error| match error {
         ProjectError::UpdatedBeforeCreated => StorageError::CorruptData("project timestamps"),
@@ -92,24 +91,11 @@ pub(crate) fn worklog_from_stored(
 
 pub(crate) type RawTask = (String, String, bool, i64, i64);
 pub(crate) type RawTaskItem = (RawTask, Option<i64>);
-/// One project's raw stored columns.
-pub(crate) type RawProject = (String, String, bool, i64, i64);
 /// One worklog's raw stored columns.
 pub(crate) type RawWorklog = (String, String, i64, Option<i64>);
 
 /// Extracts the raw task columns from a row.
 pub(crate) fn raw_task(row: &Row<'_>) -> rusqlite::Result<RawTask> {
-    Ok((
-        row.get("id")?,
-        row.get("name")?,
-        row.get("archived")?,
-        row.get("created_at_us")?,
-        row.get("updated_at_us")?,
-    ))
-}
-
-/// Extracts the raw project columns from a row.
-pub(crate) fn raw_project(row: &Row<'_>) -> rusqlite::Result<RawProject> {
     Ok((
         row.get("id")?,
         row.get("name")?,

@@ -6,15 +6,14 @@ use tracker_application::timestamps::canonical_timestamp;
 use tracker_domain::{Project, ProjectId, ProjectName};
 
 use super::SqliteRepository;
-use super::mapping::{project_from_raw, raw_project, timestamp_to_us};
+use super::mapping::{project_from_row, timestamp_to_us};
 use crate::{StorageError, error};
 
 fn projects_on(conn: &Connection) -> Result<Vec<Project>, StorageError> {
     let mut statement = conn.prepare(
         "SELECT id, name, archived, created_at_us, updated_at_us FROM projects ORDER BY id",
     )?;
-    let rows = statement.query_map([], raw_project)?;
-    rows.map(|row| project_from_raw(row?)).collect()
+    statement.query_and_then([], project_from_row)?.collect()
 }
 
 /// Rejects a name that a project other than `id` already has, ignoring case.
