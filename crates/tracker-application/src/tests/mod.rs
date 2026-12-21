@@ -69,8 +69,8 @@ impl MemoryRepository {
     fn ensure_project_takes_tasks(data: &Data, id: ProjectId) -> Result<(), RepositoryError> {
         match data.projects.iter().find(|project| project.id() == id) {
             None => Err(RepositoryError::ProjectNotFound { id }),
-            Some(project) if project.is_archived() => Err(RepositoryError::ProjectArchived { id }),
-            Some(_) => Ok(()),
+            Some(project) if project.takes_tasks() => Ok(()),
+            Some(_) => Err(RepositoryError::ProjectArchived { id }),
         }
     }
 
@@ -251,19 +251,21 @@ impl TrackerRepository for MemoryRepository {
             return Err(error);
         }
         let mut data = self.0.borrow_mut();
-        if let Some(project_id) = project_id {
-            Self::ensure_project_takes_tasks(&data, project_id)?;
-        }
-        let item = data
+        let index = data
             .tasks
-            .iter_mut()
-            .find(|item| item.task.id() == id)
+            .iter()
+            .position(|item| item.task.id() == id)
             .ok_or(RepositoryError::TaskNotFound { id })?;
-        if item.task.project_id() != expected_project_id {
+        let current = data.tasks[index].task.project_id();
+        if current != expected_project_id {
             return Err(RepositoryError::TaskChanged { id });
         }
-        item.task.move_to_project(project_id, occurred_at);
-        Ok(item.task.clone())
+        if let Some(target) = project_id.filter(|_| project_id != current) {
+            Self::ensure_project_takes_tasks(&data, target)?;
+        }
+        let task = &mut data.tasks[index].task;
+        task.move_to_project(project_id, occurred_at);
+        Ok(task.clone())
     }
 
     fn load_task_tracking_resources(
