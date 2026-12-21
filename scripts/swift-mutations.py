@@ -91,7 +91,8 @@ def runtime_crash_evidence(point: dict, logs: Path | None) -> bool:
 
 
 def preserve_test_logs(package: Path, destination: Path) -> None:
-    for root in (package, package.with_name(package.name + "_mutated")):
+    # Muter keeps its copy of the package and its own logs next to the package.
+    for root in (package.with_name(package.name + suffix) for suffix in ("_mutated", "_muter_logs")):
         if not root.is_dir():
             continue
         for source in root.rglob("*"):

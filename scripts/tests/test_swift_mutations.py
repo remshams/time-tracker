@@ -266,7 +266,7 @@ class SwiftMutationTests(unittest.TestCase):
         old_log.write_text("previous success", encoding="utf-8")
 
         def fake_run(arguments, package, log, **kwargs):
-            path = package / "muter_logs/baseline run.log"
+            path = package.with_name("TrackerClient_muter_logs") / "baseline run.log"
             path.parent.mkdir()
             path.write_text("baseline failed", encoding="utf-8")
             raise mutations.MutationError("baseline failed")
@@ -277,7 +277,7 @@ class SwiftMutationTests(unittest.TestCase):
             with self.assertRaisesRegex(mutations.MutationError, "baseline failed"):
                 mutations.collect("swift", "muter")
         self.assertFalse(old_log.exists())
-        preserved = self.output / "test-logs/TrackerClient/muter_logs/baseline run.log"
+        preserved = self.output / "test-logs/TrackerClient_muter_logs/baseline run.log"
         self.assertEqual(preserved.read_text(encoding="utf-8"), "baseline failed")
 
     def test_isolation_omits_build_cache_and_preserves_source_and_reports(self) -> None:
@@ -437,8 +437,10 @@ class SwiftMutationTests(unittest.TestCase):
         def fake_run(arguments, package, log, **kwargs):
             if arguments[0] == "muter":
                 (self.output / "report.json").write_text(json.dumps(self.report(package=package)), encoding="utf-8")
-                (package / "Session.swift_RemoveSideEffects_0_1_1.log").write_text("hung test", encoding="utf-8")
-                (package / "baseline run").write_text("successful baseline", encoding="utf-8")
+                mutated = package.with_name("TrackerClient_mutated")
+                mutated.mkdir()
+                (mutated / "Session.swift_RemoveSideEffects_0_1_1.log").write_text("hung test", encoding="utf-8")
+                (mutated / "baseline run").write_text("successful baseline", encoding="utf-8")
                 raise mutations.MutationError("Command timed out")
             return 0
 
@@ -448,7 +450,7 @@ class SwiftMutationTests(unittest.TestCase):
             with self.assertRaisesRegex(mutations.MutationError, "timed out"):
                 mutations.collect("swift", "muter", timeout=42)
         self.assertFalse((self.output / "summary.json").exists())
-        logs = self.output / "test-logs/TrackerClient"
+        logs = self.output / "test-logs/TrackerClient_mutated"
         self.assertEqual((logs / "Session.swift_RemoveSideEffects_0_1_1.log").read_text(encoding="utf-8"), "hung test")
         self.assertEqual((logs / "baseline run").read_text(encoding="utf-8"), "successful baseline")
 
