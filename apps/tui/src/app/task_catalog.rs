@@ -160,6 +160,7 @@ mod tests {
                 TaskId::generate(),
                 TaskName::new(name).unwrap(),
                 false,
+                None,
                 at(100),
                 at(updated_at),
             )
@@ -213,6 +214,7 @@ mod tests {
                 book_id,
                 TaskName::new("Book travel").unwrap(),
                 false,
+                None,
                 at(100),
                 at(1_000),
             )

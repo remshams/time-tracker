@@ -124,6 +124,7 @@ mod tests {
                 TaskId::generate(),
                 TaskName::new(name).unwrap(),
                 false,
+                None,
                 DateTime::<Utc>::from_timestamp(created_seconds, 0).unwrap(),
                 DateTime::<Utc>::from_timestamp(activity_seconds, 0).unwrap(),
             )

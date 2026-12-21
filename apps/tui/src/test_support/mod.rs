@@ -957,6 +957,7 @@ pub(crate) fn stamped_task(
         TaskId::from_uuid(uuid::Uuid::from_u128(tag)),
         TaskName::new(name).unwrap(),
         archived,
+        None,
         at(created_at),
         at(updated_at),
     )
