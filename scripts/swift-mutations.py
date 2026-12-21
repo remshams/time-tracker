@@ -99,7 +99,9 @@ def preserve_test_logs(package: Path, destination: Path) -> None:
             continue
         for source in root.rglob("*"):
             if source.is_file() and (source.suffix == ".log" or source.name == "baseline run"):
-                target = destination / root.name / source.relative_to(root)
+                # Muter names its log folder after the time, and artifact uploads refuse the colon in it.
+                relative = re.sub(r'[":<>|*?\r\n]', "-", source.relative_to(root).as_posix())
+                target = destination / root.name / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target)
 

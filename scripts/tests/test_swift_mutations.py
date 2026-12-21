@@ -280,8 +280,8 @@ class SwiftMutationTests(unittest.TestCase):
         old_log.write_text("previous success", encoding="utf-8")
 
         def fake_run(arguments, package, log, **kwargs):
-            path = package.with_name("TrackerClient_muter_logs") / "baseline run.log"
-            path.parent.mkdir()
+            path = package.with_name("TrackerClient_muter_logs") / "Dec 21, 2026 at 6:49 PM/baseline run.log"
+            path.parent.mkdir(parents=True)
             path.write_text("baseline failed", encoding="utf-8")
             raise mutations.MutationError("baseline failed")
 
@@ -291,7 +291,7 @@ class SwiftMutationTests(unittest.TestCase):
             with self.assertRaisesRegex(mutations.MutationError, "baseline failed"):
                 mutations.collect("swift", "muter")
         self.assertFalse(old_log.exists())
-        preserved = self.output / "test-logs/TrackerClient_muter_logs/baseline run.log"
+        preserved = self.output / "test-logs/TrackerClient_muter_logs/Dec 21, 2026 at 6-49 PM/baseline run.log"
         self.assertEqual(preserved.read_text(encoding="utf-8"), "baseline failed")
 
     def test_isolation_omits_build_cache_and_preserves_source_and_reports(self) -> None:
