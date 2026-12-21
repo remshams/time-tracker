@@ -2,7 +2,7 @@ name: Set up Swift on Linux
 description: Install the pinned swiftly release and an exact Swift toolchain, and put the toolchain's own binaries on PATH.
 inputs:
   swift-version:
-    description: Exact Swift release, such as 6.4.1.
+    description: Exact Swift release, such as 6.4.4.
     required: true
 runs:
   using: composite

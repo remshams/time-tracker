@@ -21,11 +21,11 @@ from pathlib import Path
 
 
 # The version CI pins in ci.yml and .github/actions/setup-muter.
-VERSION = "6.4.1"
+VERSION = "6.4.4"
 NAME = f"swift-{VERSION}-RELEASE-ubuntu24.04"
 URL = f"https://download.swift.org/swift-{VERSION}-release/ubuntu2404/swift-{VERSION}-RELEASE/{NAME}.tar.gz"
 # Taken from a download whose signature matched the Swift 6.x release signing key from swift.org/keys.
-SHA256 = "7d246c7114077ad01dba4ad897628446ada4c489d6c7dbcf39ae3f25cbe17e8b"
+SHA256 = "d43c5cd756284117b617ffc7a2bfa262073c2777eb13c26ef5f2fc68b6e28ef6"
 DIRECTORY = Path.home() / ".local/opt"
 # Library names the Ubuntu build asks for, and the Arch library that stands in for each.
 LIBRARIES = {"libncurses.so.6": "/usr/lib/libncursesw.so.6", "libxml2.so.2": "/usr/lib/libxml2.so.16"}
