@@ -1,7 +1,5 @@
 //! Projects that group tasks.
 
-use std::fmt;
-
 use chrono::{DateTime, Utc};
 
 use crate::ids::ProjectId;
@@ -53,16 +51,16 @@ impl ProjectName {
 
     /// Whether both names are the same when case is ignored.
     pub fn matches(&self, other: &Self) -> bool {
+        self.folded().eq(other.folded())
+    }
+
+    /// Lowercase alone keeps variants such as `ς` and `ß` apart from their
+    /// capitals, so each character is also uppercased.
+    fn folded(&self) -> impl Iterator<Item = char> {
         self.as_str()
             .chars()
             .flat_map(char::to_lowercase)
-            .eq(other.as_str().chars().flat_map(char::to_lowercase))
-    }
-}
-
-impl fmt::Display for ProjectName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(f)
+            .flat_map(char::to_uppercase)
     }
 }
 
@@ -174,7 +172,6 @@ mod tests {
     #[test]
     fn names_follow_the_task_name_rules_with_their_own_messages() {
         assert_eq!(name("  Globex  ").as_str(), "Globex");
-        assert_eq!(name("Globex").to_string(), "Globex");
         assert!(ProjectName::new(&"a".repeat(TaskName::MAX_LEN)).is_ok());
         for (raw, error, message) in [
             (
@@ -201,7 +198,15 @@ mod tests {
     #[test]
     fn matching_ignores_case_beyond_ascii_but_equality_does_not() {
         assert!(name("Globex").matches(&name("gLOBEX")));
-        assert!(name("Café").matches(&name("CAFÉ")));
+        for (one, other) in [
+            ("Café", "CAFÉ"),
+            ("ς", "Σ"),
+            ("ς", "σ"),
+            ("ß", "SS"),
+            ("ß", "ẞ"),
+        ] {
+            assert!(name(one).matches(&name(other)), "{one} and {other}");
+        }
         assert_ne!(name("Globex"), name("globex"));
         assert!(!name("Globex").matches(&name("Globex 2")));
     }
