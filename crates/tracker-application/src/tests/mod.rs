@@ -225,11 +225,11 @@ impl TrackerRepository for MemoryRepository {
             return Err(error);
         }
         let mut data = self.0.borrow_mut();
-        if data.tasks.iter().any(|item| item.task.id() == task.id()) {
-            return Err(RepositoryError::TaskAlreadyExists { id: task.id() });
-        }
         if let Some(project_id) = task.project_id() {
             Self::ensure_project_takes_tasks(&data, project_id)?;
+        }
+        if data.tasks.iter().any(|item| item.task.id() == task.id()) {
+            return Err(RepositoryError::TaskAlreadyExists { id: task.id() });
         }
         data.tasks.push(TaskListItem {
             task,
