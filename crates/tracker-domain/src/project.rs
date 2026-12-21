@@ -53,10 +53,10 @@ impl ProjectName {
 
     /// Whether both names are the same when case is ignored.
     pub fn matches(&self, other: &Self) -> bool {
-        let lowercase = |name: &Self| -> String {
-            name.as_str().chars().flat_map(char::to_lowercase).collect()
-        };
-        lowercase(self) == lowercase(other)
+        self.as_str()
+            .chars()
+            .flat_map(char::to_lowercase)
+            .eq(other.as_str().chars().flat_map(char::to_lowercase))
     }
 }
 
