@@ -255,6 +255,7 @@ such as `Features/WorklogCorrection` in both targets.
   unique, because SQLite folds only ASCII letters. No constraint guards this
   against direct SQL writes. Creating a task in a project or moving it to one
   checks in the same transaction that the project exists and isn't archived.
+  The foreign key guards only the first part against direct SQL writes.
 - [tracker-protocol](../../crates/tracker-protocol/src/lib.rs): protocol 6 JSON
   requests, resource reads and command receipts, and `parse_worklog_cursor`, the
   one cursor validation rule. No HTTP client, server or database
