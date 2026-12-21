@@ -710,7 +710,8 @@ tests, release build and E2E tests in an Arch Linux container
 [ADR 0025](adr/0025-fit-native-ci-within-the-macos-runner-limit.md)). The native,
 Swift and Swift mutation jobs run only when a change touches the paths they read
 ([ADR 0051](adr/0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)). Full
-Rust and Swift mutation runs are manual.
+Rust and Swift mutation runs are manual, except the weekly one that tests a newer
+version of Muter before its pin is updated.
 
 ## Decisions
 
