@@ -50,7 +50,7 @@ OMARCHY_FILES = {"Cargo.lock", "Cargo.toml", ".cargo/config.toml", SETUP_RUST, "
                  "scripts/omarchy-list-models.py", "scripts/omarchy-qml-style.py"}
 RUNNER_FILES = {"scripts/check.py", "scripts/ci-native-scope.py", "scripts/install-swift-linux.py"}
 INSTALL_HINTS = {
-    "actionlint": "mise use -g actionlint, or brew install actionlint",
+    "arbitre": "mise use -g arbitre@3.1.0",
     "cargo-crap": "cargo +stable install --locked --version 0.4.3 cargo-crap",
     "cargo-llvm-cov": "cargo +stable install --locked --version 0.9.0 cargo-llvm-cov",
     "gcovr": "pip install gcovr==8.8",
@@ -101,7 +101,7 @@ def checks(base: str) -> list[Check]:
     return [
         Check("Rust formatting", rust, (("cargo", "fmt", "--all", "--check"),)),
         Check("Crate graph", anything, ((PYTHON, "scripts/crate-dependencies.py"),)),
-        Check("Workflow lint", workflows, (("actionlint",),), tools=("actionlint",)),
+        Check("Workflow lint", workflows, (("arbitre",),), tools=("arbitre",)),
         Check("Swift mutation scope", mutations, (select_mutants,)),
         Check("Rust lint", rust, (
             ("cargo", "clippy", "--workspace", "--all-targets", "--all-features", "--locked", "--", "-D", "warnings"),

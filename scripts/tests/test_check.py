@@ -224,7 +224,7 @@ class CheckListTests(unittest.TestCase):
     def test_the_commands_match_the_ci_workflow(self):
         workflow = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         workflow = " ".join(workflow.replace("'", "").replace("\\\n", " ").split())
-        # CI installs its own actionlint, runs the whole UI suite and passes its own commits.
+        # CI installs its own arbitre and requires shellcheck, runs the whole UI suite and passes its own commits.
         different = {"Workflow lint", "macOS UI smoke tests", "Swift mutation scope", "Swift mutation tests"}
         for item in check.checks("base"):
             for command in item.commands:
@@ -242,6 +242,7 @@ class CheckListTests(unittest.TestCase):
             with self.subTest(tool=tool):
                 self.assertIn(f"--version {version} {tool}", workflow)
         self.assertIn(check.INSTALL_HINTS["gcovr"].split()[-1], workflow)
+        self.assertIn(f"/arbitre/releases/download/v{check.INSTALL_HINTS['arbitre'].split('@')[1]}/", workflow)
         for guide in ("AGENTS.md", "README.md"):
             with self.subTest(guide=guide):
                 self.assertIn(f"rustup toolchain install {check.RUST_TOOLCHAIN} ",
