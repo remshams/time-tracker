@@ -1,7 +1,7 @@
 //! The text form of calendar dates.
 //!
 //! The text stays as chrono wrote and read it before the switch to jiff
-//! (ADR 0060), because note keys, wire values and screens show it: four year
+//! (ADR 0061), because note keys, wire values and screens show it: four year
 //! digits for years 0 to 9999, and a sign before an earlier year, such as
 //! `-0001`. jiff's own form for such a year has six digits. Time zone names
 //! match their letter case, as chrono-tz's did.
