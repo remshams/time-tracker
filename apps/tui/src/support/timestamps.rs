@@ -98,7 +98,7 @@ pub(crate) fn local_time(at: Timestamp, timezone: &TimeZone) -> String {
     correction_timestamp(at, timezone)
 }
 
-pub(crate) const OUTSIDE_EDITABLE_RANGE: &str = "Timestamp is outside editable range";
+const OUTSIDE_EDITABLE_RANGE: &str = "Timestamp is outside editable range";
 const LOCAL_MINUTE_FORMAT: &str = "Use YYYY-MM-DD HH:MM";
 
 pub(crate) fn startup_timezone() -> (TimeZone, Option<&'static str>) {
