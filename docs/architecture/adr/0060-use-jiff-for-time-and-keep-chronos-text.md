@@ -42,7 +42,7 @@ Instants before -9999-01-02T01:59:59Z or after 9999-12-30T22:00:00.999999999Z ca
 
 A leap second such as `--at 2026-01-02T03:04:60Z` is now echoed as the next second, `2026-01-02T03:05:00Z`, instead of `03:04:60Z`. The stored microseconds are the same as before.
 
-For a malformed timestamp, the error kind can differ from chrono's. The server answers with its fixed "Invalid query parameters" or "Invalid JSON request", so only a client's decode error, `invalid server response: ...`, shows it. A timestamp that is accepted reads as the same instant as with chrono.
+For a malformed timestamp, the error kind can differ from chrono's. The server answers with its fixed "Invalid query parameters" or "Invalid JSON request", so another kind shows only where a client reads the text: a decode error, `invalid server response: ...`, or the CLI's error for a malformed preview token. A timestamp that is accepted reads as the same instant as with chrono.
 
 Every supported instant now has a local date in every time zone. Grouping worklogs into days no longer fails, and the TUI shows every worklog's local time and opens its correction. The day overview still fails when the last supported date has no next day in the zone.
 
