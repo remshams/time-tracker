@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_application::TaskWorklog;
 use tracker_domain::{Task, TaskId, WorklogId};
 use tracker_protocol::WorklogRangeDto;
@@ -15,8 +15,8 @@ use super::{ApplicationError, protocol_failure};
 /// every worklog has its task and overlaps the range.
 pub(super) fn decode_worklog_range(
     dto: WorklogRangeDto,
-    from: DateTime<Utc>,
-    to: DateTime<Utc>,
+    from: Timestamp,
+    to: Timestamp,
 ) -> Result<Vec<TaskWorklog>, ApplicationError> {
     if dto.from != from || dto.to != to {
         return Err(protocol_failure("worklog range is for other bounds"));
@@ -58,8 +58,8 @@ mod tests {
 
     use super::*;
 
-    fn at(seconds: i64) -> DateTime<Utc> {
-        DateTime::from_timestamp(seconds, 0).unwrap()
+    fn at(seconds: i64) -> Timestamp {
+        Timestamp::from_second(seconds).unwrap()
     }
 
     fn task() -> Task {

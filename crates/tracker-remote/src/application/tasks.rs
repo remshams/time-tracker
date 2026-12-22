@@ -1,9 +1,9 @@
 use super::{
-    ApplicationError, ArchiveInactiveTasksRequest, CreateTaskRequest, DateTime, HashMap,
-    InactiveTaskPreview, InactiveTaskPreviewDto, InactivityPeriod, Method, MoveCandidate,
-    MutationResultDto, RemoteError, RemoteFailureKind, RemoteSession, Task, TaskChangeRequest,
-    TaskId, TaskListItem, TaskOrdering, TaskResourceDto, TasksDto, Utc, canonical,
-    decode_task_item, decode_tasks, map_application_error, protocol_failure, task_result,
+    ApplicationError, ArchiveInactiveTasksRequest, CreateTaskRequest, HashMap, InactiveTaskPreview,
+    InactiveTaskPreviewDto, InactivityPeriod, Method, MoveCandidate, MutationResultDto,
+    RemoteError, RemoteFailureKind, RemoteSession, Task, TaskChangeRequest, TaskId, TaskListItem,
+    TaskOrdering, TaskResourceDto, TasksDto, Timestamp, canonical, decode_task_item, decode_tasks,
+    map_application_error, protocol_failure, task_result,
 };
 
 /// Task protocol operations and confirmed task observations.
@@ -126,7 +126,7 @@ impl TasksClient {
     pub(super) async fn preview_inactive_tasks_with_period(
         &mut self,
         session: &mut RemoteSession,
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<InactiveTaskPreview, ApplicationError> {
         session
@@ -136,7 +136,10 @@ impl TasksClient {
         let as_of = canonical(as_of);
         let mut url = session.url("v1/tasks/inactive-preview");
         url.query_pairs_mut()
-            .append_pair("as_of", &as_of.to_rfc3339())
+            .append_pair(
+                "as_of",
+                &tracker_protocol::timestamp::format_with_offset(as_of),
+            )
             .append_pair("inactive_days", &period.days().to_string());
         let preview: InactiveTaskPreviewDto = session
             .get(url)

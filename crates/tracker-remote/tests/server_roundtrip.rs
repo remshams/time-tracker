@@ -4,13 +4,14 @@ use axum::{
     Json, Router,
     routing::{get, patch},
 };
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use tempfile::TempDir;
 use tokio::sync::oneshot;
 use tracker_application::{
     ClearActiveTaskOutcome, SetActiveTaskOutcome, TaskOrdering, WorklogCursor,
 };
 use tracker_domain::{TaskName, WorklogId, WorklogTimes};
+use tracker_protocol::timestamp::format_with_offset;
 use tracker_protocol::{DailyOverviewDto, HealthDto, TaskListStateDto, VERSION};
 use tracker_remote::RemoteApplication;
 use tracker_remote::RemoteFailureKind;
@@ -19,8 +20,8 @@ use tracker_remote::RemoteFailureKind;
 #[tokio::test]
 async fn report_range_validation_uses_microseconds_before_connecting() {
     let mut client = RemoteApplication::disconnected("http://127.0.0.1:1/").unwrap();
-    let start = DateTime::from_timestamp(100, 100).unwrap();
-    let end = DateTime::from_timestamp(100, 900).unwrap();
+    let start = Timestamp::new(100, 100).unwrap();
+    let end = Timestamp::new(100, 900).unwrap();
 
     assert_eq!(
         client.task_totals(start, end, end).await,
@@ -56,7 +57,7 @@ async fn query_timestamps_keep_their_wire_text() {
             .route("/v1/tasks/inactive-preview", capture(queries.clone()))
             .route("/v1/state/worklog-range", capture(queries.clone())),
     );
-    let at = |seconds, nanos| DateTime::from_timestamp(seconds, nanos).unwrap();
+    let at = |seconds, nanos| Timestamp::new(seconds, nanos).unwrap();
 
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
@@ -110,8 +111,8 @@ async fn invalid_report_refreshes_do_not_contact_the_server_or_start_an_outage_c
             async { axum::http::StatusCode::SERVICE_UNAVAILABLE }
         }),
     ));
-    let start = DateTime::from_timestamp(100, 100).unwrap();
-    let end = DateTime::from_timestamp(100, 900).unwrap();
+    let start = Timestamp::new(100, 100).unwrap();
+    let end = Timestamp::new(100, 900).unwrap();
     let mut client = RemoteApplication::disconnected(&server.endpoint()).unwrap();
     let failure = client.last_failure();
     assert!(matches!(
@@ -120,7 +121,7 @@ async fn invalid_report_refreshes_do_not_contact_the_server_or_start_an_outage_c
     ));
     assert_eq!(reads.load(Ordering::SeqCst), 0);
     assert_eq!(client.last_failure(), failure);
-    let later = end + Duration::seconds(1);
+    let later = end + SignedDuration::from_secs(1);
     assert!(
         client
             .refresh_task_list_with_totals(start, later, later)
@@ -144,15 +145,15 @@ async fn report_request_and_echo_use_the_same_microsecond_context() {
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
         .unwrap();
-    let start = DateTime::from_timestamp(100, 900).unwrap();
-    let end = DateTime::from_timestamp(100, 2_100).unwrap();
-    let now = DateTime::from_timestamp(100, 1_900).unwrap();
+    let start = Timestamp::new(100, 900).unwrap();
+    let end = Timestamp::new(100, 2_100).unwrap();
+    let now = Timestamp::new(100, 1_900).unwrap();
 
     let report = client.task_totals(start, end, now).await.unwrap();
 
-    assert_eq!(report.start, DateTime::from_timestamp(100, 0).unwrap());
-    assert_eq!(report.end, DateTime::from_timestamp(100, 2_000).unwrap());
-    assert_eq!(report.now, DateTime::from_timestamp(100, 1_000).unwrap());
+    assert_eq!(report.start, Timestamp::from_second(100).unwrap());
+    assert_eq!(report.end, Timestamp::new(100, 2_000).unwrap());
+    assert_eq!(report.now, Timestamp::new(100, 1_000).unwrap());
     assert_eq!(client.report_observation(), Some(&report));
     assert!(client.task_observation().is_none());
     assert!(client.tracking_observation().is_none());
@@ -347,17 +348,26 @@ fn name(raw: &str) -> TaskName {
 async fn serialized_preview_confirms_the_chosen_period_and_returns_the_persisted_count() {
     let server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
-    let as_of = tracker_application::timestamps::canonical_timestamp(Utc::now());
+    let as_of = tracker_application::timestamps::canonical_timestamp(Timestamp::now());
     let first = client
-        .create_task(name("Old planning task"), as_of - Duration::days(10))
+        .create_task(
+            name("Old planning task"),
+            as_of - SignedDuration::from_hours(24 * 10),
+        )
         .await
         .unwrap();
     let second = client
-        .create_task(name("Old review task"), as_of - Duration::days(8))
+        .create_task(
+            name("Old review task"),
+            as_of - SignedDuration::from_hours(24 * 8),
+        )
         .await
         .unwrap();
     let recent = client
-        .create_task(name("Recent task"), as_of - Duration::days(2))
+        .create_task(
+            name("Recent task"),
+            as_of - SignedDuration::from_hours(24 * 2),
+        )
         .await
         .unwrap();
     let preview = client
@@ -394,9 +404,12 @@ async fn remote_inactive_archive_applies_the_preview_period_when_the_command_run
     let server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
     let mut other = connected(&server.endpoint()).await.unwrap();
-    let as_of = Utc::now();
+    let as_of = Timestamp::now();
     let reviewed = client
-        .create_task(name("Old remote task"), as_of - Duration::days(20))
+        .create_task(
+            name("Old remote task"),
+            as_of - SignedDuration::from_hours(24 * 20),
+        )
         .await
         .unwrap();
 
@@ -416,7 +429,10 @@ async fn remote_inactive_archive_applies_the_preview_period_when_the_command_run
         .await
         .unwrap();
     let unreviewed = other
-        .create_task(name("Unreviewed old task"), as_of - Duration::days(30))
+        .create_task(
+            name("Unreviewed old task"),
+            as_of - SignedDuration::from_hours(24 * 30),
+        )
         .await
         .unwrap();
 
@@ -496,7 +512,7 @@ async fn prewrite_compatibility_failure_does_not_retry_or_recover_resources() {
         );
         let mut client = RemoteApplication::disconnected(&server.endpoint()).unwrap();
         let preview = InactiveTaskPreviewDto {
-            as_of: DateTime::UNIX_EPOCH,
+            as_of: Timestamp::UNIX_EPOCH,
             inactive_days: 7,
             count: 0,
             candidate_task_ids: vec![],
@@ -525,7 +541,7 @@ async fn prewrite_compatibility_failure_does_not_retry_or_recover_resources() {
 async fn rejected_rename_reports_the_attempt() {
     let server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = client.create_task(name("Project work"), at).await.unwrap();
     assert!(client.last_write_attempted());
 
@@ -534,7 +550,7 @@ async fn rejected_rename_reports_the_attempt() {
             task.id(),
             &name("Previously reviewed name"),
             name("Renamed work"),
-            at + Duration::seconds(1),
+            at + SignedDuration::from_secs(1),
         )
         .await
         .unwrap_err();
@@ -571,8 +587,8 @@ async fn unavailable_totals_reads_keep_the_cooldown_without_another_request() {
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
         .unwrap();
-    let start = DateTime::UNIX_EPOCH;
-    let end = start + Duration::hours(24);
+    let start = Timestamp::UNIX_EPOCH;
+    let end = start + SignedDuration::from_hours(24);
     for _ in 0..2 {
         assert!(matches!(
             client
@@ -595,7 +611,7 @@ async fn unavailable_totals_reads_keep_the_cooldown_without_another_request() {
 async fn uncommitted_task_create_retries_after_server_restart() {
     let mut server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     server.stop();
     assert!(
         client
@@ -662,7 +678,7 @@ async fn canceling_a_fresh_creation_during_health_allows_a_different_draft() {
             ));
     let server = StubServer::from_router(router);
     let mut client = RemoteApplication::disconnected(&server.endpoint()).unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     {
         let command = client.create_task(name("Canceled draft"), at);
         tokio::pin!(command);
@@ -678,7 +694,7 @@ async fn canceling_a_fresh_creation_during_health_allows_a_different_draft() {
     assert!(!client.last_write_attempted());
 
     let created = client
-        .create_task(name("Different draft"), at + Duration::seconds(1))
+        .create_task(name("Different draft"), at + SignedDuration::from_secs(1))
         .await
         .unwrap();
     assert_eq!(created.name().as_str(), "Different draft");
@@ -690,7 +706,7 @@ async fn canceling_a_fresh_creation_during_health_allows_a_different_draft() {
 async fn a_refused_fresh_creation_allows_a_different_draft_after_server_restart() {
     let mut server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     server.stop();
     assert!(
         client
@@ -702,7 +718,7 @@ async fn a_refused_fresh_creation_allows_a_different_draft_after_server_restart(
 
     server.restart();
     let created = client
-        .create_task(name("Different draft"), at + Duration::seconds(1))
+        .create_task(name("Different draft"), at + SignedDuration::from_secs(1))
         .await
         .unwrap();
     assert_eq!(created.name().as_str(), "Different draft");
@@ -719,17 +735,17 @@ async fn remote_client_round_trips_every_application_operation() {
 
     let server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let first = client.create_task(name("First project"), at).await.unwrap();
     let second = client
-        .create_task(name("Second project"), at + Duration::seconds(1))
+        .create_task(name("Second project"), at + SignedDuration::from_secs(1))
         .await
         .unwrap();
     let renamed = client
         .rename_task(
             first.id(),
             name("Renamed project"),
-            at + Duration::seconds(2),
+            at + SignedDuration::from_secs(2),
         )
         .await
         .unwrap();
@@ -745,7 +761,7 @@ async fn remote_client_round_trips_every_application_operation() {
     assert_eq!(client.search_active_tasks("Second"), [second.id()]);
 
     let started = match client
-        .set_active_task(first.id(), at + Duration::seconds(3))
+        .set_active_task(first.id(), at + SignedDuration::from_secs(3))
         .await
         .unwrap()
     {
@@ -754,13 +770,13 @@ async fn remote_client_round_trips_every_application_operation() {
     };
     assert!(matches!(
         client
-            .set_active_task(first.id(), at + Duration::seconds(4))
+            .set_active_task(first.id(), at + SignedDuration::from_secs(4))
             .await
             .unwrap(),
         SetActiveTaskOutcome::AlreadyActive { .. }
     ));
     let switched = client
-        .set_active_task(second.id(), at + Duration::seconds(10))
+        .set_active_task(second.id(), at + SignedDuration::from_secs(10))
         .await
         .unwrap();
     let second_active = match switched {
@@ -775,7 +791,7 @@ async fn remote_client_round_trips_every_application_operation() {
     };
     assert!(matches!(
         client
-            .clear_active_task(second_active.id(), at + Duration::seconds(20))
+            .clear_active_task(second_active.id(), at + SignedDuration::from_secs(20))
             .await
             .unwrap(),
         ClearActiveTaskOutcome::Stopped { .. }
@@ -795,7 +811,11 @@ async fn remote_client_round_trips_every_application_operation() {
             .any(|worklog| worklog.id() == second_active.id())
     );
     let report = client
-        .task_totals(at, at + Duration::seconds(30), at + Duration::seconds(30))
+        .task_totals(
+            at,
+            at + SignedDuration::from_secs(30),
+            at + SignedDuration::from_secs(30),
+        )
         .await
         .unwrap();
     assert_eq!(report.total_us, 17_000_000);
@@ -805,8 +825,11 @@ async fn remote_client_round_trips_every_application_operation() {
         .correct_worklog(
             started.id(),
             original,
-            WorklogTimes::new(at + Duration::seconds(12), Some(at + Duration::seconds(11))),
-            at + Duration::seconds(21),
+            WorklogTimes::new(
+                at + SignedDuration::from_secs(12),
+                Some(at + SignedDuration::from_secs(11)),
+            ),
+            at + SignedDuration::from_secs(21),
         )
         .await
         .unwrap_err();
@@ -818,8 +841,11 @@ async fn remote_client_round_trips_every_application_operation() {
         .correct_worklog(
             started.id(),
             original,
-            WorklogTimes::new(at + Duration::seconds(4), Some(at + Duration::seconds(9))),
-            at + Duration::seconds(21),
+            WorklogTimes::new(
+                at + SignedDuration::from_secs(4),
+                Some(at + SignedDuration::from_secs(9)),
+            ),
+            at + SignedDuration::from_secs(21),
         )
         .await
         .unwrap();
@@ -848,12 +874,12 @@ async fn remote_client_round_trips_every_application_operation() {
     );
 
     client
-        .archive_task(first.id(), at + Duration::seconds(22))
+        .archive_task(first.id(), at + SignedDuration::from_secs(22))
         .await
         .unwrap();
     assert!(client.task(first.id()).unwrap().is_archived());
     let archived = client
-        .set_active_task(first.id(), at + Duration::seconds(23))
+        .set_active_task(first.id(), at + SignedDuration::from_secs(23))
         .await
         .unwrap_err();
     assert_eq!(
@@ -861,7 +887,7 @@ async fn remote_client_round_trips_every_application_operation() {
         format!("task {} is archived", first.id())
     );
     client
-        .unarchive_task(first.id(), at + Duration::seconds(23))
+        .unarchive_task(first.id(), at + SignedDuration::from_secs(23))
         .await
         .unwrap();
     assert!(!client.task(first.id()).unwrap().is_archived());
@@ -878,7 +904,7 @@ async fn rename_with_an_outdated_reviewed_name_fails_and_the_retry_with_the_curr
 {
     let server = TestServer::start();
     let mut first = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = first.create_task(name("Shared task"), at).await.unwrap();
     let mut second = connected(&server.endpoint()).await.unwrap();
 
@@ -886,7 +912,7 @@ async fn rename_with_an_outdated_reviewed_name_fails_and_the_retry_with_the_curr
         .rename_task(
             task.id(),
             name("Updated by first"),
-            at + Duration::seconds(1),
+            at + SignedDuration::from_secs(1),
         )
         .await
         .unwrap();
@@ -896,7 +922,7 @@ async fn rename_with_an_outdated_reviewed_name_fails_and_the_retry_with_the_curr
                 task.id(),
                 task.name(),
                 name("Updated by second"),
-                at + Duration::seconds(2)
+                at + SignedDuration::from_secs(2)
             )
             .await
             .is_err()
@@ -910,7 +936,7 @@ async fn rename_with_an_outdated_reviewed_name_fails_and_the_retry_with_the_curr
             task.id(),
             &name("Updated by first"),
             name("Updated by second"),
-            at + Duration::seconds(3),
+            at + SignedDuration::from_secs(3),
         )
         .await
         .unwrap();
@@ -947,14 +973,14 @@ async fn unguarded_rename_and_archive_apply_after_another_clients_rename_without
         },
     ));
     let server = StubServer::from_router(router);
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut other = connected(&server.endpoint()).await.unwrap();
     let task = other.create_task(name("Reviewed task"), at).await.unwrap();
     other
         .rename_task(
             task.id(),
             name("Other client task"),
-            at + Duration::seconds(1),
+            at + SignedDuration::from_secs(1),
         )
         .await
         .unwrap();
@@ -968,7 +994,7 @@ async fn unguarded_rename_and_archive_apply_after_another_clients_rename_without
         .rename_task(
             task.id(),
             name("Unguarded rename"),
-            at + Duration::seconds(2),
+            at + SignedDuration::from_secs(2),
         )
         .await
         .unwrap();
@@ -977,7 +1003,7 @@ async fn unguarded_rename_and_archive_apply_after_another_clients_rename_without
 
     requests.lock().unwrap().clear();
     let archived = client
-        .archive_task(task.id(), at + Duration::seconds(3))
+        .archive_task(task.id(), at + SignedDuration::from_secs(3))
         .await
         .unwrap();
     assert!(archived.is_archived());
@@ -994,7 +1020,7 @@ async fn unguarded_rename_and_archive_apply_after_another_clients_rename_without
 async fn disconnected_client_keeps_last_confirmed_state_and_rejects_writes() {
     let server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     client
         .create_task(name("Confirmed task"), at)
         .await
@@ -1010,7 +1036,7 @@ async fn disconnected_client_keeps_last_confirmed_state_and_rejects_writes() {
     assert!(client.create_task(name("Offline task"), at).await.is_err());
     assert_eq!(client.tasks(TaskOrdering::RecentlyCreated).len(), count);
     let failure = client
-        .task_totals(at, at + Duration::seconds(1), at)
+        .task_totals(at, at + SignedDuration::from_secs(1), at)
         .await
         .unwrap_err()
         .failure();
@@ -1026,10 +1052,10 @@ async fn disconnected_client_keeps_last_confirmed_state_and_rejects_writes() {
 async fn task_history_rejects_other_scope_and_keeps_task_and_tracking_caches() {
     let server = TestServer::start();
     let mut first = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let requested = first.create_task(name("Requested"), at).await.unwrap();
     let active = first
-        .create_task(name("Active"), at + Duration::seconds(1))
+        .create_task(name("Active"), at + SignedDuration::from_secs(1))
         .await
         .unwrap();
     let mut second = connected(&server.endpoint()).await.unwrap();
@@ -1044,7 +1070,7 @@ async fn task_history_rejects_other_scope_and_keeps_task_and_tracking_caches() {
             .is_err()
     );
 
-    let requested_at = at + Duration::seconds(2);
+    let requested_at = at + SignedDuration::from_secs(2);
     let requested_worklog = match first
         .set_active_task(requested.id(), requested_at)
         .await
@@ -1054,10 +1080,10 @@ async fn task_history_rejects_other_scope_and_keeps_task_and_tracking_caches() {
         other => panic!("expected started worklog, got {other:?}"),
     };
     first
-        .clear_active_task(requested_worklog.id(), at + Duration::seconds(3))
+        .clear_active_task(requested_worklog.id(), at + SignedDuration::from_secs(3))
         .await
         .unwrap();
-    let started_at = at + Duration::seconds(10);
+    let started_at = at + SignedDuration::from_secs(10);
     first
         .set_active_task(active.id(), started_at)
         .await
@@ -1116,16 +1142,16 @@ async fn task_history_rejects_other_scope_and_keeps_task_and_tracking_caches() {
 async fn task_history_returns_a_cursor_for_a_full_page() {
     let server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = client.create_task(name("Paged history"), at).await.unwrap();
     for index in 0..51 {
-        let start = at + Duration::seconds(2 * index + 1);
+        let start = at + SignedDuration::from_secs(2 * index + 1);
         let worklog = match client.set_active_task(task.id(), start).await.unwrap() {
             SetActiveTaskOutcome::Started { worklog } => worklog,
             other => panic!("expected started worklog, got {other:?}"),
         };
         client
-            .clear_active_task(worklog.id(), start + Duration::seconds(1))
+            .clear_active_task(worklog.id(), start + SignedDuration::from_secs(1))
             .await
             .unwrap();
     }
@@ -1146,10 +1172,10 @@ async fn global_history_keeps_task_cache_and_reports_exclude_the_end_instant() {
     let server = TestServer::start();
     let mut first = connected(&server.endpoint()).await.unwrap();
     let mut second = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = first.create_task(name("Shared report"), at).await.unwrap();
     let started = match first
-        .set_active_task(task.id(), at + Duration::seconds(10))
+        .set_active_task(task.id(), at + SignedDuration::from_secs(10))
         .await
         .unwrap()
     {
@@ -1157,7 +1183,7 @@ async fn global_history_keeps_task_cache_and_reports_exclude_the_end_instant() {
         other => panic!("expected started worklog, got {other:?}"),
     };
     first
-        .clear_active_task(started.id(), at + Duration::seconds(20))
+        .clear_active_task(started.id(), at + SignedDuration::from_secs(20))
         .await
         .unwrap();
 
@@ -1168,9 +1194,9 @@ async fn global_history_keeps_task_cache_and_reports_exclude_the_end_instant() {
     assert_eq!(
         second
             .task_totals(
-                at + Duration::seconds(15),
-                at + Duration::seconds(20),
-                at + Duration::seconds(30)
+                at + SignedDuration::from_secs(15),
+                at + SignedDuration::from_secs(20),
+                at + SignedDuration::from_secs(30)
             )
             .await
             .unwrap()
@@ -1180,9 +1206,9 @@ async fn global_history_keeps_task_cache_and_reports_exclude_the_end_instant() {
     assert_eq!(
         second
             .task_totals(
-                at + Duration::seconds(20),
-                at + Duration::seconds(30),
-                at + Duration::seconds(30)
+                at + SignedDuration::from_secs(20),
+                at + SignedDuration::from_secs(30),
+                at + SignedDuration::from_secs(30)
             )
             .await
             .unwrap()
@@ -1208,7 +1234,7 @@ async fn connection_checks_health_without_initializing_resources() {
 async fn report_and_history_reads_leave_caches_unchanged_and_never_authorize_a_stale_start() {
     let server = TestServer::start();
     let mut first = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = first.create_task(name("Reviewed task"), at).await.unwrap();
     let mut second = connected(&server.endpoint()).await.unwrap();
     let reviewed_tasks = second.task_observation().unwrap().to_vec();
@@ -1217,12 +1243,12 @@ async fn report_and_history_reads_leave_caches_unchanged_and_never_authorize_a_s
         .rename_task(
             task.id(),
             name("Changed by other client"),
-            at + Duration::seconds(1),
+            at + SignedDuration::from_secs(1),
         )
         .await
         .unwrap();
     second
-        .task_totals(at, at + Duration::seconds(10), at)
+        .task_totals(at, at + SignedDuration::from_secs(10), at)
         .await
         .unwrap();
     assert!(second.all_worklogs(None).await.unwrap().worklogs.is_empty());
@@ -1239,18 +1265,18 @@ async fn report_and_history_reads_leave_caches_unchanged_and_never_authorize_a_s
             task.id(),
             &name("Changed by other client"),
             name("Reviewed draft"),
-            at + Duration::seconds(2),
+            at + SignedDuration::from_secs(2),
         )
         .await
         .unwrap();
     second.refresh_task_list().await.unwrap();
     first
-        .set_active_task(task.id(), at + Duration::seconds(3))
+        .set_active_task(task.id(), at + SignedDuration::from_secs(3))
         .await
         .unwrap();
     assert!(
         second
-            .set_active_task(task.id(), at + Duration::seconds(4))
+            .set_active_task(task.id(), at + SignedDuration::from_secs(4))
             .await
             .is_err()
     );
@@ -1264,10 +1290,10 @@ async fn report_and_history_reads_leave_caches_unchanged_and_never_authorize_a_s
 async fn concurrent_restart_between_stop_and_archive_is_rejected() {
     let server = TestServer::start();
     let mut first = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = first.create_task(name("Timer task"), at).await.unwrap();
     let worklog = match first
-        .set_active_task(task.id(), at + Duration::seconds(1))
+        .set_active_task(task.id(), at + SignedDuration::from_secs(1))
         .await
         .unwrap()
     {
@@ -1275,16 +1301,16 @@ async fn concurrent_restart_between_stop_and_archive_is_rejected() {
         _ => panic!("expected start"),
     };
     first
-        .clear_active_task(worklog.id(), at + Duration::seconds(2))
+        .clear_active_task(worklog.id(), at + SignedDuration::from_secs(2))
         .await
         .unwrap();
     let mut second = connected(&server.endpoint()).await.unwrap();
     second
-        .set_active_task(task.id(), at + Duration::seconds(3))
+        .set_active_task(task.id(), at + SignedDuration::from_secs(3))
         .await
         .unwrap();
     let error = first
-        .archive_task(task.id(), at + Duration::seconds(4))
+        .archive_task(task.id(), at + SignedDuration::from_secs(4))
         .await
         .unwrap_err();
     assert_eq!(
@@ -1349,7 +1375,7 @@ async fn aggregate_refresh_uses_one_read_and_preserves_confirmed_state_on_missin
 #[tokio::test]
 async fn coherent_refresh_rejects_missing_or_archived_active_tasks_without_adopting_resources() {
     use tracker_protocol::{TaskDto, TasksDto, TrackingDto, WorklogDto};
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let active_task_id = tracker_domain::TaskId::generate();
     for archived in [false, true] {
         let unrelated = TaskDto {
@@ -1410,9 +1436,12 @@ async fn coherent_refresh_rejects_missing_or_archived_active_tasks_without_adopt
 async fn preview_candidates_resolve_after_another_client_writes() {
     let server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
-    let as_of = Utc::now();
+    let as_of = Timestamp::now();
     let candidate = client
-        .create_task(name("Old task"), as_of - Duration::days(20))
+        .create_task(
+            name("Old task"),
+            as_of - SignedDuration::from_hours(24 * 20),
+        )
         .await
         .unwrap();
     let preview = client
@@ -1447,10 +1476,10 @@ async fn preview_candidates_resolve_after_another_client_writes() {
 async fn a_preview_candidate_missing_from_the_task_list_is_a_protocol_failure() {
     let server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let known = client.create_task(name("Old task"), at).await.unwrap();
     let preview: tracker_remote::InactiveTaskPreview = serde_json::from_value(serde_json::json!({
-        "as_of": at,
+        "as_of": wire(at),
         "inactive_days": 14,
         "count": 2,
         "candidate_task_ids": [
@@ -1500,7 +1529,7 @@ async fn replayed_receipt_returns_original_result_without_overwriting_a_newer_re
                 };
                 *current.lock().unwrap() = vec![TaskDto {
                     name: "Renamed after original command".into(),
-                    updated_at: task.updated_at + Duration::seconds(1),
+                    updated_at: task.updated_at + SignedDuration::from_secs(1),
                     ..task.clone()
                 }];
                 Json(MutationDto {
@@ -1516,7 +1545,7 @@ async fn replayed_receipt_returns_original_result_without_overwriting_a_newer_re
         .await
         .unwrap();
     let task = client
-        .create_task(name("Original command result"), Utc::now())
+        .create_task(name("Original command result"), Timestamp::now())
         .await
         .unwrap();
     assert_eq!(task.name().as_str(), "Original command result");
@@ -1579,7 +1608,7 @@ async fn possibly_committed_creation_rereads_tasks_and_recovers_the_original_ide
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
         .unwrap();
-    let clicked_at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let clicked_at = Timestamp::from_second(1_800_000_000).unwrap();
     let error = client
         .create_task(name("Uncertain create"), clicked_at)
         .await
@@ -1599,7 +1628,10 @@ async fn possibly_committed_creation_rereads_tasks_and_recovers_the_original_ide
     assert!(task_items(&client).is_empty());
     let original = current.lock().unwrap()[0].clone();
     let recovered = client
-        .create_task(name("Uncertain create"), clicked_at + Duration::seconds(20))
+        .create_task(
+            name("Uncertain create"),
+            clicked_at + SignedDuration::from_secs(20),
+        )
         .await
         .unwrap();
     assert_eq!(recovered.id().to_string(), original.id);
@@ -1611,11 +1643,11 @@ async fn possibly_committed_creation_rereads_tasks_and_recovers_the_original_ide
 #[tokio::test]
 async fn independent_task_totals_keep_valid_rows_without_metadata_or_tracking_reads() {
     use tracker_protocol::{ReportDto, ReportRowDto};
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let id = tracker_domain::TaskId::generate();
     let expected = ReportDto {
         start: at,
-        end: at + Duration::seconds(10),
+        end: at + SignedDuration::from_secs(10),
         now: at,
         rows: vec![ReportRowDto {
             task_id: id.to_string(),
@@ -1636,7 +1668,7 @@ async fn independent_task_totals_keep_valid_rows_without_metadata_or_tracking_re
         .await
         .unwrap();
     let report = client
-        .task_totals(at, at + Duration::seconds(10), at)
+        .task_totals(at, at + SignedDuration::from_secs(10), at)
         .await
         .unwrap();
     assert_eq!(report, expected);
@@ -1684,7 +1716,7 @@ fn with_json_resource(path: &str, response: serde_json::Value) -> StubServer {
 #[tokio::test]
 async fn individual_resources_reject_wrong_ids_and_domain_values() {
     use tracker_protocol::{TaskDto, TaskResourceDto};
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task_id = tracker_domain::TaskId::generate();
     let task = TaskDto {
         id: task_id.to_string(),
@@ -1724,25 +1756,25 @@ async fn individual_resources_reject_wrong_ids_and_domain_values() {
 #[tokio::test]
 async fn report_echoes_and_preview_echoes_must_match_the_original_query() {
     use tracker_protocol::{InactiveTaskPreviewDto, ReportDto};
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let valid = ReportDto {
         start: at,
-        end: at + Duration::seconds(10),
+        end: at + SignedDuration::from_secs(10),
         now: at,
         rows: vec![],
         total_us: 0,
     };
     for dto in [
         ReportDto {
-            start: at - Duration::seconds(1),
+            start: at - SignedDuration::from_secs(1),
             ..valid.clone()
         },
         ReportDto {
-            end: at + Duration::seconds(11),
+            end: at + SignedDuration::from_secs(11),
             ..valid.clone()
         },
         ReportDto {
-            now: at + Duration::seconds(1),
+            now: at + SignedDuration::from_secs(1),
             ..valid
         },
     ] {
@@ -1755,7 +1787,7 @@ async fn report_echoes_and_preview_echoes_must_match_the_original_query() {
             .unwrap();
         assert!(
             client
-                .task_totals(at, at + Duration::seconds(10), at)
+                .task_totals(at, at + SignedDuration::from_secs(10), at)
                 .await
                 .is_err()
         );
@@ -1769,7 +1801,7 @@ async fn report_echoes_and_preview_echoes_must_match_the_original_query() {
     };
     for dto in [
         InactiveTaskPreviewDto {
-            as_of: at + Duration::seconds(1),
+            as_of: at + SignedDuration::from_secs(1),
             ..valid.clone()
         },
         InactiveTaskPreviewDto {
@@ -1868,7 +1900,7 @@ async fn uncertain_uncommitted_creation_resends_the_same_request() {
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
         .unwrap();
-    let clicked_at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let clicked_at = Timestamp::from_second(1_800_000_000).unwrap();
     assert!(
         client
             .create_task(name("Original draft"), clicked_at)
@@ -1891,12 +1923,18 @@ async fn uncertain_uncommitted_creation_resends_the_same_request() {
     assert_eq!(bodies.lock().unwrap().len(), 1);
     assert!(
         client
-            .create_task(name("Different draft"), clicked_at + Duration::seconds(1))
+            .create_task(
+                name("Different draft"),
+                clicked_at + SignedDuration::from_secs(1)
+            )
             .await
             .is_err()
     );
     let task = client
-        .create_task(name("Original draft"), clicked_at + Duration::seconds(2))
+        .create_task(
+            name("Original draft"),
+            clicked_at + SignedDuration::from_secs(2),
+        )
         .await
         .unwrap();
     let bodies = bodies.lock().unwrap();
@@ -2023,7 +2061,7 @@ async fn an_uncertain_creation_keeps_its_identity_after_a_refused_resend() {
     let mut client = RemoteApplication::connect(&format!("http://{address}/"))
         .await
         .unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     assert!(
         client
             .create_task(name("Original draft"), at)
@@ -2033,7 +2071,7 @@ async fn an_uncertain_creation_keeps_its_identity_after_a_refused_resend() {
     assert!(client.last_write_attempted());
     assert!(
         client
-            .create_task(name("Original draft"), at + Duration::seconds(1))
+            .create_task(name("Original draft"), at + SignedDuration::from_secs(1))
             .await
             .is_err()
     );
@@ -2041,7 +2079,7 @@ async fn an_uncertain_creation_keeps_its_identity_after_a_refused_resend() {
     let listener = tokio::net::TcpListener::bind(address).await.unwrap();
     restart_tx.send(listener.into_std().unwrap()).unwrap();
     let created = client
-        .create_task(name("Original draft"), at + Duration::seconds(2))
+        .create_task(name("Original draft"), at + SignedDuration::from_secs(2))
         .await
         .unwrap();
     assert_eq!(created.created_at(), at);
@@ -2053,7 +2091,7 @@ async fn an_uncertain_creation_keeps_its_identity_after_a_refused_resend() {
 async fn queued_switch_preserves_the_active_worklog_seen_at_click_time() {
     let server = TestServer::start();
     let mut first = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let source = first.create_task(name("Original timer"), at).await.unwrap();
     let destination = first
         .create_task(name("Selected destination"), at)
@@ -2064,7 +2102,7 @@ async fn queued_switch_preserves_the_active_worklog_seen_at_click_time() {
         .await
         .unwrap();
     let reviewed = match first
-        .set_active_task(source.id(), at + Duration::seconds(1))
+        .set_active_task(source.id(), at + SignedDuration::from_secs(1))
         .await
         .unwrap()
     {
@@ -2073,7 +2111,7 @@ async fn queued_switch_preserves_the_active_worklog_seen_at_click_time() {
     };
     let mut second = connected(&server.endpoint()).await.unwrap();
     first
-        .set_active_task(concurrent.id(), at + Duration::seconds(2))
+        .set_active_task(concurrent.id(), at + SignedDuration::from_secs(2))
         .await
         .unwrap();
     second.refresh_task_list().await.unwrap();
@@ -2081,7 +2119,7 @@ async fn queued_switch_preserves_the_active_worklog_seen_at_click_time() {
         .set_active_task_with_expected_active(
             destination.id(),
             Some(reviewed),
-            at + Duration::seconds(3),
+            at + SignedDuration::from_secs(3),
         )
         .await
         .unwrap_err();
@@ -2099,7 +2137,7 @@ async fn queued_switch_preserves_the_active_worklog_seen_at_click_time() {
         .set_active_task_with_expected_active(
             destination.id(),
             Some(current),
-            at + Duration::seconds(4),
+            at + SignedDuration::from_secs(4),
         )
         .await
         .unwrap();
@@ -2113,7 +2151,7 @@ async fn queued_switch_preserves_the_active_worklog_seen_at_click_time() {
 async fn archive_confirmation_preserves_the_name_reviewed_before_polling() {
     let server = TestServer::start();
     let mut first = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = first
         .create_task(name("Reviewed archive task"), at)
         .await
@@ -2123,13 +2161,13 @@ async fn archive_confirmation_preserves_the_name_reviewed_before_polling() {
         .rename_task(
             task.id(),
             name("Renamed archive task"),
-            at + Duration::seconds(1),
+            at + SignedDuration::from_secs(1),
         )
         .await
         .unwrap();
     second.refresh_tasks().await.unwrap();
     let error = second
-        .archive_task_with_expected_name(task.id(), task.name(), at + Duration::seconds(2))
+        .archive_task_with_expected_name(task.id(), task.name(), at + SignedDuration::from_secs(2))
         .await
         .unwrap_err();
     assert_eq!(error.failure().message(), "Task changed in another client");
@@ -2140,7 +2178,7 @@ async fn archive_confirmation_preserves_the_name_reviewed_before_polling() {
         .archive_task_with_expected_name(
             task.id(),
             &name("Renamed archive task"),
-            at + Duration::seconds(3),
+            at + SignedDuration::from_secs(3),
         )
         .await
         .unwrap();
@@ -2152,7 +2190,7 @@ async fn archive_confirmation_preserves_the_name_reviewed_before_polling() {
 async fn individual_task_reads_keep_the_catalog_data_separate() {
     let server = TestServer::start();
     let mut first = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = first
         .create_task(name("Catalog observation"), at)
         .await
@@ -2162,7 +2200,7 @@ async fn individual_task_reads_keep_the_catalog_data_separate() {
         .rename_task(
             task.id(),
             name("Individual observation"),
-            at + Duration::seconds(1),
+            at + SignedDuration::from_secs(1),
         )
         .await
         .unwrap();
@@ -2180,7 +2218,11 @@ async fn individual_task_reads_keep_the_catalog_data_separate() {
         "Individual observation"
     );
     first
-        .rename_task(task.id(), name("Newest catalog"), at + Duration::seconds(2))
+        .rename_task(
+            task.id(),
+            name("Newest catalog"),
+            at + SignedDuration::from_secs(2),
+        )
         .await
         .unwrap();
     second.refresh_tasks().await.unwrap();
@@ -2202,11 +2244,11 @@ async fn individual_task_reads_keep_the_catalog_data_separate() {
 async fn outdated_correction_is_rejected_by_the_server_and_recovers_affected_caches() {
     let server = TestServer::start();
     let mut first = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let source = first.create_task(name("Source history"), at).await.unwrap();
     let timer = first.create_task(name("Other timer"), at).await.unwrap();
     let original = match first
-        .set_active_task(source.id(), at + Duration::seconds(1))
+        .set_active_task(source.id(), at + SignedDuration::from_secs(1))
         .await
         .unwrap()
     {
@@ -2214,7 +2256,7 @@ async fn outdated_correction_is_rejected_by_the_server_and_recovers_affected_cac
         _ => panic!("expected start"),
     };
     first
-        .clear_active_task(original.id(), at + Duration::seconds(5))
+        .clear_active_task(original.id(), at + SignedDuration::from_secs(5))
         .await
         .unwrap();
     let mut second = connected(&server.endpoint()).await.unwrap();
@@ -2228,21 +2270,27 @@ async fn outdated_correction_is_rejected_by_the_server_and_recovers_affected_cac
         .correct_worklog(
             reviewed.id(),
             reviewed.times(),
-            WorklogTimes::new(at + Duration::seconds(2), Some(at + Duration::seconds(5))),
-            at + Duration::seconds(6),
+            WorklogTimes::new(
+                at + SignedDuration::from_secs(2),
+                Some(at + SignedDuration::from_secs(5)),
+            ),
+            at + SignedDuration::from_secs(6),
         )
         .await
         .unwrap();
     first
-        .set_active_task(timer.id(), at + Duration::seconds(7))
+        .set_active_task(timer.id(), at + SignedDuration::from_secs(7))
         .await
         .unwrap();
     let error = second
         .correct_worklog(
             reviewed.id(),
             reviewed.times(),
-            WorklogTimes::new(at + Duration::seconds(3), Some(at + Duration::seconds(5))),
-            at + Duration::seconds(8),
+            WorklogTimes::new(
+                at + SignedDuration::from_secs(3),
+                Some(at + SignedDuration::from_secs(5)),
+            ),
+            at + SignedDuration::from_secs(8),
         )
         .await
         .unwrap_err();
@@ -2260,7 +2308,7 @@ async fn outdated_correction_is_rejected_by_the_server_and_recovers_affected_cac
             .await
             .unwrap()
             .start(),
-        at + Duration::seconds(2)
+        at + SignedDuration::from_secs(2)
     );
 }
 
@@ -2270,14 +2318,14 @@ async fn outdated_worklog_moves_and_deletions_are_rejected_by_the_server() {
     use tracker_application::ApplicationFailureCategory;
     let server = TestServer::start();
     let mut first = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let source = first.create_task(name("Source task"), at).await.unwrap();
     let destination = first
         .create_task(name("Destination task"), at)
         .await
         .unwrap();
     let started = match first
-        .set_active_task(source.id(), at + Duration::seconds(1))
+        .set_active_task(source.id(), at + SignedDuration::from_secs(1))
         .await
         .unwrap()
     {
@@ -2285,7 +2333,7 @@ async fn outdated_worklog_moves_and_deletions_are_rejected_by_the_server() {
         _ => panic!("expected start"),
     };
     let ClearActiveTaskOutcome::Stopped { worklog: reviewed } = first
-        .clear_active_task(started.id(), at + Duration::seconds(5))
+        .clear_active_task(started.id(), at + SignedDuration::from_secs(5))
         .await
         .unwrap()
     else {
@@ -2296,8 +2344,11 @@ async fn outdated_worklog_moves_and_deletions_are_rejected_by_the_server() {
         .correct_worklog(
             reviewed.id(),
             reviewed.times(),
-            WorklogTimes::new(at + Duration::seconds(2), Some(at + Duration::seconds(5))),
-            at + Duration::seconds(6),
+            WorklogTimes::new(
+                at + SignedDuration::from_secs(2),
+                Some(at + SignedDuration::from_secs(5)),
+            ),
+            at + SignedDuration::from_secs(6),
         )
         .await
         .unwrap();
@@ -2339,11 +2390,11 @@ async fn unrelated_writes_by_another_client_do_not_reject_commands() {
     let server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
     let mut other = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut step = 0;
     let mut next_at = || {
         step += 1;
-        at + Duration::seconds(step)
+        at + SignedDuration::from_secs(step)
     };
     let task = client
         .create_task(name("Reviewed task"), next_at())
@@ -2353,7 +2404,7 @@ async fn unrelated_writes_by_another_client_do_not_reject_commands() {
         .create_task(name("Destination task"), next_at())
         .await
         .unwrap();
-    async fn interfere(other: &mut RemoteApplication, at: DateTime<Utc>) {
+    async fn interfere(other: &mut RemoteApplication, at: Timestamp) {
         other.create_task(name("Unrelated task"), at).await.unwrap();
     }
 
@@ -2393,8 +2444,10 @@ async fn unrelated_writes_by_another_client_do_not_reject_commands() {
     ));
 
     interfere(&mut other, next_at()).await;
-    let replacement =
-        WorklogTimes::new(stopped.start() + Duration::milliseconds(500), stopped.end());
+    let replacement = WorklogTimes::new(
+        stopped.start() + SignedDuration::from_millis(500),
+        stopped.end(),
+    );
     let corrected = client
         .correct_worklog(stopped.id(), stopped.times(), replacement, next_at())
         .await
@@ -2439,10 +2492,10 @@ async fn unrelated_writes_by_another_client_do_not_reject_commands() {
 async fn stopping_a_timer_another_client_stopped_reports_already_idle() {
     let server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = client.create_task(name("Shared timer"), at).await.unwrap();
     let started = match client
-        .set_active_task(task.id(), at + Duration::seconds(1))
+        .set_active_task(task.id(), at + SignedDuration::from_secs(1))
         .await
         .unwrap()
     {
@@ -2451,12 +2504,12 @@ async fn stopping_a_timer_another_client_stopped_reports_already_idle() {
     };
     let mut other = connected(&server.endpoint()).await.unwrap();
     other
-        .clear_active_task(started.id(), at + Duration::seconds(2))
+        .clear_active_task(started.id(), at + SignedDuration::from_secs(2))
         .await
         .unwrap();
 
     let outcome = client
-        .clear_active_task(started.id(), at + Duration::seconds(3))
+        .clear_active_task(started.id(), at + SignedDuration::from_secs(3))
         .await
         .unwrap();
 
@@ -2470,13 +2523,17 @@ async fn stopping_a_timer_another_client_stopped_reports_already_idle() {
 async fn writes_refused_by_a_stopped_server_are_not_attempted() {
     let mut server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = client.create_task(name("Offline task"), at).await.unwrap();
     assert!(client.last_write_attempted());
     server.stop();
 
     let renamed = client
-        .rename_task(task.id(), name("Offline rename"), at + Duration::seconds(1))
+        .rename_task(
+            task.id(),
+            name("Offline rename"),
+            at + SignedDuration::from_secs(1),
+        )
         .await
         .unwrap_err();
     assert_eq!(
@@ -2485,7 +2542,7 @@ async fn writes_refused_by_a_stopped_server_are_not_attempted() {
     );
     assert!(!client.last_write_attempted());
     let started = client
-        .set_active_task(task.id(), at + Duration::seconds(2))
+        .set_active_task(task.id(), at + SignedDuration::from_secs(2))
         .await
         .unwrap_err();
     assert_eq!(
@@ -2605,7 +2662,7 @@ async fn command_receipts_reject_results_that_contradict_the_command() {
         Correct,
         Delete,
     }
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let source_id = tracker_domain::TaskId::generate();
     let target_id = tracker_domain::TaskId::generate();
     let worklog_id = WorklogId::generate();
@@ -2660,7 +2717,7 @@ async fn command_receipts_reject_results_that_contradict_the_command() {
                 id: worklog_id.to_string(),
                 task_id: source_id.to_string(),
                 start: at,
-                end: (!running).then_some(at + Duration::seconds(10)),
+                end: (!running).then_some(at + SignedDuration::from_secs(10)),
             };
             let original_for_receipt = original.clone();
             let source_for_receipt = source.clone();
@@ -2735,20 +2792,21 @@ async fn command_receipts_reject_results_that_contradict_the_command() {
                         "id" | "task_id" => json!(other_id),
                         "name" => json!("Contradictory name"),
                         "archived" => json!(!altered.as_bool().unwrap()),
-                        "created_at" => json!(at - Duration::seconds(1)),
-                        "updated_at" => json!(at + Duration::seconds(21)),
+                        "created_at" => wire(at - SignedDuration::from_secs(1)),
+                        "updated_at" => wire(at + SignedDuration::from_secs(21)),
                         "start" => {
-                            let old: DateTime<Utc> =
-                                serde_json::from_value(altered.clone()).unwrap();
-                            json!(old + Duration::seconds(1))
+                            let old = tracker_protocol::timestamp::parse(altered.as_str().unwrap())
+                                .unwrap();
+                            wire(old + SignedDuration::from_secs(1))
                         }
                         "end" => {
                             if altered.is_null() {
-                                json!(at + Duration::seconds(21))
+                                wire(at + SignedDuration::from_secs(21))
                             } else {
-                                let old: DateTime<Utc> =
-                                    serde_json::from_value(altered.clone()).unwrap();
-                                json!(old + Duration::seconds(1))
+                                let old =
+                                    tracker_protocol::timestamp::parse(altered.as_str().unwrap())
+                                        .unwrap();
+                                wire(old + SignedDuration::from_secs(1))
                             }
                         }
                         _ => unreachable!(),
@@ -2758,8 +2816,8 @@ async fn command_receipts_reject_results_that_contradict_the_command() {
             );
             let mut client = connected(&server.endpoint()).await.unwrap();
             let reads_before_command = requests.lock().unwrap().len();
-            let expected = WorklogTimes::new(at, Some(at + Duration::seconds(10)));
-            let write_at = at + Duration::seconds(20);
+            let expected = WorklogTimes::new(at, Some(at + SignedDuration::from_secs(10)));
+            let write_at = at + SignedDuration::from_secs(20);
             let error = match command {
                 Command::Create => client
                     .create_task(name("Created task"), write_at)
@@ -2792,8 +2850,8 @@ async fn command_receipts_reject_results_that_contradict_the_command() {
                         worklog_id,
                         expected,
                         WorklogTimes::new(
-                            at + Duration::seconds(1),
-                            Some(at + Duration::seconds(9)),
+                            at + SignedDuration::from_secs(1),
+                            Some(at + SignedDuration::from_secs(9)),
                         ),
                         write_at,
                     )
@@ -2831,7 +2889,7 @@ async fn raced_worklog_recovery_retains_the_last_coherent_view() {
     use tracker_protocol::{
         MutationDto, MutationResultDto, TaskDto, TrackingDto, WorklogChangeRequest, WorklogDto,
     };
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task_id = tracker_domain::TaskId::generate();
     let id = WorklogId::generate();
     let committed = Arc::new(AtomicBool::new(false));
@@ -2841,7 +2899,7 @@ async fn raced_worklog_recovery_retains_the_last_coherent_view() {
         id: id.to_string(),
         task_id: task_id.to_string(),
         start: at,
-        end: Some(at + Duration::seconds(10)),
+        end: Some(at + SignedDuration::from_secs(10)),
     };
     let for_patch = original.clone();
     let router = healthy_router()
@@ -2917,14 +2975,14 @@ async fn raced_worklog_recovery_retains_the_last_coherent_view() {
         .correct_worklog(
             id,
             WorklogTimes::new(at, original.end),
-            WorklogTimes::new(at + Duration::seconds(1), original.end),
-            at + Duration::seconds(20),
+            WorklogTimes::new(at + SignedDuration::from_secs(1), original.end),
+            at + SignedDuration::from_secs(20),
         )
         .await
         .unwrap();
     assert!(committed.load(Ordering::SeqCst));
     assert!(client.last_write_attempted());
-    assert_eq!(corrected.start(), at + Duration::seconds(1));
+    assert_eq!(corrected.start(), at + SignedDuration::from_secs(1));
     assert_eq!(client.last_failure(), Some(RemoteFailureKind::Conflict));
     assert_eq!(
         client.task(task_id).unwrap().name().as_str(),
@@ -2964,14 +3022,14 @@ async fn history_rejects_malformed_pages_after_a_valid_read() {
         atomic::{AtomicUsize, Ordering},
     };
     use tracker_protocol::{WorklogCursorDto, WorklogDto, WorklogPageDto};
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let requested = tracker_domain::TaskId::generate();
     let valid = WorklogPageDto {
         worklogs: vec![WorklogDto {
             id: WorklogId::generate().to_string(),
             task_id: requested.to_string(),
             start: at,
-            end: Some(at + Duration::seconds(10)),
+            end: Some(at + SignedDuration::from_secs(10)),
         }],
         next_cursor: None,
     };
@@ -2980,11 +3038,11 @@ async fn history_rejects_malformed_pages_after_a_valid_read() {
     let mut invalid_task = valid.clone();
     invalid_task.worklogs[0].task_id = "invalid task id".into();
     let mut backwards = valid.clone();
-    backwards.worklogs[0].end = Some(at - Duration::seconds(1));
+    backwards.worklogs[0].end = Some(at - SignedDuration::from_secs(1));
     let mut zero = valid.clone();
     zero.worklogs[0].end = Some(at);
     let mut collapsed = valid.clone();
-    collapsed.worklogs[0].end = Some(at + Duration::nanoseconds(999));
+    collapsed.worklogs[0].end = Some(at + SignedDuration::from_nanos(999));
     let mut wrong_scope = valid.clone();
     wrong_scope.worklogs[0].task_id = tracker_domain::TaskId::generate().to_string();
     let mut invalid_cursor = valid.clone();
@@ -3138,7 +3196,7 @@ async fn coherent_task_creation_recovers_the_original_id_after_failed_post_write
         .unwrap()
         .with_coherent_task_views();
     client.refresh_task_list().await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let created = client
         .create_task(name("Original creation"), at)
         .await
@@ -3229,7 +3287,7 @@ async fn definitively_rejected_creation_allows_a_new_task_identity() {
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
         .unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let error = client
         .create_task(name("Rejected task"), at)
         .await
@@ -3239,7 +3297,7 @@ async fn definitively_rejected_creation_allows_a_new_task_identity() {
         tracker_application::ApplicationFailureSource::Operation
     );
     let task = client
-        .create_task(name("New reviewed task"), at + Duration::seconds(1))
+        .create_task(name("New reviewed task"), at + SignedDuration::from_secs(1))
         .await
         .unwrap();
     assert_eq!(task.name().as_str(), "New reviewed task");
@@ -3254,14 +3312,14 @@ async fn definitively_rejected_creation_allows_a_new_task_identity() {
 #[tokio::test]
 async fn coherent_stop_of_a_replaced_timer_is_rejected_and_adopts_the_new_pair() {
     let server = TestServer::start();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut first = connected(&server.endpoint()).await.unwrap();
     let original_task = first
         .create_task(name("Original timer task"), at)
         .await
         .unwrap();
     let original_timer = match first
-        .set_active_task(original_task.id(), at + Duration::seconds(1))
+        .set_active_task(original_task.id(), at + SignedDuration::from_secs(1))
         .await
         .unwrap()
     {
@@ -3274,16 +3332,16 @@ async fn coherent_stop_of_a_replaced_timer_is_rejected_and_adopts_the_new_pair()
         .with_coherent_task_views();
     second.refresh_task_list().await.unwrap();
     let new_task = first
-        .create_task(name("New timer task"), at + Duration::seconds(2))
+        .create_task(name("New timer task"), at + SignedDuration::from_secs(2))
         .await
         .unwrap();
     first
-        .set_active_task(new_task.id(), at + Duration::seconds(3))
+        .set_active_task(new_task.id(), at + SignedDuration::from_secs(3))
         .await
         .unwrap();
 
     let error = second
-        .clear_active_task(original_timer.id(), at + Duration::seconds(4))
+        .clear_active_task(original_timer.id(), at + SignedDuration::from_secs(4))
         .await
         .unwrap_err();
     assert_eq!(
@@ -3310,12 +3368,12 @@ async fn coherent_stop_of_a_replaced_timer_is_rejected_and_adopts_the_new_pair()
 #[tokio::test]
 async fn coherent_rejected_tracking_command_initializes_a_pair_during_recovery() {
     let server = TestServer::start();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut first = connected(&server.endpoint()).await.unwrap();
     let running_task = first.create_task(name("Running task"), at).await.unwrap();
     let target = first.create_task(name("Target task"), at).await.unwrap();
     let running = match first
-        .set_active_task(running_task.id(), at + Duration::seconds(1))
+        .set_active_task(running_task.id(), at + SignedDuration::from_secs(1))
         .await
         .unwrap()
     {
@@ -3331,12 +3389,16 @@ async fn coherent_rejected_tracking_command_initializes_a_pair_during_recovery()
         assert!(client.tracking_observation().is_none());
         let error = if starting {
             client
-                .set_active_task_with_expected_active(target.id(), None, at + Duration::seconds(2))
+                .set_active_task_with_expected_active(
+                    target.id(),
+                    None,
+                    at + SignedDuration::from_secs(2),
+                )
                 .await
                 .map(|_| ())
         } else {
             client
-                .clear_active_task(WorklogId::generate(), at + Duration::seconds(2))
+                .clear_active_task(WorklogId::generate(), at + SignedDuration::from_secs(2))
                 .await
                 .map(|_| ())
         }
@@ -3361,7 +3423,7 @@ async fn coherent_rejected_tracking_command_initializes_a_pair_during_recovery()
         .with_coherent_task_views();
     assert!(matches!(
         initial
-            .set_active_task(target.id(), at + Duration::seconds(3))
+            .set_active_task(target.id(), at + SignedDuration::from_secs(3))
             .await
             .unwrap(),
         SetActiveTaskOutcome::Switched { .. }
@@ -3386,7 +3448,7 @@ async fn task_list_totals_refreshes_publish_together_and_keep_confirmed_resource
     let reads = Arc::new(AtomicUsize::new(0));
     let response_mode = mode.clone();
     let response_reads = reads.clone();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task_id = TaskId::generate();
     let server = StubServer::from_router(healthy_router().route(
         "/v1/state/daily-overview",
@@ -3415,17 +3477,17 @@ async fn task_list_totals_refreshes_publish_together_and_keep_confirmed_resource
                     }),
                     totals: ReportDto {
                         start: if mode == 6 {
-                            at - Duration::seconds(1)
+                            at - SignedDuration::from_secs(1)
                         } else {
                             at
                         },
                         end: if mode == 7 {
-                            at + Duration::hours(2)
+                            at + SignedDuration::from_hours(2)
                         } else {
-                            at + Duration::hours(1)
+                            at + SignedDuration::from_hours(1)
                         },
                         now: if mode == 1 {
-                            at + Duration::seconds(1)
+                            at + SignedDuration::from_secs(1)
                         } else {
                             at
                         },
@@ -3437,7 +3499,7 @@ async fn task_list_totals_refreshes_publish_together_and_keep_confirmed_resource
         }),
     ));
     let mut client = RemoteApplication::disconnected(&server.endpoint()).unwrap();
-    let end = at + Duration::hours(1);
+    let end = at + SignedDuration::from_hours(1);
     client
         .refresh_task_list_with_totals(at, end, at)
         .await
@@ -3453,7 +3515,7 @@ async fn task_list_totals_refreshes_publish_together_and_keep_confirmed_resource
         .as_ref()
         .expect("the daily overview publishes a report observation");
     assert_eq!(confirmed.start, at);
-    assert_eq!(confirmed.end, at + Duration::hours(1));
+    assert_eq!(confirmed.end, at + SignedDuration::from_hours(1));
     assert_eq!(confirmed.now, at);
     for invalid_mode in [1, 2, 3, 5, 6, 7] {
         mode.store(invalid_mode, Ordering::SeqCst);
@@ -3501,7 +3563,7 @@ async fn selected_empty_resources_are_loaded_independently() {
 async fn coherent_tracking_command_adopts_the_task_pair_after_a_tracking_only_read() {
     let server = TestServer::start();
     let mut first = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = first.create_task(name("Timer task"), at).await.unwrap();
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
@@ -3534,7 +3596,7 @@ async fn coherent_start_without_a_reviewed_timer_rejects_an_unavailable_pair_bef
         let writes = Arc::new(AtomicUsize::new(0));
         let catalog_reads = Arc::new(AtomicUsize::new(0));
         let target_reads = Arc::new(AtomicUsize::new(0));
-        let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+        let at = Timestamp::from_second(1_800_000_000).unwrap();
         let task = TaskDto {
             id: TaskId::generate().to_string(),
             name: "Timer task".into(),
@@ -3622,11 +3684,11 @@ async fn coherent_start_without_a_reviewed_timer_rejects_an_unavailable_pair_bef
 #[tokio::test]
 async fn coherent_tracking_only_stop_is_not_rejected_by_another_clients_correction() {
     let server = TestServer::start();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut other = connected(&server.endpoint()).await.unwrap();
     let task = other.create_task(name("Timer task"), at).await.unwrap();
     let started = match other
-        .set_active_task(task.id(), at + Duration::seconds(1))
+        .set_active_task(task.id(), at + SignedDuration::from_secs(1))
         .await
         .unwrap()
     {
@@ -3644,14 +3706,14 @@ async fn coherent_tracking_only_stop_is_not_rejected_by_another_clients_correcti
         .correct_worklog(
             started.id(),
             started.times(),
-            WorklogTimes::new(at + Duration::seconds(2), None),
-            at + Duration::seconds(3),
+            WorklogTimes::new(at + SignedDuration::from_secs(2), None),
+            at + SignedDuration::from_secs(3),
         )
         .await
         .unwrap();
 
     let outcome = client
-        .clear_active_task(started.id(), at + Duration::seconds(4))
+        .clear_active_task(started.id(), at + SignedDuration::from_secs(4))
         .await
         .unwrap();
 
@@ -3659,7 +3721,7 @@ async fn coherent_tracking_only_stop_is_not_rejected_by_another_clients_correcti
         panic!("expected the corrected timer to stop");
     };
     assert_eq!(worklog.start(), corrected.start());
-    assert_eq!(worklog.end(), Some(at + Duration::seconds(4)));
+    assert_eq!(worklog.end(), Some(at + SignedDuration::from_secs(4)));
     assert!(client.last_write_attempted());
     assert!(active_worklog(&client).is_none());
     assert!(client.task_observation().is_some());
@@ -3671,7 +3733,7 @@ async fn coherent_tracking_only_stop_is_not_rejected_by_another_clients_correcti
 #[tokio::test]
 async fn coherent_catalog_only_start_is_not_rejected_by_another_clients_rename() {
     let server = TestServer::start();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut other = connected(&server.endpoint()).await.unwrap();
     let task = other.create_task(name("Reviewed task"), at).await.unwrap();
     let mut client = RemoteApplication::connect(&server.endpoint())
@@ -3682,12 +3744,16 @@ async fn coherent_catalog_only_start_is_not_rejected_by_another_clients_rename()
     assert!(client.tracking_observation().is_none());
     assert_eq!(client.task(task.id()), Some(&task));
     let renamed = other
-        .rename_task(task.id(), name("Changed task"), at + Duration::seconds(1))
+        .rename_task(
+            task.id(),
+            name("Changed task"),
+            at + SignedDuration::from_secs(1),
+        )
         .await
         .unwrap();
 
     let outcome = client
-        .set_active_task_with_expected_active(task.id(), None, at + Duration::seconds(2))
+        .set_active_task_with_expected_active(task.id(), None, at + SignedDuration::from_secs(2))
         .await
         .unwrap();
 
@@ -3706,7 +3772,7 @@ async fn coherent_catalog_only_start_is_not_rejected_by_another_clients_rename()
 #[ignore = "manual loopback measurement; timings are not a CI assertion"]
 async fn measure_aggregate_reads_and_intervening_writes() {
     let server = TestServer::start();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut writer = connected(&server.endpoint()).await.unwrap();
     for index in 0..100 {
         writer
@@ -3720,9 +3786,15 @@ async fn measure_aggregate_reads_and_intervening_writes() {
     let mut interval = reqwest::Url::parse(&server.endpoint()).unwrap();
     interval
         .query_pairs_mut()
-        .append_pair("start", &at.to_rfc3339())
-        .append_pair("end", &(at + Duration::hours(1)).to_rfc3339())
-        .append_pair("now", &(at + Duration::minutes(5)).to_rfc3339());
+        .append_pair("start", &format_with_offset(at))
+        .append_pair(
+            "end",
+            &format_with_offset(at + SignedDuration::from_hours(1)),
+        )
+        .append_pair(
+            "now",
+            &format_with_offset(at + SignedDuration::from_mins(5)),
+        );
     let query = format!("?{}", interval.query().unwrap());
 
     for (label, routes) in [
@@ -3787,7 +3859,7 @@ async fn measure_aggregate_reads_and_intervening_writes() {
         .rename_task(
             task.id(),
             name("Renamed during refresh"),
-            at + Duration::seconds(1),
+            at + SignedDuration::from_secs(1),
         )
         .await
         .unwrap();
@@ -3819,7 +3891,7 @@ async fn measure_aggregate_reads_and_intervening_writes() {
 #[tokio::test]
 async fn aggregate_reads_remain_coherent_while_http_commands_switch_tracking() {
     let server = TestServer::start();
-    let at = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut writer = connected(&server.endpoint()).await.unwrap();
     let first = writer.create_task(name("First timer"), at).await.unwrap();
     let second = writer.create_task(name("Second timer"), at).await.unwrap();
@@ -3835,7 +3907,7 @@ async fn aggregate_reads_remain_coherent_while_http_commands_switch_tracking() {
                 second.id()
             };
             writer
-                .set_active_task(task, at + Duration::seconds(index))
+                .set_active_task(task, at + SignedDuration::from_secs(index))
                 .await
                 .unwrap();
         }
@@ -3848,8 +3920,8 @@ async fn aggregate_reads_remain_coherent_while_http_commands_switch_tracking() {
                 reader
                     .refresh_task_list_with_totals(
                         at,
-                        at + Duration::minutes(1),
-                        at + Duration::seconds(30),
+                        at + SignedDuration::from_mins(1),
+                        at + SignedDuration::from_secs(30),
                     )
                     .await
                     .unwrap();
@@ -3873,11 +3945,11 @@ async fn remote_split_moves_tracking_and_reports_stale_reviews() {
 
     let server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let meeting = client.create_task(name("Meeting"), at).await.unwrap();
     let review = client.create_task(name("Review"), at).await.unwrap();
     let SetActiveTaskOutcome::Started { worklog: active } = client
-        .set_active_task(meeting.id(), at + Duration::seconds(10))
+        .set_active_task(meeting.id(), at + SignedDuration::from_secs(10))
         .await
         .unwrap()
     else {
@@ -3885,7 +3957,7 @@ async fn remote_split_moves_tracking_and_reports_stale_reviews() {
     };
     let reviewed = active.clone();
     let later_id = WorklogId::generate();
-    let split_at = at + Duration::seconds(20);
+    let split_at = at + SignedDuration::from_secs(20);
 
     let (earlier, later) = client
         .split_worklog(
@@ -3896,7 +3968,7 @@ async fn remote_split_moves_tracking_and_reports_stale_reviews() {
                 half: WorklogSplitHalf::Later,
                 destination_task_id: review.id(),
             }),
-            at + Duration::seconds(30),
+            at + SignedDuration::from_secs(30),
         )
         .await
         .unwrap();
@@ -3921,10 +3993,10 @@ async fn remote_split_moves_tracking_and_reports_stale_reviews() {
     let error = client
         .split_worklog(
             &reviewed,
-            at + Duration::seconds(15),
+            at + SignedDuration::from_secs(15),
             WorklogId::generate(),
             None,
-            at + Duration::seconds(30),
+            at + SignedDuration::from_secs(30),
         )
         .await
         .unwrap_err();
@@ -3943,12 +4015,12 @@ async fn remote_split_rejects_invalid_times_before_sending() {
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
         .unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let reviewed = Worklog::new(
         WorklogId::generate(),
         tracker_domain::TaskId::generate(),
         at,
-        Some(at + Duration::seconds(10)),
+        Some(at + SignedDuration::from_secs(10)),
     )
     .unwrap();
 
@@ -3956,10 +4028,10 @@ async fn remote_split_rejects_invalid_times_before_sending() {
         client
             .split_worklog(
                 &reviewed,
-                at + Duration::seconds(10),
+                at + SignedDuration::from_secs(10),
                 WorklogId::generate(),
                 None,
-                at + Duration::seconds(20),
+                at + SignedDuration::from_secs(20),
             )
             .await,
         Err(tracker_application::ApplicationError::InvalidWorklogSplit(
@@ -3969,18 +4041,18 @@ async fn remote_split_rejects_invalid_times_before_sending() {
     let collapsed = Worklog::new(
         reviewed.id(),
         reviewed.task_id(),
-        DateTime::<Utc>::from_timestamp(1_800_000_000, 100).unwrap(),
-        Some(DateTime::<Utc>::from_timestamp(1_800_000_000, 900).unwrap()),
+        Timestamp::new(1_800_000_000, 100).unwrap(),
+        Some(Timestamp::new(1_800_000_000, 900).unwrap()),
     )
     .unwrap();
     assert_eq!(
         client
             .split_worklog(
                 &collapsed,
-                at + Duration::seconds(5),
+                at + SignedDuration::from_secs(5),
                 WorklogId::generate(),
                 None,
-                at + Duration::seconds(20),
+                at + SignedDuration::from_secs(20),
             )
             .await
             .unwrap_err()
@@ -3999,22 +4071,22 @@ async fn a_server_without_the_split_route_reports_that_it_needs_an_update() {
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
         .unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let reviewed = Worklog::new(
         WorklogId::generate(),
         tracker_domain::TaskId::generate(),
         at,
-        Some(at + Duration::seconds(10)),
+        Some(at + SignedDuration::from_secs(10)),
     )
     .unwrap();
 
     let error = client
         .split_worklog(
             &reviewed,
-            at + Duration::seconds(5),
+            at + SignedDuration::from_secs(5),
             WorklogId::generate(),
             None,
-            at + Duration::seconds(20),
+            at + SignedDuration::from_secs(20),
         )
         .await
         .unwrap_err();
@@ -4036,12 +4108,12 @@ async fn a_split_receipt_that_contradicts_the_command_is_a_protocol_failure() {
     use tracker_domain::Worklog;
     use tracker_protocol::{MutationDto, MutationResultDto, SplitWorklogRequest, WorklogDto};
 
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let reviewed = Worklog::new(
         WorklogId::generate(),
         tracker_domain::TaskId::generate(),
         at,
-        Some(at + Duration::seconds(10)),
+        Some(at + SignedDuration::from_secs(10)),
     )
     .unwrap();
     let echoed = reviewed.clone();
@@ -4071,10 +4143,10 @@ async fn a_split_receipt_that_contradicts_the_command_is_a_protocol_failure() {
     let error = client
         .split_worklog(
             &reviewed,
-            at + Duration::seconds(5),
+            at + SignedDuration::from_secs(5),
             WorklogId::generate(),
             None,
-            at + Duration::seconds(20),
+            at + SignedDuration::from_secs(20),
         )
         .await
         .unwrap_err();
@@ -4102,7 +4174,7 @@ async fn daily_notes_round_trip_and_a_stale_save_reports_the_changed_note() {
     let router =
         tracker_server::router_for_database(&directory.path().join("notes.sqlite3")).unwrap();
     let server = StubServer::from_router(router);
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut client = connected(&server.endpoint()).await.unwrap();
     let mut other = connected(&server.endpoint()).await.unwrap();
     let task = client.create_task(name("Review"), at).await.unwrap();
@@ -4162,7 +4234,7 @@ async fn a_server_without_daily_notes_asks_for_an_update() {
         .await
         .unwrap();
     let update = "The tracker server doesn't support this command. Update the server.";
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
 
     let read = client
         .daily_notes(note_date("2026-12-02"))
@@ -4225,27 +4297,27 @@ async fn the_worklog_range_round_trips_with_archived_tasks_and_the_running_workl
     let router =
         tracker_server::router_for_database(&directory.path().join("range.sqlite3")).unwrap();
     let server = StubServer::from_router(router);
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut client = connected(&server.endpoint()).await.unwrap();
     let old = client.create_task(name("Old"), at).await.unwrap();
     let current = client.create_task(name("Current"), at).await.unwrap();
     client
-        .set_active_task(old.id(), at + Duration::seconds(10))
+        .set_active_task(old.id(), at + SignedDuration::from_secs(10))
         .await
         .unwrap();
     client
-        .set_active_task(current.id(), at + Duration::seconds(20))
+        .set_active_task(current.id(), at + SignedDuration::from_secs(20))
         .await
         .unwrap();
     let archived = client
-        .archive_task(old.id(), at + Duration::seconds(30))
+        .archive_task(old.id(), at + SignedDuration::from_secs(30))
         .await
         .unwrap();
 
     let rows = client
         .worklogs_in_range(
-            at + Duration::nanoseconds(15_000_000_500),
-            at + Duration::seconds(60),
+            at + SignedDuration::from_nanos(15_000_000_500),
+            at + SignedDuration::from_secs(60),
         )
         .await
         .unwrap();
@@ -4254,12 +4326,18 @@ async fn the_worklog_range_round_trips_with_archived_tasks_and_the_running_workl
     assert_eq!(rows[0].task, archived);
     assert_eq!(
         rows[0].worklog.times(),
-        WorklogTimes::new(at + Duration::seconds(10), Some(at + Duration::seconds(20)))
+        WorklogTimes::new(
+            at + SignedDuration::from_secs(10),
+            Some(at + SignedDuration::from_secs(20))
+        )
     );
     assert_eq!(rows[1].task.id(), current.id());
     assert!(rows[1].worklog.is_active());
     let from_the_switch = client
-        .worklogs_in_range(at + Duration::seconds(20), at + Duration::seconds(25))
+        .worklogs_in_range(
+            at + SignedDuration::from_secs(20),
+            at + SignedDuration::from_secs(25),
+        )
         .await
         .unwrap();
     assert_eq!(from_the_switch.len(), 1);
@@ -4272,10 +4350,10 @@ async fn a_server_without_the_worklog_range_reports_that_it_needs_an_update() {
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
         .unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
 
     let error = client
-        .worklogs_in_range(at, at + Duration::seconds(60))
+        .worklogs_in_range(at, at + SignedDuration::from_secs(60))
         .await
         .unwrap_err();
 
@@ -4289,11 +4367,11 @@ async fn a_server_without_the_worklog_range_reports_that_it_needs_an_update() {
 async fn an_unreachable_server_fails_the_worklog_range_as_unavailable() {
     use tracker_application::ApplicationFailureSource;
 
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut client = RemoteApplication::disconnected("http://127.0.0.1:1/").unwrap();
 
     let error = client
-        .worklogs_in_range(at, at + Duration::seconds(60))
+        .worklogs_in_range(at, at + SignedDuration::from_secs(60))
         .await
         .unwrap_err();
 
@@ -4311,7 +4389,7 @@ async fn a_worklog_range_for_other_bounds_is_a_protocol_failure() {
     let server = StubServer::from_router(healthy_router().route(
         "/v1/state/worklog-range",
         get(|| async {
-            let at = DateTime::<Utc>::from_timestamp(1, 0).unwrap();
+            let at = Timestamp::from_second(1).unwrap();
             Json(WorklogRangeDto {
                 from: at,
                 to: at,
@@ -4323,10 +4401,10 @@ async fn a_worklog_range_for_other_bounds_is_a_protocol_failure() {
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
         .unwrap();
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
 
     let error = client
-        .worklogs_in_range(at, at + Duration::seconds(60))
+        .worklogs_in_range(at, at + SignedDuration::from_secs(60))
         .await
         .unwrap_err();
 
@@ -4345,7 +4423,7 @@ async fn a_worklog_range_read_after_an_outage_clears_the_failure_and_the_totals_
     };
     use tracker_protocol::WorklogRangeDto;
 
-    let at = DateTime::<Utc>::from_timestamp(1_800_000_000, 0).unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
     let range_reads = Arc::new(AtomicUsize::new(0));
     let totals_reads = Arc::new(AtomicUsize::new(0));
     let (range_counter, totals_counter) = (range_reads.clone(), totals_reads.clone());
@@ -4361,7 +4439,7 @@ async fn a_worklog_range_read_after_an_outage_clears_the_failure_and_the_totals_
                         }
                         Json(WorklogRangeDto {
                             from: at,
-                            to: at + Duration::seconds(60),
+                            to: at + SignedDuration::from_secs(60),
                             tasks: vec![],
                             worklogs: vec![],
                         })
@@ -4382,19 +4460,23 @@ async fn a_worklog_range_read_after_an_outage_clears_the_failure_and_the_totals_
         .unwrap();
 
     client
-        .worklogs_in_range(at, at + Duration::seconds(60))
+        .worklogs_in_range(at, at + SignedDuration::from_secs(60))
         .await
         .unwrap_err();
     assert_eq!(client.last_failure(), Some(RemoteFailureKind::Unavailable));
     let rows = client
-        .worklogs_in_range(at, at + Duration::seconds(60))
+        .worklogs_in_range(at, at + SignedDuration::from_secs(60))
         .await
         .unwrap();
 
     assert!(rows.is_empty());
     assert_eq!(client.last_failure(), None);
     let _ = client
-        .refresh_task_list_with_totals(at, at + Duration::hours(24), at)
+        .refresh_task_list_with_totals(at, at + SignedDuration::from_hours(24), at)
         .await;
     assert_eq!(totals_reads.load(Ordering::SeqCst), 1);
+}
+
+fn wire(at: jiff::Timestamp) -> serde_json::Value {
+    serde_json::Value::String(tracker_protocol::timestamp::format(at))
 }

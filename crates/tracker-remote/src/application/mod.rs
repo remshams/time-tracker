@@ -18,8 +18,8 @@ use std::{
 
 use crate::{RemoteError, transport::Transport};
 #[cfg(test)]
-use chrono::TimeDelta;
-use chrono::{DateTime, Utc};
+use jiff::SignedDuration;
+use jiff::Timestamp;
 use reqwest::{Method, StatusCode};
 use tracker_application::timestamps::canonical_timestamp as canonical;
 use tracker_application::{
@@ -81,7 +81,7 @@ impl From<InactiveTaskPreview> for InactiveTaskPreviewDto {
 
 impl InactiveTaskPreview {
     /// Returns the preview cutoff retained for later confirmation.
-    pub fn as_of(&self) -> DateTime<Utc> {
+    pub fn as_of(&self) -> Timestamp {
         self.dto.as_of
     }
 

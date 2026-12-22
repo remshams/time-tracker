@@ -1,21 +1,17 @@
 use super::{
-    ApplicationError, DailyOverviewDto, DateTime, Instant, RemoteError, RemoteSession, ReportDto,
-    Utc, canonical, map_application_error, report_cooldown_active, validate_report,
+    ApplicationError, DailyOverviewDto, Instant, RemoteError, RemoteSession, ReportDto, Timestamp,
+    canonical, map_application_error, report_cooldown_active, validate_report,
 };
 
 struct ReportRequest {
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-    now: DateTime<Utc>,
+    start: Timestamp,
+    end: Timestamp,
+    now: Timestamp,
 }
 
 impl ReportRequest {
     /// Rejects empty microsecond ranges before consulting connection or availability state.
-    fn new(
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
-    ) -> Result<Self, ApplicationError> {
+    fn new(start: Timestamp, end: Timestamp, now: Timestamp) -> Result<Self, ApplicationError> {
         let (start, end, now) = (canonical(start), canonical(end), canonical(now));
         if end <= start {
             return Err(ApplicationError::InvalidReportRange);
@@ -38,9 +34,18 @@ impl ReportRequest {
         session.ensure_version().await?;
         let mut url = session.url(path);
         url.query_pairs_mut()
-            .append_pair("start", &self.start.to_rfc3339())
-            .append_pair("end", &self.end.to_rfc3339())
-            .append_pair("now", &self.now.to_rfc3339());
+            .append_pair(
+                "start",
+                &tracker_protocol::timestamp::format_with_offset(self.start),
+            )
+            .append_pair(
+                "end",
+                &tracker_protocol::timestamp::format_with_offset(self.end),
+            )
+            .append_pair(
+                "now",
+                &tracker_protocol::timestamp::format_with_offset(self.now),
+            );
         let dto = session.get(url).await?;
         let report = report(&dto);
         validate_report(report)
@@ -65,9 +70,9 @@ impl ReportsClient {
     pub(super) async fn fetch_daily_overview(
         &mut self,
         session: &mut RemoteSession,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<DailyOverviewDto, RemoteError> {
         let request = ReportRequest::new(start, end, now)
             .map_err(|_| RemoteError::Protocol("invalid report range".into()))?;
@@ -84,9 +89,9 @@ impl ReportsClient {
     pub(super) async fn task_totals(
         &mut self,
         session: &mut RemoteSession,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ReportDto, ApplicationError> {
         let request = ReportRequest::new(start, end, now)?;
         let dto = request
