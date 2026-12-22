@@ -133,30 +133,22 @@ impl<'a> Reader<'a> {
             b'T' | b't' | b' ' => {}
             _ => return Err(TimestampError::Invalid),
         }
-        let hour = self.two_digits()?;
-        self.literal(b':')?;
-        let minute = self.two_digits()?;
-        self.literal(b':')?;
-        let second = self.two_digits()?;
+        let (hour, minute, second) = self.clock()?;
         let nanos = self.fraction()?;
         let offset = self.offset()?;
         if !self.rest.is_empty() {
             return Err(TimestampError::TooLong);
         }
-        // A leap second is the next minute's first second, as chrono stored it.
-        let leap = second == 60;
-        let time = Time::new(hour, minute, if leap { 59 } else { second }, nanos)
-            .map_err(|_| TimestampError::OutOfRange)?;
-        let instant = Offset::from_seconds(offset)
-            .and_then(|offset| offset.to_timestamp(DateTime::from_parts(date, time)))
-            .map_err(|_| TimestampError::OutOfRange)?;
-        if leap {
-            instant
-                .checked_add(jiff::SignedDuration::from_secs(1))
-                .map_err(|_| TimestampError::OutOfRange)
-        } else {
-            Ok(instant)
-        }
+        instant(date, hour, minute, second, nanos, offset)
+    }
+
+    /// Hour, minute and second, such as `22:13:20`.
+    fn clock(&mut self) -> Result<(i8, i8, i8), TimestampError> {
+        let hour = self.two_digits()?;
+        self.literal(b':')?;
+        let minute = self.two_digits()?;
+        self.literal(b':')?;
+        Ok((hour, minute, self.two_digits()?))
     }
 
     /// The date up to the separator before the time.
@@ -245,22 +237,50 @@ impl<'a> Reader<'a> {
             _ => return Err(TimestampError::Invalid),
         };
         let hours = self.two_digits()?;
-        let colon = self.rest.starts_with(':');
-        if colon {
-            self.rest = &self.rest[1..];
-        } else if self.strictness == Strictness::Strict {
-            return Err(if self.rest.is_empty() {
-                TimestampError::TooShort
-            } else {
-                TimestampError::Invalid
-            });
-        }
+        self.offset_colon()?;
         let minutes = self.two_digits()?;
         if hours > 23 || minutes > 59 {
             return Err(TimestampError::OutOfRange);
         }
         Ok(sign * (i32::from(hours) * 3600 + i32::from(minutes) * 60))
     }
+
+    /// The colon between offset hours and minutes, which only strict
+    /// reading requires.
+    fn offset_colon(&mut self) -> Result<(), TimestampError> {
+        if let Some(rest) = self.rest.strip_prefix(':') {
+            self.rest = rest;
+            Ok(())
+        } else if self.strictness == Strictness::Relaxed {
+            Ok(())
+        } else if self.rest.is_empty() {
+            Err(TimestampError::TooShort)
+        } else {
+            Err(TimestampError::Invalid)
+        }
+    }
+}
+
+/// The instant of a date and time read at `offset` seconds east of UTC. A
+/// leap second is the next minute's first second, as chrono stored it.
+fn instant(
+    date: Date,
+    hour: i8,
+    minute: i8,
+    second: i8,
+    nanos: i32,
+    offset: i32,
+) -> Result<Timestamp, TimestampError> {
+    let leap = second == 60;
+    let time = Time::new(hour, minute, if leap { 59 } else { second }, nanos)
+        .map_err(|_| TimestampError::OutOfRange)?;
+    let instant = Offset::from_seconds(offset)
+        .and_then(|offset| offset.to_timestamp(DateTime::from_parts(date, time)))
+        .map_err(|_| TimestampError::OutOfRange)?;
+    let leap_second = jiff::SignedDuration::from_secs(i64::from(leap));
+    instant
+        .checked_add(leap_second)
+        .map_err(|_| TimestampError::OutOfRange)
 }
 
 /// Serde for a timestamp field in its wire text.
