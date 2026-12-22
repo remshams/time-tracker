@@ -91,7 +91,9 @@ fn terminate_and_reap(child: &mut Child) {
     let _ = child.wait();
 }
 
-#[cfg(all(test, unix))]
+// Two attributes, because cargo-mutants doesn't recognize `all(test, unix)` as test code and would mutate it.
+#[cfg(test)]
+#[cfg(unix)]
 mod tests {
     use super::*;
     use std::fs;
