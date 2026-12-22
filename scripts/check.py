@@ -51,7 +51,7 @@ OMARCHY_FILES = {"Cargo.lock", "Cargo.toml", ".cargo/config.toml", SETUP_RUST, "
 RUNNER_FILES = {"scripts/check.py", "scripts/ci-native-scope.py", "scripts/install-swift-linux.py"}
 INSTALL_HINTS = {
     "arbitre": "mise use -g arbitre@3.1.0",
-    "cargo-crap": "cargo +stable install --locked --version 0.4.3 cargo-crap",
+    "cargo-crap": "cargo +stable install --locked --version 0.11.0 cargo-crap",
     "cargo-llvm-cov": "cargo +stable install --locked --version 0.9.4 cargo-llvm-cov",
     "gcovr": "pip install gcovr==8.9",
     "swift": "on Linux python3 scripts/install-swift-linux.py, on macOS Xcode 27",
