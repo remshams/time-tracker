@@ -72,8 +72,9 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   none of its own and counts for its task's project. Names are unique ignoring
   case, also among archived projects, and projects are archived, never deleted.
   An archived project keeps its tasks but takes no new ones. Moving a task
-  moves all its time. The core can create a task in a project and move it,
-  but no client can assign or show projects yet. Owner:
+  moves all its time. The core and `tt-server` can create and rename projects,
+  create a task in a project and move it, but no client can assign or show
+  projects yet. Owner:
   [project model](../../crates/tracker-domain/src/project.rs)
   ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)).
 - **Daily note**: what was worked on for one task on one local calendar date,
@@ -270,7 +271,9 @@ such as `Features/WorklogCorrection` in both targets.
   ([ADR 0017](adr/0017-separate-http-resources-from-client-refreshes.md),
   [ADR 0031](adr/0031-remove-server-revisions-from-writes-and-reads.md)).
 - [tracker-server](../../crates/tracker-server/src/lib.rs): HTTP routes,
-  serialized operations, request-ID receipt replay and coherent aggregate reads
+  serialized operations, request-ID receipt replay and coherent aggregate reads.
+  `POST /v1/projects` creates a project and `PATCH /v1/projects/{id}` renames
+  it; there is no separate project read
   ([ADR 0019](adr/0019-read-coherent-workflow-state.md),
   [ADR 0027](adr/0027-check-reviewed-task-names-on-the-server.md)).
 - [tracker-remote](../../crates/tracker-remote/src/application/mod.rs):
@@ -279,10 +282,12 @@ such as `Features/WorklogCorrection` in both targets.
   ([ADR 0018](adr/0018-compose-resource-state-in-client-workflows.md)). A write
   that gets a 404 without an error body reports that the server needs an update,
   and so do the daily notes and worklog range reads. Splits are validated
-  locally before they are sent.
+  locally before they are sent. It keeps the projects from the last task
+  list, daily overview or worklog range read and reloads them after each write,
+  as it does for tasks.
 - [tracker-client](../../crates/tracker-client/src/lib.rs): the `TrackerBackend`
-  enum, which dispatches task, tracking, history, worklog range, report,
-  archive and daily note operations to the local application or
+  enum, which dispatches task, project, tracking, history, worklog range,
+  report, archive and daily note operations to the local application or
   `RemoteApplication`. `TrackerBackend::day_overview` reads the worklog range
   and builds the day overview from it, so every client can use it.
 - [tracker-tui](../../apps/tui/src/app.rs): the `tt` client. One event loop
@@ -646,7 +651,7 @@ local and remote mode.
 
 | Mechanism | Stored in | Protects against |
 | --- | --- | --- |
-| Reviewed values | The request | A write based on an outdated worklog, active timer, task name or daily note |
+| Reviewed values | The request | A write based on an outdated worklog, active timer, task name, task project, project name or daily note |
 | Request ID | Server memory, at most 1,024 successful receipts | A resent command running twice while its receipt is cached |
 | Per-task history counter | `history_order_revision` on each task | Continuing a task's history after a worklog start changed or a worklog moved |
 | Global history counter | One `global_worklog_revision` row | Continuing the all-worklogs history after any worklog write |
@@ -655,8 +660,10 @@ local and remote mode.
 split and deletion also compare the original task. A mismatch returns HTTP 409
 `worklog_changed`. Start and switch compare the expected active worklog; stop
 rejects a replacement timer and succeeds when no timer remains. Rename and archive
-compare `expected_name` when the request carries it. A changed timer or name
-returns HTTP 409 `conflict`. A daily note save compares `expected_text`, where
+compare `expected_name` when the request carries it. Moving a task to a
+project compares `expected_project_id`, where an absent value expects no
+project, and a project rename compares `expected_name`. A changed timer, name
+or project returns HTTP 409 `conflict`. A daily note save compares `expected_text`, where
 an absent value expects no note; a mismatch returns HTTP 409
 `daily_note_changed`
 ([ADR 0047](adr/0047-keep-a-daily-note-per-task-and-local-date.md)). Writes to unrelated tasks or worklogs never reject a
@@ -672,9 +679,9 @@ reviewed values still match. This is bounded replay protection, not exactly-once
 execution ([ADR 0031](adr/0031-remove-server-revisions-from-writes-and-reads.md)).
 
 **Coherent reads.** `GET /v1/tasks` and `/v1/state/daily-overview` read
-tasks, tracking and totals in one SQLite transaction under the operation lock.
-`/v1/state/worklog-range` reads the worklogs of a range with their tasks in
-one query.
+tasks, tracking, every project and totals in one SQLite transaction under the
+operation lock. `/v1/state/worklog-range` reads the worklogs of a range with
+their tasks in one query and every project in the same transaction.
 Separate task, tracking, history and report reads stay independent.
 
 **History counters.** SQLite triggers update the counters inside the worklog
