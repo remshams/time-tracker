@@ -234,7 +234,7 @@ such as `Features/WorklogCorrection` in both targets.
   inputs.
   [`calendar`](../../crates/tracker-domain/src/calendar.rs) owns the date text
   and finds time zones by their exact IANA name in the compiled-in tz rules
-  ([ADR 0060](adr/0060-use-jiff-for-time-and-keep-chronos-text.md)).
+  ([ADR 0061](adr/0061-use-jiff-for-time-and-keep-chronos-text.md)).
 - [tracker-application](../../crates/tracker-application/src/service/mod.rs):
   synchronous use cases through one
   [`TrackerRepository`](../../crates/tracker-application/src/repository.rs)
@@ -265,7 +265,7 @@ such as `Features/WorklogCorrection` in both targets.
   [`timestamp`](../../crates/tracker-protocol/src/timestamp.rs) owns the RFC 3339
   timestamp text: the wire format, `format_microseconds` for the bridge and
   `parse_strict` for CLI options
-  ([ADR 0060](adr/0060-use-jiff-for-time-and-keep-chronos-text.md)).
+  ([ADR 0061](adr/0061-use-jiff-for-time-and-keep-chronos-text.md)).
   No HTTP client, server or database
   ([ADR 0017](adr/0017-separate-http-resources-from-client-refreshes.md),
   [ADR 0031](adr/0031-remove-server-revisions-from-writes-and-reads.md)).
