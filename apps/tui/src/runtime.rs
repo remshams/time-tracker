@@ -541,9 +541,7 @@ mod tests {
         accepted: bool,
     ) -> (AppState, Backend, Vec<String>) {
         let (endpoint, worker) = tracking_completion_server(refresh, stopping, accepted);
-        let mut application = RemoteApplication::disconnected(&endpoint)
-            .unwrap()
-            .with_coherent_task_views();
+        let mut application = RemoteApplication::disconnected(&endpoint).unwrap();
         application.refresh_task_list().await.unwrap();
         let mut state = AppState::load_task_list(
             application.tasks(TaskOrdering::default()),
@@ -563,11 +561,7 @@ mod tests {
         // The write follows the initial load without reading tracking or the task first.
         assert_eq!(
             paths[..3],
-            [
-                "GET /v1/health",
-                "GET /v1/state/task-list",
-                "PUT /v1/tracking"
-            ]
+            ["GET /v1/health", "GET /v1/tasks", "PUT /v1/tracking"]
         );
         let ResultKind::Request(completed) = result else {
             panic!("tracking completion")
@@ -891,7 +885,7 @@ mod tests {
 
         assert!(state.catalog().task(cached.id()).is_none());
         assert!(state.tracking().active_worklog().is_none());
-        assert_eq!(paths, vec!["/v1/health", "/v1/state/task-list"]);
+        assert_eq!(paths, vec!["/v1/health", "/v1/tasks"]);
     }
 
     #[test]
