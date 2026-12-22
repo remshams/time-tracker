@@ -231,6 +231,45 @@ mod tests {
         );
     }
 
+    /// The apps send timestamps with milliseconds or with nanoseconds; the
+    /// bridge answers with six fraction digits and four-digit years, with a
+    /// sign before year 0.
+    #[test]
+    fn timestamps_and_dates_keep_their_text() {
+        let mut body = request(json!([{
+            "id": ID,
+            "start": "2026-11-10T08:00:00.123Z",
+            "end": "2026-11-10T09:00:00.000123456+00:00",
+        }]));
+        body["timeZone"] = json!("UTC");
+        let segment = &call(&body)["data"]["days"][0]["segments"][0];
+        assert_eq!(segment["start"], json!("2026-11-10T08:00:00.123000Z"));
+        assert_eq!(segment["end"], json!("2026-11-10T09:00:00.000123Z"));
+
+        let mut body = request(json!([{
+            "id": ID, "start": "-0001-06-01T08:00:00Z", "end": "-0001-06-01T09:00:00Z"
+        }]));
+        body["timeZone"] = json!("UTC");
+        let day = &call(&body)["data"]["days"][0];
+        assert_eq!(day["date"], json!("-0001-06-01"));
+        assert_eq!(
+            day["segments"][0]["key"],
+            json!(format!("{ID}@-0001-06-01"))
+        );
+        assert_eq!(
+            day["segments"][0]["start"],
+            json!("-0001-06-01T08:00:00.000000Z")
+        );
+    }
+
+    /// IANA names match exactly, so a name in other letter case is unknown.
+    #[test]
+    fn time_zone_names_match_their_letter_case() {
+        let mut body = request(json!([]));
+        body["timeZone"] = json!("europe/berlin");
+        assert_eq!(call(&body)["error"], json!("Invalid time zone"));
+    }
+
     #[test]
     fn has_older_hides_the_oldest_total() {
         let mut body = request(json!([{
