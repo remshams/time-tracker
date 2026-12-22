@@ -10,7 +10,7 @@ use super::worklog_range::decode_worklog_range;
 use super::{
     ApplicationError, ApplicationFailureCategory, ArchiveInactiveTasksRequest,
     ClearActiveTaskOutcome, CreateTaskRequest, DeleteWorklogRequest, GlobalWorklogCursor,
-    GlobalWorklogPage, InactiveTaskPreview, InactivityPeriod, MoveCandidate, Recovery, RemoteError,
+    GlobalWorklogPage, InactiveTaskPreview, InactivityPeriod, MoveCandidate, RemoteError,
     RemoteFailureKind, RemoteSession, ReportDto, ReportsClient, SetActiveTaskOutcome,
     SetTrackingRequest, SplitWorklogRequest, Task, TaskChangeRequest, TaskId, TaskListItem,
     TaskListStateDto, TaskName, TaskOrdering, TaskResourceDto, TasksClient, Timestamp,
@@ -28,7 +28,6 @@ pub struct RemoteApplication {
     worklogs: WorklogsClient,
     reports: ReportsClient,
     pending_create: Option<CreateTaskRequest>,
-    coherent_task_views: bool,
 }
 
 impl RemoteApplication {
@@ -40,14 +39,7 @@ impl RemoteApplication {
             worklogs: WorklogsClient,
             reports: ReportsClient::default(),
             pending_create: None,
-            coherent_task_views: false,
         })
-    }
-
-    /// Reads tasks and tracking together for command baselines and recovery.
-    pub fn with_coherent_task_views(mut self) -> Self {
-        self.coherent_task_views = true;
-        self
     }
 
     /// Checks compatibility without loading tasks or tracking.
@@ -64,7 +56,7 @@ impl RemoteApplication {
     /// Adopts the task catalog and tracking from one coherent server read.
     pub async fn refresh_task_list(&mut self) -> Result<(), RemoteError> {
         self.session.ensure_version().await?;
-        let dto: TaskListStateDto = self.session.read("v1/state/task-list").await?;
+        let dto: TaskListStateDto = self.session.read("v1/tasks").await?;
         let (items, state) =
             decode_task_list_state(dto).map_err(|error| self.session.record_error(error))?;
         self.adopt_task_list(items, state);
@@ -113,30 +105,14 @@ impl RemoteApplication {
         }
     }
 
-    async fn refresh_task_command_view(&mut self) -> Result<(), RemoteError> {
-        if self.coherent_task_views {
-            self.refresh_task_list().await
-        } else {
-            self.refresh_tasks().await
-        }
-    }
-
-    async fn recover(&mut self, recovery: Recovery) -> Result<(), RemoteError> {
-        match recovery {
-            Recovery::Tasks => self.refresh_task_command_view().await,
-            Recovery::Tracking => self.refresh_task_list().await,
-        }
-    }
-
     async fn finish_mutation<T>(
         &mut self,
         result: Result<T, ApplicationError>,
-        recovery: Recovery,
     ) -> Result<T, ApplicationError> {
         if !self.session.last_write_attempted() {
             return result;
         }
-        let recovered = self.recover(recovery).await;
+        let recovered = self.refresh_task_list().await;
         match (result, recovered) {
             (Ok(value), Ok(())) => {
                 self.session.confirmed();
@@ -150,10 +126,6 @@ impl RemoteApplication {
             }
         }
     }
-    pub async fn refresh_tasks(&mut self) -> Result<(), RemoteError> {
-        self.tasks.refresh_tasks(&mut self.session).await
-    }
-
     pub fn tasks(&self, ordering: TaskOrdering) -> Vec<TaskListItem> {
         self.tasks.tasks(ordering)
     }
@@ -188,7 +160,7 @@ impl RemoteApplication {
         &mut self,
         preview: &InactiveTaskPreview,
     ) -> Result<Vec<Task>, ApplicationError> {
-        self.refresh_task_command_view()
+        self.refresh_task_list()
             .await
             .map_err(|error| map_application_error(&error, None))?;
         self.tasks
@@ -266,7 +238,7 @@ impl RemoteApplication {
         self.session.begin_command();
         let pending_create = self.pending_create.clone();
         if let Some(pending) = &pending_create {
-            self.refresh_task_command_view()
+            self.refresh_task_list()
                 .await
                 .map_err(|error| map_application_error(&error, None))?;
             if pending.name != name.as_str() {
@@ -304,7 +276,7 @@ impl RemoteApplication {
         self.pending_create = Some(body.clone());
         let result = self.tasks.create_task(&mut self.session, id, &body).await;
         let receipt_confirmed = result.is_ok();
-        let result = self.finish_mutation(result, Recovery::Tasks).await;
+        let result = self.finish_mutation(result).await;
         if !self.session.last_write_attempted() {
             self.pending_create = pending_create;
         } else if !result
@@ -385,7 +357,7 @@ impl RemoteApplication {
         body: TaskChangeRequest,
     ) -> Result<Task, ApplicationError> {
         let result = self.tasks.task_mutation(&mut self.session, id, &body).await;
-        self.finish_mutation(result, Recovery::Tasks).await
+        self.finish_mutation(result).await
     }
 
     /// Archives the tasks that match the preview's period when the command runs.
@@ -404,7 +376,7 @@ impl RemoteApplication {
             .tasks
             .archive_inactive_tasks(&mut self.session, &body)
             .await;
-        self.finish_mutation(result, Recovery::Tasks).await
+        self.finish_mutation(result).await
     }
 
     /// Keeps the name the user reviewed even when background reads update the cache.
@@ -437,12 +409,9 @@ impl RemoteApplication {
 
     /// Reads tracking once so a command without a reviewed timer names the one it replaces.
     async fn establish_tracking_baseline(&mut self) -> Result<(), ApplicationError> {
-        let refreshed = if self.coherent_task_views {
-            self.refresh_task_list().await
-        } else {
-            self.refresh_tracking().await
-        };
-        refreshed.map_err(|error| map_application_error(&error, None))
+        self.refresh_task_list()
+            .await
+            .map_err(|error| map_application_error(&error, None))
     }
 
     pub async fn set_active_task(
@@ -482,7 +451,7 @@ impl RemoteApplication {
             .tracking
             .set_active_task(&mut self.session, task_id, new_id, expected_active, &body)
             .await;
-        self.finish_mutation(result, Recovery::Tracking).await
+        self.finish_mutation(result).await
     }
 
     pub async fn clear_active_task(
@@ -502,7 +471,7 @@ impl RemoteApplication {
             .tracking
             .clear_active_task(&mut self.session, expected_active, &body)
             .await;
-        self.finish_mutation(result, Recovery::Tracking).await
+        self.finish_mutation(result).await
     }
 
     pub async fn move_worklog(
@@ -524,7 +493,7 @@ impl RemoteApplication {
             .worklogs
             .move_worklog(&mut self.session, id, expected, destination_task_id, &body)
             .await;
-        self.finish_mutation(result, Recovery::Tracking).await
+        self.finish_mutation(result).await
     }
 
     /// Splits the reviewed worklog at `at` and optionally moves one half.
@@ -563,7 +532,7 @@ impl RemoteApplication {
             .worklogs
             .split_worklog(&mut self.session, &expected, &body)
             .await;
-        self.finish_mutation(result, Recovery::Tracking).await
+        self.finish_mutation(result).await
     }
 
     /// Every note stored for the day, ordered by task ID.
@@ -668,7 +637,7 @@ impl RemoteApplication {
             .worklogs
             .correct_worklog(&mut self.session, id, replacement, &body)
             .await;
-        self.finish_mutation(result, Recovery::Tracking).await
+        self.finish_mutation(result).await
     }
 
     pub async fn delete_completed_worklog(
@@ -691,6 +660,6 @@ impl RemoteApplication {
             .worklogs
             .delete_completed_worklog(&mut self.session, id, expected_task_id, expected, &body)
             .await;
-        self.finish_mutation(result, Recovery::Tracking).await
+        self.finish_mutation(result).await
     }
 }

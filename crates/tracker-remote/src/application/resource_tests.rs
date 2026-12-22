@@ -1,3 +1,4 @@
+use super::decoding::decode_tasks;
 use super::*;
 fn at() -> Timestamp {
     Timestamp::from_second(1_800_000_000).unwrap()
@@ -17,30 +18,22 @@ fn task_catalog_rejects_duplicates_and_invalid_tasks() {
     let item = task(TaskId::generate());
     let other = task(TaskId::generate());
     assert_eq!(
-        decode_tasks(TasksDto {
-            tasks: vec![item.clone(), other.clone()],
-        })
-        .unwrap()
-        .len(),
+        decode_tasks(vec![item.clone(), other.clone()])
+            .unwrap()
+            .len(),
         2
     );
-    assert!(decode_tasks(TasksDto { tasks: vec![] }).unwrap().is_empty());
+    assert!(decode_tasks(vec![]).unwrap().is_empty());
     for dto in [
-        TasksDto {
-            tasks: vec![item.clone(), item.clone()],
-        },
-        TasksDto {
-            tasks: vec![TaskDto {
-                id: "invalid".into(),
-                ..item.clone()
-            }],
-        },
-        TasksDto {
-            tasks: vec![TaskDto {
-                name: "Bad\u{1b}name".into(),
-                ..item
-            }],
-        },
+        vec![item.clone(), item.clone()],
+        vec![TaskDto {
+            id: "invalid".into(),
+            ..item.clone()
+        }],
+        vec![TaskDto {
+            name: "Bad\u{1b}name".into(),
+            ..item
+        }],
     ] {
         assert!(decode_tasks(dto).is_err());
     }

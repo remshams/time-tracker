@@ -4,8 +4,8 @@ use super::{
     ApplicationError, ArchiveInactiveTasksRequest, CreateTaskRequest, HashMap, InactiveTaskPreview,
     InactiveTaskPreviewDto, InactivityPeriod, Method, MoveCandidate, MutationResultDto,
     RemoteError, RemoteFailureKind, RemoteSession, Task, TaskChangeRequest, TaskId, TaskListItem,
-    TaskOrdering, TaskResourceDto, TasksDto, Timestamp, canonical, decode_task_item, decode_tasks,
-    map_application_error, protocol_failure, task_result,
+    TaskOrdering, TaskResourceDto, Timestamp, canonical, decode_task_item, map_application_error,
+    protocol_failure, task_result,
 };
 
 /// Task protocol operations and confirmed task observations.
@@ -16,25 +16,6 @@ pub(super) struct TasksClient {
 }
 
 impl TasksClient {
-    pub(super) async fn refresh_tasks(
-        &mut self,
-        session: &mut RemoteSession,
-    ) -> Result<(), RemoteError> {
-        session.ensure_version().await?;
-        let items = self.fetch_task_catalog(session).await?;
-        self.adopt_catalog(items);
-        session.confirmed();
-        Ok(())
-    }
-
-    async fn fetch_task_catalog(
-        &mut self,
-        session: &mut RemoteSession,
-    ) -> Result<Vec<TaskListItem>, RemoteError> {
-        let dto: TasksDto = session.read("v1/tasks").await?;
-        decode_tasks(dto).map_err(|error| session.record_error(error))
-    }
-
     pub(super) fn tasks(&self, ordering: TaskOrdering) -> Vec<TaskListItem> {
         let mut items = self.task_items().to_vec();
         ordering.sort_items(&mut items);
