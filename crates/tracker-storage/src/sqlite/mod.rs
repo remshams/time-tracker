@@ -83,10 +83,6 @@ impl TrackerRepository for SqliteRepository {
         tasks::task_item_by_id_on(&self.conn, id).map_err(Into::into)
     }
 
-    fn load_task_catalog(&self) -> Result<Vec<TaskListItem>, RepositoryError> {
-        self.list_task_items().map_err(Into::into)
-    }
-
     fn create_task(&self, task: Task) -> Result<(), RepositoryError> {
         SqliteRepository::create_task(self, task).map_err(Into::into)
     }
