@@ -34,9 +34,16 @@ fn notes_are_stored_per_task_and_day_and_read_back_in_task_order() {
     repository.create_task(first.clone()).unwrap();
     let wednesday = day("2026-12-02");
 
-    let saved = repository
-        .compare_and_set_daily_note(second.id(), wednesday, None, Some(&text("Planned")), at(10))
-        .unwrap();
+    // Through the trait, as the application saves notes.
+    let saved = TrackerRepository::compare_and_set_daily_note(
+        &repository,
+        second.id(),
+        wednesday,
+        None,
+        Some(&text("Planned")),
+        at(10),
+    )
+    .unwrap();
     repository
         .compare_and_set_daily_note(
             first.id(),
