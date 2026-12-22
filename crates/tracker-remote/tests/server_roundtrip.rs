@@ -477,7 +477,7 @@ async fn prewrite_compatibility_failure_does_not_retry_or_recover_resources() {
         Arc,
         atomic::{AtomicUsize, Ordering},
     };
-    use tracker_protocol::{InactiveTaskPreviewDto, TasksDto};
+    use tracker_protocol::{InactiveTaskPreviewDto, TaskListStateDto};
 
     for unavailable in [false, true] {
         let health_reads = Arc::new(AtomicUsize::new(0));
@@ -506,7 +506,12 @@ async fn prewrite_compatibility_failure_does_not_retry_or_recover_resources() {
                     "/v1/tasks",
                     get(move || {
                         resource_counter.fetch_add(1, Ordering::SeqCst);
-                        async { Json(TasksDto { tasks: vec![] }) }
+                        async {
+                            Json(TaskListStateDto {
+                                tasks: vec![],
+                                active_worklog: None,
+                            })
+                        }
                     }),
                 ),
         );
@@ -1330,7 +1335,7 @@ async fn aggregate_refresh_uses_one_read_and_preserves_confirmed_state_on_missin
     let reads = Arc::new(AtomicUsize::new(0));
     let count = reads.clone();
     let server = StubServer::from_router(healthy_router().route(
-        "/v1/state/task-list",
+        "/v1/tasks",
         get(move || {
             let i = count.fetch_add(1, Ordering::SeqCst);
             async move {
@@ -1374,7 +1379,7 @@ async fn aggregate_refresh_uses_one_read_and_preserves_confirmed_state_on_missin
 
 #[tokio::test]
 async fn coherent_refresh_rejects_missing_or_archived_active_tasks_without_adopting_resources() {
-    use tracker_protocol::{TaskDto, TasksDto, TrackingDto, WorklogDto};
+    use tracker_protocol::{TaskDto, TaskListStateDto, TrackingDto, WorklogDto};
     let at = Timestamp::from_second(1_800_000_000).unwrap();
     let active_task_id = tracker_domain::TaskId::generate();
     for archived in [false, true] {
@@ -1395,7 +1400,10 @@ async fn coherent_refresh_rejects_missing_or_archived_active_tasks_without_adopt
                 ..unrelated
             });
         }
-        let catalog = TasksDto { tasks };
+        let catalog = TaskListStateDto {
+            tasks,
+            active_worklog: None,
+        };
         let tracking = TrackingDto {
             active_worklog: Some(WorklogDto {
                 id: WorklogId::generate().to_string(),
@@ -1405,7 +1413,7 @@ async fn coherent_refresh_rejects_missing_or_archived_active_tasks_without_adopt
             }),
         };
         let router = healthy_router().route(
-            "/v1/state/task-list",
+            "/v1/tasks",
             get(move || {
                 let state = TaskListStateDto {
                     tasks: catalog.tasks.clone(),
@@ -1502,7 +1510,9 @@ async fn a_preview_candidate_missing_from_the_task_list_is_a_protocol_failure() 
 #[tokio::test]
 async fn replayed_receipt_returns_original_result_without_overwriting_a_newer_read() {
     use std::sync::{Arc, Mutex};
-    use tracker_protocol::{CreateTaskRequest, MutationDto, MutationResultDto, TaskDto, TasksDto};
+    use tracker_protocol::{
+        CreateTaskRequest, MutationDto, MutationResultDto, TaskDto, TaskListStateDto,
+    };
     let current = Arc::new(Mutex::new(Vec::<TaskDto>::new()));
     let for_get = current.clone();
     let for_post = current.clone();
@@ -1511,8 +1521,9 @@ async fn replayed_receipt_returns_original_result_without_overwriting_a_newer_re
         get(move || {
             let current = for_get.clone();
             async move {
-                Json(TasksDto {
+                Json(TaskListStateDto {
                     tasks: current.lock().unwrap().clone(),
+                    active_worklog: None,
                 })
             }
         })
@@ -1562,7 +1573,7 @@ async fn possibly_committed_creation_rereads_tasks_and_recovers_the_original_ide
         Arc, Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     };
-    use tracker_protocol::{CreateTaskRequest, TaskDto, TasksDto};
+    use tracker_protocol::{CreateTaskRequest, TaskDto, TaskListStateDto};
     let current = Arc::new(Mutex::new(Vec::<TaskDto>::new()));
     let for_get = current.clone();
     let for_post = current.clone();
@@ -1579,8 +1590,9 @@ async fn possibly_committed_creation_rereads_tasks_and_recovers_the_original_ide
                 if fail_get.swap(false, Ordering::SeqCst) {
                     return StatusCode::SERVICE_UNAVAILABLE.into_response();
                 }
-                Json(TasksDto {
+                Json(TaskListStateDto {
                     tasks: current.lock().unwrap().clone(),
+                    active_worklog: None,
                 })
                 .into_response()
             }
@@ -1837,7 +1849,9 @@ async fn uncertain_uncommitted_creation_resends_the_same_request() {
         atomic::{AtomicBool, AtomicUsize, Ordering},
     };
     use tokio::sync::Notify;
-    use tracker_protocol::{CreateTaskRequest, MutationDto, MutationResultDto, TaskDto, TasksDto};
+    use tracker_protocol::{
+        CreateTaskRequest, MutationDto, MutationResultDto, TaskDto, TaskListStateDto,
+    };
     let bodies = Arc::new(Mutex::new(Vec::<CreateTaskRequest>::new()));
     let received = bodies.clone();
     let current = Arc::new(Mutex::new(Vec::<TaskDto>::new()));
@@ -1863,8 +1877,9 @@ async fn uncertain_uncommitted_creation_resends_the_same_request() {
                     read_started.notify_one();
                     release_read.notified().await;
                 }
-                Json(TasksDto {
+                Json(TaskListStateDto {
                     tasks: current.lock().unwrap().clone(),
+                    active_worklog: None,
                 })
             }
         })
@@ -1952,7 +1967,9 @@ async fn an_uncertain_creation_keeps_its_identity_after_a_refused_resend() {
         net::{TcpListener, TcpStream},
         time::{Duration as Timeout, Instant},
     };
-    use tracker_protocol::{CreateTaskRequest, MutationDto, MutationResultDto, TaskDto, TasksDto};
+    use tracker_protocol::{
+        CreateTaskRequest, MutationDto, MutationResultDto, TaskDto, TaskListStateDto,
+    };
 
     fn receive(listener: &TcpListener, expected: &str) -> (TcpStream, Vec<u8>) {
         let deadline = Instant::now() + Timeout::from_secs(5);
@@ -2010,7 +2027,11 @@ async fn an_uncertain_creation_keeps_its_identity_after_a_refused_resend() {
     let listener = listener.into_std().unwrap();
     let (restart_tx, restart_rx) = mpsc::channel::<TcpListener>();
     let server = thread::spawn(move || {
-        let empty_catalog = serde_json::to_vec(&TasksDto { tasks: vec![] }).unwrap();
+        let empty_catalog = serde_json::to_vec(&TaskListStateDto {
+            tasks: vec![],
+            active_worklog: None,
+        })
+        .unwrap();
         let (stream, _) = receive(&listener, "GET /v1/health");
         respond(
             stream,
@@ -2054,7 +2075,11 @@ async fn an_uncertain_creation_keeps_its_identity_after_a_refused_resend() {
         let (stream, _) = receive(&listener, "GET /v1/tasks");
         respond(
             stream,
-            &serde_json::to_vec(&TasksDto { tasks: vec![task] }).unwrap(),
+            &serde_json::to_vec(&TaskListStateDto {
+                tasks: vec![task],
+                active_worklog: None,
+            })
+            .unwrap(),
         );
         (original, resent)
     });
@@ -2165,14 +2190,14 @@ async fn archive_confirmation_preserves_the_name_reviewed_before_polling() {
         )
         .await
         .unwrap();
-    second.refresh_tasks().await.unwrap();
+    second.refresh_task_list().await.unwrap();
     let error = second
         .archive_task_with_expected_name(task.id(), task.name(), at + SignedDuration::from_secs(2))
         .await
         .unwrap_err();
     assert_eq!(error.failure().message(), "Task changed in another client");
     assert!(second.last_write_attempted());
-    first.refresh_tasks().await.unwrap();
+    first.refresh_task_list().await.unwrap();
     assert!(!first.task(task.id()).unwrap().is_archived());
     second
         .archive_task_with_expected_name(
@@ -2182,7 +2207,7 @@ async fn archive_confirmation_preserves_the_name_reviewed_before_polling() {
         )
         .await
         .unwrap();
-    first.refresh_tasks().await.unwrap();
+    first.refresh_task_list().await.unwrap();
     assert!(first.task(task.id()).unwrap().is_archived());
 }
 
@@ -2225,7 +2250,7 @@ async fn individual_task_reads_keep_the_catalog_data_separate() {
         )
         .await
         .unwrap();
-    second.refresh_tasks().await.unwrap();
+    second.refresh_task_list().await.unwrap();
     assert_eq!(
         second.task(task.id()).unwrap().name().as_str(),
         "Newest catalog"
@@ -2568,7 +2593,7 @@ fn command_receipt_server(
 ) {
     use axum::extract::Path;
     use std::sync::{Arc, Mutex};
-    use tracker_protocol::{TaskResourceDto, TasksDto, TrackingDto};
+    use tracker_protocol::{TaskListStateDto, TaskResourceDto, TrackingDto};
     let result = Arc::new(result);
     let write = move |Json(body): Json<serde_json::Value>| {
         let result = result.clone();
@@ -2585,24 +2610,17 @@ fn command_receipt_server(
         }
     };
     let individual_tasks = tasks.clone();
-    let aggregate_tasks = tasks.clone();
+    let aggregate_tasks = tasks;
     let aggregate_active = active.clone();
     let router = healthy_router()
         .route(
-            "/v1/state/task-list",
+            "/v1/tasks",
             get(move || {
                 let dto = TaskListStateDto {
                     tasks: aggregate_tasks.clone(),
                     active_worklog: aggregate_active.clone(),
                 };
                 async move { Json(dto) }
-            }),
-        )
-        .route(
-            "/v1/tasks",
-            get(move || {
-                let tasks = tasks.clone();
-                async move { Json(TasksDto { tasks }) }
             })
             .post(write.clone()),
         )
@@ -2904,7 +2922,7 @@ async fn raced_worklog_recovery_retains_the_last_coherent_view() {
     let for_patch = original.clone();
     let router = healthy_router()
         .route(
-            "/v1/state/task-list",
+            "/v1/tasks",
             get(move || {
                 let committed = tasks_committed.clone();
                 async move {
@@ -3113,19 +3131,18 @@ async fn coherent_task_creation_recovers_the_original_id_after_failed_post_write
         atomic::{AtomicBool, AtomicUsize, Ordering},
     };
     use tracker_protocol::{
-        CreateTaskRequest, MutationDto, MutationResultDto, TaskDto, TasksDto, TrackingDto,
+        CreateTaskRequest, MutationDto, MutationResultDto, TaskDto, TaskListStateDto, TrackingDto,
     };
     let current = Arc::new(Mutex::new(Vec::<TaskDto>::new()));
     let coherent = Arc::new(AtomicBool::new(true));
     let writes = Arc::new(AtomicUsize::new(0));
-    let tasks_current = current.clone();
     let command_current = current.clone();
     let command_coherent = coherent.clone();
     let command_writes = writes.clone();
     let server = StubServer::from_router(
         healthy_router()
             .route(
-                "/v1/state/task-list",
+                "/v1/tasks",
                 get({
                     let current = current.clone();
                     let coherent = coherent.clone();
@@ -3145,17 +3162,6 @@ async fn coherent_task_creation_recovers_the_original_id_after_failed_post_write
                                 }),
                             )
                         }
-                    }
-                }),
-            )
-            .route(
-                "/v1/tasks",
-                get(move || {
-                    let current = tasks_current.clone();
-                    async move {
-                        Json(TasksDto {
-                            tasks: current.lock().unwrap().clone(),
-                        })
                     }
                 })
                 .post(move |Json(body): Json<CreateTaskRequest>| {
@@ -3193,8 +3199,7 @@ async fn coherent_task_creation_recovers_the_original_id_after_failed_post_write
     );
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
-        .unwrap()
-        .with_coherent_task_views();
+        .unwrap();
     client.refresh_task_list().await.unwrap();
     let at = Timestamp::from_second(1_800_000_000).unwrap();
     let created = client
@@ -3228,7 +3233,8 @@ async fn definitively_rejected_creation_allows_a_new_task_identity() {
     use axum::{http::StatusCode, response::IntoResponse};
     use std::sync::{Arc, Mutex};
     use tracker_protocol::{
-        CreateTaskRequest, ErrorCode, ErrorDto, MutationDto, MutationResultDto, TaskDto, TasksDto,
+        CreateTaskRequest, ErrorCode, ErrorDto, MutationDto, MutationResultDto, TaskDto,
+        TaskListStateDto,
     };
     let commands = Arc::new(Mutex::new(Vec::<CreateTaskRequest>::new()));
     let current = Arc::new(Mutex::new(Vec::<TaskDto>::new()));
@@ -3241,8 +3247,9 @@ async fn definitively_rejected_creation_allows_a_new_task_identity() {
             get(move || {
                 let current = for_get.clone();
                 async move {
-                    Json(TasksDto {
+                    Json(TaskListStateDto {
                         tasks: current.lock().unwrap().clone(),
+                        active_worklog: None,
                     })
                 }
             })
@@ -3328,8 +3335,7 @@ async fn coherent_stop_of_a_replaced_timer_is_rejected_and_adopts_the_new_pair()
     };
     let mut second = RemoteApplication::connect(&server.endpoint())
         .await
-        .unwrap()
-        .with_coherent_task_views();
+        .unwrap();
     second.refresh_task_list().await.unwrap();
     let new_task = first
         .create_task(name("New timer task"), at + SignedDuration::from_secs(2))
@@ -3383,8 +3389,7 @@ async fn coherent_rejected_tracking_command_initializes_a_pair_during_recovery()
     for starting in [false, true] {
         let mut client = RemoteApplication::connect(&server.endpoint())
             .await
-            .unwrap()
-            .with_coherent_task_views();
+            .unwrap();
         assert!(client.task_observation().is_none());
         assert!(client.tracking_observation().is_none());
         let error = if starting {
@@ -3419,8 +3424,7 @@ async fn coherent_rejected_tracking_command_initializes_a_pair_during_recovery()
     }
     let mut initial = RemoteApplication::connect(&server.endpoint())
         .await
-        .unwrap()
-        .with_coherent_task_views();
+        .unwrap();
     assert!(matches!(
         initial
             .set_active_task(target.id(), at + SignedDuration::from_secs(3))
@@ -3551,7 +3555,7 @@ async fn selected_empty_resources_are_loaded_independently() {
     assert!(client.tracking_observation().is_some());
     assert!(active_worklog(&client).is_none());
     let tracking = client.tracking_observation().cloned();
-    client.refresh_tasks().await.unwrap();
+    client.refresh_task_list().await.unwrap();
     assert!(client.task_observation().unwrap().is_empty());
     assert_eq!(client.tracking_observation(), tracking.as_ref());
     client.refresh_task_list().await.unwrap();
@@ -3567,8 +3571,7 @@ async fn coherent_tracking_command_adopts_the_task_pair_after_a_tracking_only_re
     let task = first.create_task(name("Timer task"), at).await.unwrap();
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
-        .unwrap()
-        .with_coherent_task_views();
+        .unwrap();
     client.refresh_tracking().await.unwrap();
     assert!(client.task_observation().is_none());
     let started = client
@@ -3609,7 +3612,7 @@ async fn coherent_start_without_a_reviewed_timer_rejects_an_unavailable_pair_bef
         let catalog_task = task.clone();
         let router = healthy_router()
             .route(
-                "/v1/state/task-list",
+                "/v1/tasks",
                 get({
                     let reads = catalog_reads.clone();
                     move || {
@@ -3666,8 +3669,7 @@ async fn coherent_start_without_a_reviewed_timer_rejects_an_unavailable_pair_bef
         let server = StubServer::from_router(router);
         let mut client = RemoteApplication::connect(&server.endpoint())
             .await
-            .unwrap()
-            .with_coherent_task_views();
+            .unwrap();
 
         client.set_active_task(target, at).await.unwrap_err();
 
@@ -3697,8 +3699,7 @@ async fn coherent_tracking_only_stop_is_not_rejected_by_another_clients_correcti
     };
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
-        .unwrap()
-        .with_coherent_task_views();
+        .unwrap();
     client.refresh_tracking().await.unwrap();
     assert!(client.task_observation().is_none());
     assert_eq!(active_worklog(&client), Some(started.clone()));
@@ -3731,17 +3732,15 @@ async fn coherent_tracking_only_stop_is_not_rejected_by_another_clients_correcti
 
 /// Another client's rename of the target task does not reject a start.
 #[tokio::test]
-async fn coherent_catalog_only_start_is_not_rejected_by_another_clients_rename() {
+async fn a_start_is_not_rejected_by_another_clients_rename() {
     let server = TestServer::start();
     let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut other = connected(&server.endpoint()).await.unwrap();
     let task = other.create_task(name("Reviewed task"), at).await.unwrap();
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
-        .unwrap()
-        .with_coherent_task_views();
-    client.refresh_tasks().await.unwrap();
-    assert!(client.tracking_observation().is_none());
+        .unwrap();
+    client.refresh_task_list().await.unwrap();
     assert_eq!(client.task(task.id()), Some(&task));
     let renamed = other
         .rename_task(
@@ -3798,16 +3797,11 @@ async fn measure_aggregate_reads_and_intervening_writes() {
     let query = format!("?{}", interval.query().unwrap());
 
     for (label, routes) in [
+        ("task list", vec!["v1/tasks".to_owned()]),
         (
-            "split task list",
-            vec!["v1/tasks".to_owned(), "v1/tracking".to_owned()],
-        ),
-        ("aggregate task list", vec!["v1/state/task-list".to_owned()]),
-        (
-            "split daily overview",
+            "task list and totals",
             vec![
                 "v1/tasks".to_owned(),
-                "v1/tracking".to_owned(),
                 format!("v1/reports/task-totals{query}"),
             ],
         ),
@@ -3847,7 +3841,7 @@ async fn measure_aggregate_reads_and_intervening_writes() {
             durations[47].as_secs_f64() * 1000.0
         );
     }
-    let tasks: tracker_protocol::TasksDto = http
+    let tasks: tracker_protocol::TaskListStateDto = http
         .get(format!("{}v1/tasks", server.endpoint()))
         .send()
         .await
@@ -3884,7 +3878,7 @@ async fn measure_aggregate_reads_and_intervening_writes() {
         "Renamed during refresh"
     );
     println!(
-        "An intervening rename left the split catalog stale; the next aggregate returned the renamed task with tracking."
+        "An intervening rename left the separate task read stale; the next task list returned the renamed task with tracking."
     );
 }
 

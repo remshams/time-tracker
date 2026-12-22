@@ -35,7 +35,7 @@ use tracker_protocol::{
     ArchiveInactiveTasksRequest, CreateTaskRequest, DailyOverviewDto, DeleteWorklogRequest,
     ErrorCode, ErrorDto, HealthDto, InactiveTaskPreviewDto, MutationDto, MutationResultDto,
     ReportDto, SetTrackingRequest, SplitWorklogRequest, TaskChangeRequest, TaskDto,
-    TaskListStateDto, TaskResourceDto, TasksDto, TrackingDto, WorklogChangeRequest, WorklogDto,
+    TaskListStateDto, TaskResourceDto, TrackingDto, WorklogChangeRequest, WorklogDto,
     WorklogPageDto, WorklogSplitMoveDto, WriteGuard,
 };
 
@@ -105,12 +105,6 @@ use tasks::TasksClient;
 use tracking::TrackingClient;
 use worklogs::WorklogsClient;
 
-#[derive(Clone, Copy)]
-enum Recovery {
-    Tasks,
-    Tracking,
-}
-
 struct HistoryRead {
     worklogs: Vec<Worklog>,
     next_cursor: Option<GlobalWorklogCursor>,
@@ -118,8 +112,8 @@ struct HistoryRead {
 
 use decoding::{
     clear_tracking_result, decode_active, decode_history, decode_task_item, decode_task_list_state,
-    decode_tasks, set_tracking_result, task_result, validate_inactive_preview, validate_report,
-    worklog_result, worklog_split_result,
+    set_tracking_result, task_result, validate_inactive_preview, validate_report, worklog_result,
+    worklog_split_result,
 };
 use error::{classify_error, map_application_error, map_write_error, protocol_failure};
 

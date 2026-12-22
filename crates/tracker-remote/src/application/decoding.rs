@@ -2,8 +2,8 @@ use super::{
     ActiveWorklog, ApplicationError, ClearActiveTaskOutcome, GlobalWorklogCursor, HashSet,
     HistoryRead, InactiveTaskPreviewDto, InactivityPeriod, MutationResultDto, RemoteError,
     ReportDto, SetActiveTaskOutcome, Task, TaskDto, TaskId, TaskListItem, TaskListStateDto,
-    TaskName, TasksDto, Tracker, TrackingState, Worklog, WorklogDto, WorklogId, WorklogPageDto,
-    canonical, protocol_failure,
+    TaskName, Tracker, TrackingState, Worklog, WorklogDto, WorklogId, WorklogPageDto, canonical,
+    protocol_failure,
 };
 use tracker_protocol::{WorklogCursorError, parse_worklog_cursor};
 
@@ -71,9 +71,9 @@ fn validate_active_task(
     Ok(())
 }
 
-pub(super) fn decode_tasks(dto: TasksDto) -> Result<Vec<TaskListItem>, RemoteError> {
+pub(super) fn decode_tasks(tasks: Vec<TaskDto>) -> Result<Vec<TaskListItem>, RemoteError> {
     let mut ids = HashSet::new();
-    dto.tasks
+    tasks
         .into_iter()
         .map(|dto| {
             let item = decode_task_item(dto)?;
@@ -314,7 +314,7 @@ pub(super) fn clear_tracking_result(
 pub(super) fn decode_task_list_state(
     dto: TaskListStateDto,
 ) -> Result<(Vec<TaskListItem>, TrackingState), RemoteError> {
-    let items = decode_tasks(TasksDto { tasks: dto.tasks })?;
+    let items = decode_tasks(dto.tasks)?;
     let (active, state) = decode_active(dto.active_worklog)?;
     validate_active_task(&items, active.as_ref())?;
     Ok((items, state))
