@@ -12,8 +12,14 @@
 //! offset, and a fraction of any length, of which the first nine digits
 //! count. A leap second, `:60`, is the first instant of the next minute, as
 //! chrono stored it. chrono also skipped whitespace before each number and
-//! accepted one-digit time fields and a `UTC` suffix. No client writes
-//! those, so this reader refuses them.
+//! after the offset, and accepted one-digit time fields, a `UTC` suffix and
+//! a doubled colon in the offset, such as `+01::00`. No client writes those,
+//! so this reader refuses them.
+//!
+//! For text it refuses, the reason can differ from chrono's, so the error in
+//! a serde message, such as a server's 400 body or a client's decode error,
+//! may name another kind. Text this reader accepts reads as the same
+//! instant as chrono read it.
 
 use std::fmt;
 
@@ -152,11 +158,13 @@ impl<'a> Reader<'a> {
     /// The date up to the separator before the time.
     fn date(&mut self) -> Result<Date, TimestampError> {
         let Some(end) = self.rest.find(['T', 't', ' ']) else {
-            return Err(if self.rest.is_empty() || parse_date(self.rest).is_some() {
-                TimestampError::TooShort
-            } else {
-                TimestampError::Invalid
-            });
+            return Err(
+                if self.rest.is_empty() || date_without_spaces(self.rest).is_some() {
+                    TimestampError::TooShort
+                } else {
+                    TimestampError::Invalid
+                },
+            );
         };
         let (text, rest) = self.rest.split_at(end);
         self.rest = rest;
@@ -168,7 +176,7 @@ impl<'a> Reader<'a> {
         if self.strictness == Strictness::Strict && !strict_shape {
             return Err(TimestampError::Invalid);
         }
-        parse_date(text).ok_or(if strict_shape {
+        date_without_spaces(text).ok_or(if strict_shape {
             TimestampError::OutOfRange
         } else {
             TimestampError::Invalid
@@ -260,6 +268,16 @@ impl<'a> Reader<'a> {
         } else {
             Err(TimestampError::Invalid)
         }
+    }
+}
+
+/// The date of a timestamp. Unlike the date options of the CLI and the TUI,
+/// it allows no whitespace.
+fn date_without_spaces(text: &str) -> Option<Date> {
+    if text.contains(char::is_whitespace) {
+        None
+    } else {
+        parse_date(text)
     }
 }
 
@@ -463,6 +481,22 @@ mod tests {
         }
     }
 
+    /// chrono skipped whitespace before each date number; this reader
+    /// refuses it, though the CLI and TUI date options still allow it.
+    #[test]
+    fn whitespace_in_the_date_is_refused() {
+        for text in [
+            "2026-\t03-04T00:00:00Z",
+            "2026-\u{a0}03-04T00:00:00Z",
+            "2026- 03-04T00:00:00Z",
+            "\t2026-03-04T00:00:00Z",
+            "2026-03-\u{a0}04",
+        ] {
+            assert_eq!(parse(text), Err(TimestampError::Invalid), "{text:?}");
+            assert_eq!(parse_strict(text), Err(TimestampError::Invalid), "{text:?}");
+        }
+    }
+
     #[test]
     fn unreadable_text_names_what_is_wrong() {
         for (text, error) in [
@@ -483,6 +517,8 @@ mod tests {
             ("2023-11-14T22:13:20UTC", TimestampError::Invalid),
             ("2023-11-14T22:13:20 Z", TimestampError::Invalid),
             ("2023-11-14T22:13:20+0a:00", TimestampError::Invalid),
+            ("2023-11-14T22:13:20+01::00", TimestampError::Invalid),
+            ("2023-11-14T22:13:20Z ", TimestampError::TooLong),
             ("2023-11-14T22:13:20Z[UTC]", TimestampError::TooLong),
             ("2023-11-14T22:13:20Zz", TimestampError::TooLong),
             ("2023-11-31T22:13:20Z", TimestampError::OutOfRange),
