@@ -412,8 +412,8 @@ mod tests {
     }
 
     /// Custom dates read like chrono's `%Y-%m-%d`: a month or day may have
-    /// one digit, a short year counts from year 0, and a year before year 0
-    /// has a sign.
+    /// one digit, a short year counts from year 0, a year before year 0 has
+    /// a sign, and whitespace may stand before a number but not after it.
     #[test]
     fn custom_dates_accept_short_fields_and_signed_years() {
         let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
@@ -421,6 +421,7 @@ mod tests {
             ("2026-3-1", "2026-03-2", "2026-03-01", "2026-03-02"),
             ("26-03-01", "026-03-01", "0026-03-01", "0026-03-01"),
             ("-0001-03-01", "+2026-03-01", "-0001-03-01", "2026-03-01"),
+            (" 2026-03-01", "2026- 3-\t2", "2026-03-01", "2026-03-02"),
         ] {
             state.mode = ReportMode::Custom {
                 from: from.into(),
@@ -435,6 +436,7 @@ mod tests {
             "02026-03-01",
             "2026-003-01",
             "2026-03-01 ",
+            "2026 -03-01",
             "2026/03/01",
             "",
         ] {
