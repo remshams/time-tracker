@@ -10,9 +10,9 @@ Proposed
 
 ## Context
 
-The Rust crates used chrono for instants and dates and chrono-tz for IANA time zones. chrono has a history of slow releases and soundness issues: `localtime_r` read the environment without synchronization (RUSTSEC-2020-0159), and its API leaves time zone rules to a second crate. chrono-tz compiles a fixed tz database into the binary, so zone rules only change with a crate update. Both crates also need care at daylight saving transitions: `LocalResult` reports a gap or a fold, and each caller picks an answer.
+The Rust crates used chrono for instants and dates and chrono-tz for IANA time zones. chrono has a history of slow releases and soundness issues: `localtime_r` read the environment without synchronization (RUSTSEC-2020-0159), and its API leaves time zone rules to a second crate. chrono-tz compiles a tz database into the binary, so zone rules only change with a crate update and are the same on every machine. Both crates also need care at daylight saving transitions: `LocalResult` reports a gap or a fold, and each caller picks an answer.
 
-jiff has one type for an instant, `Timestamp`, civil types for local dates and times, and time zones in the same crate. It reads the system tz database, falls back to a bundled copy where none exists, and reports gaps and folds as `AmbiguousOffset`. One crate replaces two.
+jiff has one type for an instant, `Timestamp`, civil types for local dates and times, and time zones in the same crate. It can bundle the tz database through the jiff-tzdb crate, and reports gaps and folds as `AmbiguousOffset`. One crate replaces two. By default jiff reads `/usr/share/zoneinfo` at runtime on Linux and macOS and bundles its copy only on Windows and wasm.
 
 jiff's text and range differ from chrono's:
 
@@ -25,7 +25,8 @@ Servers and clients of different versions read each other's timestamps, the brid
 
 ## Decision
 
-- Use jiff 1.1.1 with its default features for all instants, dates and time zones. Remove chrono and chrono-tz.
+- Use jiff 1.1.1 for all instants, dates and time zones. Remove chrono and chrono-tz.
+- Compile the tz rules in, as chrono-tz did. The workspace turns off jiff's default features and enables `tzdb-bundle-always` without `tzdb-zoneinfo` and `tzdb-concatenated`, so jiff never reads the machine's tz files. The domain stays free of I/O, and every machine uses the same rules. Dependabot updates jiff-tzdb, and with it the rules.
 - Write and read timestamp text through `tracker_protocol::timestamp`. It writes chrono's form: `Z`, no fraction for a whole second, otherwise three, six or nine digits, and a signed four-digit year before year 0. Protocol fields use it through `serde(with = ...)`. The jiff `serde` feature stays off, so a timestamp can't reach JSON in jiff's own text.
 - The reader accepts what chrono wrote and the RFC 3339 spellings other writers use, with at most nine fraction digits counted and a leap second read as the next minute's first second. It does not copy chrono's whitespace skipping, one-digit time fields or `UTC` suffix, which no client writes.
 - Write and read dates through `tracker_domain::calendar`, which keeps chrono's `%Y-%m-%d` text and leniency.
@@ -41,7 +42,7 @@ Instants before -9999-01-02T01:59:59Z or after 9999-12-30T22:00:00.999999999Z ca
 
 Every supported instant now has a local date in every time zone. Grouping worklogs into days no longer fails, and the TUI shows every worklog's local time and opens its correction. The day overview still fails when the last supported date has no next day in the zone.
 
-Time zone rules come from the machine's tz database instead of the copy compiled into chrono-tz. They follow the operating system's updates, and a machine with older data can disagree about recent rule changes. chrono-tz also had no daylight saving time after 2099; jiff continues the last rule.
+The bundled rules are jiff-tzdb 1.0.0's tzdb 2026f instead of chrono-tz 0.10.4's 2025b. Newer rules change offsets in a few zones, such as Casablanca from September 2026, Havana and western Canada from November 2026, and Brazil in 1965. chrono-tz also had no daylight saving time after 2099; jiff continues the last rule. A tz update now waits for a jiff-tzdb release.
 
 `tracker_protocol::timestamp` and `tracker_domain::calendar` are more code to keep than chrono's built-in formatting. Their tests pin the earlier text.
 

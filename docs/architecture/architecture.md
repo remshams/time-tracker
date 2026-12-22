@@ -232,6 +232,9 @@ such as `Features/WorklogCorrection` in both targets.
   worklog identities, validated names, interval rules, tracking transitions,
   inactivity periods and daily note dates and text. No database, network or UI work; operation instants are
   inputs.
+  [`calendar`](../../crates/tracker-domain/src/calendar.rs) owns the date text
+  and finds time zones by their exact IANA name in the compiled-in tz rules
+  ([ADR 0060](adr/0060-use-jiff-for-time-and-keep-chronos-text.md)).
 - [tracker-application](../../crates/tracker-application/src/service/mod.rs):
   synchronous use cases through one
   [`TrackerRepository`](../../crates/tracker-application/src/repository.rs)
@@ -258,7 +261,12 @@ such as `Features/WorklogCorrection` in both targets.
   The foreign key guards only the first part against direct SQL writes.
 - [tracker-protocol](../../crates/tracker-protocol/src/lib.rs): protocol 6 JSON
   requests, resource reads and command receipts, and `parse_worklog_cursor`, the
-  one cursor validation rule. No HTTP client, server or database
+  one cursor validation rule.
+  [`timestamp`](../../crates/tracker-protocol/src/timestamp.rs) owns the RFC 3339
+  timestamp text: the wire format, `format_microseconds` for the bridge and
+  `parse_strict` for CLI options
+  ([ADR 0060](adr/0060-use-jiff-for-time-and-keep-chronos-text.md)).
+  No HTTP client, server or database
   ([ADR 0017](adr/0017-separate-http-resources-from-client-refreshes.md),
   [ADR 0031](adr/0031-remove-server-revisions-from-writes-and-reads.md)).
 - [tracker-server](../../crates/tracker-server/src/lib.rs): HTTP routes,
