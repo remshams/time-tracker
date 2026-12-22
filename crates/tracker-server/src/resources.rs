@@ -13,8 +13,17 @@ use crate::core::{Shared, lock};
 use crate::error::{ApiResult, query_payload};
 use crate::reports::ReportQuery;
 
-/// Captures the full catalog and active tracking from one SQLite read version.
-pub(super) async fn task_list_state(State(shared): State<Shared>) -> ApiResult<TaskListStateDto> {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct TaskListQuery {}
+
+/// Captures the full catalog and active tracking from one SQLite read
+/// version. Rejects any query parameter.
+pub(super) async fn task_list_state(
+    State(shared): State<Shared>,
+    input: Result<Query<TaskListQuery>, QueryRejection>,
+) -> ApiResult<TaskListStateDto> {
+    query_payload(input)?;
     let mut core = lock(&shared)?;
     core.app.refresh_task_list()?;
     Ok(Json(TaskListStateDto {

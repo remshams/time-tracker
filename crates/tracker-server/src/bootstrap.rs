@@ -23,7 +23,7 @@ use crate::reports::report;
 use crate::resources::{daily_overview, task_list_state, worklog_range};
 use crate::security::{reject_unexpected_host, tailscale_address_matches, validate_bind_address};
 use crate::tasks::{
-    archive_inactive_tasks, change_task, create_task, preview_inactive_tasks, task, tasks,
+    archive_inactive_tasks, change_task, create_task, preview_inactive_tasks, task,
 };
 use crate::tracking::{set_tracking, tracking};
 use crate::worklogs::{all_worklogs, change_worklog, delete_worklog, split_worklog};
@@ -45,7 +45,7 @@ pub fn router_for_database(path: &Path) -> Result<Router, Box<dyn Error + Send +
     let shared = Arc::new(Mutex::new(Core::new(database_lock, app)));
     Ok(Router::new()
         .route("/v1/health", get(health))
-        .route("/v1/tasks", get(tasks).post(create_task))
+        .route("/v1/tasks", get(task_list_state).post(create_task))
         .route("/v1/tasks/inactive-preview", get(preview_inactive_tasks))
         .route("/v1/tasks/archive-inactive", post(archive_inactive_tasks))
         .route("/v1/tasks/{id}", get(task).patch(change_task))
@@ -59,7 +59,6 @@ pub fn router_for_database(path: &Path) -> Result<Router, Box<dyn Error + Send +
         .route("/v1/daily-notes/{date}", get(daily_notes))
         .route("/v1/daily-notes/{date}/{task_id}", put(save_daily_note))
         .route("/v1/reports/task-totals", get(report))
-        .route("/v1/state/task-list", get(task_list_state))
         .route("/v1/state/daily-overview", get(daily_overview))
         .route("/v1/state/worklog-range", get(worklog_range))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
