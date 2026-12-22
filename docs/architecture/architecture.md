@@ -135,10 +135,10 @@ flowchart TD
     cli -->|local mode: reads and writes| localdb
     mac -->|local mode: reads and writes| localdb
     desktop -->|local mode: reads and writes| localdb
-    tui -->|remote mode: HTTP JSON, protocol 7| server
-    cli -->|remote mode: HTTP JSON, protocol 7| server
-    mac -->|remote mode: HTTP JSON, protocol 7| server
-    desktop -->|remote mode: HTTP JSON, protocol 7| server
+    tui -->|remote mode: HTTP JSON| server
+    cli -->|remote mode: HTTP JSON| server
+    mac -->|remote mode: HTTP JSON| server
+    desktop -->|remote mode: HTTP JSON| server
     server -->|reads and writes| serverdb
 ```
 
@@ -170,7 +170,7 @@ flowchart TD
     server["tracker-server<br>crates/tracker-server<br>HTTP routes, operation lock, receipt replay"]:::module
     remote["tracker-remote<br>crates/tracker-remote<br>HTTP client, validated observations, recovery"]:::module
     storage["tracker-storage<br>crates/tracker-storage<br>SQLite adapter, migrations, transactions"]:::module
-    protocol["tracker-protocol<br>crates/tracker-protocol<br>Protocol 7 requests, reads and receipts"]:::module
+    protocol["tracker-protocol<br>crates/tracker-protocol<br>Versioned requests, reads and receipts"]:::module
     application["tracker-application<br>crates/tracker-application<br>Use cases, repository contract, policies"]:::module
     domain["tracker-domain<br>crates/tracker-domain<br>Tasks, worklogs, tracking rules"]:::module
     client --> remote & storage & protocol & application & domain
@@ -260,9 +260,13 @@ such as `Features/WorklogCorrection` in both targets.
   against direct SQL writes. Creating a task in a project or moving it to one
   checks in the same transaction that the project exists and isn't archived.
   The foreign key guards only the first part against direct SQL writes.
-- [tracker-protocol](../../crates/tracker-protocol/src/lib.rs): protocol 7 JSON
+- [tracker-protocol](../../crates/tracker-protocol/src/lib.rs): JSON
   requests, resource reads and command receipts, and `parse_worklog_cursor`, the
-  one cursor validation rule.
+  one cursor validation rule. Every change to them or to the routes raises
+  `VERSION`, and the health check refuses another version, so no client handles a
+  missing route. `scripts/protocol.py` compares the sources with the routes and
+  types that `wire.json` pins
+  ([ADR 0063](adr/0063-raise-the-protocol-version-for-every-api-change.md)).
   [`timestamp`](../../crates/tracker-protocol/src/timestamp.rs) owns the RFC 3339
   timestamp text: the wire format, `format_microseconds` for the bridge and
   `parse_strict` for CLI options
@@ -279,10 +283,8 @@ such as `Features/WorklogCorrection` in both targets.
 - [tracker-remote](../../crates/tracker-remote/src/application/mod.rs):
   `RemoteApplication` sends reviewed values without reading first, validates
   responses before publishing them and recovers after failed writes
-  ([ADR 0018](adr/0018-compose-resource-state-in-client-workflows.md)). A write
-  that gets a 404 without an error body reports that the server needs an update,
-  and so do the daily notes and worklog range reads. Splits are validated
-  locally before they are sent. It keeps the projects from the last task
+  ([ADR 0018](adr/0018-compose-resource-state-in-client-workflows.md)). Splits are
+  validated locally before they are sent. It keeps the projects from the last task
   list, daily overview or worklog range read and reloads them after each write,
   as it does for tasks.
 - [tracker-client](../../crates/tracker-client/src/lib.rs): the `TrackerBackend`
@@ -314,7 +316,7 @@ such as `Features/WorklogCorrection` in both targets.
   `tt_bridge_switch_times` take a JSON request and need no open bridge.
   `tt_bridge_day_overview` reads the last seven local days for a time zone and
   returns the day overview, with task names on segments and totals and each
-  segment's whole worklog start and end; an older server makes it fail with the kind `server_update_required`
+  segment's whole worklog start and end
   ([ADR 0052](adr/0052-compute-the-whole-day-overview-in-the-rust-core.md)).
 - [TrackerClient](../../apps/swiftui/TrackerClient/Sources/TrackerClient/App/TrackerFeatures.swift):
   feature state, `TrackerFeatures` and `TrackerSync` behind injected client,
@@ -618,21 +620,14 @@ sequenceDiagram
     Application-->>Backend: start of the oldest day to tomorrow
     Backend->>Remote: worklogs in range
     Remote->>Server: GET /v1/state/worklog-range
-    alt the server has no range route
-        Server--xRemote: bare 404
-        Remote--xBackend: server needs an update
-        Backend--xBridge: server needs an update
-        Bridge--xApp: kind server_update_required
-    else route exists
-        Server->>Storage: worklogs and tasks, one query
-        Storage-->>Server: rows by start
-        Server-->>Remote: bounds, tasks and worklogs
-        Remote-->>Backend: worklogs with their tasks
-        Backend->>Application: day_overview
-        Application-->>Backend: seven days
-        Backend-->>Bridge: seven days
-        Bridge-->>App: days as JSON
-    end
+    Server->>Storage: worklogs and tasks, one query
+    Storage-->>Server: rows by start
+    Server-->>Remote: bounds, tasks and worklogs
+    Remote-->>Backend: worklogs with their tasks
+    Backend->>Application: day_overview
+    Application-->>Backend: seven days
+    Backend-->>Bridge: seven days
+    Bridge-->>App: days as JSON
 ```
 
 The server lane also covers `tracker-application`, which passes the read to
@@ -709,8 +704,9 @@ E2E tests and the focused Swift mutation check before a pull request is marked r
 [ADR 0062](adr/0062-run-every-mutation-test-at-night.md)).
 Rust changes run `cargo fmt --all --check`, Clippy with warnings as errors,
 `cargo llvm-cov` for the full test suite with coverage and `cargo crap`. Every
-change runs the Python script tests, the crate graph check and `scripts/adr.py check`,
-which keeps the numbers of the decision records unique. Swift changes also
+change runs the Python script tests, the crate graph check, `scripts/adr.py check`,
+which keeps the numbers of the decision records unique, and `scripts/protocol.py
+check`, which compares the HTTP API with its pinned version. Swift changes also
 run `scripts/swift-style.py`, the Swift feature dependency check and the Swift tests
 with coverage. Changes to `tt-desktop`, the Rust crates or `tt-cli` run
 `apps/omarchy/bin/lint` (clang-format, the QML design tokens, the list model check,

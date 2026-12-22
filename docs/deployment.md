@@ -37,7 +37,7 @@ The deploy step uses `sudo -n` to install the binary and control the service, so
 
 ## Protocol and schema upgrades
 
-Deploy the server, then update every client together. Mismatched protocol versions fail the health check. Time Tracker doesn't keep older clients or servers working, so a change may raise the protocol version or change wire types. The notes below describe what earlier releases did.
+Deploy the server, then update every client together. Mismatched protocol versions fail the health check. Time Tracker doesn't keep older clients or servers working, so every change to a route or a wire type raises the protocol version. `scripts/protocol.py` checks that, and names the steps ([ADR 0063](architecture/adr/0063-raise-the-protocol-version-for-every-api-change.md)). Add a note here for each new version. The notes below describe what earlier releases did.
 
 - **Migration 7 and protocol 4.** Migration 7 deletes completed worklogs with zero duration, which cover no time. It refuses databases containing negative durations and rolls back without changing any history; those need an explicit database repair or a valid backup. Back up the database before upgrading. Protocol 4 removes timestamp and task fields from cursors, so regenerate saved history and preview tokens. See [ADR 0024](architecture/adr/0024-id-only-worklog-cursors-and-positive-durations.md).
 - **Protocol 5.** Adds `expected_name` to task rename and archive requests. No database migration is needed, and saved history tokens keep working. Regenerate saved remote archive previews. See [ADR 0027](architecture/adr/0027-check-reviewed-task-names-on-the-server.md).

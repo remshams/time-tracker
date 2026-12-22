@@ -51,7 +51,7 @@ tt --server http://127.0.0.1:8765
 
 Use `tt-server --bind ADDRESS:PORT --db PATH` to choose the server database. Without `--db`, the server uses `tt-server.db` in the application-data directory. The compatibility form `tt-server serve --bind ADDRESS:PORT [--db PATH]` supports existing systemd units; `tt serve` now directs users to `tt-server`. The local TUI continues to use `tt.db`; starting either mode does not copy or merge data. The client uses the server for every task, timer, history, and report action and never opens the server database directly. It refreshes shared state about once a second and reconnects after interruptions. If a write loses its response, check the refreshed server state before repeating it; the server keeps the timer running while clients are disconnected. The transport resends a failed write once with the identical body and request ID. The server replays receipts from an in-memory cache of 1,024 entries; after a restart or eviction, an old request can run again if its expected values still match.
 
-Clients and servers require protocol version 7 under `/v1`. Update the server, CLI, TUI and macOS app together; incompatible versions fail the health check before loading resources. See [the upgrade notes](docs/deployment.md#protocol-and-schema-upgrades).
+Clients and servers must run the same protocol version under `/v1`. Update the server, CLI, TUI and macOS app together; incompatible versions fail the health check before loading resources. See [the upgrade notes](docs/deployment.md#protocol-and-schema-upgrades).
 
 The first remote release assumes a trusted Tailscale network or localhost. HTTP traffic has no application-level authentication or TLS, so bind only to an address available to trusted peers. The server rejects wildcard, public, and ordinary LAN bind addresses and checks non-loopback addresses against the device's current `tailscale ip` output. It also rejects unexpected HTTP Host names. To export or remove the data, stop the server and copy or delete its SQLite database file and associated SQLite sidecar files.
 
@@ -207,7 +207,7 @@ caches, and seven-day report retention.
 
 | # | Workflow | Checks | Trigger |
 |---|---|---|---|
-| 1 | [CI](.github/workflows/ci.yml) | Rust formatting, Clippy with warnings denied, a check that `tt-server` has no terminal UI dependencies, a check of the ADR numbers, Python script tests, and arbitre with shellcheck for the workflows | Every ready PR, push to `main`, and manual run |
+| 1 | [CI](.github/workflows/ci.yml) | Rust formatting, Clippy with warnings denied, a check that `tt-server` has no terminal UI dependencies, a check of the ADR numbers, a check that an API change raises the protocol version, Python script tests, and arbitre with shellcheck for the workflows | Every ready PR, push to `main`, and manual run |
 | 2 | CI | Full Rust workspace tests on Linux under coverage, including existing integration and TUI E2E tests, and the configured CRAP threshold of 12 | Every ready PR, push to `main`, and manual run |
 | 3 | CI | Pinned Swift formatting and linting, portable Swift tests, and at least 95% executable line coverage on Linux | Every ready PR, push to `main`, and manual run |
 | 4 | CI, `swift-mutations` job | Focused portable Swift mutation checks for changed production files; reports are uploaded as `swift-pr-mutations` | Every ready pull request only |
