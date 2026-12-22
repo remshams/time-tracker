@@ -6,33 +6,18 @@
 //! `-0001`. jiff's own form for such a year has six digits. Time zone names
 //! match their letter case, as chrono-tz's did.
 
-use std::fmt;
-
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
-/// A calendar year as dates show it: `2026`, `0026` or `-0001`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Year(i16);
-
-impl fmt::Display for Year {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.0 >= 0 {
-            write!(formatter, "{:04}", self.0)
-        } else {
-            write!(formatter, "{:+05}", self.0)
-        }
-    }
-}
-
-/// Writes `date` as `YYYY-MM-DD`.
+/// Writes `date` as `YYYY-MM-DD`, with a sign before a year before 0.
 pub fn format_date(date: Date) -> String {
-    format!(
-        "{}-{:02}-{:02}",
-        Year(date.year()),
-        date.month(),
-        date.day()
-    )
+    let year = date.year();
+    let year = if year >= 0 {
+        format!("{year:04}")
+    } else {
+        format!("{year:+05}")
+    };
+    format!("{year}-{:02}-{:02}", date.month(), date.day())
 }
 
 /// Reads a date written as year, month and day with hyphens between them.
