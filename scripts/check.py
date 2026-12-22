@@ -95,15 +95,12 @@ def workflows(path: str) -> bool:
 def checks(base: str) -> list[Check]:
     """Every check, the quick ones first. `base` is the commit where the branch left main."""
     swift, mutations = (CI_SCOPE.CHECKS[name][1] for name in ("swift", "swift_mutations"))
-    scope = ".build/swift-mutation-scope.json"
-    select_mutants = (PYTHON, "scripts/swift-mutation-scope.py", "--base", base, "--head", "HEAD", "--output", scope)
     workers = str(min(8, os.cpu_count() or 1))
     return [
         Check("Rust formatting", rust, (("cargo", "fmt", "--all", "--check"),)),
         Check("Crate graph", anything, ((PYTHON, "scripts/crate-dependencies.py"),)),
         Check("ADR numbers", anything, ((PYTHON, "scripts/adr.py", "check"),)),
         Check("Workflow lint", workflows, (("arbitre",),), tools=("arbitre",)),
-        Check("Swift mutation scope", mutations, (select_mutants,)),
         Check("Rust lint", rust, (
             ("cargo", "clippy", "--workspace", "--all-targets", "--all-features", "--locked", "--", "-D", "warnings"),
             (PYTHON, "scripts/server-dependencies.py"))),
@@ -125,8 +122,8 @@ def checks(base: str) -> list[Check]:
         Check("Omarchy E2E tests", omarchy, (("apps/omarchy/bin/e2e",),), platform="linux", full=True),
         # The installer builds Muter only when the pin changed.
         Check("Swift mutation tests", mutations, (
-            (PYTHON, "scripts/install-swift-muter.py"), (PYTHON, "scripts/swift-muter-regressions.py"), select_mutants,
-            (PYTHON, "scripts/swift-mutations.py", "--timeout", "7200", "--workers", workers, "--scope", scope)),
+            (PYTHON, "scripts/install-swift-muter.py"), (PYTHON, "scripts/swift-muter-regressions.py"),
+            (PYTHON, "scripts/swift-mutations.py", "--timeout", "7200", "--workers", workers, "--changed-since", base)),
               tools=("swift",), full=True),
     ]
 

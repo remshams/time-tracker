@@ -35,7 +35,7 @@ SWIFT_FILES = SHARED_CI_FILES | {
     "scripts/swift-style-tools.resolved",
     "scripts/swift-style.py",
 }
-# Muter mutates only the portable package, and the scope script picks files from its sources and tests.
+# Muter mutates only the portable package, and its tests kill the mutants.
 SWIFT_MUTATION_DIRECTORIES = (
     "apps/swiftui/TrackerClient/",
     ".github/actions/setup-muter/",
@@ -45,7 +45,6 @@ SWIFT_MUTATION_DIRECTORIES = (
 SWIFT_MUTATION_FILES = SHARED_CI_FILES | {
     "scripts/install-swift-muter.py",
     "scripts/swift-muter-regressions.py",
-    "scripts/swift-mutation-scope.py",
     "scripts/swift-mutations.py",
     "scripts/swift_muter_tools.py",
     # swift-muter-regressions.py runs these against the real Muter binary.

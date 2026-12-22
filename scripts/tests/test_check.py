@@ -197,7 +197,7 @@ class CheckListTests(unittest.TestCase):
         rust = {"Rust formatting", "Rust lint", "Rust tests, coverage and CRAP"}
         omarchy = {"Omarchy lint", "Omarchy tests", "Omarchy release build", "Omarchy E2E tests"}
         swift = {"Swift style", "Swift tests and coverage"}
-        mutations = {"Swift mutation scope", "Swift mutation tests"}
+        mutations = {"Swift mutation tests"}
         for path, expected in (
                 ("docs/guide.html", every),
                 ("apps/tui/src/main.rs", every | rust),
@@ -215,7 +215,7 @@ class CheckListTests(unittest.TestCase):
         workflow = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         workflow = " ".join(workflow.replace("'", "").replace("\\\n", " ").split())
         # CI installs its own arbitre and requires shellcheck, and passes its own commits.
-        different = {"Workflow lint", "Swift mutation scope", "Swift mutation tests"}
+        different = {"Workflow lint", "Swift mutation tests"}
         for item in check.checks("base"):
             for command in item.commands:
                 text = " ".join(command).replace(check.PYTHON, "python3")

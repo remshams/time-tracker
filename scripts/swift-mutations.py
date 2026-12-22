@@ -283,17 +283,18 @@ def collect(swift: str, muter: str, selected: list[str] | None = None, *, timeou
         return summary
 
 
-def scope_files(path: Path) -> list[str]:
-    """The files swift-mutation-scope.py selected. An empty list means that the change needs no mutants."""
-    try:
-        scope = json.loads(path.read_text(encoding="utf-8"))
-        status, files = scope["status"], scope["files"]
-    except (ValueError, KeyError, TypeError) as error:
-        raise MutationError(f"Cannot read the mutation scope {path}: {error}") from None
-    # collect() mutates the whole package without files, so a scope that is neither of these must not reach it.
-    if (status, bool(files)) not in (("empty", False), ("focused", True)):
-        raise MutationError("The mutation scope needs review; refusing an implicit full run.")
-    return files
+def changed_files(base: str) -> list[str]:
+    """The package's production files that differ between HEAD and the commit where it left `base`."""
+    # Git would compare HEAD with itself, and the check would pass without a mutant.
+    if not base:
+        raise MutationError("--changed-since needs a commit or branch")
+    # Without rename detection, a moved file counts as a new one.
+    result = subprocess.run(["git", "diff", "--no-ext-diff", "--no-renames", "--diff-filter=d", "--name-only",
+                             "--relative", "-z", "--end-of-options", f"{base}...HEAD", "--",
+                             ":(glob)Sources/TrackerClient/**/*.swift"], cwd=PACKAGE, capture_output=True, check=False)
+    if result.returncode:
+        raise MutationError(result.stderr.decode(errors="replace").strip() or "git diff failed")
+    return [path for path in result.stdout.decode(errors="surrogateescape").split("\0") if path]
 
 
 def main() -> int:
@@ -302,7 +303,8 @@ def main() -> int:
     parser.add_argument("--muter", default=str(DEFAULT_MUTER), help="Muter executable, default .build/swift-tools/muter")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--files", nargs="+", help="Package-relative production files for a focused diagnostic run")
-    selection.add_argument("--scope", type=Path, help="Scope JSON from swift-mutation-scope.py with the files to mutate")
+    selection.add_argument("--changed-since", metavar="BASE",
+                           help="Mutate the production files that changed since HEAD left this commit or branch")
     parser.add_argument("--timeout", type=float, default=1800,
                         help="Maximum seconds for the whole Muter run, default 1800")
     parser.add_argument("--workers", type=int, default=4,
@@ -311,10 +313,13 @@ def main() -> int:
     # A stopped run cleans up too. Otherwise a mutant that loops forever keeps a CPU core busy.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     try:
-        files = scope_files(arguments.scope) if arguments.scope else arguments.files
-        if arguments.scope and not files:
-            print("No portable Swift production files changed or exercised by changed tests.")
-            return 0
+        files = arguments.files
+        if arguments.changed_since is not None:
+            files = changed_files(arguments.changed_since)
+            # collect() mutates the whole package without files.
+            if not files:
+                print("No production file of the package changed.")
+                return 0
         collect(arguments.swift, arguments.muter, files, timeout=arguments.timeout,
                 workers=arguments.workers)
     except (MutationError, OSError) as error:

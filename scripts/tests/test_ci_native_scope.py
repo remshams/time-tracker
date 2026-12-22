@@ -58,7 +58,7 @@ class NativeScopeTests(unittest.TestCase):
         self.write(".github/actions/setup-muter/action.yml", "name: Set up Muter\n")
         self.write(".coderabbit.yaml", "reviews: {}\n")
         self.write(".swiftlint.yml", "opt_in_rules: []\n")
-        self.write("scripts/swift-mutation-scope.py", "pass\n")
+        self.write("scripts/swift-mutations.py", "pass\n")
         self.write("scripts/swift-style.py", "pass\n")
         self.commit("Update documentation and Linux-only tooling")
         for event in ("pull_request", "push"):
@@ -152,7 +152,7 @@ class NativeScopeTests(unittest.TestCase):
             "apps/swiftui/TrackerClient/Package.swift", ".github/actions/setup-muter/action.yml",
             ".github/actions/setup-swift/action.yml", ".github/workflows/ci.yml", "scripts/ci-native-scope.py",
             "scripts/install-swift-muter.py",
-            "scripts/swift-muter-regressions.py", "scripts/swift-mutation-scope.py", "scripts/swift-mutations.py",
+            "scripts/swift-muter-regressions.py", "scripts/swift-mutations.py",
             "scripts/swift_muter_tools.py", "scripts/tests/test_install_swift_muter.py",
             "scripts/tests/test_swift_muter_ternary.py"))
 

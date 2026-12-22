@@ -193,22 +193,42 @@ class SwiftMutationTests(unittest.TestCase):
             with self.subTest(selected=selected), self.assertRaises(mutations.MutationError):
                 mutations.production_files(self.package, selected)
 
-    def test_a_selected_scope_never_becomes_a_full_run(self) -> None:
-        path = self.directory / "scope.json"
+    def test_a_branch_mutates_the_production_files_it_changed_and_never_the_whole_package(self) -> None:
+        def git(*arguments: str) -> None:
+            subprocess.run(["git", "-C", self.directory, "-c", "user.name=t", "-c", "user.email=t@example.com",
+                            *arguments], check=True, capture_output=True)
 
-        def run(content: str) -> tuple[int, list]:
-            path.write_text(content, encoding="utf-8")
-            with patch.object(mutations, "collect") as collect, \
-                    patch.object(sys, "argv", ["swift-mutations.py", "--scope", str(path)]), \
+        def commit(files: dict[str, str | None]) -> None:
+            for name, text in files.items():
+                path = self.package / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.unlink() if text is None else path.write_text(text, encoding="utf-8")
+            git("add", "--all")
+            git("commit", "--quiet", "--message", "change")
+
+        def run(base: str) -> tuple[int, list]:
+            with patch.object(mutations, "PACKAGE", self.package), patch.object(mutations, "collect") as collect, \
+                    patch.object(sys, "argv", ["swift-mutations.py", "--changed-since", base]), \
                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 return mutations.main(), [call.args[2] for call in collect.call_args_list]
 
-        self.assertEqual(run('{"status": "focused", "files": ["A.swift"]}'), (0, [["A.swift"]]))
-        self.assertEqual(run('{"status": "empty", "files": []}'), (0, []))
-        for content in ('{"status": "review-required", "files": ["A.swift"]}', '{"status": "focused", "files": []}',
-                        '{"status": "empty", "files": ["A.swift"]}', "{}", "not JSON"):
-            with self.subTest(content=content):
-                self.assertEqual(run(content), (1, []))
+        sources = "Sources/TrackerClient/"
+        git("init", "--quiet", "--initial-branch=main")
+        commit({sources + "Old.swift": "func old() {}\n", sources + "Moved.swift": "func moved() {}\n"})
+        git("checkout", "--quiet", "-b", "branch")
+        commit({"Tests/TrackerClientTests/SessionTests.swift": "func testStart() {}\n", "Package.swift": "// new\n",
+                sources + "Notes.md": "Notes\n", sources + "Old.swift": None})
+        self.assertEqual(run("main"), (0, []))
+        commit({sources + "Session.swift": "func stop() {}\n", sources + "Moved.swift": None,
+                sources + "Feature/Moved.swift": "func moved() {}\n"})
+        commit({"Tests/TrackerClientTests/SessionTests.swift": "func testStop() {}\n"})
+        git("checkout", "--quiet", "main")
+        commit({sources + "OnMain.swift": "func onMain() {}\n"})
+        git("checkout", "--quiet", "branch")
+        self.assertEqual(run("main"), (0, [[sources + "Feature/Moved.swift", sources + "Session.swift"]]))
+        for unknown in ("missing", ""):
+            with self.subTest(base=unknown):
+                self.assertEqual(run(unknown), (1, []))
 
     def test_duplicate_source_basenames_fail_even_for_focused_runs(self) -> None:
         duplicate = self.source.parent / "OtherFeature/Session.swift"
