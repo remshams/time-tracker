@@ -364,7 +364,10 @@ mod tests {
     }
 
     fn task_list_responses() -> Vec<(u16, String)> {
-        vec![(200, r#"{"tasks":[],"active_worklog":null}"#.to_owned())]
+        vec![(
+            200,
+            r#"{"tasks":[],"active_worklog":null,"projects":[]}"#.to_owned(),
+        )]
     }
 
     #[derive(Clone, Copy)]
@@ -393,7 +396,7 @@ mod tests {
         let beta = task(2, "beta");
         let task_json = |task: &Task| {
             format!(
-                r#"{{"id":"{}","name":"{}","archived":false,"created_at":"{}","updated_at":"{}","latest_work_start":null}}"#,
+                r#"{{"id":"{}","name":"{}","archived":false,"project_id":null,"created_at":"{}","updated_at":"{}","latest_work_start":null}}"#,
                 task.id(),
                 task.name(),
                 tracker_protocol::timestamp::format_with_offset(at(100)),
@@ -409,7 +412,9 @@ mod tests {
             tracker_protocol::timestamp::format_with_offset(at(100))
         );
         let aggregate = |active: &str| {
-            format!(r#"{{"tasks":[{alpha_json},{beta_json}],"active_worklog":{active}}}"#)
+            format!(
+                r#"{{"tasks":[{alpha_json},{beta_json}],"active_worklog":{active},"projects":[]}}"#
+            )
         };
         let mut replies = vec![health_reply(), (200, aggregate(&old_worklog))];
         let stopped = old_worklog.replace("\"end\":null", "\"end\":\"$occurred_at\"");
