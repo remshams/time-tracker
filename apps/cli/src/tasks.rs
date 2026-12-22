@@ -177,7 +177,7 @@ async fn read(backend: &mut Backend, command: Tasks, now: Timestamp) -> Result<V
             search,
         } => {
             if let TrackerBackend::Remote(app) = &mut backend.kind {
-                app.refresh_tasks().await.map_err(CliError::remote)?;
+                app.refresh_task_list().await.map_err(CliError::remote)?;
             }
             list(backend, state, sort, search.as_deref())
         }
