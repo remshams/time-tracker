@@ -1,6 +1,6 @@
 use super::*;
-fn at() -> DateTime<Utc> {
-    DateTime::from_timestamp(1_800_000_000, 0).unwrap()
+fn at() -> Timestamp {
+    Timestamp::from_second(1_800_000_000).unwrap()
 }
 fn task(id: TaskId) -> TaskDto {
     TaskDto {
@@ -71,7 +71,7 @@ fn reports_validate_ids_durations_totals_and_range_without_task_cache_membership
     };
     let valid = ReportDto {
         start: at(),
-        end: at() + TimeDelta::seconds(10),
+        end: at() + SignedDuration::from_secs(10),
         now: at(),
         rows: vec![row.clone()],
         total_us: 2,
@@ -129,7 +129,7 @@ fn persisted_preview_tokens_preserve_period_and_candidates() {
     let parsed_ids = vec![TaskId::generate(), TaskId::generate()];
     let candidate_ids: Vec<String> = parsed_ids.iter().map(ToString::to_string).collect();
     let token = serde_json::json!({
-        "as_of": at(),
+        "as_of": wire(at()),
         "inactive_days": 21,
         "count": 2,
         "candidate_task_ids": candidate_ids,
@@ -220,7 +220,7 @@ fn previews_require_complete_unique_ids_and_a_period() {
             ..valid.clone()
         },
         InactiveTaskPreviewDto {
-            as_of: at() + TimeDelta::nanoseconds(1),
+            as_of: at() + SignedDuration::from_nanos(1),
             ..valid.clone()
         },
     ] {
@@ -280,4 +280,8 @@ fn active_task_search_uses_only_the_confirmed_task_cache() {
     expected.sort();
     assert_eq!(found, expected);
     assert!(client.search_active_tasks("zz").is_empty());
+}
+
+fn wire(at: jiff::Timestamp) -> serde_json::Value {
+    serde_json::Value::String(tracker_protocol::timestamp::format(at))
 }

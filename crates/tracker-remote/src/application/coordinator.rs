@@ -8,14 +8,14 @@ use super::error::map_write_error;
 use super::worklog_range::decode_worklog_range;
 use super::{
     ApplicationError, ApplicationFailureCategory, ArchiveInactiveTasksRequest,
-    ClearActiveTaskOutcome, CreateTaskRequest, DateTime, DeleteWorklogRequest, GlobalWorklogCursor,
+    ClearActiveTaskOutcome, CreateTaskRequest, DeleteWorklogRequest, GlobalWorklogCursor,
     GlobalWorklogPage, InactiveTaskPreview, InactivityPeriod, MoveCandidate, Recovery, RemoteError,
     RemoteFailureKind, RemoteSession, ReportDto, ReportsClient, SetActiveTaskOutcome,
     SetTrackingRequest, SplitWorklogRequest, Task, TaskChangeRequest, TaskId, TaskListItem,
-    TaskListStateDto, TaskName, TaskOrdering, TaskResourceDto, TasksClient, TrackingClient,
-    TrackingState, Utc, Worklog, WorklogChangeRequest, WorklogCursor, WorklogId, WorklogPage,
-    WorklogSplitMove, WorklogSplitMoveDto, WorklogTimes, WorklogsClient, WriteGuard, active_id,
-    canonical, creation_needs_recovery, decode_task_list_state, map_application_error,
+    TaskListStateDto, TaskName, TaskOrdering, TaskResourceDto, TasksClient, Timestamp,
+    TrackingClient, TrackingState, Worklog, WorklogChangeRequest, WorklogCursor, WorklogId,
+    WorklogPage, WorklogSplitMove, WorklogSplitMoveDto, WorklogTimes, WorklogsClient, WriteGuard,
+    active_id, canonical, creation_needs_recovery, decode_task_list_state, map_application_error,
     protocol_failure,
 };
 
@@ -79,9 +79,9 @@ impl RemoteApplication {
     /// Validates a daily overview before publishing its task list, tracking and totals together.
     pub async fn refresh_task_list_with_totals(
         &mut self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<(), RemoteError> {
         let dto = self
             .reports
@@ -198,7 +198,7 @@ impl RemoteApplication {
     /// Captures candidate identities for the chosen cutoff and threshold.
     pub async fn preview_inactive_tasks_with_period(
         &mut self,
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<InactiveTaskPreview, ApplicationError> {
         self.tasks
@@ -244,9 +244,9 @@ impl RemoteApplication {
     /// Publishes validated totals only after the echoed microsecond context matches the request.
     pub async fn task_totals(
         &mut self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ReportDto, ApplicationError> {
         self.reports
             .task_totals(&mut self.session, start, end, now)
@@ -260,7 +260,7 @@ impl RemoteApplication {
     pub async fn create_task(
         &mut self,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         self.session.begin_command();
         let pending_create = self.pending_create.clone();
@@ -320,7 +320,7 @@ impl RemoteApplication {
         &mut self,
         id: TaskId,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         self.session.begin_command();
         self.task_mutation(id, Self::rename_request(None, name, occurred_at))
@@ -331,7 +331,7 @@ impl RemoteApplication {
     pub async fn archive_task(
         &mut self,
         id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         self.session.begin_command();
         self.task_mutation(id, Self::archive_request(None, occurred_at))
@@ -341,7 +341,7 @@ impl RemoteApplication {
     fn rename_request(
         expected_name: Option<&TaskName>,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> TaskChangeRequest {
         TaskChangeRequest::Rename {
             expected_name: expected_name.map(|expected| expected.as_str().to_owned()),
@@ -353,7 +353,7 @@ impl RemoteApplication {
 
     fn archive_request(
         expected_name: Option<&TaskName>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> TaskChangeRequest {
         TaskChangeRequest::Archive {
             expected_name: expected_name.map(|expected| expected.as_str().to_owned()),
@@ -365,7 +365,7 @@ impl RemoteApplication {
     pub async fn unarchive_task(
         &mut self,
         id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         self.session.begin_command();
         self.task_mutation(
@@ -412,7 +412,7 @@ impl RemoteApplication {
         id: TaskId,
         expected_name: &TaskName,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         self.session.begin_command();
         self.task_mutation(
@@ -427,7 +427,7 @@ impl RemoteApplication {
         &mut self,
         id: TaskId,
         expected_name: &TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         self.session.begin_command();
         self.task_mutation(id, Self::archive_request(Some(expected_name), occurred_at))
@@ -447,7 +447,7 @@ impl RemoteApplication {
     pub async fn set_active_task(
         &mut self,
         task_id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError> {
         self.session.begin_command();
         if self.tracking_observation().is_none() {
@@ -466,7 +466,7 @@ impl RemoteApplication {
         &mut self,
         task_id: TaskId,
         expected_active: Option<WorklogId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError> {
         self.session.begin_command();
         let new_id = WorklogId::generate();
@@ -487,7 +487,7 @@ impl RemoteApplication {
     pub async fn clear_active_task(
         &mut self,
         expected_active: WorklogId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<ClearActiveTaskOutcome, ApplicationError> {
         self.session.begin_command();
         let body = SetTrackingRequest {
@@ -533,10 +533,10 @@ impl RemoteApplication {
     pub async fn split_worklog(
         &mut self,
         reviewed: &Worklog,
-        at: DateTime<Utc>,
+        at: Timestamp,
         later_id: WorklogId,
         movement: Option<WorklogSplitMove>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<(Worklog, Worklog), ApplicationError> {
         self.session.begin_command();
         let Some(reviewed) = canonical_worklog(reviewed) else {
@@ -595,8 +595,8 @@ impl RemoteApplication {
     /// reported as a server that needs an update.
     pub async fn worklogs_in_range(
         &mut self,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
+        from: Timestamp,
+        to: Timestamp,
     ) -> Result<Vec<TaskWorklog>, ApplicationError> {
         let (from, to) = (canonical(from), canonical(to));
         self.session
@@ -605,8 +605,11 @@ impl RemoteApplication {
             .map_err(|error| map_application_error(&error, None))?;
         let mut url = self.session.url("v1/state/worklog-range");
         url.query_pairs_mut()
-            .append_pair("from", &from.to_rfc3339())
-            .append_pair("to", &to.to_rfc3339());
+            .append_pair(
+                "from",
+                &tracker_protocol::timestamp::format_with_offset(from),
+            )
+            .append_pair("to", &tracker_protocol::timestamp::format_with_offset(to));
         let dto: WorklogRangeDto = self
             .session
             .get(url)
@@ -626,7 +629,7 @@ impl RemoteApplication {
         date: NoteDate,
         expected: Option<&DailyNoteText>,
         text: Option<&DailyNoteText>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Option<DailyNote>, ApplicationError> {
         self.session.begin_command();
         let body = SaveDailyNoteRequest {
@@ -652,7 +655,7 @@ impl RemoteApplication {
         id: WorklogId,
         expected: WorklogTimes,
         replacement: WorklogTimes,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Worklog, ApplicationError> {
         self.session.begin_command();
         let body = WorklogChangeRequest::Correct {

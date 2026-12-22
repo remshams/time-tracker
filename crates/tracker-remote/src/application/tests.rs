@@ -1,14 +1,14 @@
 use super::*;
-use chrono::Duration;
+use jiff::SignedDuration;
 use std::time::Duration as StdDuration;
-fn at() -> DateTime<Utc> {
-    DateTime::from_timestamp(1_800_000_000, 0).unwrap()
+fn at() -> Timestamp {
+    Timestamp::from_second(1_800_000_000).unwrap()
 }
-fn worklog(id: WorklogId, task_id: TaskId, end: Option<DateTime<Utc>>) -> WorklogDto {
+fn worklog(id: WorklogId, task_id: TaskId, end: Option<Timestamp>) -> WorklogDto {
     WorklogDto {
         id: id.to_string(),
         task_id: task_id.to_string(),
-        start: at() + Duration::seconds(10),
+        start: at() + SignedDuration::from_secs(10),
         end,
     }
 }
@@ -36,7 +36,7 @@ fn tracking_result_checks_every_started_and_stopped_identifier_and_state() {
     let started_id = WorklogId::generate();
     let old_id = WorklogId::generate();
     let start = worklog(started_id, task_id, None);
-    let stop = worklog(old_id, task_id, Some(at() + Duration::seconds(20)));
+    let stop = worklog(old_id, task_id, Some(at() + SignedDuration::from_secs(20)));
 
     assert!(matches!(
         set_tracking_result(
@@ -146,7 +146,11 @@ fn idle_tracking_result_is_a_successful_no_op() {
 fn stopping_result_rejects_the_wrong_worklog_or_an_unfinished_worklog() {
     let expected_id = WorklogId::generate();
     let task_id = TaskId::generate();
-    let stopped = worklog(expected_id, task_id, Some(at() + Duration::seconds(20)));
+    let stopped = worklog(
+        expected_id,
+        task_id,
+        Some(at() + SignedDuration::from_secs(20)),
+    );
     assert!(matches!(
         clear_tracking_result(MutationResultDto::Worklog(stopped.clone()), expected_id).unwrap(),
         ClearActiveTaskOutcome::Stopped { .. }

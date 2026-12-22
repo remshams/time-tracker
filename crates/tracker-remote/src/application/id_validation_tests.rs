@@ -2,10 +2,10 @@ use super::*;
 #[test]
 fn report_and_preview_ids_are_unique_after_uuid_parsing() {
     let id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-    let at = DateTime::UNIX_EPOCH;
+    let at = Timestamp::UNIX_EPOCH;
     let report = ReportDto {
         start: at,
-        end: at + TimeDelta::seconds(10),
+        end: at + SignedDuration::from_secs(10),
         now: at,
         rows: vec![
             tracker_protocol::ReportRowDto {
