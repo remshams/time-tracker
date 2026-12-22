@@ -66,6 +66,15 @@ jobs:
         run: python3 scripts/crate-dependencies.py
       - name: Check the numbers of the architecture decision records
         run: python3 scripts/adr.py check
+      # The check compares the API with main's. On a push that is the commit before it, because two pull requests can
+      # raise the version to the same number, and only the merge of the second one shows it.
+      - name: Fetch the version of main to compare with
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: git fetch --no-tags --depth=1 origin "+$BASE:refs/remotes/origin/main"
+      - name: Check that an API change raised the protocol version
+        run: python3 scripts/protocol.py check
       - name: Test Python scripts
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
       - name: Validate GitHub Actions workflows
