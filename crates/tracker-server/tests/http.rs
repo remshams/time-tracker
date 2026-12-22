@@ -280,7 +280,10 @@ async fn health_create_retry_and_create_after_another_write() {
     let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
     let (status, health) = call(&router, Method::GET, "/v1/health", None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(health, json!({"status":"ok","protocol_version":7}));
+    assert_eq!(
+        health,
+        json!({"status":"ok","protocol_version":tracker_protocol::VERSION})
+    );
     let before = state(&router).await;
     assert!(before.0.tasks.is_empty());
     let task_id = Uuid::now_v7().to_string();
