@@ -205,16 +205,9 @@ fn same_leap_rule_year(year: i64) -> i16 {
 /// A year in chrono's `%Y` form: four digits from 0 to 9999, otherwise a
 /// sign and at least four digits.
 fn chrono_year(text: &str) -> Option<i64> {
-    let (negative, digits) = match text.as_bytes().first()? {
-        b'+' => (false, &text[1..]),
-        b'-' => (true, &text[1..]),
-        _ => (false, text),
-    };
-    if digits.len() < 4 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    let magnitude: i64 = digits.parse().ok()?;
-    let year = if negative { -magnitude } else { magnitude };
+    // Text that differs from the year written back, such as `-001` or
+    // `+2026`, is refused.
+    let year: i64 = text.parse().ok()?;
     let canonical = if (0..=9999).contains(&year) {
         format!("{year:04}")
     } else {
@@ -471,7 +464,9 @@ mod correction_tests {
             "+9999-01-01 00:00",
             "10000-01-01 00:00",
             "-001-01-01 00:00",
+            "-+123-01-01 00:00",
             "-00001-01-01 00:00",
+            "99999999999999999999-01-01 00:00",
             "+010000-01-01 00:00",
             "1970-1-01 00:00",
             "1970-01-1 00:00",
