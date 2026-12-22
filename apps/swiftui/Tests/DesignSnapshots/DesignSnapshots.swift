@@ -183,13 +183,6 @@ private let fixtureOverview: DayOverview = {
     return DayOverview(days: days)
 }()
 
-/// What the day overview scenarios show: a day of the fixture's overview, or the notice of a server that needs an
-/// update.
-private enum OverviewScenario {
-    case day(daysAgo: Int)
-    case needsServerUpdate
-}
-
 private struct Scenario {
     let name: String
     let tasks: [TaskItem]
@@ -197,8 +190,8 @@ private struct Scenario {
     let select: String?
     /// Shows every icon button as hovered, for reviewing the hover circle.
     var showsHover = false
-    /// Selects the day overview and steps to this day, or shows the server update notice.
-    var overview: OverviewScenario? = nil
+    /// Selects the day overview and steps back this many days.
+    var overviewDaysAgo: Int? = nil
     /// Selects this fixture worklog on the overview's day, which opens its inspector.
     var selectedWorklog: Int? = nil
     /// Opens a dialog once the window has loaded. The capture then shows the sheet over the window.
@@ -215,26 +208,23 @@ private let scenarios: [Scenario] = [
     Scenario(name: "tracking-hover", tasks: fixtureTasks, active: fixtureActive, select: "t1", showsHover: true),
     Scenario(name: "idle", tasks: fixtureTasks, active: nil, select: "t2"),
     Scenario(name: "empty", tasks: [], active: nil, select: nil),
-    Scenario(name: "overview-today", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 0)),
+    Scenario(name: "overview-today", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 0),
     Scenario(
-        name: "overview-past-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 1)),
+        name: "overview-past-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 1),
     Scenario(
-        name: "overview-lanes", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 3)),
+        name: "overview-lanes", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 3),
     Scenario(
-        name: "overview-empty-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 5)),
-    Scenario(
-        name: "overview-needs-update", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        overview: .needsServerUpdate),
+        name: "overview-empty-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 5),
     Scenario(name: "history-unavailable", tasks: fixtureTasks, active: fixtureActive, select: "t1", readsFail: true),
     Scenario(
         name: "overview-unavailable", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        overview: .day(daysAgo: 0), readsFail: true),
+        overviewDaysAgo: 0, readsFail: true),
     Scenario(
-        name: "inspector", tasks: fixtureTasks, active: fixtureActive, select: "t1", overview: .day(daysAgo: 0),
+        name: "inspector", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 0,
         selectedWorklog: 2),
     Scenario(
         name: "inspector-running", tasks: fixtureTasks, active: fixtureActive, select: "t1",
-        overview: .day(daysAgo: 0), selectedWorklog: 1),
+        overviewDaysAgo: 0, selectedWorklog: 1),
     Scenario(
         name: "sheet-task-new", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
@@ -337,7 +327,6 @@ private let scenarios: [Scenario] = [
 private struct FixtureClient: TrackerClient, ReportClient {
     let tasks: [TaskItem]
     let active: WorklogItem?
-    var overviewNeedsServerUpdate = false
     var readsFail = false
 
     private var resources: TaskListResources {
@@ -410,9 +399,6 @@ private struct FixtureClient: TrackerClient, ReportClient {
     }
     func dayOverview(timeZone: String, now: String) async throws -> DayOverview {
         if readsFail { throw unreachable() }
-        guard !overviewNeedsServerUpdate else {
-            throw BridgeFailure(message: "The server is too old.", kind: BridgeFailure.serverUpdateRequired)
-        }
         return fixtureOverview
     }
 }
@@ -463,7 +449,6 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     -> (url: URL, flat: Bool, sheetGap: CGFloat?)
 {
     var client = FixtureClient(tasks: scenario.tasks, active: scenario.active)
-    if case .needsServerUpdate = scenario.overview { client.overviewNeedsServerUpdate = true }
     client.readsFail = scenario.readsFail
     let features = TrackerFeatures(
         client: client, rules: RustWorklogRules(), clock: FixedClock(), scheduler: RunLoopTrackerScheduler(),
@@ -474,13 +459,11 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     spinRunLoop(0.5)
     if let select = scenario.select { features.navigation.showTask(id: select) }
     spinRunLoop(0.5)
-    if let overview = scenario.overview {
+    if let daysAgo = scenario.overviewDaysAgo {
         features.navigation.showDayOverview()
         spinRunLoop(0.5)
-        if case .day(let daysAgo) = overview {
-            for _ in 0..<daysAgo { features.dayOverview.selectPreviousDay() }
-            spinRunLoop(0.5)
-        }
+        for _ in 0..<daysAgo { features.dayOverview.selectPreviousDay() }
+        spinRunLoop(0.5)
         if let worklog = scenario.selectedWorklog { features.dayOverview.selectWorklog(worklogID(worklog)) }
     }
 

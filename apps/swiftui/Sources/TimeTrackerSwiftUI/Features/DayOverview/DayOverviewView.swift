@@ -4,23 +4,13 @@ import TrackerClient
 /// The day overview in the main window's detail: the selected day's name, the strip of the last 7 days, the timeline
 /// and the totals column, which the selected worklog's inspector replaces. A narrow detail moves the totals or the
 /// inspector under the strip. Before the first reply it shows the load's
-/// progress or error, and for a server without the overview read, a request to update the server.
+/// progress or error.
 struct DayOverviewView: View {
     @Environment(DayOverviewStore.self) private var store
 
     var body: some View {
         Group {
-            if store.needsServerUpdate {
-                VStack(alignment: .leading, spacing: Spacing.medium) {
-                    Label("The server needs an update to show the day overview", systemImage: "arrow.down.circle")
-                        .font(TextRole.placeholder)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("day-overview.needs-update")
-                    Button("Check again") { store.reload() }
-                        .accessibilityIdentifier("day-overview.check-again")
-                }
-                .padding(Spacing.xLarge)
-            } else if let day = store.selectedDay {
+            if let day = store.selectedDay {
                 DayOverviewContent(day: day)
             } else if let error = store.shownError {
                 ErrorBanner(message: error, identifier: "day-overview", retry: { store.retry() })
