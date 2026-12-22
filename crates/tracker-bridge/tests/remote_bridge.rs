@@ -377,7 +377,7 @@ fn uncertain_creation_recovers_the_same_id_after_polling_or_retries_the_original
                     .route("/v1/health", get(|| async { Json(json!({"status":"ok","protocol_version":tracker_protocol::VERSION})) }))
                     .route("/v1/tasks", get(move || {
                         let state = Arc::clone(&aggregate_state);
-                        async move { Json(json!({"tasks":state.lock().unwrap().clone().into_iter().collect::<Vec<_>>(),"active_worklog":null})) }
+                        async move { Json(json!({"tasks":state.lock().unwrap().clone().into_iter().collect::<Vec<_>>(),"active_worklog":null,"projects":[]})) }
                     }).post(move |Json(body): Json<Value>| {
                         let requests = Arc::clone(&request_state);
                         let task = Arc::clone(&task_for_post);
@@ -385,7 +385,7 @@ fn uncertain_creation_recovers_the_same_id_after_polling_or_retries_the_original
                         async move {
                             requests.lock().unwrap().push(body.clone());
                             let healthy = *recovered.lock().unwrap();
-                            let created = json!({"id":body["task_id"],"name":body["name"],"archived":false,"created_at":body["occurred_at"],"updated_at":body["occurred_at"],"latest_work_start":null});
+                            let created = json!({"id":body["task_id"],"name":body["name"],"archived":false,"created_at":body["occurred_at"],"updated_at":body["occurred_at"],"latest_work_start":null,"project_id":null});
                             if committed || healthy { *task.lock().unwrap() = Some(created.clone()); }
                             let receipt = json!({"request_id":body["request_id"],"replayed":false,"result":{"kind":"task","value":created}});
                             if healthy {
@@ -580,7 +580,7 @@ fn remote_rename_rejects_inconsistent_result_names_and_invalid_receipts() {
     for failure in ["missing-replayed", "wrong-request", "result-name"] {
         let id = tracker_domain::TaskId::generate().to_string();
         let id_for_post = id.clone();
-        let initial_task = json!({"id":id,"name":"Original","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null});
+        let initial_task = json!({"id":id,"name":"Original","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null,"project_id":null});
         let task_for_get = initial_task.clone();
         let server = Server::launch(
             TempDir::new().unwrap(),
@@ -590,7 +590,7 @@ fn remote_rename_rejects_inconsistent_result_names_and_invalid_receipts() {
                 .route("/v1/health", get(|| async { Json(json!({"status":"ok","protocol_version":tracker_protocol::VERSION})) }))
                 .route("/v1/tasks", get(move || {
                     let task = initial_task.clone();
-                    async move { Json(json!({"tasks":[task],"active_worklog":null})) }
+                    async move { Json(json!({"tasks":[task],"active_worklog":null,"projects":[]})) }
                 }))
                 .route("/v1/tracking", get(|| async { Json(json!({"active_worklog":null})) }))
                 .route("/v1/tasks/{id}", get(move || {
@@ -599,7 +599,7 @@ fn remote_rename_rejects_inconsistent_result_names_and_invalid_receipts() {
                 }).patch(move |Json(body): Json<Value>| {
                     let id = id_for_post.clone();
                     async move {
-                        let task = json!({"id":id,"name":if failure == "result-name" {"Wrong name"} else {"Updated"},"archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null});
+                        let task = json!({"id":id,"name":if failure == "result-name" {"Wrong name"} else {"Updated"},"archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null,"project_id":null});
                         let mut receipt = json!({"request_id":if failure == "wrong-request" {json!(tracker_domain::WorklogId::generate().to_string())} else {body["request_id"].clone()},"replayed":false,"result":{"kind":"task","value":task}});
                         if failure == "missing-replayed" {
                             receipt.as_object_mut().unwrap().remove("replayed");
@@ -749,8 +749,8 @@ fn failed_write_response_remains_uncertain_after_a_successful_recovery_read() {
         || {
             Router::new()
             .route("/v1/health", get(|| async { Json(json!({"status": "ok", "protocol_version": tracker_protocol::VERSION})) }))
-            .route("/v1/tasks", get(|| async { Json(json!({"active_worklog":null,"tasks": [{"id":"00000000-0000-0000-0000-000000000001","name":"Tracking project","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null}]})) }))
-            .route("/v1/tasks/{id}", get(|| async { Json(json!({"task":{"id":"00000000-0000-0000-0000-000000000001","name":"Tracking project","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null}})) }))
+            .route("/v1/tasks", get(|| async { Json(json!({"active_worklog":null,"projects":[],"tasks": [{"id":"00000000-0000-0000-0000-000000000001","name":"Tracking project","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null,"project_id":null}]})) }))
+            .route("/v1/tasks/{id}", get(|| async { Json(json!({"task":{"id":"00000000-0000-0000-0000-000000000001","name":"Tracking project","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null,"project_id":null}})) }))
             .route("/v1/tracking", get(|| async { Json(json!({"active_worklog":null})) }).put(|| async { (StatusCode::INTERNAL_SERVER_ERROR, "Unconfirmed write") }))
         },
     );
@@ -976,7 +976,7 @@ fn rejected_reviewed_task_commands_remain_conflicts_when_recovery_reads_fail() {
     for rename in [false, true] {
         for unavailable in [false, true] {
             let id = tracker_domain::TaskId::generate().to_string();
-            let task = json!({"id":id,"name":"Reviewed name","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null});
+            let task = json!({"id":id,"name":"Reviewed name","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null,"project_id":null});
             let rejected = Arc::new(AtomicBool::new(false));
             let requests = Arc::new(Mutex::new(Vec::new()));
             let task_for_read = task.clone();
@@ -995,7 +995,7 @@ fn rejected_reviewed_task_commands_remain_conflicts_when_recovery_reads_fail() {
                             if after_rejection {
                                 (if unavailable { StatusCode::SERVICE_UNAVAILABLE } else { StatusCode::OK }, Json(json!({"invalid":"recovery response"})))
                             } else {
-                                (StatusCode::OK, Json(json!({"tasks":[task],"active_worklog":null})))
+                                (StatusCode::OK, Json(json!({"tasks":[task],"active_worklog":null,"projects":[]})))
                             }
                         }
                     }))

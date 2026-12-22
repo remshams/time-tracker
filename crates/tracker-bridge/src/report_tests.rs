@@ -288,6 +288,7 @@ fn remote_selected_report_reads_one_daily_overview_without_reconciliation() {
                         }],
                         total_us: 50_000_000,
                     },
+                    projects: vec![],
                 };
                 async move { Json(dto) }
             }),
@@ -418,6 +419,7 @@ fn failed_aggregate_refresh_retains_each_confirmed_resource_observation() {
                     Json(TaskListStateDto {
                         tasks: vec![],
                         active_worklog: None,
+                        projects: vec![],
                     })
                     .into_response()
                 }

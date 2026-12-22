@@ -141,6 +141,7 @@ pub(crate) fn resource_router_state(resources: Arc<Mutex<Resources>>) -> Router 
                 let dto = TaskListStateDto {
                     tasks: resources.0.clone(),
                     active_worklog: resources.1.active_worklog.clone(),
+                    projects: vec![],
                 };
                 async move { Json(dto) }
             }),
