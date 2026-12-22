@@ -373,10 +373,7 @@ fn remote_moves_succeed_after_an_unrelated_write_keep_original_guards_and_candid
     );
 }
 
-fn mock_server(
-    resources: (tracker_protocol::TasksDto, tracker_protocol::TrackingDto),
-    reply: Value,
-) -> Server {
+fn mock_server(resources: crate::test_support::Resources, reply: Value) -> Server {
     use axum::{Json, routing::patch};
     let state = std::sync::Arc::new(std::sync::Mutex::new(resources));
     let write_state = state.clone();
@@ -629,7 +626,7 @@ fn remote_move_failed_recovery_keeps_uncertain_transport_error() {
     let original = record(&mut writer, tasks[0].task.id(), 100, Some(200));
     let resources = resource_dtos(writer.application.tasks(TaskOrdering::default()), None);
     let reads = Arc::new(AtomicUsize::new(0));
-    let task_resources = resources.0.tasks.clone();
+    let task_resources = resources.0.clone();
     let router = Router::new()
         .route(
             "/v1/tasks/{id}",
@@ -646,7 +643,7 @@ fn remote_move_failed_recovery_keeps_uncertain_transport_error() {
         )
         .merge(healthy_router())
         .route(
-            "/v1/state/task-list",
+            "/v1/tasks",
             get(move || {
                 let fail = reads.fetch_add(1, Ordering::SeqCst) > 0;
                 let resources = resources.clone();
@@ -662,7 +659,7 @@ fn remote_move_failed_recovery_keeps_uncertain_transport_error() {
                             .into_response()
                     } else {
                         Json(tracker_protocol::TaskListStateDto {
-                            tasks: resources.0.tasks,
+                            tasks: resources.0,
                             active_worklog: resources.1.active_worklog,
                         })
                         .into_response()
@@ -734,7 +731,6 @@ fn move_receipts_allow_a_newer_timer_and_destination_state_from_recovery_reads()
                         state.1.active_worklog = Some(WorklogDto::from(&later_active));
                         state
                             .0
-                            .tasks
                             .iter_mut()
                             .find(|item| item.id == destination.to_string())
                             .unwrap()

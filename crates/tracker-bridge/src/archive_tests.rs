@@ -203,7 +203,7 @@ fn remote_archive_and_restore_preserve_committed_tracking_and_names() {
 }
 
 fn mock_server(
-    initial: (tracker_protocol::TasksDto, tracker_protocol::TrackingDto),
+    initial: crate::test_support::Resources,
     reply: Value,
     requests: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
 ) -> Server {
@@ -227,8 +227,7 @@ fn mock_server(
                     && let tracker_protocol::MutationResultDto::Task(task) = receipt.result
                 {
                     let mut resources = state.lock().unwrap();
-                    if let Some(item) = resources.0.tasks.iter_mut().find(|item| item.id == task.id)
-                    {
+                    if let Some(item) = resources.0.iter_mut().find(|item| item.id == task.id) {
                         *item = task;
                     }
                 }
@@ -270,7 +269,6 @@ fn remote_archive_payload_reuses_public_commands_and_rejects_contradictory_succe
         let mut updated = initial.clone();
         let task = updated
             .0
-            .tasks
             .iter_mut()
             .find(|item| item.id == target.to_string())
             .unwrap();
@@ -395,7 +393,7 @@ fn task_write_recovery_adopts_an_aggregate_or_preserves_the_last_coherent_pair()
         let write_written = written.clone();
         let router = healthy_router()
             .route(
-                "/v1/state/task-list",
+                "/v1/tasks",
                 get(move || {
                     let after = task_written.load(Ordering::SeqCst);
                     if after {
@@ -490,7 +488,7 @@ fn task_receipts_allow_newer_metadata_and_archive_state_from_recovery_reads() {
         let initial = resource_dtos(application.tasks(TaskOrdering::default()), None);
         let state = Arc::new(Mutex::new(initial));
         let changed = state.clone();
-        let mut committed_task = state.lock().unwrap().0.tasks[0].clone();
+        let mut committed_task = state.lock().unwrap().0[0].clone();
         committed_task.updated_at = at(400);
         if action == "rename" {
             committed_task.name = "Requested name".into();
@@ -513,7 +511,7 @@ fn task_receipts_allow_newer_metadata_and_archive_state_from_recovery_reads() {
                     latest.updated_at = at(401);
                     {
                         let mut state = changed.lock().unwrap();
-                        state.0.tasks[0] = latest;
+                        state.0[0] = latest;
                     }
                     Json(MutationDto {
                         request_id: body["request_id"].as_str().unwrap().into(),
@@ -571,13 +569,13 @@ fn task_receipts_allow_newer_metadata_and_archive_state_from_recovery_reads() {
 
 #[test]
 fn confirmed_receipt_survives_failed_recovery_and_the_next_write_reaches_the_server() {
-    use axum::{Json, http::StatusCode, response::IntoResponse, routing::get};
+    use axum::{Json, http::StatusCode, routing::get};
     use std::sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering},
     };
 
-    use tracker_protocol::{ErrorCode, ErrorDto, MutationDto, MutationResultDto, TaskResourceDto};
+    use tracker_protocol::{MutationDto, MutationResultDto, TaskResourceDto};
     let repository = SqliteRepository::open_in_memory().unwrap();
     let mut application = TrackerApplication::load(repository).unwrap();
     let task = application
@@ -587,26 +585,23 @@ fn confirmed_receipt_survives_failed_recovery_and_the_next_write_reaches_the_ser
         application.tasks(TaskOrdering::default()),
         None,
     )));
-    let tasks_state = state.clone();
-    let tracking_state = state.clone();
     let task_state = state.clone();
     let write_state = state.clone();
     let failed_reads = Arc::new(AtomicBool::new(false));
-    let tracking_failures = failed_reads.clone();
     let write_failures = failed_reads.clone();
     let writes = Arc::new(AtomicUsize::new(0));
     let write_count = writes.clone();
     let server = Server::start(
         healthy_router()
             .route(
-                "/v1/state/task-list",
+                "/v1/tasks",
                 get({
                     let state = state.clone();
                     let failures = failed_reads.clone();
                     move || {
                         let state = state.lock().unwrap();
                         let dto = tracker_protocol::TaskListStateDto {
-                            tasks: state.0.tasks.clone(),
+                            tasks: state.0.clone(),
                             active_worklog: state.1.active_worklog.clone(),
                         };
                         let fail = failures.load(Ordering::SeqCst);
@@ -624,53 +619,24 @@ fn confirmed_receipt_survives_failed_recovery_and_the_next_write_reaches_the_ser
                 }),
             )
             .route(
-                "/v1/tasks",
-                get(move || {
-                    let tasks = tasks_state.lock().unwrap().0.clone();
-                    async move { Json(tasks) }
-                }),
-            )
-            .route(
-                "/v1/tracking",
-                get(move || {
-                    let tracking = tracking_state.lock().unwrap().1.clone();
-                    let fail = tracking_failures.load(Ordering::SeqCst);
-                    async move {
-                        if fail {
-                            (
-                                StatusCode::INTERNAL_SERVER_ERROR,
-                                Json(ErrorDto {
-                                    code: ErrorCode::Internal,
-                                    message: "Refresh unavailable".into(),
-                                }),
-                            )
-                                .into_response()
-                        } else {
-                            Json(tracking).into_response()
-                        }
-                    }
-                }),
-            )
-            .route(
                 "/v1/tasks/{id}",
                 get(move || {
                     let tasks = task_state.lock().unwrap().0.clone();
                     async move {
                         Json(TaskResourceDto {
-                            task: tasks.tasks[0].clone(),
+                            task: tasks[0].clone(),
                         })
                     }
                 })
                 .patch(move |Json(body): Json<Value>| {
                     write_count.fetch_add(1, Ordering::SeqCst);
                     let mut state = write_state.lock().unwrap();
-                    state.0.tasks[0].name = body["name"].as_str().unwrap().to_owned();
-                    state.0.tasks[0].updated_at =
-                        body["occurred_at"].as_str().unwrap().parse().unwrap();
+                    state.0[0].name = body["name"].as_str().unwrap().to_owned();
+                    state.0[0].updated_at = body["occurred_at"].as_str().unwrap().parse().unwrap();
                     let result = MutationDto {
                         request_id: body["request_id"].as_str().unwrap().into(),
                         replayed: false,
-                        result: MutationResultDto::Task(state.0.tasks[0].clone()),
+                        result: MutationResultDto::Task(state.0[0].clone()),
                     };
                     write_failures.store(true, Ordering::SeqCst);
                     async move { Json(result) }
