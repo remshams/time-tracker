@@ -154,15 +154,6 @@ class CheckTests(RepositoryTestCase):
         (self.root / "README.md").write_text("edited after the push")
         self.assertEqual(self.run_checks(commit), [])
 
-    def test_ui_smoke_tests_run_only_on_a_mac_that_turned_them_on(self):
-        smoke = self.check("smoke", check.anything, platform="darwin")
-        with mock.patch.object(sys, "platform", "darwin"):
-            self.assertIn("tracker.uiSmoke", check.skip_reason(smoke))
-            self.git("config", "tracker.uiSmoke", "true")
-            self.assertIsNone(check.skip_reason(smoke))
-        with mock.patch.object(sys, "platform", "linux"):
-            self.assertEqual(check.skip_reason(smoke), "needs macOS")
-
     def test_a_missing_tool_fails_with_the_command_that_installs_it(self):
         self.checks = [self.check("coverage", check.anything, tools=("gcovr",))]
         with mock.patch.object(check.shutil, "which", return_value=None), \
@@ -207,25 +198,24 @@ class CheckListTests(unittest.TestCase):
         omarchy = {"Omarchy lint", "Omarchy tests", "Omarchy release build", "Omarchy E2E tests"}
         swift = {"Swift style", "Swift tests and coverage"}
         mutations = {"Swift mutation scope", "Swift mutation tests"}
-        smoke = {"macOS UI smoke tests"}
         for path, expected in (
                 ("docs/guide.html", every),
                 ("apps/tui/src/main.rs", every | rust),
-                ("crates/tracker-domain/src/lib.rs", every | rust | omarchy | smoke),
+                ("crates/tracker-domain/src/lib.rs", every | rust | omarchy),
                 ("crates/tracker-server/tests/http.rs", every | rust),
                 ("apps/omarchy/src/main.cpp", every | omarchy),
-                ("apps/swiftui/Sources/TimeTrackerSwiftUI/App.swift", every | swift | smoke),
-                ("apps/swiftui/TrackerClient/Sources/TrackerClient/Store.swift", every | swift | mutations | smoke),
+                ("apps/swiftui/Sources/TimeTrackerSwiftUI/App.swift", every | swift),
+                ("apps/swiftui/TrackerClient/Sources/TrackerClient/Store.swift", every | swift | mutations),
                 (".github/workflows/mutations.yml", every | {"Workflow lint"}),
-                (".github/actions/setup-rust/action.yml", every | rust | omarchy | smoke | {"Workflow lint"})):
+                (".github/actions/setup-rust/action.yml", every | rust | omarchy | {"Workflow lint"})):
             with self.subTest(path=path):
                 self.assertEqual(self.names(path), expected)
 
     def test_the_commands_match_the_ci_workflow(self):
         workflow = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         workflow = " ".join(workflow.replace("'", "").replace("\\\n", " ").split())
-        # CI installs its own arbitre and requires shellcheck, runs the whole UI suite and passes its own commits.
-        different = {"Workflow lint", "macOS UI smoke tests", "Swift mutation scope", "Swift mutation tests"}
+        # CI installs its own arbitre and requires shellcheck, and passes its own commits.
+        different = {"Workflow lint", "Swift mutation scope", "Swift mutation tests"}
         for item in check.checks("base"):
             for command in item.commands:
                 text = " ".join(command).replace(check.PYTHON, "python3")

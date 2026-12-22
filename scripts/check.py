@@ -94,7 +94,7 @@ def workflows(path: str) -> bool:
 
 def checks(base: str) -> list[Check]:
     """Every check, the quick ones first. `base` is the commit where the branch left main."""
-    swift, native, mutations = (CI_SCOPE.CHECKS[name][1] for name in ("swift", "native", "swift_mutations"))
+    swift, mutations = (CI_SCOPE.CHECKS[name][1] for name in ("swift", "swift_mutations"))
     scope = ".build/swift-mutation-scope.json"
     select_mutants = (PYTHON, "scripts/swift-mutation-scope.py", "--base", base, "--head", "HEAD", "--output", scope)
     workers = str(min(8, os.cpu_count() or 1))
@@ -122,7 +122,6 @@ def checks(base: str) -> list[Check]:
               platform="linux"),
         Check("Omarchy release build", omarchy, (("apps/omarchy/bin/build", "release"),), platform="linux"),
         Check("Omarchy E2E tests", omarchy, (("apps/omarchy/bin/e2e",),), platform="linux"),
-        Check("macOS UI smoke tests", native, (("apps/swiftui/check-native-ui.sh", "--smoke"),), platform="darwin"),
         # The installer builds Muter only when the pin changed.
         Check("Swift mutation tests", mutations, (
             (PYTHON, "scripts/install-swift-muter.py"), (PYTHON, "scripts/swift-muter-regressions.py"), select_mutants,
@@ -195,10 +194,7 @@ def needed(commit: str, base: str) -> list[Check]:
 def skip_reason(check: Check) -> str | None:
     """Why this machine leaves the check to CI."""
     if check.platform and check.platform != sys.platform:
-        return f"needs {'macOS' if check.platform == 'darwin' else 'Linux'}"
-    # The UI tests take over the screen, so only a Mac that nobody works on runs them.
-    if check.platform == "darwin" and git("config", "--type=bool", "--default=false", "tracker.uiSmoke") == "false":
-        return "`git config tracker.uiSmoke true` turns it on"
+        return "needs Linux"
     return None
 
 
