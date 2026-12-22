@@ -95,12 +95,12 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .build/coverage-tools
-          key: coverage-tools-${{ runner.os }}-${{ runner.arch }}-rust-${{ env.RUSTUP_TOOLCHAIN }}-llvm-cov-0.9.4-crap-0.4.3
+          key: coverage-tools-${{ runner.os }}-${{ runner.arch }}-rust-${{ env.RUSTUP_TOOLCHAIN }}-llvm-cov-0.9.4-crap-0.11.0
       - name: Install coverage tools
         if: steps.tools.outputs.cache-hit != 'true'
         run: |
           cargo install --locked --root .build/coverage-tools --version 0.9.4 cargo-llvm-cov
-          cargo install --locked --root .build/coverage-tools --version 0.4.3 cargo-crap
+          cargo install --locked --root .build/coverage-tools --version 0.11.0 cargo-crap
       - name: Add coverage tools to PATH
         run: echo "$GITHUB_WORKSPACE/.build/coverage-tools/bin" >> "$GITHUB_PATH"
       - name: Test the full Rust workspace with coverage
