@@ -134,10 +134,10 @@ flowchart TD
     cli -->|local mode: reads and writes| localdb
     mac -->|local mode: reads and writes| localdb
     desktop -->|local mode: reads and writes| localdb
-    tui -->|remote mode: HTTP JSON, protocol 6| server
-    cli -->|remote mode: HTTP JSON, protocol 6| server
-    mac -->|remote mode: HTTP JSON, protocol 6| server
-    desktop -->|remote mode: HTTP JSON, protocol 6| server
+    tui -->|remote mode: HTTP JSON, protocol 7| server
+    cli -->|remote mode: HTTP JSON, protocol 7| server
+    mac -->|remote mode: HTTP JSON, protocol 7| server
+    desktop -->|remote mode: HTTP JSON, protocol 7| server
     server -->|reads and writes| serverdb
 ```
 
@@ -259,7 +259,7 @@ such as `Features/WorklogCorrection` in both targets.
   against direct SQL writes. Creating a task in a project or moving it to one
   checks in the same transaction that the project exists and isn't archived.
   The foreign key guards only the first part against direct SQL writes.
-- [tracker-protocol](../../crates/tracker-protocol/src/lib.rs): protocol 6 JSON
+- [tracker-protocol](../../crates/tracker-protocol/src/lib.rs): protocol 7 JSON
   requests, resource reads and command receipts, and `parse_worklog_cursor`, the
   one cursor validation rule.
   [`timestamp`](../../crates/tracker-protocol/src/timestamp.rs) owns the RFC 3339
@@ -561,7 +561,7 @@ sequenceDiagram
 The worker lane covers `TrackerWorker`, the `tt_bridge_start_tracking_if_active_at`
 export of `tracker-bridge` and `TrackerBackend` in `tracker-client`. Replies
 run back through it; the diagram skips those hops. The reload reads
-`/v1/state/task-list` first only while the connection is unconfirmed or stale.
+`GET /v1/tasks` first only while the connection is unconfirmed or stale.
 The transport resends a failed write once with the same request ID. If that
 also fails, the app reports that the change could not be confirmed and doesn't
 resend it.
@@ -671,7 +671,7 @@ restart or eviction forgets receipts, so an old command can run again if its
 reviewed values still match. This is bounded replay protection, not exactly-once
 execution ([ADR 0031](adr/0031-remove-server-revisions-from-writes-and-reads.md)).
 
-**Coherent reads.** `/v1/state/task-list` and `/v1/state/daily-overview` read
+**Coherent reads.** `GET /v1/tasks` and `/v1/state/daily-overview` read
 tasks, tracking and totals in one SQLite transaction under the operation lock.
 `/v1/state/worklog-range` reads the worklogs of a range with their tasks in
 one query.
