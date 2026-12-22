@@ -1,7 +1,7 @@
 use jiff::civil::{Date, DateTime};
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{SignedDuration, Timestamp};
-use tracker_domain::calendar::Year;
+use tracker_domain::calendar::format_date;
 
 /// One bounded timestamp input with a character-indexed cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -148,10 +148,8 @@ pub(crate) fn parse_timezone_name(value: &str) -> Option<TimeZone> {
 pub(crate) fn correction_timestamp(at: Timestamp, timezone: &TimeZone) -> String {
     let local = timezone.to_datetime(at);
     format!(
-        "{}-{:02}-{:02} {:02}:{:02}",
-        Year(local.year()),
-        local.month(),
-        local.day(),
+        "{} {:02}:{:02}",
+        format_date(local.date()),
         local.hour(),
         local.minute()
     )
