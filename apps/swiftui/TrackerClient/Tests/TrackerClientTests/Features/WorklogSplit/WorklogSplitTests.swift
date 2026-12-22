@@ -820,18 +820,6 @@ final class WorklogSplitTests: XCTestCase {
     }
 
     @MainActor
-    func testOutdatedServerShowsItsMessage() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        let log = try await open(fixture)
-        let message = "The tracker server doesn't support this command. Update the server."
-
-        try await rejectSplit(fixture, with: BridgeFailure(message: message), log: log)
-
-        XCTAssertEqual(fixture.worklogSplit.error, message)
-    }
-
-    @MainActor
     func testUncertainFailureAsksTheUserToCheckTheReloadedData() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }

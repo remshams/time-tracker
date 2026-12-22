@@ -720,28 +720,6 @@ final class DayOverviewTests: XCTestCase {
     }
 
     @MainActor
-    func testAConnectionChangeWhileTheOverviewIsHiddenForgetsTheOldServersUpdateRequest() async throws {
-        let fixture = fixture()
-        defer { fixture.cleanup() }
-        try await open(fixture)
-        let overviewStore = fixture.features.dayOverview
-        overviewStore.reload()
-        let load = try await nextLoad(fixture)
-        try await fixture.update("the update failure") {
-            load.fail(BridgeFailure(message: "Update the server.", kind: BridgeFailure.serverUpdateRequired))
-        } until: {
-            overviewStore.needsServerUpdate
-        }
-        fixture.sync.setWindowVisible(false)
-
-        let connecting = Task { await fixture.features.connection.connect(serverSettings) }
-        let connect = try await fixture.client.next()
-        connect.succeed(resources)
-        _ = try await fixture.taskValue(connecting)
-        XCTAssertFalse(overviewStore.needsServerUpdate)
-    }
-
-    @MainActor
     func testTheDurationsTickOnlyWhenAskedTo() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
@@ -811,37 +789,6 @@ final class DayOverviewTests: XCTestCase {
     // MARK: - Errors
 
     @MainActor
-    func testAnOldServerShowsTheNeedsUpdateStateAndTheRestOfTheAppKeepsWorking() async throws {
-        let fixture = fixture()
-        defer { fixture.cleanup() }
-        try await showWindow(fixture)
-        let overviewStore = fixture.features.dayOverview
-        fixture.features.navigation.showDayOverview()
-        let load = try await nextLoad(fixture)
-        try await fixture.update("the update failure") {
-            load.fail(
-                BridgeFailure(
-                    message: "The tracker server doesn't support this command. Update the server.",
-                    kind: BridgeFailure.serverUpdateRequired))
-        } until: {
-            overviewStore.needsServerUpdate
-        }
-
-        XCTAssertNil(overviewStore.error)
-        XCTAssertFalse(overviewStore.isLoading)
-        XCTAssertTrue(overviewStore.days.isEmpty)
-        XCTAssertFalse(fixture.features.connection.stale)
-        XCTAssertNil(fixture.features.connection.message)
-
-        overviewStore.reload()
-        let retry = try await nextLoad(fixture)
-        XCTAssertFalse(overviewStore.isLoading, "The overview keeps asking for the update while it reloads.")
-        XCTAssertTrue(overviewStore.needsServerUpdate)
-        try await answer(fixture, retry, with: overview())
-        XCTAssertFalse(overviewStore.needsServerUpdate)
-    }
-
-    @MainActor
     func testAnUnavailableTrackerKeepsTheDaysMarksTheConnectionAndReloadsOnceItRecovers() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
@@ -858,7 +805,6 @@ final class DayOverviewTests: XCTestCase {
         }
         XCTAssertEqual(overviewStore.error, "The tracker is unavailable.")
         XCTAssertEqual(overviewStore.days, days.days)
-        XCTAssertFalse(overviewStore.needsServerUpdate)
         XCTAssertTrue(fixture.features.connection.stale)
 
         fixture.scheduler.poll?.fire()

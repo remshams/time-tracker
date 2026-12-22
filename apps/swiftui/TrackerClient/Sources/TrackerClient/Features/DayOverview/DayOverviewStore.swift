@@ -19,11 +19,8 @@ public final class DayOverviewStore: ChangeGuardedStore {
     public private(set) var canSelectPreviousDay = false
     public private(set) var canSelectNextDay = false
     public private(set) var isTodaySelected = true
-    /// Whether the first reply for this connection is outstanding. A reload of an overview that needs a server update
-    /// keeps showing that state instead.
+    /// Whether the first reply for this connection is outstanding.
     public private(set) var isLoading = false
-    /// Whether the server is too old for the overview. The rest of the app keeps working.
-    public private(set) var needsServerUpdate = false
     /// Why the last load failed. The days of an earlier reply stay.
     public private(set) var error: String?
     /// The overview's message: the failed load, or otherwise the connection failure, so that an overview that never
@@ -183,7 +180,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
         loads.reset()
         pinnedDate = nil
         set(\.days, [])
-        set(\.needsServerUpdate, false)
         set(\.error, nil)
         set(\.isLoading, false)
         updateSelection()
@@ -207,7 +203,7 @@ public final class DayOverviewStore: ChangeGuardedStore {
     private func load() {
         guard shown, connection.confirmed else { return }
         loadedDay = calendar.dateInterval(of: .day, for: clock.now)
-        if days.isEmpty && !needsServerUpdate { set(\.isLoading, true) }
+        if days.isEmpty { set(\.isLoading, true) }
         let timeZone = calendar.timeZone.identifier
         let now = formatTimestamp(clock.now)
         loads.start({ [client] in try await client.dayOverview(timeZone: timeZone, now: now) }) { [weak self] outcome in
@@ -219,17 +215,12 @@ public final class DayOverviewStore: ChangeGuardedStore {
         set(\.isLoading, false)
         switch outcome {
         case .success(let overview):
-            set(\.needsServerUpdate, false)
             set(\.error, nil)
             set(\.days, overview.days)
             if awaitsOpeningReply {
                 awaitsOpeningReply = false
                 answeredOpenings += 1
             }
-        case .failure(let failure) where (failure as? BridgeFailure)?.kind == BridgeFailure.serverUpdateRequired:
-            set(\.needsServerUpdate, true)
-            set(\.error, nil)
-            set(\.days, [])
         case .failure(let failure):
             set(\.error, failure.localizedDescription)
             connection.recordReadFailure(failure)
