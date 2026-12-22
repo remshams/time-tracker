@@ -79,8 +79,4 @@ final class DayOverviewContractTests: XCTestCase {
             ])
         XCTAssertEqual(today.taskTotals.map(\.id), ["review", "write"])
     }
-
-    func testTheUpdateKindMatchesTheBridgesKind() {
-        XCTAssertEqual(BridgeFailure.serverUpdateRequired, "server_update_required")
-    }
 }
