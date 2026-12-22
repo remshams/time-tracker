@@ -5,6 +5,32 @@ use tracker_storage::SqliteRepository;
 
 use super::{T0, T1, T2, T3, command};
 
+/// Report output keeps the timestamp text of earlier versions: `Z` and
+/// the fraction in groups of three digits.
+#[test]
+fn report_output_keeps_the_timestamp_text() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("tt.db");
+    let report = command(
+        &path,
+        "2026-01-01T05:00:00.000120Z",
+        &[
+            "reports",
+            "--start",
+            "2026-01-01T00:00:00.1Z",
+            "--end",
+            "2026-01-01T03:00:00.123456789+01:00",
+            "--timezone",
+            "Europe/Berlin",
+        ],
+    )
+    .unwrap();
+    assert_eq!(report["start"], "2026-01-01T00:00:00.100Z");
+    assert_eq!(report["end"], "2026-01-01T02:00:00.123456Z");
+    assert_eq!(report["as_of"], "2026-01-01T05:00:00.000120Z");
+    assert_eq!(report["timezone"], "Europe/Berlin");
+}
+
 #[test]
 fn guarded_correction_move_delete_and_reports_use_committed_values() {
     let temp = tempfile::tempdir().unwrap();

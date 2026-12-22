@@ -88,6 +88,51 @@ fn timestamps_require_offsets_and_preserve_fractional_seconds() {
     assert!(end_timestamp("null").is_err());
 }
 
+/// `--at` and the other timestamp options read strict RFC 3339: a `T`, `t`
+/// or space between date and time, `Z` or an offset with a colon, and any
+/// number of fraction digits, of which the first nine count.
+#[test]
+fn timestamp_options_read_strict_rfc3339() {
+    let expected = timestamp("2026-01-01T00:00:00Z").unwrap();
+    for text in [
+        "2026-01-01t00:00:00z",
+        "2026-01-01 00:00:00Z",
+        "2026-01-01T00:00:00+00:00",
+        "2026-01-01T00:00:00-00:00",
+        "2025-12-31T19:00:00-05:00",
+        "2026-01-01T00:00:00.000Z",
+    ] {
+        assert_eq!(timestamp(text).unwrap(), expected, "{text}");
+    }
+    assert_eq!(
+        timestamp("2026-01-01T00:00:00.1234567891Z").unwrap(),
+        timestamp("2026-01-01T00:00:00.123456789Z").unwrap()
+    );
+    for text in [
+        "2026-01-01T03:00:00+0300",
+        "2026-01-01T03:00:00+03",
+        "-0001-01-01T00:00:00Z",
+        "+002026-01-01T00:00:00Z",
+        " 2026-01-01T00:00:00Z",
+        "2026-1-01T00:00:00Z",
+        "2026-01-01T00:00Z",
+        "2026-01-01T00:00:00UTC",
+    ] {
+        assert!(timestamp(text).is_err(), "{text}");
+    }
+    assert_eq!(
+        timestamp("now").unwrap_err(),
+        "expected an RFC3339 timestamp with a UTC offset"
+    );
+}
+
+/// Time zone names match exactly, so another letter case is no zone.
+#[test]
+fn time_zone_options_match_their_letter_case() {
+    assert!(Cli::try_parse_from(["tt-cli", "reports", "--timezone", "Europe/Berlin"]).is_ok());
+    assert!(Cli::try_parse_from(["tt-cli", "reports", "--timezone", "europe/berlin"]).is_err());
+}
+
 #[test]
 fn help_is_a_successful_parse_display_with_all_command_groups() {
     let error = Cli::try_parse_from(["tt-cli", "--help"]).unwrap_err();
