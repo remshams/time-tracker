@@ -20,7 +20,7 @@ use std::fmt;
 use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::Offset;
-use tracker_domain::calendar::{Year, parse_date};
+use tracker_domain::calendar::{format_date, parse_date};
 
 /// Why text is no timestamp. The messages are chrono's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,10 +69,8 @@ fn write(timestamp: Timestamp, fraction: Fraction, utc: &str) -> String {
         Fraction::Shortest => format!(".{nanos:09}"),
     };
     format!(
-        "{}-{:02}-{:02}T{:02}:{:02}:{:02}{fraction}{utc}",
-        Year(local.year()),
-        local.month(),
-        local.day(),
+        "{}T{:02}:{:02}:{:02}{fraction}{utc}",
+        format_date(local.date()),
         local.hour(),
         local.minute(),
         local.second(),
