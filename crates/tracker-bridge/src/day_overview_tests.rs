@@ -197,23 +197,6 @@ fn a_remote_overview_matches_the_local_one() {
 }
 
 #[test]
-fn a_server_without_the_range_read_asks_for_an_update() {
-    let server = Server::start(healthy_router());
-    let mut bridge = server.client();
-
-    let result = berlin_noon(&mut bridge);
-
-    assert_eq!(
-        result,
-        json!({
-            "error": "The tracker server doesn't support this command. Update the server.",
-            "kind": "server_update_required",
-            "uncertain": false,
-        })
-    );
-}
-
-#[test]
 fn an_unreachable_or_misbehaving_server_keeps_its_failure_kind() {
     let mut server = FixtureServer::start();
     let mut bridge = server.client();

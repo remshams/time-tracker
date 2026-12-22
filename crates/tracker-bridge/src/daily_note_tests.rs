@@ -235,18 +235,6 @@ fn an_unreachable_server_makes_a_note_save_uncertain() {
 }
 
 #[test]
-fn an_old_server_reports_daily_notes_as_unsupported() {
-    let server = Server::start(healthy_router());
-    let mut bridge = server.client();
-    let result = notes(&mut bridge, "2026-12-02");
-    assert_eq!(
-        result["error"], "The tracker server doesn't support this command. Update the server.",
-        "{result}"
-    );
-    assert_eq!(result["kind"], "general");
-}
-
-#[test]
 fn an_invalid_note_response_is_a_protocol_failure() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("server.db");

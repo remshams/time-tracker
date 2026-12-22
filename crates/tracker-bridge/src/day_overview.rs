@@ -7,7 +7,6 @@ use tracker_application::day_overview::{OverviewDay, OverviewSegment, TaskTotal,
 use tracker_application::{ApplicationError, ApplicationFailureSource};
 use tracker_domain::Task;
 use tracker_domain::calendar::format_date;
-use tracker_remote::SERVER_UPDATE_REQUIRED;
 
 use crate::Bridge;
 use crate::backend::BridgeError;
@@ -135,14 +134,12 @@ fn task_total_json(total: &TaskTotal) -> TaskTotalJson {
     }
 }
 
-/// Maps a failed read. A remote server without the range read gets its own
-/// kind, so clients can say that the server needs an update.
+/// Maps a failed read.
 fn read_error(error: ApplicationError) -> BridgeError {
     let failure = error.failure();
     let kind = match failure.source() {
         ApplicationFailureSource::RemoteUnavailable => "unavailable",
         ApplicationFailureSource::RemoteProtocol => "protocol",
-        _ if failure.message() == SERVER_UPDATE_REQUIRED => "server_update_required",
         _ => "general",
     };
     BridgeError {
@@ -173,8 +170,7 @@ fn overview(
 /// Each day carries its date, totals, segments, gaps, totals per task and
 /// hour axis. Segments and totals name their task, archived tasks included.
 /// Segments also carry their whole worklog's start and end, which midnight
-/// doesn't cut. A remote server without the range read fails with the
-/// `server_update_required` kind.
+/// doesn't cut.
 ///
 /// # Safety
 /// `bridge` must be live and uniquely accessed. Strings must be null or valid

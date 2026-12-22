@@ -340,21 +340,3 @@ fn remote_split_round_trips_and_classifies_conflicts() {
     let result = split(&mut bridge, &original, &timestamp(at(130)), None, None);
     assert_eq!(result["kind"], "unavailable", "{result}");
 }
-
-#[test]
-fn a_server_without_the_split_route_asks_for_an_update() {
-    let directory = tempfile::tempdir().unwrap();
-    let mut writer = open_fixture(&directory.path().join("old.db")).unwrap();
-    let tasks = writer.application.tasks(TaskOrdering::default());
-    let original = record(&mut writer, tasks[0].task.id(), 100, Some(200));
-    let resources = resource_dtos(tasks, None);
-    let server = Server::start(healthy_router().merge(resource_router(resources)));
-    let mut bridge = server.client();
-
-    let result = split(&mut bridge, &original, &timestamp(at(150)), None, None);
-
-    assert_eq!(
-        result["error"],
-        "The tracker server doesn't support this command. Update the server."
-    );
-}
