@@ -485,6 +485,26 @@ mod tests {
     }
 
     #[test]
+    fn serde_errors_read_like_chrono() {
+        #[derive(Debug, serde::Deserialize)]
+        struct Field(#[serde(with = "serde_text")] Timestamp);
+        let Field(read) = serde_json::from_str("\"1970-01-01T00:01:40Z\"").unwrap();
+        assert_eq!(read, instant(100, 0));
+        let error = serde_json::from_str::<Field>("5").unwrap_err().to_string();
+        assert!(
+            error.contains("expected an RFC 3339 formatted date and time string"),
+            "{error}"
+        );
+        let error = serde_json::from_str::<Field>("\"noon\"")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.starts_with("input contains invalid characters"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn errors_read_like_chrono() {
         for (error, message) in [
             (TimestampError::OutOfRange, "input is out of range"),
