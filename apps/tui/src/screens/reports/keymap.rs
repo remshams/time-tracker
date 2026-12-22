@@ -175,10 +175,12 @@ mod tests {
     use crate::command::Command;
     use crate::screens::InputState;
     use crate::screens::map_key;
+    use jiff::Timestamp;
+    use jiff::tz::TimeZone;
 
     #[test]
     fn preset_keys_move_inline_cursor_without_switching_screen() {
-        let mut state = ReportState::new(chrono::Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         state.focus = ReportFocus::Presets;
         for (code, command) in [
             (KeyCode::Tab, ReportCommand::PresetNext),
@@ -305,7 +307,7 @@ mod tests {
 
     #[test]
     fn keymap_follows_the_focused_area() {
-        let mut state = ReportState::new(chrono::Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         let mapped = |state: &ReportState, code| {
             map_key(
                 InputState::Reports(state),
@@ -358,7 +360,7 @@ mod tests {
 
     #[test]
     fn tab_and_row_keys_respect_focus_and_modifiers() {
-        let mut state = ReportState::new(chrono::Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         let mapped = |state: &ReportState, code, modifiers| {
             map_key(InputState::Reports(state), KeyEvent::new(code, modifiers))
         };
@@ -416,7 +418,7 @@ mod tests {
 
     #[test]
     fn footer_hints_follow_focus_and_fit_each_width() {
-        let mut state = ReportState::new(chrono::Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         for (focus, narrow, medium, wide) in [
             (
                 ReportFocus::TopTabs,

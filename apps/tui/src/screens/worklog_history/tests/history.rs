@@ -142,7 +142,7 @@ fn opening_history_adopts_an_active_worklog_that_another_client_started() {
     let active = Worklog::begin(worklog_id(10), task.id(), at(100));
     let mut service = TestService::with_tasks(vec![task.clone()]);
     service.worklog_pages = vec![Ok(page(vec![active.clone()], None))];
-    let (mut app, clock) = app_with_test_clock(service, chrono_tz::UTC, active.start());
+    let (mut app, clock) = app_with_test_clock(service, TimeZone::UTC, active.start());
     assert_eq!(app.app_view().active_task_id(), None);
 
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
@@ -170,7 +170,7 @@ fn history_row_durations_use_the_monotonic_clock_for_the_running_worklog() {
         vec![active, history_worklog(11, task.id(), 200)],
         None,
     ))];
-    let (mut app, clock) = app_with_test_clock(service, chrono_tz::UTC, at(100));
+    let (mut app, clock) = app_with_test_clock(service, TimeZone::UTC, at(100));
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
     clock.advance_monotonic(Duration::from_secs(125));
 

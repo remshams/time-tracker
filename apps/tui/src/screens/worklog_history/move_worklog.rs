@@ -105,15 +105,15 @@ impl MoveDraft {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{DateTime, Utc};
+    use jiff::Timestamp;
     use tracker_domain::{Task, WorklogId, WorklogTimes};
 
     fn worklog() -> Worklog {
         Worklog::new(
             WorklogId::generate(),
             TaskId::generate(),
-            DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
-            Some(DateTime::<Utc>::from_timestamp(60, 0).unwrap()),
+            Timestamp::from_second(0).unwrap(),
+            Some(Timestamp::from_second(60).unwrap()),
         )
         .unwrap()
     }
@@ -125,8 +125,8 @@ mod tests {
                 TaskName::new(name).unwrap(),
                 false,
                 None,
-                DateTime::<Utc>::from_timestamp(created_seconds, 0).unwrap(),
-                DateTime::<Utc>::from_timestamp(activity_seconds, 0).unwrap(),
+                Timestamp::from_second(created_seconds).unwrap(),
+                Timestamp::from_second(activity_seconds).unwrap(),
             )
             .unwrap(),
             latest_work_start: None,
@@ -181,8 +181,8 @@ mod tests {
         assert_eq!(
             draft.worklog().times(),
             WorklogTimes::new(
-                DateTime::<Utc>::from_timestamp(0, 0).unwrap(),
-                Some(DateTime::<Utc>::from_timestamp(60, 0).unwrap()),
+                Timestamp::from_second(0).unwrap(),
+                Some(Timestamp::from_second(60).unwrap()),
             )
         );
     }

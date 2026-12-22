@@ -1,4 +1,4 @@
-use chrono::TimeDelta;
+use jiff::SignedDuration;
 use tracker_application::{ApplicationFailureCategory, WorklogPage};
 use tracker_domain::{TaskId, WorklogId};
 
@@ -115,10 +115,10 @@ impl AppState {
 
     fn adjust_correction_by_command(&mut self, command: WorklogHistoryCommand) {
         let delta = match command {
-            WorklogHistoryCommand::AdjustForwardFiveMinutes => TimeDelta::minutes(5),
-            WorklogHistoryCommand::AdjustBackwardFiveMinutes => TimeDelta::minutes(-5),
-            WorklogHistoryCommand::AdjustForwardOneHour => TimeDelta::hours(1),
-            WorklogHistoryCommand::AdjustBackwardOneHour => TimeDelta::hours(-1),
+            WorklogHistoryCommand::AdjustForwardFiveMinutes => SignedDuration::from_mins(5),
+            WorklogHistoryCommand::AdjustBackwardFiveMinutes => SignedDuration::from_mins(-5),
+            WorklogHistoryCommand::AdjustForwardOneHour => SignedDuration::from_hours(1),
+            WorklogHistoryCommand::AdjustBackwardOneHour => SignedDuration::from_hours(-1),
             _ => unreachable!("only time adjustment commands reach this handler"),
         };
         self.adjust_correction(delta);

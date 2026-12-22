@@ -2,20 +2,27 @@
 
 use std::collections::HashSet;
 
-use chrono::{DateTime, TimeZone, Timelike, Utc};
+use jiff::civil::datetime;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use termlens::Key;
 
 use crate::context::TestContext;
 use crate::page::TimeTrackerPage;
 
-fn at(hour: u32, minute: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2025, 7, 12, hour, minute, 0)
-        .single()
-        .expect("the fixture timestamp must be valid")
+fn at(hour: i8, minute: i8) -> Timestamp {
+    TimeZone::UTC
+        .to_timestamp(datetime(2025, 7, 12, hour, minute, 0, 0))
+        .unwrap()
 }
 
-fn correction_text(timestamp: DateTime<Utc>) -> String {
-    timestamp.format("%Y-%m-%d %H:%M").to_string()
+/// `timestamp` with its second of the minute set to 0.
+fn at_second_zero(timestamp: Timestamp) -> Timestamp {
+    timestamp - SignedDuration::from_secs(timestamp.as_second().rem_euclid(60))
+}
+
+fn correction_text(timestamp: Timestamp) -> String {
+    timestamp.strftime("%Y-%m-%d %H:%M").to_string()
 }
 
 fn open_history(tt: &mut crate::driver::TuiDriver, task_name: &str) -> TimeTrackerPage {
@@ -148,7 +155,7 @@ fn active_worklog_start_correction_keeps_tracking_and_reanchors_timers() {
     let context = TestContext::new();
     let database = context.database();
     database.create_task("Live review");
-    let start = DateTime::from_timestamp(Utc::now().timestamp() - 600, 0)
+    let start = Timestamp::new(Timestamp::now().as_second() - 600, 0)
         .expect("the active fixture timestamp must be valid");
     let original = database.create_worklog("Live review", start, None);
 
@@ -165,7 +172,7 @@ fn active_worklog_start_correction_keeps_tracking_and_reanchors_timers() {
     });
     assert_eq!(
         page.correction_dialog().unwrap().start_text(),
-        correction_text(start + chrono::TimeDelta::minutes(5))
+        correction_text(start + SignedDuration::from_mins(5))
     );
     assert!(page.correction_dialog().unwrap().end_text().is_none());
     let page = tt.press_and_wait(Key::Enter, "the reanchored active history", |screen| {
@@ -195,9 +202,7 @@ fn active_worklog_start_correction_keeps_tracking_and_reanchors_timers() {
     assert_eq!(after.task_id, original.task_id);
     assert_eq!(
         after.start,
-        (start + chrono::TimeDelta::minutes(5))
-            .with_second(0)
-            .unwrap(),
+        at_second_zero(start + SignedDuration::from_mins(5)),
         "the adjusted local minute is stored at second 00",
     );
     assert!(after.end.is_none());
@@ -242,11 +247,11 @@ fn older_page_load_after_another_client_changes_start_reloads_newest_page() {
         let database = context.database();
         database.create_task("History correction");
         for minute in 0..102 {
-            let start = base + chrono::TimeDelta::minutes(minute);
+            let start = base + SignedDuration::from_mins(minute);
             database.create_worklog(
                 "History correction",
                 start,
-                Some(start + chrono::TimeDelta::seconds(30)),
+                Some(start + SignedDuration::from_secs(30)),
             );
         }
     }

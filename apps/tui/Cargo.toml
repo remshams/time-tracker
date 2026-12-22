@@ -10,8 +10,7 @@ name = "tt"
 path = "src/main.rs"
 
 [dependencies]
-chrono = { workspace = true }
-chrono-tz = { workspace = true }
+jiff = { workspace = true }
 crossterm = { workspace = true, features = ["event-stream"] }
 futures-util = { workspace = true }
 iana-time-zone = { workspace = true }

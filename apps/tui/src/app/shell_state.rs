@@ -1,4 +1,5 @@
-use chrono_tz::Tz;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use std::time::{Duration, Instant};
 
 use crate::screens::{
@@ -20,14 +21,14 @@ pub(crate) struct ShellState {
     status: Status,
     copy_confirmation_deadline: Option<Instant>,
     lifecycle: Lifecycle,
-    timezone: Tz,
+    timezone: TimeZone,
     report_return: Option<ReportState>,
     task_list_return: Option<TaskListState>,
     screen_generation: u64,
 }
 
 impl ShellState {
-    pub(crate) fn new(status: Status, task_list: TaskListState, timezone: Tz) -> Self {
+    pub(crate) fn new(status: Status, task_list: TaskListState, timezone: TimeZone) -> Self {
         Self {
             screen: ScreenState::TaskList(Box::new(task_list)),
             status,
@@ -151,8 +152,8 @@ impl ShellState {
         }
     }
 
-    pub(crate) fn timezone(&self) -> Tz {
-        self.timezone
+    pub(crate) fn timezone(&self) -> TimeZone {
+        self.timezone.clone()
     }
 
     pub(crate) fn report(&self) -> Option<&ReportState> {
@@ -169,11 +170,11 @@ impl ShellState {
         }
     }
 
-    pub(crate) fn open_reports(&mut self, now: chrono::DateTime<chrono::Utc>) {
+    pub(crate) fn open_reports(&mut self, now: Timestamp) {
         self.screen_generation = self.screen_generation.wrapping_add(1);
         let previous = std::mem::replace(
             &mut self.screen,
-            ScreenState::Reports(Box::new(ReportState::new(now, self.timezone))),
+            ScreenState::Reports(Box::new(ReportState::new(now, &self.timezone))),
         );
         let ScreenState::TaskList(list) = previous else {
             unreachable!("task list is open")
@@ -206,12 +207,12 @@ impl ShellState {
         }
     }
 
-    pub(crate) fn leave_all_worklogs_for_reports(&mut self, now: chrono::DateTime<chrono::Utc>) {
+    pub(crate) fn leave_all_worklogs_for_reports(&mut self, now: Timestamp) {
         self.screen_generation = self.screen_generation.wrapping_add(1);
         let report = self
             .report_return
             .take()
-            .unwrap_or_else(|| ReportState::new(now, self.timezone));
+            .unwrap_or_else(|| ReportState::new(now, &self.timezone));
         self.screen = ScreenState::Reports(Box::new(report));
     }
 
@@ -289,7 +290,7 @@ mod copy_confirmation_tests {
     use super::*;
 
     fn shell() -> ShellState {
-        ShellState::new(Status::Empty, TaskListState::new(None), chrono_tz::UTC)
+        ShellState::new(Status::Empty, TaskListState::new(None), TimeZone::UTC)
     }
 
     #[test]

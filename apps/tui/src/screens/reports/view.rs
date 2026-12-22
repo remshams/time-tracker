@@ -3,6 +3,7 @@ use ratatui::layout::{Constraint, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, List, ListItem, ListState, Paragraph};
+use tracker_domain::calendar::format_date;
 use unicode_width::UnicodeWidthStr;
 
 use crate::components::tabs::{self, TopTab};
@@ -68,9 +69,9 @@ pub(crate) fn render(frame: &mut Frame, area: Rect, state: &ReportState) {
 
 fn report_title(state: &ReportState) -> String {
     let date_text = if state.from == state.to {
-        state.from.to_string()
+        format_date(state.from)
     } else {
-        format!("{} to {}", state.from, state.to)
+        format!("{} to {}", format_date(state.from), format_date(state.to))
     };
     format!(" Period: {} · {} ", state.period_label(), date_text)
 }
@@ -197,23 +198,34 @@ fn render_custom(frame: &mut Frame, area: Rect, from: &str, to: &str, focus_to: 
 mod tests {
     use super::*;
     use crate::test_support::task;
-    use chrono::{TimeDelta, Utc};
+    use jiff::tz::TimeZone;
+    use jiff::{SignedDuration, Timestamp};
     use ratatui::style::{Color, Modifier};
     use ratatui::{Terminal, backend::TestBackend};
     use tracker_application::{ReportRow, ReportTotals};
 
     #[test]
+    fn the_period_title_shows_four_digit_years_with_a_sign_before_year_zero() {
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
+        state.from = jiff::civil::date(-1, 3, 1);
+        state.to = state.from;
+        assert!(report_title(&state).ends_with(" · -0001-03-01 "));
+        state.to = jiff::civil::date(26, 3, 2);
+        assert!(report_title(&state).ends_with(" · -0001-03-01 to 0026-03-02 "));
+    }
+
+    #[test]
     fn unresolved_task_labels_keep_their_rows_selection_and_confirmed_total() {
         use crate::screens::reports::{ReportPresentation, ReportPresentationRow};
         let task_id = task(1, "Unresolved label").id();
-        let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         state.set_totals(ReportPresentation {
             rows: vec![ReportPresentationRow {
                 task_id,
                 task_name: None,
-                duration: TimeDelta::minutes(15),
+                duration: SignedDuration::from_mins(15),
             }],
-            total: TimeDelta::minutes(15),
+            total: SignedDuration::from_mins(15),
         });
         assert_eq!(state.selected, Some(task_id));
         let mut terminal = Terminal::new(TestBackend::new(60, 10)).unwrap();
@@ -233,19 +245,19 @@ mod tests {
 
     #[test]
     fn wide_task_names_keep_durations_in_one_display_column() {
-        let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         state.set_totals(ReportTotals {
             rows: vec![
                 ReportRow {
                     task: task(1, "plain"),
-                    duration: TimeDelta::minutes(15),
+                    duration: SignedDuration::from_mins(15),
                 },
                 ReportRow {
                     task: task(2, "🕒 clock"),
-                    duration: TimeDelta::minutes(15),
+                    duration: SignedDuration::from_mins(15),
                 },
             ],
-            total: TimeDelta::minutes(30),
+            total: SignedDuration::from_mins(30),
         });
         let mut terminal = Terminal::new(TestBackend::new(60, 10)).unwrap();
         terminal
@@ -262,15 +274,15 @@ mod tests {
 
     #[test]
     fn period_row_and_list_stay_inside_the_report_border() {
-        let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         state.set_totals(ReportTotals {
             rows: (1..=20)
                 .map(|id| ReportRow {
                     task: task(id, &format!("task {id}")),
-                    duration: TimeDelta::minutes(15),
+                    duration: SignedDuration::from_mins(15),
                 })
                 .collect(),
-            total: TimeDelta::minutes(300),
+            total: SignedDuration::from_mins(300),
         });
         let mut terminal = Terminal::new(TestBackend::new(60, 10)).unwrap();
         terminal
@@ -339,7 +351,7 @@ mod tests {
 
     #[test]
     fn custom_date_dialog_owns_the_keyboard_focus() {
-        let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         state.focus = ReportFocus::Presets;
         state.mode = ReportMode::Custom {
             from: "2025-04-15".into(),

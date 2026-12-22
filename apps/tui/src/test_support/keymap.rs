@@ -1,5 +1,7 @@
-use chrono::Utc;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::SignedDuration;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use tracker_application::{ActiveTrackingRead, GlobalWorklogPage};
 use tracker_domain::{TaskId, Worklog, WorklogId, WorklogTimes};
 
@@ -176,14 +178,14 @@ fn move_dialog_results() -> MoveDraft {
 }
 
 fn report_state(mode: ReportMode, focus: ReportFocus) -> ReportState {
-    let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
+    let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
     state.set_totals(ReportPresentation {
         rows: vec![ReportPresentationRow {
             task_id: TaskId::generate(),
             task_name: Some("task".to_owned()),
-            duration: chrono::Duration::minutes(1),
+            duration: SignedDuration::from_mins(1),
         }],
-        total: chrono::Duration::minutes(1),
+        total: SignedDuration::from_mins(1),
     });
     state.mode = mode;
     state.focus = focus;
@@ -254,7 +256,7 @@ pub(crate) fn valid_input_states() -> Vec<TestInputState> {
             WorklogHistoryMode::Move(move_dialog_results()),
             true,
         ))),
-        TestInputState::Reports(ReportState::new(Utc::now(), chrono_tz::UTC)),
+        TestInputState::Reports(ReportState::new(Timestamp::now(), &TimeZone::UTC)),
         TestInputState::Reports(report_state(ReportMode::Normal, ReportFocus::Presets)),
         TestInputState::Reports(report_state(ReportMode::Normal, ReportFocus::Rows)),
         TestInputState::Reports(report_state(

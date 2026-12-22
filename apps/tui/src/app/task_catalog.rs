@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_application::task_search::{SearchRank, fuzzy_match};
 use tracker_application::{TaskListItem, TaskOrdering};
 use tracker_domain::{Task, TaskId};
@@ -12,7 +12,7 @@ pub(crate) struct TaskCatalog {
     active_tasks: Vec<Task>,
     archived_tasks: Vec<Task>,
     search_ranks: HashMap<TaskId, SearchRank>,
-    latest_work_starts: HashMap<TaskId, Option<DateTime<Utc>>>,
+    latest_work_starts: HashMap<TaskId, Option<Timestamp>>,
     ordering: TaskOrdering,
 }
 
@@ -114,7 +114,7 @@ impl TaskCatalog {
     }
 }
 
-fn latest_work_starts(items: &[TaskListItem]) -> HashMap<TaskId, Option<DateTime<Utc>>> {
+fn latest_work_starts(items: &[TaskListItem]) -> HashMap<TaskId, Option<Timestamp>> {
     items
         .iter()
         .map(|item| (item.task.id(), item.latest_work_start))

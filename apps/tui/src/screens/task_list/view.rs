@@ -192,7 +192,7 @@ fn render_body(
 mod tests {
     use std::time::Duration;
 
-    use chrono::{DateTime, Utc};
+    use jiff::Timestamp;
     use ratatui::style::{Color, Modifier};
     use tracker_domain::TaskId;
 
@@ -568,7 +568,7 @@ mod tests {
     /// Checks that archive confirmation renders a captured sample name from the opaque preview.
     #[test]
     fn inactive_archive_preview_samples_render_without_backend_details() {
-        let as_of = DateTime::<Utc>::from_timestamp(2_000_000_000, 0).unwrap();
+        let as_of = Timestamp::from_second(2_000_000_000).unwrap();
         let preview = InactiveTaskPreview::local(
             as_of,
             vec![TaskId::generate()],

@@ -1,7 +1,8 @@
 //! Report period, range, and clipping scenarios.
 
-use chrono::Duration;
-use chrono::{DateTime, Utc};
+use jiff::civil::Time;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use termlens::Key;
 
 use crate::context::TestContext;
@@ -9,10 +10,10 @@ use crate::page::TimeTrackerPage;
 
 const REPORT_NOW: &str = "2025-04-16T15:30:00Z";
 
-fn instant(value: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(value)
+fn instant(value: &str) -> Timestamp {
+    value
+        .parse()
         .expect("the report fixture timestamp must be valid")
-        .to_utc()
 }
 
 #[test]
@@ -374,8 +375,8 @@ fn reports_vim_and_page_motions_move_and_copy_the_selected_row() {
         for index in 0..13 {
             let name = format!("Report task {index:02}");
             database.create_task(&name);
-            let start = instant("2025-04-16T10:00:00Z") + Duration::seconds(index * 60);
-            let end = start + Duration::seconds(60 + index * 60);
+            let start = instant("2025-04-16T10:00:00Z") + SignedDuration::from_secs(index * 60);
+            let end = start + SignedDuration::from_secs(60 + index * 60);
             database.create_worklog(&name, start, Some(end));
         }
     }
@@ -495,10 +496,12 @@ fn reports_vim_and_page_motions_move_and_copy_the_selected_row() {
 fn reports_adopt_external_tracking_and_return_to_current_active_tasks() {
     let context = TestContext::new();
     let database = context.database();
-    let now = Utc::now();
-    let today = now.date_naive();
-    let existing_start = today.and_hms_opt(0, 0, 0).unwrap().and_utc();
-    let existing_end = existing_start + Duration::seconds(1);
+    let now = Timestamp::now();
+    let today = TimeZone::UTC.to_datetime(now).date();
+    let existing_start = TimeZone::UTC
+        .to_timestamp(today.to_datetime(Time::midnight()))
+        .unwrap();
+    let existing_end = existing_start + SignedDuration::from_secs(1);
     database.create_task("Existing task");
     database.create_worklog("Existing task", existing_start, Some(existing_end));
 
@@ -547,7 +550,7 @@ fn reports_adopt_external_tracking_and_return_to_current_active_tasks() {
     database.create_task("External task");
     database.create_worklog(
         "External task",
-        (now - Duration::seconds(30)).max(existing_end),
+        (now - SignedDuration::from_secs(30)).max(existing_end),
         None,
     );
 

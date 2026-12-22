@@ -1,5 +1,5 @@
 pub use crate::application_request::InactiveTaskPreview;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_domain::{TaskId, TaskName};
 
 /// What a confirmed task-name input does.
@@ -23,7 +23,7 @@ pub enum TaskListMode {
         name: String,
     },
     PreviewingInactiveTasks {
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
     },
     ConfirmInactiveArchive {
         preview: InactiveTaskPreview,
@@ -203,7 +203,7 @@ impl TaskListState {
         self.mode = TaskListMode::ConfirmArchive { task_id, name };
     }
 
-    pub(crate) fn open_inactive_archive_preview(&mut self, as_of: DateTime<Utc>) {
+    pub(crate) fn open_inactive_archive_preview(&mut self, as_of: Timestamp) {
         self.mode = TaskListMode::PreviewingInactiveTasks { as_of };
     }
 

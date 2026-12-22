@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 #[cfg(test)]
 use tracker_application::TaskOrdering;
 #[cfg(test)]
@@ -161,7 +161,7 @@ impl<'a> AppView<'a> {
         self.tracking.row_duration(worklog)
     }
 
-    pub(crate) fn local_time(self, at: DateTime<Utc>) -> String {
+    pub(crate) fn local_time(self, at: Timestamp) -> String {
         local_time(at, &self.shell.timezone())
     }
 }

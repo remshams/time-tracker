@@ -122,6 +122,7 @@ pub(crate) fn footer_hints(state: &AllWorklogsState, width: u16) -> &'static str
 
 #[cfg(test)]
 mod tests {
+    use jiff::Timestamp;
     use tracker_application::{ActiveTrackingRead, GlobalWorklogPage};
     use tracker_domain::{TaskId, Worklog, WorklogId};
 
@@ -331,11 +332,7 @@ mod tests {
     fn move_dialog_uses_the_history_keymap_before_row_actions() {
         let mut state = state();
         state.focus = AllWorklogsFocus::Rows;
-        let source = Worklog::begin(
-            WorklogId::generate(),
-            TaskId::generate(),
-            chrono::Utc::now(),
-        );
+        let source = Worklog::begin(WorklogId::generate(), TaskId::generate(), Timestamp::now());
         state.move_draft = Some(MoveDraft::new(source, Vec::new()));
         for (code, modifiers, expected) in [
             (

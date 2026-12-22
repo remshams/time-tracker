@@ -13,7 +13,7 @@ fn move_app(active: bool) -> (App<TestService>, TestServiceSpy, Task, Task, Task
     service.authoritative_worklogs = vec![worklog.clone()];
     service.worklog_pages = vec![Ok(page(vec![worklog.clone()], None))];
     let spy = service.spy();
-    let mut app = app_in_timezone(service, chrono_tz::UTC);
+    let mut app = app_in_timezone(service, TimeZone::UTC);
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
     app.handle(Command::WorklogHistory(WorklogHistoryCommand::OpenMove));
     (app, spy, source, beta, gamma, worklog)
@@ -29,7 +29,7 @@ fn move_app_with_rows(
     service.authoritative_worklogs = worklogs.clone();
     service.worklog_pages = vec![Ok(page(worklogs, None))];
     let spy = service.spy();
-    let mut app = app_in_timezone(service, chrono_tz::UTC);
+    let mut app = app_in_timezone(service, TimeZone::UTC);
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
     for _ in 0..move_down {
         app.handle(Command::WorklogHistory(WorklogHistoryCommand::MoveDown));
@@ -276,7 +276,7 @@ fn failed_post_move_refresh_preserves_the_active_timers_monotonic_anchor() {
         Ok(page(vec![worklog], None)),
         Err(ApplicationError::storage_failure("refresh failed")),
     ];
-    let (mut app, clock) = app_with_test_clock(service, chrono_tz::UTC, at(100));
+    let (mut app, clock) = app_with_test_clock(service, TimeZone::UTC, at(100));
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
     app.handle(Command::WorklogHistory(WorklogHistoryCommand::OpenMove));
     clock.advance_monotonic(Duration::from_secs(600));

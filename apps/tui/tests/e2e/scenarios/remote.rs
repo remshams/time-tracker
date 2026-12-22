@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use chrono::{TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use termlens::Key;
 
 use crate::controlled_proxy::Route;
@@ -631,8 +631,8 @@ fn remote_history_can_move_correct_and_delete_worklogs() {
 fn remote_reports_include_server_worklogs() {
     let mut context = RemoteTestContext::new_without_server();
     let database = context.server_database();
-    let now = Utc::now();
-    let start = now - TimeDelta::minutes(30);
+    let now = Timestamp::now();
+    let start = now - SignedDuration::from_mins(30);
     database.create_task("Server report task");
     database.create_worklog("Server report task", start, Some(now));
     context.start();

@@ -7,7 +7,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 pub(crate) use std::time::Duration;
 
-pub(crate) use chrono::{DateTime, TimeDelta, TimeZone, Utc};
+pub(crate) use jiff::tz::TimeZone;
+pub(crate) use jiff::{SignedDuration, Timestamp};
 pub(crate) use tracker_application::{
     ActiveTrackingRead, ApplicationError, ApplicationFailureCategory, ClearActiveTaskOutcome,
     GlobalWorklogCursor, GlobalWorklogPage, ReportTotals, RepositoryError, SetActiveTaskOutcome,
@@ -30,8 +31,8 @@ pub(crate) use crate::screens::{Screen, ScreenState, WorklogHistoryMode};
 pub(crate) use crate::support::errors::ACTIVE_WORKLOG_DELETE_MESSAGE;
 pub(crate) use crate::support::timestamps::*;
 
-pub(crate) fn at(seconds: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp(seconds, 0).unwrap()
+pub(crate) fn at(seconds: i64) -> Timestamp {
+    Timestamp::from_second(seconds).unwrap()
 }
 
 fn repository_with(names: &[&str]) -> SqliteRepository {
@@ -57,22 +58,22 @@ pub(crate) fn app_with_tasks_and_clock(
 ) -> (App<TrackerApplication<SqliteRepository>>, TestClock) {
     app_with_test_clock(
         TrackerApplication::load(repository_with(names)).unwrap(),
-        chrono_tz::UTC,
-        Utc::now(),
+        TimeZone::UTC,
+        Timestamp::now(),
     )
 }
 
 pub(crate) fn app_in_timezone<S: TrackerApplicationService>(
     application: S,
-    timezone: chrono_tz::Tz,
+    timezone: TimeZone,
 ) -> App<S> {
     App::load_in_timezone(application, timezone)
 }
 
 pub(crate) fn app_with_test_clock<S: TrackerApplicationService>(
     application: S,
-    timezone: chrono_tz::Tz,
-    wall_clock: DateTime<Utc>,
+    timezone: TimeZone,
+    wall_clock: Timestamp,
 ) -> (App<S>, TestClock) {
     App::load_with_test_clock(application, timezone, wall_clock)
 }
@@ -135,16 +136,16 @@ struct SpyState {
     worklog_reads: usize,
     global_worklog_reads: usize,
     global_worklog_error: Option<ApplicationError>,
-    report_reads: Vec<(DateTime<Utc>, DateTime<Utc>, DateTime<Utc>)>,
+    report_reads: Vec<(Timestamp, Timestamp, Timestamp)>,
     report_result: Option<Result<ReportTotals, ApplicationError>>,
     report_tasks: Option<Vec<Task>>,
-    correction_calls: Vec<(WorklogId, WorklogTimes, WorklogTimes, DateTime<Utc>)>,
+    correction_calls: Vec<(WorklogId, WorklogTimes, WorklogTimes, Timestamp)>,
     move_calls: Vec<(WorklogId, TaskId, WorklogTimes, TaskId)>,
     deletion_calls: Vec<(WorklogId, TaskId, WorklogTimes)>,
-    clear_calls: Vec<(WorklogId, DateTime<Utc>)>,
+    clear_calls: Vec<(WorklogId, Timestamp)>,
     correction_error: Option<ApplicationError>,
     move_error: Option<ApplicationError>,
-    latest_work_starts: Vec<(TaskId, Option<DateTime<Utc>>)>,
+    latest_work_starts: Vec<(TaskId, Option<Timestamp>)>,
 }
 
 #[derive(Clone)]
@@ -161,7 +162,7 @@ impl TestServiceSpy {
         self.state.borrow_mut().global_worklog_error = Some(error);
     }
 
-    pub(crate) fn report_reads(&self) -> Vec<(DateTime<Utc>, DateTime<Utc>, DateTime<Utc>)> {
+    pub(crate) fn report_reads(&self) -> Vec<(Timestamp, Timestamp, Timestamp)> {
         self.state.borrow().report_reads.clone()
     }
 
@@ -179,7 +180,7 @@ impl TestServiceSpy {
 
     pub(crate) fn correction_calls(
         &self,
-    ) -> Vec<(WorklogId, WorklogTimes, WorklogTimes, DateTime<Utc>)> {
+    ) -> Vec<(WorklogId, WorklogTimes, WorklogTimes, Timestamp)> {
         self.state.borrow().correction_calls.clone()
     }
 
@@ -191,7 +192,7 @@ impl TestServiceSpy {
         self.state.borrow().deletion_calls.clone()
     }
 
-    pub(crate) fn clear_calls(&self) -> Vec<(WorklogId, DateTime<Utc>)> {
+    pub(crate) fn clear_calls(&self) -> Vec<(WorklogId, Timestamp)> {
         self.state.borrow().clear_calls.clone()
     }
 
@@ -203,7 +204,7 @@ impl TestServiceSpy {
         self.state.borrow_mut().move_error = Some(error);
     }
 
-    pub(crate) fn latest_work_start(&self, task_id: TaskId) -> Option<DateTime<Utc>> {
+    pub(crate) fn latest_work_start(&self, task_id: TaskId) -> Option<Timestamp> {
         self.state
             .borrow()
             .latest_work_starts
@@ -214,9 +215,9 @@ impl TestServiceSpy {
 }
 
 fn record_latest(
-    values: &mut Vec<(TaskId, Option<DateTime<Utc>>)>,
+    values: &mut Vec<(TaskId, Option<Timestamp>)>,
     task_id: TaskId,
-    start: Option<DateTime<Utc>>,
+    start: Option<Timestamp>,
 ) {
     if let Some((_, existing)) = values.iter_mut().find(|(id, _)| *id == task_id) {
         *existing = start;
@@ -233,12 +234,12 @@ pub(crate) struct TestService {
     pub(crate) fail_rename: bool,
     pub(crate) fail_archive: bool,
     pub(crate) fail_unarchive: bool,
-    pub(crate) archive_activates: Option<DateTime<Utc>>,
-    pub(crate) unarchive_activates: Option<DateTime<Utc>>,
+    pub(crate) archive_activates: Option<Timestamp>,
+    pub(crate) unarchive_activates: Option<Timestamp>,
     pub(crate) set_returns_already_active: bool,
     pub(crate) set_returns_switched: bool,
-    pub(crate) set_timestamp: Option<DateTime<Utc>>,
-    pub(crate) latest_work_starts: Vec<(TaskId, DateTime<Utc>)>,
+    pub(crate) set_timestamp: Option<Timestamp>,
+    pub(crate) latest_work_starts: Vec<(TaskId, Timestamp)>,
     pub(crate) tasks_after_next_worklog_read: Option<Vec<Task>>,
     pub(crate) worklog_pages: Vec<Result<WorklogPage, ApplicationError>>,
     pub(crate) deletion_error: Option<ApplicationError>,
@@ -359,7 +360,7 @@ impl TrackerApplicationService for TestService {
     fn create_task(
         &mut self,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         if self.fail_create {
             return Err(Self::failure());
@@ -379,7 +380,7 @@ impl TrackerApplicationService for TestService {
         id: TaskId,
         expected_name: &TaskName,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         if self
             .tasks
@@ -397,7 +398,7 @@ impl TrackerApplicationService for TestService {
         &mut self,
         id: TaskId,
         expected_name: &TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         if self
             .tasks
@@ -414,7 +415,7 @@ impl TrackerApplicationService for TestService {
     fn unarchive_task(
         &mut self,
         id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         if self.fail_unarchive {
             return Err(Self::failure());
@@ -439,17 +440,14 @@ impl TrackerApplicationService for TestService {
         Ok(task.clone())
     }
 
-    fn preview_inactive_tasks(
-        &mut self,
-        as_of: DateTime<Utc>,
-    ) -> Result<Vec<Task>, ApplicationError> {
+    fn preview_inactive_tasks(&mut self, as_of: Timestamp) -> Result<Vec<Task>, ApplicationError> {
         Ok(self.inactive_candidates(as_of))
     }
 
     fn archive_inactive_tasks(
         &mut self,
         expected_ids: &[TaskId],
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
     ) -> Result<Vec<Task>, ApplicationError> {
         if self.fail_archive {
             return Err(Self::failure());
@@ -481,7 +479,7 @@ impl TrackerApplicationService for TestService {
         &mut self,
         task_id: TaskId,
         expected_active: Option<WorklogId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError> {
         let active = match &self.tracking {
             TrackingState::Idle => None,
@@ -497,7 +495,7 @@ impl TrackerApplicationService for TestService {
     fn clear_active_task(
         &mut self,
         expected_active: WorklogId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<ClearActiveTaskOutcome, ApplicationError> {
         self.spy
             .state
@@ -563,7 +561,7 @@ impl TrackerApplicationService for TestService {
         id: WorklogId,
         expected: WorklogTimes,
         replacement: WorklogTimes,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Worklog, ApplicationError> {
         self.spy
             .state
@@ -719,16 +717,16 @@ impl TrackerApplicationService for TestService {
 
     fn report_totals(
         &mut self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ReportTotals, ApplicationError> {
         let mut spy = self.spy.state.borrow_mut();
         spy.report_reads.push((start, end, now));
         let result = spy.report_result.clone().unwrap_or_else(|| {
             Ok(ReportTotals {
                 rows: Vec::new(),
-                total: TimeDelta::zero(),
+                total: SignedDuration::ZERO,
             })
         });
         if result.is_ok()
@@ -745,7 +743,7 @@ impl TestService {
         &mut self,
         id: TaskId,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         if self.fail_rename {
             return Err(Self::failure());
@@ -762,7 +760,7 @@ impl TestService {
     fn archive_task(
         &mut self,
         id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         if self.fail_archive {
             return Err(Self::failure());
@@ -790,7 +788,7 @@ impl TestService {
     fn set_active_task(
         &mut self,
         task_id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError> {
         let started_at = self.set_timestamp.unwrap_or(occurred_at);
         if let Some((_, latest)) = self
@@ -834,8 +832,8 @@ impl TestService {
         }
     }
 
-    fn inactive_candidates(&self, as_of: DateTime<Utc>) -> Vec<Task> {
-        let cutoff = as_of - chrono::Duration::days(14);
+    fn inactive_candidates(&self, as_of: Timestamp) -> Vec<Task> {
+        let cutoff = as_of - SignedDuration::from_hours(24 * 14);
         self.tasks
             .iter()
             .filter(|task| {
@@ -916,7 +914,7 @@ pub(crate) fn page_with_active(
 pub(crate) fn correction_history_app_with_spy_in(
     initial: Worklog,
     reload: Vec<Worklog>,
-    timezone: chrono_tz::Tz,
+    timezone: TimeZone,
 ) -> (App<TestService>, TestServiceSpy) {
     let task = task(1, "alpha");
     let mut service = TestService::with_tasks(vec![task]);
@@ -938,8 +936,11 @@ pub(crate) fn correction_app_with_spy(
     initial: Worklog,
     reload: Vec<Worklog>,
 ) -> (App<TestService>, TestServiceSpy) {
-    let (mut app, spy) =
-        correction_history_app_with_spy_in(initial, reload, chrono_tz::Africa::Johannesburg);
+    let (mut app, spy) = correction_history_app_with_spy_in(
+        initial,
+        reload,
+        TimeZone::get("Africa/Johannesburg").unwrap(),
+    );
     app.handle(Command::WorklogHistory(
         WorklogHistoryCommand::OpenCorrection,
     ));

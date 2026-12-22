@@ -5,12 +5,14 @@ mod task_catalog;
 mod tracking_session;
 mod view;
 
+#[cfg(test)]
+use jiff::Timestamp;
 use std::collections::VecDeque;
 #[cfg(test)]
 use std::ops::{Deref, DerefMut};
 
-use chrono_tz::Tz;
 use crossterm::event::KeyEvent;
+use jiff::tz::TimeZone;
 #[cfg(test)]
 use tracker_application::TrackerApplicationService;
 use tracker_application::{TaskListItem, TaskOrdering};
@@ -77,7 +79,11 @@ impl<S: TrackerApplicationService> App<S> {
         Self { application, state }
     }
 
-    fn load_with_timezone(application: S, timezone: Tz, timezone_status: Option<&str>) -> Self {
+    fn load_with_timezone(
+        application: S,
+        timezone: TimeZone,
+        timezone_status: Option<&str>,
+    ) -> Self {
         let items = application.tasks(TaskOrdering::default());
         let state = AppState::assemble(
             items,
@@ -88,14 +94,14 @@ impl<S: TrackerApplicationService> App<S> {
         Self { application, state }
     }
 
-    pub(crate) fn load_in_timezone(application: S, timezone: Tz) -> Self {
+    pub(crate) fn load_in_timezone(application: S, timezone: TimeZone) -> Self {
         Self::load_with_timezone(application, timezone, None)
     }
 
     pub(crate) fn load_with_test_clock(
         application: S,
-        timezone: Tz,
-        wall_clock: chrono::DateTime<chrono::Utc>,
+        timezone: TimeZone,
+        wall_clock: Timestamp,
     ) -> (Self, TestClock) {
         let items = application.tasks(TaskOrdering::default());
         let (tracking, clock) =
@@ -143,12 +149,12 @@ impl<S: TrackerApplicationService> App<S> {
         self.drain_effects();
     }
 
-    pub(crate) fn refresh_reports_if_needed(&mut self, now: chrono::DateTime<chrono::Utc>) {
+    pub(crate) fn refresh_reports_if_needed(&mut self, now: Timestamp) {
         self.state.refresh_reports_if_needed(now);
         self.drain_effects();
     }
 
-    pub(crate) fn tick_reports_at(&mut self, now: chrono::DateTime<chrono::Utc>) {
+    pub(crate) fn tick_reports_at(&mut self, now: Timestamp) {
         self.state.tick_reports_at(now);
         self.drain_effects();
     }
@@ -220,7 +226,7 @@ impl AppState {
     fn assemble(
         items: Vec<TaskListItem>,
         tracking: TrackingSession,
-        timezone: Tz,
+        timezone: TimeZone,
         timezone_status: Option<&str>,
     ) -> Self {
         let mut sorted_items = items.clone();
@@ -493,7 +499,7 @@ impl AppState {
 mod effect_tests {
     use std::{cell::RefCell, rc::Rc};
 
-    use chrono::{TimeDelta, Utc};
+    use jiff::{SignedDuration, Timestamp};
     use tracker_application::{ApplicationError, TaskOrdering, TrackerApplication};
     use tracker_domain::{TaskName, TrackingState};
     use tracker_storage::SqliteRepository;
@@ -511,7 +517,7 @@ mod effect_tests {
         let mut state = AppState::load_task_list(Vec::new(), TrackingState::Idle);
         let request = ApplicationRequest::CreateTask {
             name: TaskName::new("New task").unwrap(),
-            occurred_at: Utc::now(),
+            occurred_at: Timestamp::now(),
         };
         assert!(state.enqueue(request.clone(), |state, _| {
             assert!(!state.request_in_flight());
@@ -546,13 +552,13 @@ mod effect_tests {
         let active = ApplicationRequest::AllWorklogs { after: None };
         assert!(state.enqueue(active, |_, _| {}));
         let _active_effect = state.take_effect().expect("active read");
-        let now = Utc::now();
+        let now = Timestamp::now();
         for offset in 0..3 {
             assert!(state.enqueue(
                 ApplicationRequest::ReportTotals {
                     start: now,
-                    end: now + chrono::Duration::hours(1),
-                    now: now + chrono::Duration::seconds(offset),
+                    end: now + SignedDuration::from_hours(1),
+                    now: now + SignedDuration::from_secs(offset),
                 },
                 |_, _| {},
             ));
@@ -563,7 +569,7 @@ mod effect_tests {
         else {
             panic!("expected report request");
         };
-        assert_eq!(*latest, now + chrono::Duration::seconds(2));
+        assert_eq!(*latest, now + SignedDuration::from_secs(2));
     }
 
     #[test]
@@ -574,7 +580,7 @@ mod effect_tests {
         let active = state.take_effect().expect("active read");
         let write = ApplicationRequest::CreateTask {
             name: TaskName::new("Queued task").unwrap(),
-            occurred_at: Utc::now(),
+            occurred_at: Timestamp::now(),
         };
         assert!(state.enqueue(write.clone(), |_, _| {}));
         assert!(!state.enqueue(write.clone(), |_, _| {}));
@@ -605,7 +611,7 @@ mod effect_tests {
         };
         let second = ApplicationRequest::CreateTask {
             name: TaskName::new("Second task").unwrap(),
-            occurred_at: at + TimeDelta::seconds(1),
+            occurred_at: at + SignedDuration::from_secs(1),
         };
         let observed = Rc::new(RefCell::new(Vec::new()));
         for request in [first.clone(), second] {
@@ -620,7 +626,7 @@ mod effect_tests {
         assert!(!state.enqueue(
             ApplicationRequest::CreateTask {
                 name: TaskName::new("First task").unwrap(),
-                occurred_at: at + TimeDelta::seconds(2),
+                occurred_at: at + SignedDuration::from_secs(2),
             },
             |_, _| {},
         ));
@@ -670,7 +676,7 @@ mod effect_tests {
         assert!(!state.has_queued_write());
         let write = ApplicationRequest::CreateTask {
             name: TaskName::new("Saved task").unwrap(),
-            occurred_at: Utc::now(),
+            occurred_at: Timestamp::now(),
         };
         assert!(state.enqueue(write.clone(), |_, _| {}));
 
@@ -704,6 +710,7 @@ mod resource_publication_tests {
     use crate::application_request::{ApplicationOutcome, ApplicationRequest, CompletedRequest};
     use crate::screens::reports::{ReportPresentation, ReportPresentationRow};
     use crate::test_support::{at, task, worklog_id};
+    use jiff::SignedDuration;
     use tracker_application::{
         ActiveTrackingRead, GlobalWorklogCursor, GlobalWorklogPage, ReportRow, ReportTotals,
         TaskListItem,
@@ -733,9 +740,9 @@ mod resource_publication_tests {
             outcome: ApplicationOutcome::ReportTotals(Ok(ReportTotals {
                 rows: vec![ReportRow {
                     task: reported.clone(),
-                    duration: chrono::TimeDelta::seconds(60),
+                    duration: SignedDuration::from_secs(60),
                 }],
-                total: chrono::TimeDelta::seconds(60),
+                total: SignedDuration::from_secs(60),
             })),
         };
 
@@ -849,9 +856,9 @@ mod resource_publication_tests {
                 rows: vec![ReportPresentationRow {
                     task_id: reported.id(),
                     task_name: Some(reported.name().to_string()),
-                    duration: chrono::TimeDelta::seconds(60),
+                    duration: SignedDuration::from_secs(60),
                 }],
-                total: chrono::TimeDelta::seconds(60),
+                total: SignedDuration::from_secs(60),
             })),
         };
         state.publish_request_resources(
