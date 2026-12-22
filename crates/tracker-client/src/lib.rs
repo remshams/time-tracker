@@ -9,6 +9,10 @@ use tracker_remote::{InactiveTaskPreview, RemoteApplication, RemoteError};
 use tracker_storage::SqliteRepository;
 
 /// The backend selected by a client. Remote failures never select local storage.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a process holds one backend, so the unused bytes don't add up"
+)]
 pub enum TrackerBackend {
     Local(TrackerApplication<SqliteRepository>),
     Remote(Box<RemoteApplication>),
@@ -80,6 +84,7 @@ impl InactivePreview {
 
 mod daily_notes;
 mod day_overview;
+mod projects;
 mod reports;
 mod tasks;
 mod tracking;
