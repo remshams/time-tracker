@@ -126,6 +126,7 @@ impl RemoteApplication {
             }
         }
     }
+
     pub fn tasks(&self, ordering: TaskOrdering) -> Vec<TaskListItem> {
         self.tasks.tasks(ordering)
     }
