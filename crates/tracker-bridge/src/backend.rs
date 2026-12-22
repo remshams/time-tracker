@@ -137,9 +137,9 @@ impl Backend {
         }
     }
 
-    /// Maps a failed remote worklog write, keeping the operation's own kind
+    /// Maps a failed worklog write, keeping the operation's own kind
     /// when `kind` recognizes the failure.
-    fn remote_write_error(
+    fn worklog_write_error(
         &self,
         error: ApplicationError,
         kind: fn(&ApplicationError) -> Option<&'static str>,
@@ -265,7 +265,7 @@ impl Backend {
             if !self.application.is_remote() {
                 return correction_error(error);
             }
-            self.remote_write_error(error, correction_error_kind)
+            self.worklog_write_error(error, correction_error_kind)
         })
     }
 
@@ -309,8 +309,7 @@ impl Backend {
                 error.failure().message().to_owned().into()
             }
             Some(movement) => self.move_error(error, movement.destination_task_id),
-            None if self.application.is_remote() => self.remote_write_error(error, move_error_kind),
-            None => move_error(error),
+            None => self.worklog_write_error(error, move_error_kind),
         })
     }
 
@@ -330,7 +329,7 @@ impl Backend {
             if !self.application.is_remote() {
                 return deletion_error(error);
             }
-            self.remote_write_error(error, deletion_error_kind)
+            self.worklog_write_error(error, deletion_error_kind)
         })
     }
 
