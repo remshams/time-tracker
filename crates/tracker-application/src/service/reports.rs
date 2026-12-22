@@ -52,6 +52,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
             .map_err(report_error)?;
         let totals = totals_from_rows(read.rows)?;
         self.adopt_task_tracking_resources(read.items, read.active_worklog)?;
+        self.adopt_projects(read.projects);
         Ok(totals)
     }
 }

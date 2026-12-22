@@ -116,13 +116,31 @@ pub struct ReportRead {
     pub tracking: ActiveTrackingRead,
 }
 
-/// Task-list items, report totals, and the active worklog from one backend
-/// read.
+/// Task-list items, the active worklog and every project from one backend
+/// read, so each task's project is in `projects`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskListRead {
+    pub items: Vec<TaskListItem>,
+    pub active_worklog: Option<Worklog>,
+    pub projects: Vec<Project>,
+}
+
+/// Task-list items, report totals, the active worklog and every project from
+/// one backend read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskListReportRead {
     pub items: Vec<TaskListItem>,
     pub rows: Vec<ReportRow>,
     pub active_worklog: Option<Worklog>,
+    pub projects: Vec<Project>,
+}
+
+/// The worklogs of a range with their tasks, and every project, from one
+/// backend read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorklogRangeRead {
+    pub worklogs: Vec<TaskWorklog>,
+    pub projects: Vec<Project>,
 }
 
 /// The committed result of a worklog correction.
@@ -195,11 +213,9 @@ pub trait TrackerRepository {
         occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError>;
 
-    /// Reads task-list aggregates and global active tracking in one coherent
-    /// backend snapshot.
-    fn load_task_tracking_resources(
-        &self,
-    ) -> Result<(Vec<TaskListItem>, Option<Worklog>), RepositoryError>;
+    /// Reads task-list aggregates, global active tracking and every project,
+    /// archived ones included, in one coherent backend snapshot.
+    fn load_task_tracking_resources(&self) -> Result<TaskListRead, RepositoryError>;
 
     fn rename_task(
         &self,
@@ -301,15 +317,16 @@ pub trait TrackerRepository {
         after: Option<&GlobalWorklogCursor>,
     ) -> Result<GlobalWorklogPage, RepositoryError>;
 
-    /// Reads every worklog that overlaps `[from, to)` with its task, in one
-    /// query: a worklog that starts before `to` and has no end or ends after
-    /// `from`. Archived tasks and the running worklog are included. Ordered
-    /// by start, then worklog ID. An empty or reversed range reads nothing.
+    /// Reads every worklog that overlaps `[from, to)` with its task, and
+    /// every project, in one snapshot: a worklog that starts before `to` and
+    /// has no end or ends after `from`. Archived tasks and the running
+    /// worklog are included. Ordered by start, then worklog ID. An empty or
+    /// reversed range reads no worklogs.
     fn worklogs_in_range(
         &self,
         from: Timestamp,
         to: Timestamp,
-    ) -> Result<Vec<TaskWorklog>, RepositoryError>;
+    ) -> Result<WorklogRangeRead, RepositoryError>;
 
     /// Reads only the global active worklog.
     fn active_worklog(&self) -> Result<Option<Worklog>, RepositoryError>;
@@ -366,9 +383,6 @@ pub trait TrackerRepository {
         text: Option<&DailyNoteText>,
         occurred_at: Timestamp,
     ) -> Result<Option<DailyNote>, RepositoryError>;
-
-    /// Reads every project, archived ones included, ordered by identifier.
-    fn projects(&self) -> Result<Vec<Project>, RepositoryError>;
 
     /// Stores a new project unless another one has a matching name.
     fn create_project(&self, project: &Project) -> Result<(), RepositoryError>;

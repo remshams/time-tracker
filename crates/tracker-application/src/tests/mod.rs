@@ -263,15 +263,14 @@ impl TrackerRepository for MemoryRepository {
         Ok(task.clone())
     }
 
-    fn load_task_tracking_resources(
-        &self,
-    ) -> Result<(Vec<TaskListItem>, Option<Worklog>), RepositoryError> {
+    fn load_task_tracking_resources(&self) -> Result<TaskListRead, RepositoryError> {
         self.read_guard()?;
         let data = self.0.borrow();
-        Ok((
-            Self::task_items(&data),
-            Self::tracking_read(&data).active_worklog,
-        ))
+        Ok(TaskListRead {
+            items: Self::task_items(&data),
+            active_worklog: Self::tracking_read(&data).active_worklog,
+            projects: data.projects.clone(),
+        })
     }
 
     fn rename_task(
@@ -442,6 +441,7 @@ impl TrackerRepository for MemoryRepository {
             items: Self::task_items(&data),
             rows: read.rows,
             active_worklog: read.tracking.active_worklog,
+            projects: data.projects.clone(),
         })
     }
 
@@ -482,7 +482,7 @@ impl TrackerRepository for MemoryRepository {
         &self,
         from: Timestamp,
         to: Timestamp,
-    ) -> Result<Vec<TaskWorklog>, RepositoryError> {
+    ) -> Result<WorklogRangeRead, RepositoryError> {
         self.read_guard()?;
         let data = self.0.borrow();
         let mut worklogs = data
@@ -503,7 +503,10 @@ impl TrackerRepository for MemoryRepository {
             })
             .collect::<Vec<_>>();
         worklogs.sort_by_key(|row| (row.worklog.start(), row.worklog.id()));
-        Ok(worklogs)
+        Ok(WorklogRangeRead {
+            worklogs,
+            projects: data.projects.clone(),
+        })
     }
 
     fn global_worklog_page(
@@ -1091,11 +1094,6 @@ impl TrackerRepository for MemoryRepository {
             data.daily_notes.push((note.clone(), occurred_at));
         }
         Ok(note)
-    }
-
-    fn projects(&self) -> Result<Vec<Project>, RepositoryError> {
-        self.read_guard()?;
-        Ok(self.0.borrow().projects.clone())
     }
 
     /// Stores the project as is; the storage tests cover the name rule.

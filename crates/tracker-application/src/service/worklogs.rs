@@ -94,13 +94,15 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     /// start, then worklog ID. The bounds are canonicalized to microseconds.
     /// The read leaves the cached task catalog and tracking as they are.
     pub fn worklogs_in_range(
-        &self,
+        &mut self,
         from: Timestamp,
         to: Timestamp,
     ) -> Result<Vec<TaskWorklog>, ApplicationError> {
-        Ok(self
+        let read = self
             .repository
-            .worklogs_in_range(canonical_timestamp(from), canonical_timestamp(to))?)
+            .worklogs_in_range(canonical_timestamp(from), canonical_timestamp(to))?;
+        self.adopt_projects(read.projects);
+        Ok(read.worklogs)
     }
 
     pub fn worklogs_for_task(

@@ -23,8 +23,8 @@ pub use model::{
 };
 pub use repository::{
     ActiveTrackingRead, InactiveTaskArchive, InactiveTaskPreviewRead, ReportRead, RepositoryError,
-    TaskListReportRead, TrackerRepository, WorklogCorrection, WorklogDeletion, WorklogMove,
-    WorklogSplit,
+    TaskListRead, TaskListReportRead, TrackerRepository, WorklogCorrection, WorklogDeletion,
+    WorklogMove, WorklogRangeRead, WorklogSplit,
 };
 pub use service::{TrackerApplication, TrackerApplicationService};
 pub use service::{move_candidates_for_tasks, search_active_tasks_in};
