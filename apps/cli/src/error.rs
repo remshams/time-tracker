@@ -80,6 +80,7 @@ fn category_code(category: ApplicationFailureCategory) -> Option<&'static str> {
             Some("inactive_candidates_changed")
         }
         ApplicationFailureCategory::DailyNoteChanged => Some("daily_note_changed"),
+        ApplicationFailureCategory::ProjectChanged => Some("project_changed"),
     }
 }
 

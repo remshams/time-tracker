@@ -1,5 +1,5 @@
 use tracker_application::{ApplicationError, ApplicationFailureCategory, RepositoryError};
-use tracker_domain::{TaskId, WorklogId};
+use tracker_domain::{ProjectId, TaskId, WorklogId};
 use tracker_remote::RemoteError;
 
 use crate::CliError;
@@ -45,6 +45,13 @@ fn error_classes_keep_input_semantic_storage_and_remote_failures_distinct() {
         (
             RepositoryError::InactiveTaskCandidatesChanged.into(),
             "inactive_candidates_changed",
+        ),
+        (
+            RepositoryError::ProjectChanged {
+                id: ProjectId::generate(),
+            }
+            .into(),
+            "project_changed",
         ),
         (
             RepositoryError::TaskNotFound { id: task }.into(),
