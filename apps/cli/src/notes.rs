@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::{Value, json};
 use tracker_domain::{DailyNote, DailyNoteText, NoteDate, TaskId};
 
@@ -21,7 +21,7 @@ pub(crate) enum Request {
 
 /// Resolves the day and rejects future days, invalid text and invalid
 /// reviewed text before a backend is opened.
-pub(crate) fn validate(command: Notes, now: DateTime<Utc>) -> Result<Request, CliError> {
+pub(crate) fn validate(command: Notes, now: Timestamp) -> Result<Request, CliError> {
     Ok(match command {
         Notes::Get { day } => Request::Get(local_date(&day, now).0),
         Notes::Set {
@@ -39,16 +39,14 @@ pub(crate) fn validate(command: Notes, now: DateTime<Utc>) -> Result<Request, Cl
 }
 
 /// The requested day and today in the selected timezone.
-fn local_date(day: &NoteDay, now: DateTime<Utc>) -> (NoteDate, NoteDate) {
-    let today = NoteDate::new(
-        now.with_timezone(&day.timezone.unwrap_or_else(default_timezone))
-            .date_naive(),
-    );
+fn local_date(day: &NoteDay, now: Timestamp) -> (NoteDate, NoteDate) {
+    let timezone = day.timezone.clone().unwrap_or_else(default_timezone);
+    let today = NoteDate::new(timezone.to_datetime(now).date());
     (day.date.unwrap_or(today), today)
 }
 
 /// The requested day for a write, which must not lie in the future.
-fn writable_date(day: &NoteDay, now: DateTime<Utc>) -> Result<NoteDate, CliError> {
+fn writable_date(day: &NoteDay, now: Timestamp) -> Result<NoteDate, CliError> {
     let (date, today) = local_date(day, now);
     if date > today {
         return Err(CliError::input("notes cannot be written for future days"));
@@ -67,7 +65,7 @@ fn note_json(note: &DailyNote) -> Value {
 pub(crate) async fn execute(
     backend: &mut Backend,
     request: Request,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Value, CliError> {
     match request {
         Request::Get(date) => {

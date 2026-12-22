@@ -1,12 +1,13 @@
-use chrono::{NaiveDate, TimeZone, Utc};
 use clap::Parser;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
 
 use crate::args::{Cli, Command, Preset};
 use crate::reports::{preset_dates, range};
 use crate::timezone::select_timezone;
 
-fn date(value: &str) -> NaiveDate {
-    value.parse().unwrap()
+fn date(value: &str) -> Date {
+    tracker_domain::calendar::parse_date(value).unwrap()
 }
 
 #[test]
@@ -21,21 +22,21 @@ fn presets_follow_local_calendar_periods_and_monday_weeks() {
     ] {
         assert_eq!(preset_dates(preset, today), Some((date(from), date(to))));
     }
-    assert_eq!(preset_dates(Preset::Yesterday, NaiveDate::MIN), None);
+    assert_eq!(preset_dates(Preset::Yesterday, Date::MIN), None);
 }
 
 #[test]
 fn timezone_selection_uses_valid_environment_then_system_then_utc() {
     assert_eq!(
         select_timezone(Some("Europe/Berlin"), Some("UTC")),
-        chrono_tz::Europe::Berlin
+        TimeZone::get("Europe/Berlin").unwrap()
     );
     assert_eq!(
         select_timezone(Some("Bad/Zone"), Some("America/New_York")),
-        chrono_tz::America::New_York
+        TimeZone::get("America/New_York").unwrap()
     );
-    assert_eq!(select_timezone(None, Some("Bad/Zone")), chrono_tz::UTC);
-    assert_eq!(select_timezone(None, None), chrono_tz::UTC);
+    assert_eq!(select_timezone(None, Some("Bad/Zone")), TimeZone::UTC);
+    assert_eq!(select_timezone(None, None), TimeZone::UTC);
     for value in [
         ":Europe/Berlin",
         "/usr/share/zoneinfo/Europe/Berlin",
@@ -50,7 +51,7 @@ fn timezone_selection_uses_valid_environment_then_system_then_utc() {
     ] {
         assert_eq!(
             select_timezone(Some(value), Some("UTC")),
-            chrono_tz::Europe::Berlin
+            TimeZone::get("Europe/Berlin").unwrap()
         );
     }
 }
@@ -59,7 +60,7 @@ fn timezone_selection_uses_valid_environment_then_system_then_utc() {
 fn timezone_selection_matches_the_letter_case() {
     assert_eq!(
         select_timezone(Some("europe/berlin"), Some("utc")),
-        chrono_tz::UTC
+        TimeZone::UTC
     );
 }
 
@@ -79,7 +80,9 @@ fn report_args(arguments: &[&str]) -> crate::args::ReportArgs {
 /// CLI bounds must use stored precision and reject intervals that collapse after truncation.
 #[test]
 fn explicit_report_ranges_normalize_before_validation_and_output() {
-    let now = Utc.with_ymd_and_hms(2026, 10, 4, 12, 0, 0).unwrap();
+    let now = TimeZone::UTC
+        .to_timestamp(jiff::civil::datetime(2026, 10, 4, 12, 0, 0, 0))
+        .unwrap();
     let normalized = range(
         &report_args(&[
             "--start",
@@ -91,11 +94,11 @@ fn explicit_report_ranges_normalize_before_validation_and_output() {
     )
     .unwrap();
     assert_eq!(
-        normalized.start.to_rfc3339(),
+        tracker_protocol::timestamp::format_with_offset(normalized.start),
         "2026-01-01T00:00:00.123456+00:00"
     );
     assert_eq!(
-        normalized.end.to_rfc3339(),
+        tracker_protocol::timestamp::format_with_offset(normalized.end),
         "2026-01-01T00:00:00.123458+00:00"
     );
 
@@ -117,11 +120,19 @@ fn explicit_report_ranges_normalize_before_validation_and_output() {
 /// Calendar selections preserve local day boundaries and explicit UTC offsets.
 #[test]
 fn reports_default_to_today_in_selected_timezone_and_accept_inclusive_dates() {
-    let now = Utc.with_ymd_and_hms(2026, 10, 4, 23, 30, 0).unwrap();
+    let now = TimeZone::UTC
+        .to_timestamp(jiff::civil::datetime(2026, 10, 4, 23, 30, 0, 0))
+        .unwrap();
     let today = range(&report_args(&["--timezone", "Europe/Berlin"]), now).unwrap();
-    assert_eq!(today.start.to_rfc3339(), "2026-10-04T22:00:00+00:00");
-    assert_eq!(today.end.to_rfc3339(), "2026-10-05T22:00:00+00:00");
-    assert_eq!(today.timezone, chrono_tz::Europe::Berlin);
+    assert_eq!(
+        tracker_protocol::timestamp::format_with_offset(today.start),
+        "2026-10-04T22:00:00+00:00"
+    );
+    assert_eq!(
+        tracker_protocol::timestamp::format_with_offset(today.end),
+        "2026-10-05T22:00:00+00:00"
+    );
+    assert_eq!(today.timezone, TimeZone::get("Europe/Berlin").unwrap());
     let custom = range(
         &report_args(&[
             "--from",
@@ -134,7 +145,7 @@ fn reports_default_to_today_in_selected_timezone_and_accept_inclusive_dates() {
         now,
     )
     .unwrap();
-    assert_eq!((custom.end - custom.start).num_days(), 2);
+    assert_eq!(custom.end.duration_since(custom.start).as_hours() / 24, 2);
     let explicit = range(
         &report_args(&[
             "--start",
@@ -145,7 +156,7 @@ fn reports_default_to_today_in_selected_timezone_and_accept_inclusive_dates() {
         now,
     )
     .unwrap();
-    assert_eq!((explicit.end - explicit.start).num_hours(), 1);
+    assert_eq!((explicit.end - explicit.start).as_hours(), 1);
     assert!(
         range(
             &report_args(&["--from", "2026-01-02", "--to", "2026-01-01"]),
@@ -171,11 +182,19 @@ fn reports_default_to_today_in_selected_timezone_and_accept_inclusive_dates() {
 fn implicit_timezone_uses_process_environment() {
     const MARKER: &str = "TT_CLI_TIMEZONE_UNIT_TEST";
     if std::env::var(MARKER).as_deref() == Ok("berlin") {
-        let now = Utc.with_ymd_and_hms(2026, 10, 4, 23, 30, 0).unwrap();
+        let now = TimeZone::UTC
+            .to_timestamp(jiff::civil::datetime(2026, 10, 4, 23, 30, 0, 0))
+            .unwrap();
         let range = range(&report_args(&[]), now).unwrap();
-        assert_eq!(range.timezone, chrono_tz::Europe::Berlin);
-        assert_eq!(range.start.to_rfc3339(), "2026-10-04T22:00:00+00:00");
-        assert_eq!(range.end.to_rfc3339(), "2026-10-05T22:00:00+00:00");
+        assert_eq!(range.timezone, TimeZone::get("Europe/Berlin").unwrap());
+        assert_eq!(
+            tracker_protocol::timestamp::format_with_offset(range.start),
+            "2026-10-04T22:00:00+00:00"
+        );
+        assert_eq!(
+            tracker_protocol::timestamp::format_with_offset(range.end),
+            "2026-10-05T22:00:00+00:00"
+        );
         return;
     }
     let output = std::process::Command::new(std::env::current_exe().unwrap())

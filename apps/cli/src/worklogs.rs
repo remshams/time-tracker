@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tracker_application::timestamps::{canonical_timestamp as canonical, canonical_worklog_times};
@@ -35,7 +35,7 @@ pub(crate) enum Request {
 pub(crate) fn validate(
     command: Worklogs,
     identity: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Request, CliError> {
     if let Worklogs::List { task, cursor } = command {
         return history_request(task, cursor.as_deref(), identity).map(Request::History);
@@ -67,7 +67,7 @@ fn selected(id: WorklogId, task: TaskId, expected: &ExpectedTimes) -> Result<Wor
 }
 
 /// Checks reviewed intervals and correction rules at microsecond precision before execution.
-fn validate_mutation(command: &Worklogs, now: DateTime<Utc>) -> Result<(), CliError> {
+fn validate_mutation(command: &Worklogs, now: Timestamp) -> Result<(), CliError> {
     match command {
         Worklogs::Correct {
             expected,
@@ -105,7 +105,7 @@ fn validate_mutation(command: &Worklogs, now: DateTime<Utc>) -> Result<(), CliEr
 
 fn replacement(
     expected: &ExpectedTimes,
-    start: Option<DateTime<Utc>>,
+    start: Option<Timestamp>,
     end: Option<crate::args::EndTimestamp>,
 ) -> WorklogTimes {
     WorklogTimes::new(
@@ -181,7 +181,7 @@ fn times(expected: &ExpectedTimes) -> WorklogTimes {
 pub(crate) async fn execute(
     backend: &mut Backend,
     request: Request,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Value, CliError> {
     let command = match request {
         Request::History(history) => return list(backend, history).await,
@@ -347,7 +347,7 @@ mod tests {
         }
     }
 
-    fn correction(start: DateTime<Utc>, end: DateTime<Utc>, replacement: EndTimestamp) -> Worklogs {
+    fn correction(start: Timestamp, end: Timestamp, replacement: EndTimestamp) -> Worklogs {
         Worklogs::Correct {
             worklog_id: "00000000-0000-7000-8000-000000000001".parse().unwrap(),
             expected: ExpectedTimes {
@@ -361,8 +361,8 @@ mod tests {
 
     #[test]
     fn original_interval_errors_precede_replacement_completion_errors() {
-        let start = DateTime::from_timestamp(200, 0).unwrap();
-        let end = DateTime::from_timestamp(100, 0).unwrap();
+        let start = Timestamp::from_second(200).unwrap();
+        let end = Timestamp::from_second(100).unwrap();
         let command = correction(start, end, EndTimestamp(None));
         let error = validate(command, "unused", start).unwrap_err();
         assert_eq!(error.message, "worklog end must not precede its start");
@@ -371,9 +371,9 @@ mod tests {
 
     #[test]
     fn original_and_replacement_intervals_compare_canonical_microseconds() {
-        let earlier = DateTime::from_timestamp(100, 1).unwrap();
-        let later = DateTime::from_timestamp(100, 999).unwrap();
-        let now = DateTime::from_timestamp(100, 0).unwrap();
+        let earlier = Timestamp::new(100, 1).unwrap();
+        let later = Timestamp::new(100, 999).unwrap();
+        let now = Timestamp::from_second(100).unwrap();
         let command = correction(later, earlier, EndTimestamp(Some(later)));
         assert!(validate(command, "unused", now).is_err());
     }

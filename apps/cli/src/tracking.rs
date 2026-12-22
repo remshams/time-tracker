@@ -1,9 +1,10 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::{Value, json};
 use tracker_application::{ClearActiveTaskOutcome, SetActiveTaskOutcome};
 use tracker_client::TrackerBackend;
 use tracker_domain::TrackingState;
 use tracker_protocol::WorklogDto;
+use tracker_protocol::timestamp::format;
 
 use crate::CliError;
 use crate::args::Tracking;
@@ -12,7 +13,7 @@ use crate::backend::Backend;
 pub(crate) async fn execute(
     backend: &mut Backend,
     command: Tracking,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Value, CliError> {
     match command {
         Tracking::Status => {
@@ -53,13 +54,13 @@ fn stop_result(outcome: ClearActiveTaskOutcome) -> Value {
     }
 }
 
-fn status(backend: &Backend, now: DateTime<Utc>) -> Value {
+fn status(backend: &Backend, now: Timestamp) -> Value {
     match backend.current_tracking() {
         TrackingState::Idle => {
-            json!({"state": "idle", "active_worklog": null, "as_of": now, "elapsed_seconds": 0})
+            json!({"state": "idle", "active_worklog": null, "as_of": format(now), "elapsed_seconds": 0})
         }
         TrackingState::Running { worklog } => {
-            json!({"state": "running", "active_worklog": WorklogDto::from(&worklog.to_worklog()), "as_of": now, "elapsed_seconds": (now - worklog.start()).num_seconds().max(0)})
+            json!({"state": "running", "active_worklog": WorklogDto::from(&worklog.to_worklog()), "as_of": format(now), "elapsed_seconds": now.duration_since(worklog.start()).as_secs().max(0)})
         }
     }
 }

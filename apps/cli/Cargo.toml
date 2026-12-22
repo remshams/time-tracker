@@ -9,8 +9,7 @@ name = "tt-cli"
 path = "src/main.rs"
 
 [dependencies]
-chrono.workspace = true
-chrono-tz.workspace = true
+jiff.workspace = true
 clap.workspace = true
 iana-time-zone.workspace = true
 libc.workspace = true

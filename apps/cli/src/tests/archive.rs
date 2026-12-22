@@ -1,4 +1,4 @@
-use chrono::{TimeZone, Utc};
+use jiff::tz::TimeZone;
 
 use super::{T0, command};
 
@@ -177,7 +177,9 @@ fn remote_preview_tokens_reject_invalid_guards_and_candidates_before_connecting(
         "mode":"remote", "backend":backend,
         "preview":{"as_of":T0,"inactive_days":14,"count":1,"candidate_task_ids":[id]}
     });
-    let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    let now = TimeZone::UTC
+        .to_timestamp(jiff::civil::datetime(2026, 1, 1, 0, 0, 0, 0))
+        .unwrap();
     let validate = |token: &serde_json::Value, identity: &str| {
         let command = crate::args::Tasks::ArchiveInactive {
             preview: token.to_string(),

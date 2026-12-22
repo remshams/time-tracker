@@ -75,7 +75,10 @@ fn malformed_arguments_and_missing_guards_are_rejected() {
 #[test]
 fn timestamps_require_offsets_and_preserve_fractional_seconds() {
     let at = timestamp("2026-01-01T03:00:00.123456789+03:00").unwrap();
-    assert_eq!(at.to_rfc3339(), "2026-01-01T00:00:00.123456789+00:00");
+    assert_eq!(
+        tracker_protocol::timestamp::format_with_offset(at),
+        "2026-01-01T00:00:00.123456789+00:00"
+    );
     assert!(timestamp("2026-01-01T03:00:00").is_err());
     assert!(timestamp("2026-01-01").is_err());
     assert_eq!(end_timestamp("running").unwrap().0, None);
