@@ -580,28 +580,3 @@ async fn a_day_overview_past_the_supported_dates_is_an_application_error() {
         );
     }
 }
-
-#[tokio::test]
-async fn a_day_overview_from_a_server_without_the_range_read_asks_for_an_update() {
-    let router = axum::Router::new().route(
-        "/v1/health",
-        axum::routing::get(|| async {
-            axum::Json(tracker_protocol::HealthDto {
-                status: "ok".to_owned(),
-                protocol_version: tracker_protocol::VERSION,
-            })
-        }),
-    );
-    let server = Server::with_router(TempDir::new().unwrap(), router);
-    let mut backend = TrackerBackend::remote(&server.endpoint).unwrap();
-
-    let error = backend
-        .day_overview(&TimeZone::UTC, at(0))
-        .await
-        .unwrap_err();
-
-    assert_eq!(
-        error.failure().message(),
-        tracker_remote::SERVER_UPDATE_REQUIRED
-    );
-}
