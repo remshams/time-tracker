@@ -315,7 +315,7 @@ The suite covers task creation, selection, tracking, history, rename, archive, c
 
 Use `--smoke` for launch checks or `--group core`, `editing`, `server`, or `mac` for a focused run. CI requires the smoke tests. The [nightly workflow](../../.github/workflows/native-ui.yml) runs all four groups, each serially on its own desktop, and `gh workflow run native-ui.yml --ref <branch>` runs them for a branch. CI retains logs and result bundles in the `native-macos-diagnostics` artifact and the nightly workflow in `native-ui-diagnostics-<group>`, including after failure. Open the result bundle in Xcode to inspect screenshots and accessibility diagnostics.
 
-The runner forwards absolute CLI, server, proxy, and Python paths using `TEST_RUNNER_` environment variables. UI automation may request permission on your first local run. Allow Xcode to control the desktop when macOS asks. Native tests require an active desktop session; real lock, sleep, multiple-display, and keyboard-layout acceptance checks require a dedicated Mac.
+The runner forwards absolute CLI, server, proxy, and Python paths using `TEST_RUNNER_` environment variables. UI automation may request permission on your first local run. Allow Xcode to control the desktop when macOS asks. All projects on a Mac share its screen, so the runner holds the lock in `~/Library/Caches/agent-screen/screen.lock` while the tests run, and waits up to ten minutes for another project to release it. Native tests require an active desktop session; real lock, sleep, multiple-display, and keyboard-layout acceptance checks require a dedicated Mac.
 
 On a Mac with Xcode selected, run the SwiftUI scene layout checks from the repository root:
 

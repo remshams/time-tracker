@@ -1,7 +1,7 @@
 """Exercise native UI runner deadlines and process cleanup with real children."""
 
 import importlib.util
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
@@ -138,6 +138,27 @@ class NativeUIRunnerTests(unittest.TestCase):
         self.enterContext(mock.patch.object(self.runner, "DIAGNOSTICS_TIMEOUT", 0.35, create=True))
         self.enterContext(mock.patch.object(self.runner.sys, "platform", "darwin"))
         return self.enterContext(mock.patch.object(self.runner.subprocess, "run", side_effect=self.delayed_diagnostic))
+
+    def test_a_second_project_waits_for_the_screen_and_then_gives_up_naming_the_first(self):
+        path = self.directory / "agent-screen/screen.lock"
+        with self.runner.screen_lock(path):
+            with self.assertRaisesRegex(self.runner.ScreenError, f"process {os.getpid()}"):
+                with self.runner.screen_lock(path, wait=0.05, poll=0.01):
+                    self.fail("Two projects held the screen at once")
+        with self.runner.screen_lock(path, wait=0):
+            self.assertIn("Time Tracker", path.read_text())
+        self.assertEqual(path.read_text(), "")
+
+    def test_a_taken_screen_starts_no_tests_on_a_mac(self):
+        started = self.directory / "started"
+        arguments = ["runner", "--log", str(self.directory / "native-ui.log"), "--", "touch", str(started)]
+        taken = mock.Mock(side_effect=self.runner.ScreenError("taken"))
+        with mock.patch.object(self.runner, "screen_lock", taken), mock.patch.object(sys, "argv", arguments), \
+                mock.patch.object(sys, "platform", "darwin"), mock.patch.object(signal, "signal"), \
+                redirect_stderr(io.StringIO()) as output:
+            self.assertEqual(self.runner.main(), 1)
+        self.assertIn("taken", output.getvalue())
+        self.assertFalse(started.exists())
 
     def test_diagnostics_share_one_deadline_across_process_listing_and_samples(self):
         commands = self.diagnostic_budget()
