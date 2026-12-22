@@ -1,3 +1,5 @@
+use tracker_protocol::timestamp::format_with_offset;
+
 use super::{
     ApplicationError, DailyOverviewDto, Instant, RemoteError, RemoteSession, ReportDto, Timestamp,
     canonical, map_application_error, report_cooldown_active, validate_report,
@@ -34,18 +36,9 @@ impl ReportRequest {
         session.ensure_version().await?;
         let mut url = session.url(path);
         url.query_pairs_mut()
-            .append_pair(
-                "start",
-                &tracker_protocol::timestamp::format_with_offset(self.start),
-            )
-            .append_pair(
-                "end",
-                &tracker_protocol::timestamp::format_with_offset(self.end),
-            )
-            .append_pair(
-                "now",
-                &tracker_protocol::timestamp::format_with_offset(self.now),
-            );
+            .append_pair("start", &format_with_offset(self.start))
+            .append_pair("end", &format_with_offset(self.end))
+            .append_pair("now", &format_with_offset(self.now));
         let dto = session.get(url).await?;
         let report = report(&dto);
         validate_report(report)

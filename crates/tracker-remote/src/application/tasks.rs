@@ -1,3 +1,5 @@
+use tracker_protocol::timestamp::format_with_offset;
+
 use super::{
     ApplicationError, ArchiveInactiveTasksRequest, CreateTaskRequest, HashMap, InactiveTaskPreview,
     InactiveTaskPreviewDto, InactivityPeriod, Method, MoveCandidate, MutationResultDto,
@@ -136,10 +138,7 @@ impl TasksClient {
         let as_of = canonical(as_of);
         let mut url = session.url("v1/tasks/inactive-preview");
         url.query_pairs_mut()
-            .append_pair(
-                "as_of",
-                &tracker_protocol::timestamp::format_with_offset(as_of),
-            )
+            .append_pair("as_of", &format_with_offset(as_of))
             .append_pair("inactive_days", &period.days().to_string());
         let preview: InactiveTaskPreviewDto = session
             .get(url)
