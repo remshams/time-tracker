@@ -3,7 +3,7 @@
 use axum::Json;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 use tracker_application::TaskOrdering;
 use tracker_application::timestamps::canonical_timestamp;
@@ -52,8 +52,10 @@ pub(super) async fn daily_overview(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct RangeQuery {
-    from: DateTime<Utc>,
-    to: DateTime<Utc>,
+    #[serde(with = "tracker_protocol::timestamp::serde_text")]
+    from: Timestamp,
+    #[serde(with = "tracker_protocol::timestamp::serde_text")]
+    to: Timestamp,
 }
 
 /// Every worklog that overlaps `[from, to)` across all tasks, archived ones

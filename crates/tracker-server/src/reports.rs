@@ -3,7 +3,7 @@
 use axum::Json;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 use tracker_application::timestamps::canonical_timestamp;
 use tracker_protocol::ReportDto;
@@ -14,14 +14,17 @@ use crate::error::{ApiResult, query_payload};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ReportQuery {
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-    now: DateTime<Utc>,
+    #[serde(with = "tracker_protocol::timestamp::serde_text")]
+    start: Timestamp,
+    #[serde(with = "tracker_protocol::timestamp::serde_text")]
+    end: Timestamp,
+    #[serde(with = "tracker_protocol::timestamp::serde_text")]
+    now: Timestamp,
 }
 
 impl ReportQuery {
     /// Returns the start, end, and cutoff at canonical microsecond precision.
-    pub(super) fn canonical(&self) -> (DateTime<Utc>, DateTime<Utc>, DateTime<Utc>) {
+    pub(super) fn canonical(&self) -> (Timestamp, Timestamp, Timestamp) {
         (
             canonical_timestamp(self.start),
             canonical_timestamp(self.end),

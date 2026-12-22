@@ -1,6 +1,6 @@
 use axum::body::{Body, to_bytes};
 use axum::http::{Method, Request, StatusCode};
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -12,8 +12,8 @@ use tracker_protocol::{
 use tracker_storage::SqliteRepository;
 use uuid::Uuid;
 
-fn at(seconds: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp(seconds, 0).unwrap()
+fn at(seconds: i64) -> Timestamp {
+    Timestamp::from_second(seconds).unwrap()
 }
 
 /// SQLite and HTTP must reject the same range when truncation makes its bounds equal.
@@ -26,8 +26,8 @@ async fn local_and_http_reports_reject_ranges_within_one_microsecond() {
     let mut application =
         TrackerApplication::load(SqliteRepository::open(&database).unwrap()).unwrap();
     let router = tracker_server::router_for_database(&database).unwrap();
-    let start = DateTime::from_timestamp(100, 100).unwrap();
-    let end = DateTime::from_timestamp(100, 900).unwrap();
+    let start = Timestamp::new(100, 100).unwrap();
+    let end = Timestamp::new(100, 900).unwrap();
 
     assert_eq!(
         application.report_totals(start, end, at(200)),
@@ -95,7 +95,7 @@ async fn state(router: &axum::Router) -> (TasksDto, TrackingDto) {
 async fn create_fixture_task(router: &axum::Router, name: &str) -> String {
     let id = Uuid::now_v7().to_string();
     let request = merge(
-        json!({"task_id": id, "name": name, "occurred_at": at(0)}),
+        json!({"task_id": id, "name": name, "occurred_at": wire(at(0))}),
         guard(),
     );
     let (status, body) = call(router, Method::POST, "/v1/tasks", Some(request)).await;
@@ -103,10 +103,10 @@ async fn create_fixture_task(router: &axum::Router, name: &str) -> String {
     id
 }
 
-fn preview_uri(as_of: DateTime<Utc>) -> String {
+fn preview_uri(as_of: Timestamp) -> String {
     format!(
         "/v1/tasks/inactive-preview?as_of={}&inactive_days=14",
-        as_of.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+        whole_seconds_text(as_of)
     )
 }
 
@@ -125,7 +125,7 @@ async fn history_worklog(router: &axum::Router, id: &str) -> Option<Value> {
 fn archive_request(preview: &InactiveTaskPreviewDto) -> Value {
     merge(
         json!({
-            "as_of": preview.as_of,
+            "as_of": wire(preview.as_of),
             "inactive_days": preview.inactive_days,
         }),
         guard(),
@@ -136,13 +136,13 @@ fn archive_request(preview: &InactiveTaskPreviewDto) -> Value {
 async fn inactive_preview_archives_once_and_replays_the_same_result() {
     let directory = TempDir::new().unwrap();
     let router = tracker_server::router_for_database(&directory.path().join("tracker.db")).unwrap();
-    let as_of = Utc::now();
-    let created_at = as_of - TimeDelta::days(20);
+    let as_of = Timestamp::now();
+    let created_at = as_of - SignedDuration::from_hours(24 * 20);
     let create = merge(
         json!({
             "task_id": Uuid::now_v7().to_string(),
             "name": "Old planning task",
-            "occurred_at": created_at,
+            "occurred_at": wire(created_at),
         }),
         guard(),
     );
@@ -196,7 +196,7 @@ async fn inactive_preview_archives_once_and_replays_the_same_result() {
     assert_eq!(replay["replayed"], true);
 
     let mut changed_request = request.clone();
-    changed_request["as_of"] = json!(as_of + TimeDelta::seconds(1));
+    changed_request["as_of"] = wire(as_of + SignedDuration::from_secs(1));
     let (status, body) = call(
         &router,
         Method::POST,
@@ -209,7 +209,10 @@ async fn inactive_preview_archives_once_and_replays_the_same_result() {
     assert!(state(&router).await.0.tasks[0].archived);
 
     let archived_id = &state(&router).await.0.tasks[0].id;
-    let restore = merge(json!({"action": "restore", "occurred_at": as_of}), guard());
+    let restore = merge(
+        json!({"action": "restore", "occurred_at": wire(as_of)}),
+        guard(),
+    );
     let (status, body) = call(
         &router,
         Method::PATCH,
@@ -240,7 +243,7 @@ async fn inactive_preview_archives_once_and_replays_the_same_result() {
 async fn inactive_archive_accepts_a_preview_from_before_another_write() {
     let directory = TempDir::new().unwrap();
     let router = tracker_server::router_for_database(&directory.path().join("tracker.db")).unwrap();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let (status, body) = call(&router, Method::GET, &preview_uri(now), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let preview: InactiveTaskPreviewDto = serde_json::from_value(body).unwrap();
@@ -248,7 +251,7 @@ async fn inactive_archive_accepts_a_preview_from_before_another_write() {
         json!({
             "task_id": Uuid::now_v7().to_string(),
             "name": "New task",
-            "occurred_at": now,
+            "occurred_at": wire(now),
         }),
         guard(),
     );
@@ -282,7 +285,7 @@ async fn health_create_retry_and_create_after_another_write() {
     assert!(before.0.tasks.is_empty());
     let task_id = Uuid::now_v7().to_string();
     let request = merge(
-        json!({"task_id":task_id,"name":"Write tests","occurred_at":at(100)}),
+        json!({"task_id":task_id,"name":"Write tests","occurred_at":wire(at(100))}),
         guard(),
     );
     let (status, first) = call(&router, Method::POST, "/v1/tasks", Some(request.clone())).await;
@@ -303,7 +306,7 @@ async fn health_create_retry_and_create_after_another_write() {
     assert_eq!(error["code"], "conflict");
     // A create still succeeds after another create changed the catalog.
     let later = merge(
-        json!({"task_id":Uuid::now_v7().to_string(),"name":"Later","occurred_at":at(101)}),
+        json!({"task_id":Uuid::now_v7().to_string(),"name":"Later","occurred_at":wire(at(101))}),
         guard(),
     );
     let (status, body) = call(&router, Method::POST, "/v1/tasks", Some(later)).await;
@@ -321,7 +324,7 @@ async fn tracking_survives_restart_and_worklogs_support_edits() {
     let second_task = create_fixture_task(&router, "Second project").await;
     let first_id = Uuid::now_v7().to_string();
     let set = merge(
-        json!({"task_id":first_task,"worklog_id":first_id,"expected_active":null,"occurred_at":at(100)}),
+        json!({"task_id":first_task,"worklog_id":first_id,"expected_active":null,"occurred_at":wire(at(100))}),
         guard(),
     );
     let (status, body) = call(&router, Method::PUT, "/v1/tracking", Some(set)).await;
@@ -341,7 +344,7 @@ async fn tracking_survives_restart_and_worklogs_support_edits() {
     assert_eq!(resumed.1.active_worklog.as_ref().unwrap().id, first_id);
     let switch_id = Uuid::now_v7().to_string();
     let switch = merge(
-        json!({"task_id":second_task,"worklog_id":switch_id,"expected_active":first_id,"occurred_at":at(150)}),
+        json!({"task_id":second_task,"worklog_id":switch_id,"expected_active":first_id,"occurred_at":wire(at(150))}),
         guard(),
     );
     let (status, body) = call(&router, Method::PUT, "/v1/tracking", Some(switch)).await;
@@ -351,7 +354,7 @@ async fn tracking_survives_restart_and_worklogs_support_edits() {
         switch_id
     );
     let clear = merge(
-        json!({"task_id":null,"worklog_id":null,"expected_active":switch_id,"occurred_at":at(200)}),
+        json!({"task_id":null,"worklog_id":null,"expected_active":switch_id,"occurred_at":wire(at(200))}),
         guard(),
     );
     let (status, body) = call(&router, Method::PUT, "/v1/tracking", Some(clear)).await;
@@ -367,29 +370,29 @@ async fn tracking_survives_restart_and_worklogs_support_edits() {
     assert_eq!(body["worklogs"].as_array().unwrap().len(), 1);
 
     let correction = merge(
-        json!({"action":"correct","expected_start":at(100),"expected_end":at(150),"replacement_start":at(90),"replacement_end":at(140),"occurred_at":at(210)}),
+        json!({"action":"correct","expected_start":wire(at(100)),"expected_end":wire(at(150)),"replacement_start":wire(at(90)),"replacement_end":wire(at(140)),"occurred_at":wire(at(210))}),
         guard(),
     );
     let route = format!("/v1/worklogs/{first_id}");
     let (status, body) = call(&router, Method::PATCH, &route, Some(correction)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let movement = merge(
-        json!({"action":"move","expected_task_id":first_task,"expected_start":at(90),"expected_end":at(140),"destination_task_id":second_task}),
+        json!({"action":"move","expected_task_id":first_task,"expected_start":wire(at(90)),"expected_end":wire(at(140)),"destination_task_id":second_task}),
         guard(),
     );
     let (status, body) = call(&router, Method::PATCH, &route, Some(movement)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let report_uri = format!(
         "/v1/reports/task-totals?start={}&end={}&now={}",
-        at(0).to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-        at(300).to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-        at(300).to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+        whole_seconds_text(at(0)),
+        whole_seconds_text(at(300)),
+        whole_seconds_text(at(300))
     );
     let (status, body) = call(&router, Method::GET, &report_uri, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["total_us"], 100_000_000);
     let deletion = merge(
-        json!({"expected_task_id":second_task,"expected_start":at(90),"expected_end":at(140)}),
+        json!({"expected_task_id":second_task,"expected_start":wire(at(90)),"expected_end":wire(at(140))}),
         guard(),
     );
     let (status, body) = call(&router, Method::DELETE, &route, Some(deletion)).await;
@@ -411,13 +414,13 @@ async fn task_changes_and_request_limit() {
     let id = create_fixture_task(&router, "Change this task").await;
     let route = format!("/v1/tasks/{id}");
     let rename = merge(
-        json!({"action":"rename","expected_name":"Change this task","name":"Renamed task","occurred_at":at(100)}),
+        json!({"action":"rename","expected_name":"Change this task","name":"Renamed task","occurred_at":wire(at(100))}),
         guard(),
     );
     let (status, body) = call(&router, Method::PATCH, &route, Some(rename)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let archive = merge(
-        json!({"action":"archive","expected_name":"Renamed task","occurred_at":at(110)}),
+        json!({"action":"archive","expected_name":"Renamed task","occurred_at":wire(at(110))}),
         guard(),
     );
     let (status, body) = call(&router, Method::PATCH, &route, Some(archive)).await;
@@ -432,7 +435,10 @@ async fn task_changes_and_request_limit() {
             .unwrap()
             .archived
     );
-    let restore = merge(json!({"action":"restore","occurred_at":at(120)}), guard());
+    let restore = merge(
+        json!({"action":"restore","occurred_at":wire(at(120))}),
+        guard(),
+    );
     let (status, body) = call(&router, Method::PATCH, &route, Some(restore)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(
@@ -445,14 +451,14 @@ async fn task_changes_and_request_limit() {
             .unwrap()
             .archived
     );
-    let large = json!({"task_id":Uuid::now_v7().to_string(),"name":"x".repeat(17_000),"occurred_at":at(100),"request_id":Uuid::now_v7().to_string()});
+    let large = json!({"task_id":Uuid::now_v7().to_string(),"name":"x".repeat(17_000),"occurred_at":wire(at(100)),"request_id":Uuid::now_v7().to_string()});
     let (status, _) = call(&router, Method::POST, "/v1/tasks", Some(large)).await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
 
     let between_mutated_and_real_limit = json!({
         "task_id": Uuid::now_v7().to_string(),
         "name": "Below the server body limit",
-        "occurred_at": at(130),
+        "occurred_at": wire(at(130)),
         "unexpected": "x".repeat(2_000),
         "request_id": Uuid::now_v7().to_string(),
     });
@@ -474,7 +480,7 @@ async fn rename_and_archive_reject_a_name_another_client_changed_after_review() 
     let id = create_fixture_task(&router, "Reviewed task").await;
     let route = format!("/v1/tasks/{id}");
     let other_client = merge(
-        json!({"action":"rename","expected_name":"Reviewed task","name":"Other client task","occurred_at":at(100)}),
+        json!({"action":"rename","expected_name":"Reviewed task","name":"Other client task","occurred_at":wire(at(100))}),
         guard(),
     );
     let (status, body) = call(&router, Method::PATCH, &route, Some(other_client)).await;
@@ -482,8 +488,8 @@ async fn rename_and_archive_reject_a_name_another_client_changed_after_review() 
     let current = state(&router).await;
     // Writes carry no revision, so only the expected name can reject these changes.
     let stale_changes = [
-        json!({"action":"rename","expected_name":"Reviewed task","name":"Stale rename","occurred_at":at(110)}),
-        json!({"action":"archive","expected_name":"Reviewed task","occurred_at":at(120)}),
+        json!({"action":"rename","expected_name":"Reviewed task","name":"Stale rename","occurred_at":wire(at(110))}),
+        json!({"action":"archive","expected_name":"Reviewed task","occurred_at":wire(at(120))}),
     ];
     for change in stale_changes {
         let request = merge(change, guard());
@@ -504,14 +510,14 @@ async fn rename_and_archive_without_an_expected_name_apply_to_the_current_name()
     let id = create_fixture_task(&router, "Reviewed task").await;
     let route = format!("/v1/tasks/{id}");
     let other_client = merge(
-        json!({"action":"rename","expected_name":"Reviewed task","name":"Other client task","occurred_at":at(100)}),
+        json!({"action":"rename","expected_name":"Reviewed task","name":"Other client task","occurred_at":wire(at(100))}),
         guard(),
     );
     let (status, body) = call(&router, Method::PATCH, &route, Some(other_client)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
 
     let rename = merge(
-        json!({"action":"rename","name":"Unguarded rename","occurred_at":at(110)}),
+        json!({"action":"rename","name":"Unguarded rename","occurred_at":wire(at(110))}),
         guard(),
     );
     let (status, body) = call(&router, Method::PATCH, &route, Some(rename)).await;
@@ -519,7 +525,10 @@ async fn rename_and_archive_without_an_expected_name_apply_to_the_current_name()
     assert_eq!(body["result"]["value"]["name"], "Unguarded rename");
     assert_eq!(body["result"]["value"]["archived"], false);
 
-    let archive = merge(json!({"action":"archive","occurred_at":at(120)}), guard());
+    let archive = merge(
+        json!({"action":"archive","occurred_at":wire(at(120))}),
+        guard(),
+    );
     let (status, body) = call(&router, Method::PATCH, &route, Some(archive)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["result"]["value"]["name"], "Unguarded rename");
@@ -538,9 +547,9 @@ async fn rename_and_archive_reject_invalid_names_and_archiving_the_active_task()
     let route = format!("/v1/tasks/{id}");
     let before = state(&router).await;
     let invalid_changes = [
-        json!({"action":"rename","name":"   ","occurred_at":at(100)}),
-        json!({"action":"rename","expected_name":"   ","name":"Renamed task","occurred_at":at(100)}),
-        json!({"action":"archive","expected_name":"   ","occurred_at":at(100)}),
+        json!({"action":"rename","name":"   ","occurred_at":wire(at(100))}),
+        json!({"action":"rename","expected_name":"   ","name":"Renamed task","occurred_at":wire(at(100))}),
+        json!({"action":"archive","expected_name":"   ","occurred_at":wire(at(100))}),
     ];
     for change in invalid_changes {
         let request = merge(change, guard());
@@ -551,13 +560,16 @@ async fn rename_and_archive_reject_invalid_names_and_archiving_the_active_task()
     }
 
     let start = merge(
-        json!({"task_id":id,"worklog_id":Uuid::now_v7().to_string(),"expected_active":null,"occurred_at":at(110)}),
+        json!({"task_id":id,"worklog_id":Uuid::now_v7().to_string(),"expected_active":null,"occurred_at":wire(at(110))}),
         guard(),
     );
     let (status, body) = call(&router, Method::PUT, "/v1/tracking", Some(start)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let tracking = state(&router).await;
-    let archive = merge(json!({"action":"archive","occurred_at":at(120)}), guard());
+    let archive = merge(
+        json!({"action":"archive","occurred_at":wire(at(120))}),
+        guard(),
+    );
     let (status, body) = call(&router, Method::PATCH, &route, Some(archive)).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["code"], "active_task");
@@ -611,11 +623,11 @@ async fn concurrent_unrelated_commands_both_apply_and_a_duplicate_server_is_reje
     let router = tracker_server::router_for_database(&path).unwrap();
     assert!(tracker_server::router_for_database(&path).is_err());
     let first = merge(
-        json!({"task_id":Uuid::now_v7().to_string(),"name":"First","occurred_at":at(100)}),
+        json!({"task_id":Uuid::now_v7().to_string(),"name":"First","occurred_at":wire(at(100))}),
         guard(),
     );
     let second = merge(
-        json!({"task_id":Uuid::now_v7().to_string(),"name":"Second","occurred_at":at(100)}),
+        json!({"task_id":Uuid::now_v7().to_string(),"name":"Second","occurred_at":wire(at(100))}),
         guard(),
     );
     let (left, right) = tokio::join!(
@@ -633,7 +645,7 @@ async fn invalid_json_does_not_change_state() {
     let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
     let before = state(&router).await;
     let unknown = merge(
-        json!({"task_id":Uuid::now_v7().to_string(),"name":"Input","occurred_at":at(100),"unexpected":"value"}),
+        json!({"task_id":Uuid::now_v7().to_string(),"name":"Input","occurred_at":wire(at(100)),"unexpected":"value"}),
         guard(),
     );
     let (status, body) = call(&router, Method::POST, "/v1/tasks", Some(unknown)).await;
@@ -649,7 +661,7 @@ async fn error_mapping_distinguishes_invalid_and_missing_tasks() {
     let before = state(&router).await;
 
     let invalid_name = merge(
-        json!({"task_id":Uuid::now_v7().to_string(),"name":"   ","occurred_at":at(100)}),
+        json!({"task_id":Uuid::now_v7().to_string(),"name":"   ","occurred_at":wire(at(100))}),
         guard(),
     );
     let (status, body) = call(&router, Method::POST, "/v1/tasks", Some(invalid_name)).await;
@@ -659,7 +671,7 @@ async fn error_mapping_distinguishes_invalid_and_missing_tasks() {
 
     let missing_id = Uuid::now_v7().to_string();
     let change = merge(
-        json!({"action":"rename","expected_name":"Missing task","name":"Missing task","occurred_at":at(100)}),
+        json!({"action":"rename","expected_name":"Missing task","name":"Missing task","occurred_at":wire(at(100))}),
         guard(),
     );
     let (status, body) = call(
@@ -709,7 +721,7 @@ async fn stopping_an_already_idle_tracker_is_an_idempotent_success() {
     let temp = TempDir::new().unwrap();
     let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
     let request = merge(
-        json!({"task_id":null,"worklog_id":null,"expected_active":Uuid::now_v7().to_string(),"occurred_at":at(100)}),
+        json!({"task_id":null,"worklog_id":null,"expected_active":Uuid::now_v7().to_string(),"occurred_at":wire(at(100))}),
         guard(),
     );
 
@@ -730,7 +742,7 @@ async fn a_tracking_request_without_a_task_or_an_expected_timer_is_invalid() {
     let temp = TempDir::new().unwrap();
     let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
     let request = merge(
-        json!({"task_id":null,"worklog_id":null,"expected_active":null,"occurred_at":at(100)}),
+        json!({"task_id":null,"worklog_id":null,"expected_active":null,"occurred_at":wire(at(100))}),
         guard(),
     );
 
@@ -756,10 +768,10 @@ async fn a_new_server_database_stays_empty_after_restart() {
     assert!(repository.active_worklog().unwrap().is_none());
 }
 
-fn candidates_uri(as_of: DateTime<Utc>, days: u32) -> String {
+fn candidates_uri(as_of: Timestamp, days: u32) -> String {
     format!(
         "/v1/tasks/inactive-preview?as_of={}&inactive_days={days}",
-        as_of.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+        whole_seconds_text(as_of)
     )
 }
 
@@ -769,13 +781,13 @@ async fn configurable_candidates_include_every_task_and_archive_the_chosen_perio
     let database = directory.path().join("tracker.db");
     let router = tracker_server::router_for_database(&database).unwrap();
     let outside = SqliteRepository::open(&database).unwrap();
-    let as_of = DateTime::from_timestamp(Utc::now().timestamp(), 0).unwrap();
+    let as_of = Timestamp::new(Timestamp::now().as_second(), 0).unwrap();
     for index in 0..8 {
         outside
             .create_task(Task::create(
                 TaskId::generate(),
                 TaskName::new(&format!("Planning task {index}")).unwrap(),
-                as_of - TimeDelta::days(10 + index),
+                as_of - SignedDuration::from_hours(24 * 10 + index),
             ))
             .unwrap();
     }
@@ -784,13 +796,13 @@ async fn configurable_candidates_include_every_task_and_archive_the_chosen_perio
         .create_task(Task::create(
             running_id,
             TaskName::new("Running planning").unwrap(),
-            as_of - TimeDelta::days(40),
+            as_of - SignedDuration::from_hours(24 * 40),
         ))
         .unwrap();
     let worklog = tracker_domain::Worklog::begin(
         tracker_domain::WorklogId::generate(),
         running_id,
-        as_of - TimeDelta::days(35),
+        as_of - SignedDuration::from_hours(24 * 35),
     );
     outside.insert_worklog(&worklog).unwrap();
     let (status, body) = call(&router, Method::GET, &candidates_uri(as_of, 7), None).await;
@@ -807,13 +819,13 @@ async fn configurable_candidates_include_every_task_and_archive_the_chosen_perio
     for id in &preview.candidate_task_ids {
         let task = outside.find_task(id.parse().unwrap()).unwrap().unwrap();
         assert!(!task.is_archived());
-        assert!(task.created_at() < as_of - TimeDelta::days(7));
+        assert!(task.created_at() < as_of - SignedDuration::from_hours(24 * 7));
     }
     let (status, body) = call(&router, Method::GET, &candidates_uri(as_of, 30), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body["candidate_task_ids"].as_array().unwrap().is_empty());
     let request = merge(
-        json!({"as_of": preview.as_of, "inactive_days": preview.inactive_days}),
+        json!({"as_of": wire(preview.as_of), "inactive_days": preview.inactive_days}),
         guard(),
     );
     let (status, body) = call(
@@ -849,11 +861,11 @@ async fn configurable_archive_recomputes_candidates_and_preserves_original_recei
     let database = directory.path().join("tracker.db");
     let router = tracker_server::router_for_database(&database).unwrap();
     let outside = SqliteRepository::open(&database).unwrap();
-    let as_of = Utc::now();
+    let as_of = Timestamp::now();
     let old = Task::create(
         TaskId::generate(),
         TaskName::new("Old planning").unwrap(),
-        as_of - TimeDelta::days(20),
+        as_of - SignedDuration::from_hours(24 * 20),
     );
     outside.create_task(old.clone()).unwrap();
     let (status, body) = call(&router, Method::GET, &candidates_uri(as_of, 7), None).await;
@@ -866,11 +878,11 @@ async fn configurable_archive_recomputes_candidates_and_preserves_original_recei
     let added = Task::create(
         TaskId::generate(),
         TaskName::new("Added planning").unwrap(),
-        as_of - TimeDelta::days(10),
+        as_of - SignedDuration::from_hours(24 * 10),
     );
     outside.create_task(added.clone()).unwrap();
     let request = merge(
-        json!({"as_of": preview.as_of, "inactive_days": preview.inactive_days}),
+        json!({"as_of": wire(preview.as_of), "inactive_days": preview.inactive_days}),
         guard(),
     );
     let (status, body) = call(
@@ -894,7 +906,10 @@ async fn configurable_archive_recomputes_candidates_and_preserves_original_recei
             .unwrap()
             .is_archived()
     );
-    let restore = merge(json!({"action":"restore", "occurred_at": as_of}), guard());
+    let restore = merge(
+        json!({"action":"restore", "occurred_at": wire(as_of)}),
+        guard(),
+    );
     let (status, body) = call(
         &router,
         Method::PATCH,
@@ -942,11 +957,14 @@ async fn configurable_archive_validates_days_and_time_without_writing() {
     let router = tracker_server::router_for_database(&directory.path().join("tracker.db")).unwrap();
     create_fixture_task(&router, "Planning").await;
     let before = state(&router).await;
-    let as_of = Utc::now();
+    let as_of = Timestamp::now();
     for days in [0, u32::MAX] {
         let (status, _) = call(&router, Method::GET, &candidates_uri(as_of, days), None).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        let request = merge(json!({"as_of": as_of, "inactive_days": days}), guard());
+        let request = merge(
+            json!({"as_of": wire(as_of), "inactive_days": days}),
+            guard(),
+        );
         let (status, body) = call(
             &router,
             Method::POST,
@@ -959,12 +977,15 @@ async fn configurable_archive_validates_days_and_time_without_writing() {
         assert_eq!(state(&router).await, before);
     }
     for invalid_time in [
-        as_of - TimeDelta::minutes(16),
-        as_of + TimeDelta::minutes(16),
+        as_of - SignedDuration::from_mins(16),
+        as_of + SignedDuration::from_mins(16),
     ] {
         let (status, _) = call(&router, Method::GET, &candidates_uri(invalid_time, 7), None).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
-        let request = merge(json!({"as_of": invalid_time, "inactive_days": 7}), guard());
+        let request = merge(
+            json!({"as_of": wire(invalid_time), "inactive_days": 7}),
+            guard(),
+        );
         let (status, _) = call(
             &router,
             Method::POST,
@@ -976,9 +997,9 @@ async fn configurable_archive_validates_days_and_time_without_writing() {
         assert_eq!(state(&router).await, before);
     }
     for fields in [
-        json!({"as_of":as_of}),
-        json!({"as_of":as_of,"inactive_days":7,"unexpected":true}),
-        json!({"as_of":as_of,"inactive_days":-1}),
+        json!({"as_of":wire(as_of)}),
+        json!({"as_of":wire(as_of),"inactive_days":7,"unexpected":true}),
+        json!({"as_of":wire(as_of),"inactive_days":-1}),
     ] {
         let (status, _) = call(
             &router,
@@ -1036,7 +1057,7 @@ async fn resource_reads_return_only_requested_data_and_include_task_activity() {
     assert_keys(&tasks, &["tasks"]);
     assert_eq!(tasks["tasks"].as_array().unwrap().len(), 2);
     assert_eq!(tasks["tasks"][0]["id"], archived_task.id().to_string());
-    assert_eq!(tasks["tasks"][1]["latest_work_start"], json!(at(100)));
+    assert_eq!(tasks["tasks"][1]["latest_work_start"], wire(at(100)));
     assert_keys(
         &tasks["tasks"][0],
         &[
@@ -1097,7 +1118,7 @@ async fn resource_reads_distinguish_missing_ids_empty_history_and_invalid_parame
         assert_eq!(status, StatusCode::NOT_FOUND, "{route}: {body}");
         assert_eq!(body["code"], "not_found");
     }
-    let as_of = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let as_of = whole_seconds_text(Timestamp::now());
     let preview_without_days = format!("/v1/tasks/inactive-preview?as_of={as_of}");
     for route in [
         "/v1/tasks?archived=false",
@@ -1157,11 +1178,11 @@ async fn reports_echo_normalized_times_and_include_archived_and_running_work_wit
     let (status, report) = call(&router, Method::GET, uri, None).await;
     assert_eq!(status, StatusCode::OK, "{report}");
     assert_keys(&report, &["start", "end", "now", "rows", "total_us"]);
-    assert_eq!(report["start"], json!(at(10)));
-    assert_eq!(report["end"], json!(at(30)));
+    assert_eq!(report["start"], wire(at(10)));
+    assert_eq!(report["end"], wire(at(30)));
     assert_eq!(
         report["now"],
-        json!(at(22) + TimeDelta::microseconds(123456))
+        wire(at(22) + SignedDuration::from_micros(123456))
     );
     assert_eq!(report["total_us"], 7_123_456);
     let rows = report["rows"].as_array().unwrap();
@@ -1234,7 +1255,7 @@ async fn write_receipts_replay_original_resources_after_subsequent_writes_and_ex
     let router = tracker_server::router_for_database(&database).unwrap();
     let task_id = Uuid::now_v7().to_string();
     let request = merge(
-        json!({"task_id":task_id,"name":"Original project","occurred_at":at(100)}),
+        json!({"task_id":task_id,"name":"Original project","occurred_at":wire(at(100))}),
         guard(),
     );
     let (status, receipt) = call(&router, Method::POST, "/v1/tasks", Some(request.clone())).await;
@@ -1243,7 +1264,7 @@ async fn write_receipts_replay_original_resources_after_subsequent_writes_and_ex
     assert_eq!(receipt["request_id"], request["request_id"]);
     assert_eq!(receipt["replayed"], false);
     let rename = merge(
-        json!({"action":"rename","expected_name":"Original project","name":"New project","occurred_at":at(200)}),
+        json!({"action":"rename","expected_name":"Original project","name":"New project","occurred_at":wire(at(200))}),
         guard(),
     );
     let (status, renamed) = call(
@@ -1275,7 +1296,7 @@ async fn write_receipts_replay_original_resources_after_subsequent_writes_and_ex
     assert_eq!(restarted.0.tasks.len(), 1);
     assert_eq!(restarted.0.tasks[0].name, "New project");
     let mut invalid_request = merge(
-        json!({"task_id":Uuid::now_v7().to_string(),"name":"Invalid receipt","occurred_at":at(100)}),
+        json!({"task_id":Uuid::now_v7().to_string(),"name":"Invalid receipt","occurred_at":wire(at(100))}),
         guard(),
     );
     invalid_request["request_id"] = json!("invalid-request-id");
@@ -1307,7 +1328,7 @@ async fn history_continuations_keep_collection_scope_and_reject_invalidated_curs
             tracker_domain::WorklogId::generate(),
             first.id(),
             start,
-            Some(start + TimeDelta::seconds(5)),
+            Some(start + SignedDuration::from_secs(5)),
         )
         .unwrap();
         outside.insert_worklog(&worklog).unwrap();
@@ -1372,7 +1393,7 @@ async fn history_continuations_keep_collection_scope_and_reject_invalidated_curs
         assert_eq!(body["code"], "invalid_request");
     }
     let edit = merge(
-        json!({"action":"correct","expected_start":filtered["worklogs"][0]["start"],"expected_end":filtered["worklogs"][0]["end"],"replacement_start":at(609),"replacement_end":at(615),"occurred_at":at(1000)}),
+        json!({"action":"correct","expected_start":filtered["worklogs"][0]["start"],"expected_end":filtered["worklogs"][0]["end"],"replacement_start":wire(at(609)),"replacement_end":wire(at(615)),"occurred_at":wire(at(1000))}),
         guard(),
     );
     let (status, body) = call(
@@ -1454,7 +1475,7 @@ async fn aggregate_routes_refresh_both_resources_after_database_changes() {
         let (status, body) = call(&router, Method::GET, uri, None).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["tasks"][0]["id"], task.id().to_string());
-        assert_eq!(body["tasks"][0]["latest_work_start"], json!(at(2)));
+        assert_eq!(body["tasks"][0]["latest_work_start"], wire(at(2)));
         assert_eq!(body["active_worklog"]["id"], worklog.id().to_string());
         assert_eq!(body["active_worklog"]["task_id"], body["tasks"][0]["id"]);
         if uri.contains("daily-overview") {
@@ -1471,18 +1492,18 @@ async fn zero_duration_commands_reject_equal_canonical_instants_without_writes()
     let second = create_fixture_task(&router, "Second task").await;
     let worklog_id = Uuid::now_v7().to_string();
     let start = merge(
-        json!({"task_id":first,"worklog_id":worklog_id,"expected_active":null,"occurred_at":at(100)}),
+        json!({"task_id":first,"worklog_id":worklog_id,"expected_active":null,"occurred_at":wire(at(100))}),
         guard(),
     );
     let (status, body) = call(&router, Method::PUT, "/v1/tracking", Some(start)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let before = state(&router).await;
     let (_, history) = call(&router, Method::GET, "/v1/worklogs", None).await;
-    for instant in [at(100), at(100) + TimeDelta::nanoseconds(999)] {
+    for instant in [at(100), at(100) + SignedDuration::from_nanos(999)] {
         for task in [None, Some(second.clone())] {
             let new_id = task.as_ref().map(|_| Uuid::now_v7().to_string());
             let request = merge(
-                json!({"task_id":task,"worklog_id":new_id,"expected_active":worklog_id,"occurred_at":instant}),
+                json!({"task_id":task,"worklog_id":new_id,"expected_active":worklog_id,"occurred_at":wire(instant)}),
                 guard(),
             );
             let (status, body) = call(&router, Method::PUT, "/v1/tracking", Some(request)).await;
@@ -1496,15 +1517,15 @@ async fn zero_duration_commands_reject_equal_canonical_instants_without_writes()
         }
     }
     let stop = merge(
-        json!({"task_id":null,"worklog_id":null,"expected_active":worklog_id,"occurred_at":at(101)}),
+        json!({"task_id":null,"worklog_id":null,"expected_active":worklog_id,"occurred_at":wire(at(101))}),
         guard(),
     );
     let (status, body) = call(&router, Method::PUT, "/v1/tracking", Some(stop)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let before = state(&router).await;
-    for end in [at(100), at(100) + TimeDelta::nanoseconds(999)] {
+    for end in [at(100), at(100) + SignedDuration::from_nanos(999)] {
         let correction = merge(
-            json!({"action":"correct","expected_start":at(100),"expected_end":at(101),"replacement_start":at(100),"replacement_end":end,"occurred_at":at(102)}),
+            json!({"action":"correct","expected_start":wire(at(100)),"expected_end":wire(at(101)),"replacement_start":wire(at(100)),"replacement_end":wire(end),"occurred_at":wire(at(102))}),
             guard(),
         );
         let (status, body) = call(
@@ -1517,7 +1538,7 @@ async fn zero_duration_commands_reject_equal_canonical_instants_without_writes()
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert_eq!(state(&router).await, before);
         let stored = history_worklog(&router, &worklog_id).await.unwrap();
-        assert_eq!(stored["end"], json!(at(101)));
+        assert_eq!(stored["end"], wire(at(101)));
     }
 }
 
@@ -1531,9 +1552,9 @@ async fn write(router: &axum::Router, method: Method, uri: &str, body: Value) ->
 /// Starts and stops one worklog so it becomes a completed worklog.
 async fn completed_worklog(router: &axum::Router, task_id: &str, start: i64, end: i64) -> String {
     let worklog_id = Uuid::now_v7().to_string();
-    let start = json!({"task_id":task_id,"worklog_id":worklog_id,"expected_active":null,"occurred_at":at(start)});
+    let start = json!({"task_id":task_id,"worklog_id":worklog_id,"expected_active":null,"occurred_at":wire(at(start))});
     write(router, Method::PUT, "/v1/tracking", start).await;
-    let stop = json!({"task_id":null,"worklog_id":null,"expected_active":worklog_id,"occurred_at":at(end)});
+    let stop = json!({"task_id":null,"worklog_id":null,"expected_active":worklog_id,"occurred_at":wire(at(end))});
     write(router, Method::PUT, "/v1/tracking", stop).await;
     worklog_id
 }
@@ -1550,7 +1571,7 @@ async fn write_after_unrelated_write(
     let other_client = json!({
         "task_id": Uuid::now_v7().to_string(),
         "name": format!("Other client task {}", read.0.tasks.len()),
-        "occurred_at": at(0),
+        "occurred_at": wire(at(0)),
     });
     write(router, Method::POST, "/v1/tasks", other_client).await;
     assert_eq!(state(router).await.0.tasks.len(), read.0.tasks.len() + 1);
@@ -1588,19 +1609,19 @@ async fn every_write_succeeds_after_an_unrelated_write_by_another_client() {
         &router,
         Method::POST,
         "/v1/tasks",
-        |_| json!({"task_id":id,"name":"Reviewed task","occurred_at":at(100)}),
+        |_| json!({"task_id":id,"name":"Reviewed task","occurred_at":wire(at(100))}),
     )
     .await;
     assert!(
         matches!(created.result, MutationResultDto::Task(task) if task.name == "Reviewed task")
     );
     let renamed = write_after_unrelated_write(&router, Method::PATCH, &task_route, |read| {
-        json!({"action":"rename","expected_name":task_name_in(read, &id),"name":"Renamed task","occurred_at":at(110)})
+        json!({"action":"rename","expected_name":task_name_in(read, &id),"name":"Renamed task","occurred_at":wire(at(110))})
     })
     .await;
     assert!(matches!(renamed.result, MutationResultDto::Task(task) if task.name == "Renamed task"));
     let archived = write_after_unrelated_write(&router, Method::PATCH, &task_route, |read| {
-        json!({"action":"archive","expected_name":task_name_in(read, &id),"occurred_at":at(120)})
+        json!({"action":"archive","expected_name":task_name_in(read, &id),"occurred_at":wire(at(120))})
     })
     .await;
     assert!(matches!(archived.result, MutationResultDto::Task(task) if task.archived));
@@ -1608,27 +1629,27 @@ async fn every_write_succeeds_after_an_unrelated_write_by_another_client() {
         &router,
         Method::PATCH,
         &task_route,
-        |_| json!({"action":"restore","occurred_at":at(130)}),
+        |_| json!({"action":"restore","occurred_at":wire(at(130))}),
     )
     .await;
     assert!(matches!(restored.result, MutationResultDto::Task(task) if !task.archived));
 
     let started = write_after_unrelated_write(&router, Method::PUT, "/v1/tracking", |read| {
-        json!({"task_id":id,"worklog_id":worklog_id,"expected_active":active_worklog_in(read),"occurred_at":at(200)})
+        json!({"task_id":id,"worklog_id":worklog_id,"expected_active":active_worklog_in(read),"occurred_at":wire(at(200))})
     })
     .await;
     assert!(
         matches!(started.result, MutationResultDto::Worklog(worklog) if worklog.id == worklog_id)
     );
     let switched = write_after_unrelated_write(&router, Method::PUT, "/v1/tracking", |read| {
-        json!({"task_id":other,"worklog_id":Uuid::now_v7().to_string(),"expected_active":active_worklog_in(read),"occurred_at":at(300)})
+        json!({"task_id":other,"worklog_id":Uuid::now_v7().to_string(),"expected_active":active_worklog_in(read),"occurred_at":wire(at(300))})
     })
     .await;
     assert!(
         matches!(switched.result, MutationResultDto::TrackingSwitched { stopped, .. } if stopped.id == worklog_id)
     );
     let cleared = write_after_unrelated_write(&router, Method::PUT, "/v1/tracking", |read| {
-        json!({"task_id":null,"worklog_id":null,"expected_active":active_worklog_in(read),"occurred_at":at(400)})
+        json!({"task_id":null,"worklog_id":null,"expected_active":active_worklog_in(read),"occurred_at":wire(at(400))})
     })
     .await;
     assert!(
@@ -1636,14 +1657,14 @@ async fn every_write_succeeds_after_an_unrelated_write_by_another_client() {
     );
 
     let corrected = write_after_unrelated_write(&router, Method::PATCH, &worklog_route, |_| {
-        json!({"action":"correct","expected_start":at(200),"expected_end":at(300),"replacement_start":at(210),"replacement_end":at(290),"occurred_at":at(500)})
+        json!({"action":"correct","expected_start":wire(at(200)),"expected_end":wire(at(300)),"replacement_start":wire(at(210)),"replacement_end":wire(at(290)),"occurred_at":wire(at(500))})
     })
     .await;
     assert!(
         matches!(corrected.result, MutationResultDto::Worklog(worklog) if worklog.start == at(210))
     );
     let moved = write_after_unrelated_write(&router, Method::PATCH, &worklog_route, |_| {
-        json!({"action":"move","expected_task_id":id,"expected_start":at(210),"expected_end":at(290),"destination_task_id":other})
+        json!({"action":"move","expected_task_id":id,"expected_start":wire(at(210)),"expected_end":wire(at(290)),"destination_task_id":other})
     })
     .await;
     assert!(
@@ -1653,7 +1674,7 @@ async fn every_write_succeeds_after_an_unrelated_write_by_another_client() {
         &router,
         Method::DELETE,
         &worklog_route,
-        |_| json!({"expected_task_id":other,"expected_start":at(210),"expected_end":at(290)}),
+        |_| json!({"expected_task_id":other,"expected_start":wire(at(210)),"expected_end":wire(at(290))}),
     )
     .await;
     assert!(
@@ -1661,7 +1682,7 @@ async fn every_write_succeeds_after_an_unrelated_write_by_another_client() {
     );
     assert_eq!(history_worklog(&router, &worklog_id).await, None);
 
-    let as_of = Utc::now();
+    let as_of = Timestamp::now();
     let (status, body) = call(&router, Method::GET, &preview_uri(as_of), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let preview: InactiveTaskPreviewDto = serde_json::from_value(body).unwrap();
@@ -1669,7 +1690,7 @@ async fn every_write_succeeds_after_an_unrelated_write_by_another_client() {
         &router,
         Method::POST,
         "/v1/tasks/archive-inactive",
-        |_| json!({"as_of": preview.as_of, "inactive_days": preview.inactive_days}),
+        |_| json!({"as_of": wire(preview.as_of), "inactive_days": preview.inactive_days}),
     )
     .await;
     // The other client's latest task also counts because it was created long ago.
@@ -1716,14 +1737,14 @@ async fn writes_based_on_an_outdated_item_are_rejected_by_expected_values() {
         &router,
         Method::PATCH,
         &route,
-        json!({"action":"correct","expected_start":at(100),"expected_end":at(150),"replacement_start":at(90),"replacement_end":at(140),"occurred_at":at(160)}),
+        json!({"action":"correct","expected_start":wire(at(100)),"expected_end":wire(at(150)),"replacement_start":wire(at(90)),"replacement_end":wire(at(140)),"occurred_at":wire(at(160))}),
     )
     .await;
     write(
         &router,
         Method::PATCH,
         &route,
-        json!({"action":"move","expected_task_id":first,"expected_start":at(90),"expected_end":at(140),"destination_task_id":second}),
+        json!({"action":"move","expected_task_id":first,"expected_start":wire(at(90)),"expected_end":wire(at(140)),"destination_task_id":second}),
     )
     .await;
     let changed = "worklog_changed";
@@ -1733,31 +1754,31 @@ async fn writes_based_on_an_outdated_item_are_rejected_by_expected_values() {
             (
                 Method::PATCH,
                 route.clone(),
-                json!({"action":"move","expected_task_id":second,"expected_start":at(100),"expected_end":at(150),"destination_task_id":first}),
+                json!({"action":"move","expected_task_id":second,"expected_start":wire(at(100)),"expected_end":wire(at(150)),"destination_task_id":first}),
                 changed,
             ),
             (
                 Method::PATCH,
                 route.clone(),
-                json!({"action":"move","expected_task_id":first,"expected_start":at(90),"expected_end":at(140),"destination_task_id":first}),
+                json!({"action":"move","expected_task_id":first,"expected_start":wire(at(90)),"expected_end":wire(at(140)),"destination_task_id":first}),
                 changed,
             ),
             (
                 Method::PATCH,
                 route.clone(),
-                json!({"action":"correct","expected_start":at(100),"expected_end":at(150),"replacement_start":at(95),"replacement_end":at(145),"occurred_at":at(170)}),
+                json!({"action":"correct","expected_start":wire(at(100)),"expected_end":wire(at(150)),"replacement_start":wire(at(95)),"replacement_end":wire(at(145)),"occurred_at":wire(at(170))}),
                 changed,
             ),
             (
                 Method::DELETE,
                 route.clone(),
-                json!({"expected_task_id":second,"expected_start":at(100),"expected_end":at(150)}),
+                json!({"expected_task_id":second,"expected_start":wire(at(100)),"expected_end":wire(at(150))}),
                 changed,
             ),
             (
                 Method::DELETE,
                 route.clone(),
-                json!({"expected_task_id":first,"expected_start":at(90),"expected_end":at(140)}),
+                json!({"expected_task_id":first,"expected_start":wire(at(90)),"expected_end":wire(at(140))}),
                 changed,
             ),
         ],
@@ -1770,7 +1791,7 @@ async fn writes_based_on_an_outdated_item_are_rejected_by_expected_values() {
         &router,
         Method::PUT,
         "/v1/tracking",
-        json!({"task_id":second,"worklog_id":reviewed_id,"expected_active":null,"occurred_at":at(200)}),
+        json!({"task_id":second,"worklog_id":reviewed_id,"expected_active":null,"occurred_at":wire(at(200))}),
     )
     .await;
     assert_conflicts_without_writing(
@@ -1779,7 +1800,7 @@ async fn writes_based_on_an_outdated_item_are_rejected_by_expected_values() {
             (
                 Method::PUT,
                 "/v1/tracking".to_owned(),
-                json!({"task_id":first,"worklog_id":Uuid::now_v7().to_string(),"expected_active":null,"occurred_at":at(210)}),
+                json!({"task_id":first,"worklog_id":Uuid::now_v7().to_string(),"expected_active":null,"occurred_at":wire(at(210))}),
                 "conflict",
             ),
         ],
@@ -1791,7 +1812,7 @@ async fn writes_based_on_an_outdated_item_are_rejected_by_expected_values() {
         &router,
         Method::PUT,
         "/v1/tracking",
-        json!({"task_id":first,"worklog_id":Uuid::now_v7().to_string(),"expected_active":reviewed_id,"occurred_at":at(300)}),
+        json!({"task_id":first,"worklog_id":Uuid::now_v7().to_string(),"expected_active":reviewed_id,"occurred_at":wire(at(300))}),
     )
     .await;
     assert_conflicts_without_writing(
@@ -1800,13 +1821,13 @@ async fn writes_based_on_an_outdated_item_are_rejected_by_expected_values() {
             (
                 Method::PUT,
                 "/v1/tracking".to_owned(),
-                json!({"task_id":second,"worklog_id":Uuid::now_v7().to_string(),"expected_active":reviewed_id,"occurred_at":at(310)}),
+                json!({"task_id":second,"worklog_id":Uuid::now_v7().to_string(),"expected_active":reviewed_id,"occurred_at":wire(at(310))}),
                 "conflict",
             ),
             (
                 Method::PUT,
                 "/v1/tracking".to_owned(),
-                json!({"task_id":null,"worklog_id":null,"expected_active":reviewed_id,"occurred_at":at(310)}),
+                json!({"task_id":null,"worklog_id":null,"expected_active":reviewed_id,"occurred_at":wire(at(310))}),
                 "conflict",
             ),
         ],
@@ -1831,47 +1852,47 @@ async fn writes_that_send_an_expected_revision_are_rejected_without_writing() {
         (
             Method::POST,
             "/v1/tasks".to_owned(),
-            json!({"task_id":Uuid::now_v7().to_string(),"name":"New task","occurred_at":at(200)}),
+            json!({"task_id":Uuid::now_v7().to_string(),"name":"New task","occurred_at":wire(at(200))}),
         ),
         (
             Method::PATCH,
             task_route.clone(),
-            json!({"action":"rename","expected_name":"Reviewed task","name":"Renamed task","occurred_at":at(200)}),
+            json!({"action":"rename","expected_name":"Reviewed task","name":"Renamed task","occurred_at":wire(at(200))}),
         ),
         (
             Method::PATCH,
             task_route.clone(),
-            json!({"action":"archive","expected_name":"Reviewed task","occurred_at":at(200)}),
+            json!({"action":"archive","expected_name":"Reviewed task","occurred_at":wire(at(200))}),
         ),
         (
             Method::PATCH,
             task_route.clone(),
-            json!({"action":"restore","occurred_at":at(200)}),
+            json!({"action":"restore","occurred_at":wire(at(200))}),
         ),
         (
             Method::POST,
             "/v1/tasks/archive-inactive".to_owned(),
-            json!({"as_of":Utc::now(),"inactive_days":7}),
+            json!({"as_of":wire(Timestamp::now()),"inactive_days":7}),
         ),
         (
             Method::PUT,
             "/v1/tracking".to_owned(),
-            json!({"task_id":id,"worklog_id":Uuid::now_v7().to_string(),"expected_active":null,"occurred_at":at(200)}),
+            json!({"task_id":id,"worklog_id":Uuid::now_v7().to_string(),"expected_active":null,"occurred_at":wire(at(200))}),
         ),
         (
             Method::PATCH,
             worklog_route.clone(),
-            json!({"action":"correct","expected_start":at(100),"expected_end":at(150),"replacement_start":at(90),"replacement_end":at(140),"occurred_at":at(200)}),
+            json!({"action":"correct","expected_start":wire(at(100)),"expected_end":wire(at(150)),"replacement_start":wire(at(90)),"replacement_end":wire(at(140)),"occurred_at":wire(at(200))}),
         ),
         (
             Method::PATCH,
             worklog_route.clone(),
-            json!({"action":"move","expected_task_id":id,"expected_start":at(100),"expected_end":at(150),"destination_task_id":other}),
+            json!({"action":"move","expected_task_id":id,"expected_start":wire(at(100)),"expected_end":wire(at(150)),"destination_task_id":other}),
         ),
         (
             Method::DELETE,
             worklog_route.clone(),
-            json!({"expected_task_id":id,"expected_start":at(100),"expected_end":at(150)}),
+            json!({"expected_task_id":id,"expected_start":wire(at(100)),"expected_end":wire(at(150))}),
         ),
     ];
     for (method, uri, body) in cases {
@@ -1892,11 +1913,11 @@ async fn writes_that_send_an_expected_revision_are_rejected_without_writing() {
 fn split_request(task_id: &str, start: i64, end: Option<i64>, split_at: i64) -> Value {
     json!({
         "expected_task_id": task_id,
-        "expected_start": at(start),
-        "expected_end": end.map(at),
-        "split_at": at(split_at),
+        "expected_start": wire(at(start)),
+        "expected_end": end.map(at).map(wire),
+        "split_at": wire(at(split_at)),
         "later_worklog_id": Uuid::now_v7().to_string(),
-        "occurred_at": at(1_000),
+        "occurred_at": wire(at(1_000)),
     })
 }
 
@@ -1932,11 +1953,11 @@ async fn split_returns_both_halves_and_replays_the_receipt() {
     );
     assert_eq!(
         history_worklog(&router, &original).await.unwrap()["end"],
-        json!(at(150))
+        wire(at(150))
     );
     assert_eq!(
         history_worklog(&router, &later_id).await.unwrap()["start"],
-        json!(at(150))
+        wire(at(150))
     );
 
     let (status, body) = call(&router, Method::POST, &route, Some(request)).await;
@@ -1957,7 +1978,7 @@ async fn splitting_the_active_worklog_can_move_tracking_to_another_task() {
         &router,
         Method::PUT,
         "/v1/tracking",
-        json!({"task_id":task,"worklog_id":active,"expected_active":null,"occurred_at":at(100)}),
+        json!({"task_id":task,"worklog_id":active,"expected_active":null,"occurred_at":wire(at(100))}),
     )
     .await;
     let mut request = split_request(&task, 100, None, 150);
@@ -2066,7 +2087,7 @@ async fn split_errors_keep_their_status_codes_and_change_nothing() {
     let stored = history_worklog(&router, &original).await.unwrap();
     assert_eq!(
         (stored["start"].clone(), stored["end"].clone()),
-        (json!(at(100)), json!(at(200)))
+        (wire(at(100)), wire(at(200)))
     );
     let (_, history) = call(&router, Method::GET, "/v1/worklogs", None).await;
     assert_eq!(history["worklogs"].as_array().unwrap().len(), 2);
@@ -2083,7 +2104,7 @@ async fn split_rejects_unusable_destinations_running_times_and_reused_request_id
         &router,
         Method::PATCH,
         &format!("/v1/tasks/{archived}"),
-        json!({"action":"archive","occurred_at":at(50)}),
+        json!({"action":"archive","occurred_at":wire(at(50))}),
     )
     .await;
     let original = completed_worklog(&router, &task, 100, 200).await;
@@ -2118,11 +2139,11 @@ async fn split_rejects_unusable_destinations_running_times_and_reused_request_id
         &router,
         Method::PUT,
         "/v1/tracking",
-        json!({"task_id":task,"worklog_id":running,"expected_active":null,"occurred_at":at(500)}),
+        json!({"task_id":task,"worklog_id":running,"expected_active":null,"occurred_at":wire(at(500))}),
     )
     .await;
     let mut at_now = split_request(&task, 500, None, 600);
-    at_now["occurred_at"] = json!(at(600));
+    at_now["occurred_at"] = wire(at(600));
     let (status, body) = call(
         &router,
         Method::POST,
@@ -2161,7 +2182,7 @@ async fn daily_notes(router: &axum::Router, date: &str) -> Value {
 }
 
 fn save_note(expected: Option<&str>, text: &str) -> Value {
-    let mut body = json!({"text": text, "occurred_at": at(1_000)});
+    let mut body = json!({"text": text, "occurred_at": wire(at(1_000))});
     if let Some(expected) = expected {
         body["expected_text"] = json!(expected);
     }
@@ -2401,4 +2422,12 @@ async fn the_worklog_range_rejects_missing_or_unknown_bounds() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {body}");
         assert_eq!(body["code"], "invalid_request");
     }
+}
+
+fn whole_seconds_text(at: Timestamp) -> String {
+    tracker_protocol::timestamp::format(Timestamp::from_second(at.as_second()).unwrap())
+}
+
+fn wire(at: Timestamp) -> Value {
+    json!(tracker_protocol::timestamp::format(at))
 }
