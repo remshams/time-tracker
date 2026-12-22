@@ -6,7 +6,7 @@ Accepted for [issue #30](https://github.com/remshams/time-tracker/issues/30). Pa
 
 Partially superseded by [ADR 0031](0031-remove-server-revisions-from-writes-and-reads.md) for the common read revision, Rust remote command preflights, and the protocol-3 rollout guidance; all other decisions remain accepted.
 
-Protocol 7 moved the task-list read to `GET /v1/tasks` and removed `/v1/state/task-list` and the task-only catalog read, because no client used that read anymore. Every remote refresh now reads tasks and tracking together.
+Protocol 7 moved the task-list read to `GET /v1/tasks` and removed `/v1/state/task-list` and the task-only catalog read. Only `tt-cli` still used that read. It now reads tasks and tracking together, as the other clients already did.
 
 ## Date
 
