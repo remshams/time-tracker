@@ -8,6 +8,7 @@ use tracker_application::{ReportRead, ReportRow, TaskListReportRead};
 use super::{
     SqliteRepository,
     mapping::{raw_task, task_from_raw, timestamp_to_us},
+    projects::projects_on,
     tasks::list_task_items_on,
     tracking::{active_tracking_read_on, active_worklog_on},
 };
@@ -25,11 +26,13 @@ impl SqliteRepository {
         let items = list_task_items_on(&transaction)?;
         let rows = report_rows_on(&transaction, start, end, now)?;
         let active_worklog = active_worklog_on(&transaction)?;
+        let projects = projects_on(&transaction)?;
         transaction.commit()?;
         Ok(TaskListReportRead {
             items,
             rows,
             active_worklog,
+            projects,
         })
     }
 

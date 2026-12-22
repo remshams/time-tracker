@@ -2,9 +2,10 @@
 
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
-use tracker_application::{ActiveTrackingRead, TaskListItem};
+use tracker_application::{ActiveTrackingRead, TaskListRead};
 use tracker_domain::{Worklog, WorklogId};
 
+use super::projects::projects_on;
 use super::tasks::{list_task_items_on, task_item_by_id_on};
 use super::worklogs::worklog_by_id_on;
 use super::{
@@ -62,15 +63,19 @@ pub(crate) fn active_tracking_read_on(
 }
 
 impl SqliteRepository {
-    /// Reads task aggregates and global tracking from one SQLite read transaction.
-    pub fn load_task_tracking_resources(
-        &self,
-    ) -> Result<(Vec<TaskListItem>, Option<Worklog>), StorageError> {
+    /// Reads task aggregates, global tracking and every project from one
+    /// SQLite read transaction.
+    pub fn load_task_tracking_resources(&self) -> Result<TaskListRead, StorageError> {
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Deferred)?;
-        let task_items = list_task_items_on(&transaction)?;
+        let items = list_task_items_on(&transaction)?;
         let active_worklog = active_worklog_on(&transaction)?;
+        let projects = projects_on(&transaction)?;
         transaction.commit()?;
-        Ok((task_items, active_worklog))
+        Ok(TaskListRead {
+            items,
+            active_worklog,
+            projects,
+        })
     }
 
     pub fn insert_worklog(&self, worklog: &Worklog) -> Result<(), StorageError> {

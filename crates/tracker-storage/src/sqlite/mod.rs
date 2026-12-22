@@ -15,8 +15,9 @@ use jiff::Timestamp;
 use rusqlite::{Connection, OpenFlags};
 use tracker_application::{
     GlobalWorklogCursor, GlobalWorklogPage, InactiveTaskArchive, InactiveTaskPreviewRead,
-    ReportRead, RepositoryError, TaskListItem, TaskListReportRead, TaskWorklog, TrackerRepository,
-    WorklogCorrection, WorklogCursor, WorklogDeletion, WorklogMove, WorklogPage, WorklogSplit,
+    ReportRead, RepositoryError, TaskListItem, TaskListRead, TaskListReportRead, TrackerRepository,
+    WorklogCorrection, WorklogCursor, WorklogDeletion, WorklogMove, WorklogPage, WorklogRangeRead,
+    WorklogSplit,
 };
 use tracker_domain::{
     DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Project, ProjectId, ProjectName, Task,
@@ -104,9 +105,7 @@ impl TrackerRepository for SqliteRepository {
         .map_err(Into::into)
     }
 
-    fn load_task_tracking_resources(
-        &self,
-    ) -> Result<(Vec<TaskListItem>, Option<Worklog>), RepositoryError> {
+    fn load_task_tracking_resources(&self) -> Result<TaskListRead, RepositoryError> {
         SqliteRepository::load_task_tracking_resources(self).map_err(Into::into)
     }
 
@@ -227,7 +226,7 @@ impl TrackerRepository for SqliteRepository {
         &self,
         from: Timestamp,
         to: Timestamp,
-    ) -> Result<Vec<TaskWorklog>, RepositoryError> {
+    ) -> Result<WorklogRangeRead, RepositoryError> {
         SqliteRepository::worklogs_in_range(self, from, to).map_err(Into::into)
     }
 
@@ -318,10 +317,6 @@ impl TrackerRepository for SqliteRepository {
             occurred_at,
         )
         .map_err(Into::into)
-    }
-
-    fn projects(&self) -> Result<Vec<Project>, RepositoryError> {
-        SqliteRepository::projects(self).map_err(Into::into)
     }
 
     fn create_project(&self, project: &Project) -> Result<(), RepositoryError> {

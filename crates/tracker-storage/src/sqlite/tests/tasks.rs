@@ -287,7 +287,10 @@ fn inactive_preview_reads_candidates_and_tracking_from_one_current_snapshot() {
     let as_of = at(2_000_000);
     let old = stamped_task(1, "old task", 100, 100);
     writer.create_task(old.clone()).unwrap();
-    assert_eq!(reader.load_task_tracking_resources().unwrap().0.len(), 1);
+    assert_eq!(
+        reader.load_task_tracking_resources().unwrap().items.len(),
+        1
+    );
 
     let recent = stamped_task(2, "recent task", 1_999_000, 1_999_000);
     writer.create_task(recent.clone()).unwrap();

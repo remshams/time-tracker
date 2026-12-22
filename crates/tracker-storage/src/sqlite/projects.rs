@@ -17,7 +17,7 @@ macro_rules! project_select {
     };
 }
 
-fn projects_on(conn: &Connection) -> Result<Vec<Project>, StorageError> {
+pub(crate) fn projects_on(conn: &Connection) -> Result<Vec<Project>, StorageError> {
     let mut statement = conn.prepare(concat!(project_select!(), " ORDER BY id"))?;
     statement.query_and_then([], project_from_row)?.collect()
 }

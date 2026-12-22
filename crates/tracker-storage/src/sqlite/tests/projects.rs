@@ -28,9 +28,20 @@ fn projects_are_read_back_in_identifier_order_with_archived_ones() {
     port.create_project(&archived_project(1, "Initech"))
         .unwrap();
 
+    let expected = vec![archived_project(1, "Initech"), project(2, "Globex")];
     assert_eq!(
-        port.projects().unwrap(),
-        vec![archived_project(1, "Initech"), project(2, "Globex")]
+        port.load_task_tracking_resources().unwrap().projects,
+        expected
+    );
+    assert_eq!(
+        port.task_list_report_read(at(0), at(10), at(10))
+            .unwrap()
+            .projects,
+        expected
+    );
+    assert_eq!(
+        port.worklogs_in_range(at(0), at(10)).unwrap().projects,
+        expected
     );
 }
 
