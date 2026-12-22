@@ -75,15 +75,11 @@ unchanged while the architecture-docs standard is piloted; don't update it.
 
 - When the user asks to install the current version on this machine, run `python3 scripts/install-macos-app.py` and report its output. It builds Release, quits the running app, replaces `~/Applications/TimeTracker.app` and relaunches it. Don't look for another procedure or make a backup.
 
-## Verify macOS changes on the Mac mini
+## macOS work on the Mac mini
 
-- The macOS app target, its native UI tests and the design snapshots (`apps/swiftui/render-design-snapshots.sh`) build only on macOS with Xcode. On another machine, don't leave them to CI.
-- The Mac mini linked as a T3 environment is an unattended agent runner with Xcode and cargo. No one uses its desktop, so builds, UI tests and screenshots can take over its screen. Its clone sets `git config tracker.uiSmoke true`, so `check.py` runs the UI smoke tests there. List the linked machines with `t3_environment_links`.
-- For a change under `apps/swiftui/` other than `TrackerClient/Tests`, or to the bridge API the app calls in `crates/tracker-bridge`, push the branch and give a delegate on the Mac mini the work before you mark the PR ready:
-  - Build the app.
-  - Run `apps/swiftui/check-native-ui.sh --group <group>` for the groups that cover the change (see "Native UI end-to-end tests" in `apps/swiftui/README.md`), and `apps/swiftui/check-native-layout.sh` for a layout change.
-  - For a visible change, capture before and after screenshots, from the design snapshots or from the running app.
-- If the Mac mini isn't reachable, mark the PR ready anyway and say in its description which macOS checks didn't run.
+- The macOS app, its native UI tests and the design snapshots (`apps/swiftui/render-design-snapshots.sh`) build only on macOS with Xcode. CI builds the app and runs every native UI group and the layout check once the PR is ready. Don't run them on the Mac mini as a routine step before that. Run a single group there only to work on its tests or to debug a CI failure.
+- The Mac mini linked as a T3 environment is an unattended agent runner with Xcode and cargo. All projects on it share one screen and pointer, so UI tests that run at the same time break each other. Its clone sets `git config tracker.uiSmoke true`, so `check.py` and the pre-push hook run the UI smoke tests there. List the linked machines with `t3_environment_links`.
+- For a visible change to the macOS app, have a delegate on the Mac mini capture before and after screenshots, from the design snapshots or from the running app. If the Mac mini isn't reachable, say in the PR description that the screenshots are missing.
 - Use the MacBook Air only for installs and light checks. It is the user's own laptop.
 
 ## Install the Omarchy app locally
@@ -100,9 +96,9 @@ unchanged while the architecture-docs standard is piloted; don't update it.
 ## Validation
 
 - After completing a task or feature, commit it and run `python3 scripts/check.py`. It runs the formatting, lint, test, coverage and CRAP checks for the files the branch changed, and remembers which ones the commit passed. The pre-push hook runs the same checks, so a push after it starts at once. Don't skip the hook with `--no-verify`.
-- Open every PR as a draft. CI runs nothing on a draft. Before you mark it ready with `gh pr ready`, run `python3 scripts/check.py --full`, which adds the Swift mutation tests, finish the Mac mini checks and your own review rounds. If the PR needs larger changes later, turn it back into a draft with `gh pr ready --undo`.
+- Open every PR as a draft. CI runs nothing on a draft. Before you mark it ready with `gh pr ready`, run `python3 scripts/check.py --full`, which adds the Swift mutation tests, and finish your own review rounds. If the PR needs larger changes later, turn it back into a draft with `gh pr ready --undo`.
 - Each clone needs `git config core.hooksPath .githooks` once. The relative path makes every worktree run the hooks of its own branch.
-- `check.py` leaves what a machine can't run to CI. Run the rest yourself: the Rust mutation checks below, and for macOS app changes the steps in [Verify macOS changes on the Mac mini](#verify-macos-changes-on-the-mac-mini).
+- `check.py` leaves what a machine can't run to CI. Run the Rust mutation checks below yourself, because CI doesn't run them for a PR.
 - `apps/omarchy/bin/test --coverage` needs gcovr (`pip install gcovr==8.9`). `apps/omarchy/bin/e2e` needs `sway`, `wtype`, `at-spi2-core`, `python-gobject`, and a C compiler with `wayland-scanner` for the pointer helper it builds, and runs in its own headless session.
 - The Swift checks run on Linux too. On Arch, `python3 scripts/install-swift-linux.py` installs the pinned toolchain in `~/.local/opt`, where `check.py` finds it. Native UI E2E and layout tests remain outside the initial Swift style scope.
 - Use cargo-mutants 27.1.0. Install it with `cargo install --locked cargo-mutants --version 27.1.0` if it is unavailable.
