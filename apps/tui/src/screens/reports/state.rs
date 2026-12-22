@@ -241,8 +241,7 @@ impl ReportState {
                     Some((from, to))
                 }
                 ReportPreset::Custom => {
-                    let days =
-                        i64::from(self.from.until(self.to).ok()?.get_days()).checked_add(1)?;
+                    let days = i64::from(self.from.until(self.to).ok()?.get_days()) + 1;
                     Some((
                         shift_days(self.from, direction as i64 * days)?,
                         shift_days(self.to, direction as i64 * days)?,
