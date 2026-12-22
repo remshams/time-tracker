@@ -25,6 +25,8 @@ DIAGNOSTICS_TIMEOUT = 20
 SCREEN_LOCK = Path.home() / "Library/Caches/agent-screen/screen.lock"
 SCREEN_WAIT_SECONDS = 600
 SCREEN_POLL_SECONDS = 5
+# Tells a taken screen, where no test ran, from failed tests.
+SCREEN_TAKEN_STATUS = os.EX_TEMPFAIL
 
 
 class ScreenError(Exception):
@@ -205,7 +207,7 @@ def main():
             status = run(command, arguments.log, idle_timeout=arguments.idle_timeout, timeout=arguments.timeout)
     except ScreenError as error:
         print(f"The native UI tests didn't start. {error}", file=sys.stderr)
-        return 1
+        return SCREEN_TAKEN_STATUS
     report = {**summarize(arguments.log), "wall_seconds": time.monotonic() - started, "exit_status": status,
               "timeout_seconds": arguments.timeout, "idle_timeout_seconds": arguments.idle_timeout}
     arguments.log.with_name("native-ui-timings.json").write_text(json.dumps(report, indent=2) + "\n")

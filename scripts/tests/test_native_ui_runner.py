@@ -156,9 +156,13 @@ class NativeUIRunnerTests(unittest.TestCase):
         with mock.patch.object(self.runner, "screen_lock", taken), mock.patch.object(sys, "argv", arguments), \
                 mock.patch.object(sys, "platform", "darwin"), mock.patch.object(signal, "signal"), \
                 redirect_stderr(io.StringIO()) as output:
-            self.assertEqual(self.runner.main(), 1)
+            self.assertEqual(self.runner.main(), 75)
+            self.assertFalse(started.exists())
+            # Only a Mac has a screen that projects share.
+            with mock.patch.object(sys, "platform", "linux"), redirect_stdout(io.StringIO()):
+                self.assertEqual(self.runner.main(), 0)
         self.assertIn("taken", output.getvalue())
-        self.assertFalse(started.exists())
+        self.assertTrue(started.exists())
 
     def test_diagnostics_share_one_deadline_across_process_listing_and_samples(self):
         commands = self.diagnostic_budget()
