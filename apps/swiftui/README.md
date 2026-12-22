@@ -294,8 +294,8 @@ apps/swiftui/check-native-ui.sh
 
 The runner reuses `.build/native-debug`, enables a six-minute XCTest execution
 limit per case, and streams output through `scripts/run-native-ui.py`. That
-process stops a silent command after three minutes. A CI group or smoke run has
-a 24-minute total limit; the complete manual suite has a two-hour limit. A
+process stops a silent command after three minutes. A smoke run has a 24-minute
+total limit and a group 38 minutes; the complete manual suite has a two-hour limit. A
 timeout fails the check and stops its process group. Stalled macOS
 runs also capture process names and stack samples in `.build/native-ui-hang`.
 Those diagnostics share a 20-second budget, leaving time to stop the test
@@ -313,7 +313,7 @@ window after it closes.
 
 The suite covers task creation, selection, tracking, history, rename, archive, correction, move, deletion, connection recovery, native menus, clipboard actions, settings, windows, totals, lifecycle delivery, and appearance. The seven original bulk archive scenarios are retained. See the [coverage map and dedicated-Mac acceptance checklist](e2e-coverage.md) for the cases and remaining platform evidence.
 
-Use `--smoke` for launch checks or `--group core`, `editing`, `server`, or `mac` for a focused run. CI requires all four groups, each running serially on its own desktop. It retains logs and result bundles in `native-macos-diagnostics-<group>` artifacts, including after failure. Open the result bundle in Xcode to inspect screenshots and accessibility diagnostics.
+Use `--smoke` for launch checks or `--group core`, `editing`, `server`, or `mac` for a focused run. CI requires the smoke tests. The [nightly workflow](../../.github/workflows/native-ui.yml) runs all four groups, each serially on its own desktop, and `gh workflow run native-ui.yml --ref <branch>` runs them for a branch. CI retains logs and result bundles in the `native-macos-diagnostics` artifact and the nightly workflow in `native-ui-diagnostics-<group>`, including after failure. Open the result bundle in Xcode to inspect screenshots and accessibility diagnostics.
 
 The runner forwards absolute CLI, server, proxy, and Python paths using `TEST_RUNNER_` environment variables. UI automation may request permission on your first local run. Allow Xcode to control the desktop when macOS asks. Native tests require an active desktop session; real lock, sleep, multiple-display, and keyboard-layout acceptance checks require a dedicated Mac.
 

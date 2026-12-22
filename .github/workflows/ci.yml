@@ -297,15 +297,10 @@ jobs:
   native-macos:
     needs: native-scope
     if: ${{ !inputs.native_benchmark && needs.native-scope.outputs.native == 'true' }}
-    name: Native macOS UI tests, ${{ matrix.group }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # Four groups leave a macOS runner free under GitHub's five-job concurrency limit.
-        group: [core, editing, server, mac]
+    name: Native macOS build, tests and UI smoke tests
     runs-on: xcode-27
-    # The UI tests alone take 27-29 minutes, plus room for one retry; a Rust dependency change adds a cold Rust build.
-    timeout-minutes: 63
+    # A Rust dependency change adds a cold Rust build.
+    timeout-minutes: 50
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     steps:
@@ -323,7 +318,7 @@ jobs:
           fi
       - uses: ./.github/actions/setup-rust
         with:
-          cache-key: ${{ matrix.group == 'mac' && 'native-tests' || 'native' }}
+          cache-key: native-tests
           targets: aarch64-apple-darwin
       - name: Cache native build output
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -336,10 +331,8 @@ jobs:
           restore-keys: |
             native-${{ runner.os }}-${{ runner.arch }}-xcode-27.1-rust-${{ env.RUSTUP_TOOLCHAIN }}-
       - name: Test the Swift package on macOS
-        if: matrix.group == 'mac'
         run: swift test --package-path apps/swiftui/TrackerClient
       - name: Test the full Rust workspace on macOS
-        if: matrix.group == 'mac'
         run: cargo test --workspace --all-features --locked
       - name: Build the native Debug app and Rust bridge
         run: |
@@ -348,11 +341,11 @@ jobs:
             -configuration Debug -destination 'platform=macOS,arch=arm64' \
             -derivedDataPath .build/native-debug -resultBundlePath .build/native-debug.xcresult \
             CODE_SIGNING_ALLOWED=NO build | tee .build/native-debug.log
-      - name: Test SwiftUI workflows through the native macOS UI
-        timeout-minutes: 40
-        run: apps/swiftui/check-native-ui.sh --group "${{ matrix.group }}"
+      # native-ui.yml runs every UI test at night. This step also compiles all of them.
+      - name: Smoke test the app through the native macOS UI
+        timeout-minutes: 30
+        run: apps/swiftui/check-native-ui.sh --smoke
       - name: Build the arm64 Release app and Rust bridge
-        if: matrix.group == 'mac'
         run: |
           xcodebuild -project apps/swiftui/TimeTracker.xcodeproj -scheme TimeTracker \
             -configuration Release -destination 'generic/platform=macOS' \
@@ -366,13 +359,12 @@ jobs:
             exit 1
           fi
       - name: Check native scene layout
-        if: matrix.group == 'mac'
         run: apps/swiftui/check-native-layout.sh
       - name: Upload native build diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: native-macos-diagnostics-${{ matrix.group }}
+          name: native-macos-diagnostics
           path: |
             .build/native-debug.log
             .build/native-release.log
