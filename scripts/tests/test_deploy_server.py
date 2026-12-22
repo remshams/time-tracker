@@ -57,6 +57,17 @@ def create_database(path, active=True, zero_duration=False, notes=None):
             connection.executemany("INSERT INTO daily_notes VALUES ('task-1', ?, ?, 6000000)", notes)
 
 
+def add_projects(path, project="project-1", assigned="project-1"):
+    """Moves a database to schema 9 with one archived project, and puts task-1 in `assigned`."""
+    with contextlib.closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("CREATE TABLE projects (id TEXT, name TEXT, archived INTEGER, "
+                           "created_at_us INTEGER, updated_at_us INTEGER)")
+        connection.execute("ALTER TABLE tasks ADD COLUMN project_id TEXT")
+        connection.execute("INSERT INTO projects VALUES (?, 'Globex', 1, 1000000, 3000000)", (project,))
+        connection.execute("UPDATE tasks SET project_id = ?", (assigned,))
+        connection.execute("PRAGMA user_version = 9")
+
+
 def migrate_to_version_8(path):
     """Stands in for a candidate migration that deletes zero-duration worklogs."""
     with contextlib.closing(sqlite3.connect(path)) as connection, connection:
@@ -82,16 +93,19 @@ class FakeCandidate:
         return 0
 
 
-def served_routes(task_name="Planning", notes=(), earlier=()):
-    tasks = [{"id": "task-1", "name": task_name, "archived": False,
+def served_routes(task_name="Planning", notes=(), earlier=(), project_id=None, projects=()):
+    tasks = [{"id": "task-1", "name": task_name, "archived": False, "project_id": project_id,
               "created_at": "1970-01-01T00:00:01Z", "updated_at": "1970-01-01T00:00:02Z"}]
+    projects = [{"id": project, "name": "Globex", "archived": True,
+                 "created_at": "1970-01-01T00:00:01Z", "updated_at": "1970-01-01T00:00:03Z"}
+                for project in projects]
     active = {"id": "worklog-2", "task_id": "task-1", "start": "1970-01-01T00:00:05Z", "end": None}
     totals = {"rows": [{"task_id": "task-1", "duration_us": 60}], "total_us": 60}
     return {
         "/v1/health": {"status": "ok", "protocol_version": 3},
-        "/v1/state/daily-overview": {"tasks": tasks, "active_worklog": active, **totals},
+        "/v1/state/daily-overview": {"tasks": tasks, "active_worklog": active, "projects": projects, **totals},
         "/v1/reports/task-totals": totals,
-        "/v1/tasks": {"tasks": tasks, "active_worklog": active},
+        "/v1/tasks": {"tasks": tasks, "active_worklog": active, "projects": projects},
         "/v1/tracking": {"active_worklog": active},
         "/v1/worklogs": {"worklogs": [], "next_cursor": None},
         "/v1/daily-notes/2026-10-16": {"date": "2026-10-16",
@@ -295,6 +309,38 @@ class VerifyTests(unittest.TestCase):
                 with self.assertRaisesRegex(DEPLOY.DeployError, "running worklog that the database lacks"):
                     DEPLOY.verify(base, DEPLOY.database_state(idle), now=NOW)
 
+    def test_served_projects_and_assignments_must_match_the_database(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "tt.db"
+            create_database(database)
+            add_projects(database)
+            expected = DEPLOY.database_state(database)
+            self.assertEqual(expected["projects"], [["project-1", "Globex", 1, 1000000, 3000000]])
+            self.assertEqual(expected["tasks"][0][-1], "project-1")
+            with fake_server(served_routes(project_id="project-1", projects=["project-1"])) as base:
+                DEPLOY.verify(base, expected, now=NOW)
+            with fake_server(served_routes(projects=["project-1"])) as base:
+                with self.assertRaisesRegex(DEPLOY.DeployError, "task catalog differs"):
+                    DEPLOY.verify(base, expected, now=NOW)
+            with fake_server(served_routes(project_id="project-1")) as base:
+                with self.assertRaisesRegex(DEPLOY.DeployError, "served projects differ"):
+                    DEPLOY.verify(base, expected, now=NOW)
+            routes = served_routes(project_id="project-1", projects=["project-1"])
+            routes["/v1/state/daily-overview"]["projects"] = []
+            with fake_server(routes) as base:
+                with self.assertRaisesRegex(DEPLOY.DeployError, "daily overview projects differ"):
+                    DEPLOY.verify(base, expected, now=NOW)
+
+    def test_databases_before_projects_read_tasks_without_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "tt.db"
+            create_database(database)
+            before = DEPLOY.database_state(database)
+            self.assertEqual((before["projects"], before["tasks"][0][-1]), ([], None))
+            add_projects(database, assigned=None)
+            self.assertEqual(DEPLOY.describe_changes(before, DEPLOY.database_state(database)),
+                             "schema version 7 -> 9; projects: 1 added")
+
     def test_daily_notes_of_every_stored_date_and_today_must_match_the_database(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "tt.db"
@@ -436,9 +482,9 @@ class PreflightTests(unittest.TestCase):
             self.assertIn(str(smoke[0]), str(raised.exception))
 
     def test_describes_added_removed_and_changed_rows(self):
-        before = {"schema": 7, "tasks": [["task-1", "Planning"], ["task-2", "Review"]],
+        before = {"schema": 7, "tasks": [["task-1", "Planning"], ["task-2", "Review"]], "projects": [],
                   "worklogs": [["worklog-1", "task-1"]], "daily_notes": []}
-        after = {"schema": 7, "tasks": [["task-1", "Renamed"], ["task-3", "Support"]],
+        after = {"schema": 7, "tasks": [["task-1", "Renamed"], ["task-3", "Support"]], "projects": [],
                  "worklogs": [["worklog-1", "task-1"]], "daily_notes": []}
         self.assertEqual(DEPLOY.describe_changes(before, after), "tasks: 1 removed, 1 added, 1 changed")
         self.assertEqual(DEPLOY.describe_changes(before, before), "")

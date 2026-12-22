@@ -240,8 +240,8 @@ def database_state(path):
             connection.execute("BEGIN")
             return {
                 "schema": connection.execute("PRAGMA user_version").fetchone()[0],
-                "tasks": [list(row) for row in connection.execute(
-                    "SELECT id,name,archived,created_at_us,updated_at_us FROM tasks ORDER BY id")],
+                "tasks": task_rows(connection),
+                "projects": project_rows(connection),
                 "worklogs": [list(row) for row in connection.execute(
                     "SELECT id,task_id,start_us,end_us FROM worklogs ORDER BY id")],
                 "daily_notes": daily_note_rows(connection),
@@ -255,11 +255,29 @@ def database_state(path):
 DAILY_NOTES_SCHEMA = 8
 
 
+def has_table(connection, name):
+    return connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (name,)).fetchone() is not None
+
+
+def task_rows(connection):
+    """Returns one row per task with its project last; before migration 9 every project is None."""
+    project = "project_id" if has_table(connection, "projects") else "NULL"
+    return [list(row) for row in connection.execute(
+        f"SELECT id,name,archived,created_at_us,updated_at_us,{project} FROM tasks ORDER BY id")]
+
+
+def project_rows(connection):
+    """Returns one row per project; databases before migration 9 have none."""
+    if not has_table(connection, "projects"):
+        return []
+    return [list(row) for row in connection.execute(
+        "SELECT id,name,archived,created_at_us,updated_at_us FROM projects ORDER BY id")]
+
+
 def daily_note_rows(connection):
     """Returns one row per note keyed by task and date; databases before migration 8 have none."""
-    exists = connection.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'daily_notes'").fetchone()
-    if not exists:
+    if not has_table(connection, "daily_notes"):
         return []
     return [list(row) for row in connection.execute(
         "SELECT task_id || '/' || note_date, text, updated_at_us FROM daily_notes ORDER BY 1")]
@@ -277,7 +295,7 @@ def row_changes(before, after):
 
 def describe_changes(before, after):
     parts = [f"schema version {before['schema']} -> {after['schema']}"] if before["schema"] != after["schema"] else []
-    for table in ("tasks", "worklogs", "daily_notes"):
+    for table in ("tasks", "projects", "worklogs", "daily_notes"):
         counts = row_changes(before[table], after[table])
         listed = ", ".join(f"{count} {kind}" for kind, count in counts.items() if count)
         if listed:
@@ -341,11 +359,15 @@ def require(condition, message):
 
 def verify(base, expected, now=None):
     state = get_json(base, "/v1/tasks")
-    require(set(state) == {"tasks", "active_worklog"}, "The task-list state has an unexpected shape")
+    require(set(state) == {"tasks", "active_worklog", "projects"}, "The task-list state has an unexpected shape")
     catalog = sorted([task["id"], task["name"], int(task["archived"]),
-                      timestamp_us(task["created_at"]), timestamp_us(task["updated_at"])]
+                      timestamp_us(task["created_at"]), timestamp_us(task["updated_at"]), task["project_id"]]
                      for task in state["tasks"])
     require(catalog == expected["tasks"], "The served task catalog differs from the database")
+    projects = sorted([project["id"], project["name"], int(project["archived"]),
+                       timestamp_us(project["created_at"]), timestamp_us(project["updated_at"])]
+                      for project in state["projects"])
+    require(projects == expected["projects"], "The served projects differ from the database")
     active_rows = [row for row in expected["worklogs"] if row[3] is None]
     active = state["active_worklog"]
     if active_rows:
@@ -363,7 +385,9 @@ def verify(base, expected, now=None):
     report = get_json(base, "/v1/reports/task-totals?" + query)
     require(overview["tasks"] == state["tasks"], "The daily overview tasks differ from the task list")
     require(overview["active_worklog"] == active, "The daily overview timer differs from the task list")
-    require({key: value for key, value in overview.items() if key not in {"tasks", "active_worklog"}} == report,
+    require(overview["projects"] == state["projects"], "The daily overview projects differ from the task list")
+    require({key: value for key, value in overview.items() if key not in {"tasks", "active_worklog", "projects"}}
+            == report,
             "The daily overview totals differ from the report route")
     require(overview["total_us"] == sum(row["duration_us"] for row in overview["rows"]),
             "The daily overview total differs from its rows")
