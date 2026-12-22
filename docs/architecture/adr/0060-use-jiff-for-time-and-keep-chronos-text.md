@@ -40,6 +40,8 @@ The wire format, the stored microseconds and the text in the apps, the CLI and t
 
 Instants before -9999-01-02T01:59:59Z or after 9999-12-30T22:00:00.999999999Z can't be represented. A stored microsecond count outside that range reads as corrupt data. A request or option with such a timestamp is refused as invalid. chrono could hold these instants, but no client can produce one in normal use.
 
+A leap second such as `--at 2026-01-02T03:04:60Z` is now echoed as the next second, `2026-01-02T03:05:00Z`, instead of `03:04:60Z`. The stored microseconds are the same as before.
+
 Every supported instant now has a local date in every time zone. Grouping worklogs into days no longer fails, and the TUI shows every worklog's local time and opens its correction. The day overview still fails when the last supported date has no next day in the zone.
 
 The bundled rules are jiff-tzdb 1.0.0's tzdb 2026f instead of chrono-tz 0.10.4's 2025b. Newer rules change offsets in a few zones, such as Casablanca from September 2026, Havana and western Canada from November 2026, and Brazil in 1965. chrono-tz also had no daylight saving time after 2099; jiff continues the last rule. A tz update now waits for a jiff-tzdb release.
