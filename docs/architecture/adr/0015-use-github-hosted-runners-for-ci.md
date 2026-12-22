@@ -2,7 +2,7 @@
 
 ## Status
 
-Partially superseded by [ADR 0025](0025-fit-native-ci-within-the-macos-runner-limit.md) for the macOS Rust test runner, native time limits and the rule against changed-file filters, and by [ADR 0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) for draft pull requests, which run no CI, and for a scheduled full mutation run that tests Muter updates; all other decisions remain accepted.
+Partially superseded by [ADR 0025](0025-fit-native-ci-within-the-macos-runner-limit.md) for the macOS Rust test runner, native time limits and the rule against changed-file filters, and by [ADR 0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) for draft pull requests, which run no CI, and for a scheduled full mutation run that tests Muter updates, and by [ADR 0062](0062-run-every-mutation-test-at-night.md) for the manual full mutation runs; all other decisions remain accepted.
 
 ## Date
 

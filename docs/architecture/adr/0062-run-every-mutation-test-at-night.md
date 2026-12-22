@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Partially supersedes the rule of [ADR 0014](0014-scope-mutation-checks-to-task-changes.md) and [ADR 0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) to keep full mutation runs manual, and ADR 0058's `tt-desktop` E2E tests in the pre-push hook. All other decisions of both records remain accepted.
+Proposed. Partially supersedes the rule of [ADR 0014](0014-scope-mutation-checks-to-task-changes.md), [ADR 0015](0015-use-github-hosted-runners-for-ci.md) and [ADR 0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) to keep full mutation runs manual, and ADR 0058's `tt-desktop` E2E tests in the pre-push hook. All other decisions of these records remain accepted.
 
 ## Date
 
