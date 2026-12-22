@@ -1,7 +1,6 @@
 //! The RFC 3339 text of timestamps on the wire.
 //!
-//! Servers and clients of different versions read each other's timestamps,
-//! so the text stays as chrono wrote it before the switch to jiff (ADR 0061):
+//! The text stays as chrono wrote it before the switch to jiff (ADR 0061):
 //! UTC with `Z`, no fraction for a whole second, otherwise three, six or nine
 //! digits, and a year with four digits, or a sign and four digits before
 //! year 0. jiff's own text trims the fraction to its last nonzero digit and
