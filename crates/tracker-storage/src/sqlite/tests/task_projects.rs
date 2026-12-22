@@ -78,7 +78,10 @@ fn every_task_read_returns_the_stored_project() {
         projects(tasks.iter().collect()),
         vec![Some(project_id(1)), None]
     );
-    let range = repository.worklogs_in_range(at(0), at(1_000)).unwrap();
+    let range = repository
+        .worklogs_in_range(at(0), at(1_000))
+        .unwrap()
+        .worklogs;
     assert_eq!(range[0].task.project_id(), Some(project_id(1)));
     let report = repository.report_read(at(0), at(1_000), at(1_000)).unwrap();
     assert_eq!(report.rows[0].task.project_id(), Some(project_id(1)));

@@ -4,10 +4,12 @@ use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use tracker_application::{
     GlobalWorklogCursor, GlobalWorklogPage, TaskWorklog, WORKLOG_PAGE_SIZE, WorklogCorrection,
-    WorklogCursor, WorklogDeletion, WorklogMove, WorklogPage, WorklogPageAdoption, WorklogSplit,
+    WorklogCursor, WorklogDeletion, WorklogMove, WorklogPage, WorklogPageAdoption,
+    WorklogRangeRead, WorklogSplit,
 };
 use tracker_domain::{TaskId, Worklog, WorklogId, WorklogTimes};
 
+use super::projects::projects_on;
 use super::tasks::task_item_by_id_on;
 use super::tracking::{active_tracking_read_on, active_worklog_on, insert_worklog_on};
 use super::{
@@ -244,6 +246,46 @@ fn task_worklog_rows_on(
     Ok(rows)
 }
 
+/// The worklogs that overlap `[from, to)` with their tasks, ordered by
+/// start, then ID.
+fn range_rows_on(
+    conn: &Connection,
+    from: Timestamp,
+    to: Timestamp,
+) -> Result<Vec<TaskWorklog>, StorageError> {
+    let mut statement = conn.prepare(
+        "SELECT w.id, w.task_id, w.start_us, w.end_us,
+                t.id, t.name, t.archived, t.project_id, t.created_at_us, t.updated_at_us
+         FROM worklogs AS w
+         JOIN tasks AS t ON t.id = w.task_id
+         WHERE ?1 < ?2 AND w.start_us < ?2 AND (w.end_us IS NULL OR w.end_us > ?1)
+         ORDER BY w.start_us, w.id",
+    )?;
+    let rows = statement.query_map(
+        rusqlite::params![timestamp_to_us(from), timestamp_to_us(to)],
+        |row| {
+            let worklog: RawWorklog = (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?);
+            let task: RawTask = (
+                row.get(4)?,
+                row.get(5)?,
+                row.get(6)?,
+                row.get(7)?,
+                row.get(8)?,
+                row.get(9)?,
+            );
+            Ok((worklog, task))
+        },
+    )?;
+    rows.map(|row| {
+        let (worklog, task) = row?;
+        Ok(TaskWorklog {
+            task: task_from_raw(task)?,
+            worklog: worklog_from_raw(worklog)?,
+        })
+    })
+    .collect()
+}
+
 impl SqliteRepository {
     /// Reads a global page, its task metadata, and active tracking together.
     ///
@@ -301,46 +343,20 @@ impl SqliteRepository {
     }
 
     /// Reads every worklog that overlaps `[from, to)` with its task in one
-    /// query, archived tasks and the running worklog included, ordered by
-    /// start, then ID. A worklog that ends at `from` or starts at `to` only
-    /// touches the range and stays out. An empty or reversed range reads
-    /// nothing.
+    /// query, and every project, in one SQLite read transaction. Archived
+    /// tasks and the running worklog are included, ordered by start, then ID.
+    /// A worklog that ends at `from` or starts at `to` only touches the range
+    /// and stays out. An empty or reversed range reads no worklogs.
     pub fn worklogs_in_range(
         &self,
         from: Timestamp,
         to: Timestamp,
-    ) -> Result<Vec<TaskWorklog>, StorageError> {
-        let mut statement = self.conn.prepare(
-            "SELECT w.id, w.task_id, w.start_us, w.end_us,
-                    t.id, t.name, t.archived, t.project_id, t.created_at_us, t.updated_at_us
-             FROM worklogs AS w
-             JOIN tasks AS t ON t.id = w.task_id
-             WHERE ?1 < ?2 AND w.start_us < ?2 AND (w.end_us IS NULL OR w.end_us > ?1)
-             ORDER BY w.start_us, w.id",
-        )?;
-        let rows = statement.query_map(
-            rusqlite::params![timestamp_to_us(from), timestamp_to_us(to)],
-            |row| {
-                let worklog: RawWorklog = (row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?);
-                let task: RawTask = (
-                    row.get(4)?,
-                    row.get(5)?,
-                    row.get(6)?,
-                    row.get(7)?,
-                    row.get(8)?,
-                    row.get(9)?,
-                );
-                Ok((worklog, task))
-            },
-        )?;
-        rows.map(|row| {
-            let (worklog, task) = row?;
-            Ok(TaskWorklog {
-                task: task_from_raw(task)?,
-                worklog: worklog_from_raw(worklog)?,
-            })
-        })
-        .collect()
+    ) -> Result<WorklogRangeRead, StorageError> {
+        let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Deferred)?;
+        let worklogs = range_rows_on(&transaction, from, to)?;
+        let projects = projects_on(&transaction)?;
+        transaction.commit()?;
+        Ok(WorklogRangeRead { worklogs, projects })
     }
 
     pub fn find_worklog(&self, id: WorklogId) -> Result<Option<Worklog>, StorageError> {

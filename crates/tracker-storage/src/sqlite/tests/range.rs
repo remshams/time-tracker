@@ -32,7 +32,7 @@ fn the_range_read_keeps_worklogs_that_overlap_and_drops_those_that_touch() {
             .unwrap();
     }
 
-    let rows = repository.worklogs_in_range(from, to).unwrap();
+    let rows = repository.worklogs_in_range(from, to).unwrap().worklogs;
 
     assert_eq!(rows.len(), 3);
     assert_eq!(
@@ -63,7 +63,10 @@ fn the_range_read_includes_the_running_worklog_and_archived_tasks_in_start_order
         .insert_worklog(&Worklog::begin(worklog_id(1), gamma.id(), at(900)))
         .unwrap();
 
-    let rows = repository.worklogs_in_range(at(1_000), at(2_000)).unwrap();
+    let rows = repository
+        .worklogs_in_range(at(1_000), at(2_000))
+        .unwrap()
+        .worklogs;
 
     assert_eq!(ids(&rows), [worklog_id(1), worklog_id(2), worklog_id(3)]);
     assert!(rows[0].worklog.is_active());
@@ -73,10 +76,11 @@ fn the_range_read_includes_the_running_worklog_and_archived_tasks_in_start_order
         repository
             .worklogs_in_range(at(2_000), at(1_000))
             .unwrap()
+            .worklogs
             .is_empty()
     );
     let through_port = TrackerRepository::worklogs_in_range(&repository, at(1_000), at(2_000));
-    assert_eq!(through_port.unwrap(), rows);
+    assert_eq!(through_port.unwrap().worklogs, rows);
 }
 
 #[test]
