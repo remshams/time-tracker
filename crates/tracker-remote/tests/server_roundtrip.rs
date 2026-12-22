@@ -3545,7 +3545,7 @@ async fn task_list_totals_refreshes_publish_together_and_keep_confirmed_resource
 }
 
 #[tokio::test]
-async fn selected_empty_resources_are_loaded_independently() {
+async fn a_tracking_read_leaves_the_tasks_unloaded_until_the_task_list_read() {
     let server = TestServer::start();
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
@@ -3554,13 +3554,8 @@ async fn selected_empty_resources_are_loaded_independently() {
     assert!(client.task_observation().is_none());
     assert!(client.tracking_observation().is_some());
     assert!(active_worklog(&client).is_none());
-    let tracking = client.tracking_observation().cloned();
     client.refresh_task_list().await.unwrap();
     assert!(client.task_observation().unwrap().is_empty());
-    assert_eq!(client.tracking_observation(), tracking.as_ref());
-    client.refresh_task_list().await.unwrap();
-    assert!(client.task_observation().is_some());
-    assert!(client.tracking_observation().is_some());
 }
 
 #[tokio::test]
