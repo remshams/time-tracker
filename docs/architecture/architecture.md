@@ -709,7 +709,8 @@ E2E tests and the focused Swift mutation check before a pull request is marked r
 [ADR 0062](adr/0062-run-every-mutation-test-at-night.md)).
 Rust changes run `cargo fmt --all --check`, Clippy with warnings as errors,
 `cargo llvm-cov` for the full test suite with coverage and `cargo crap`. Every
-change runs the Python script tests and the crate graph check. Swift changes also
+change runs the Python script tests, the crate graph check and `scripts/adr.py check`,
+which keeps the numbers of the decision records unique. Swift changes also
 run `scripts/swift-style.py`, the Swift feature dependency check and the Swift tests
 with coverage. Changes to `tt-desktop`, the Rust crates or `tt-cli` run
 `apps/omarchy/bin/lint` (clang-format, the QML design tokens, the list model check,
