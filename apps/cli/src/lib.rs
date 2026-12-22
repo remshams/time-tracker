@@ -15,10 +15,11 @@ pub use args::Cli;
 pub use error::CliError;
 pub use process::process;
 
+use jiff::Timestamp;
 use serde_json::Value;
 
 pub async fn run(cli: Cli) -> Result<Value, CliError> {
-    let now = cli.at.unwrap_or_else(chrono::Utc::now);
+    let now = cli.at.unwrap_or_else(Timestamp::now);
     let identity = backend::identity(cli.db.as_deref(), cli.server.as_deref())?;
     let request = validate(cli.command, &identity, now)?;
     let mut backend = backend::Backend::open(identity, cli.db, cli.server).await?;
@@ -76,11 +77,7 @@ enum Request {
 }
 
 /// Rejects invalid input before a backend is opened, so it never creates a database.
-fn validate(
-    command: args::Command,
-    identity: &str,
-    now: chrono::DateTime<chrono::Utc>,
-) -> Result<Request, CliError> {
+fn validate(command: args::Command, identity: &str, now: Timestamp) -> Result<Request, CliError> {
     Ok(match command {
         args::Command::Tasks { command } => {
             Request::Tasks(tasks::validate(command, identity, now)?)

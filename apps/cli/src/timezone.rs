@@ -1,22 +1,22 @@
 //! The timezone that decides local calendar days for reports and notes.
 
-use chrono_tz::Tz;
+use jiff::tz::TimeZone;
 
-pub(crate) fn default_timezone() -> Tz {
+pub(crate) fn default_timezone() -> TimeZone {
     select_timezone(
         std::env::var("TZ").ok().as_deref(),
         iana_time_zone::get_timezone().ok().as_deref(),
     )
 }
 
-pub(crate) fn select_timezone(environment: Option<&str>, system: Option<&str>) -> Tz {
+pub(crate) fn select_timezone(environment: Option<&str>, system: Option<&str>) -> TimeZone {
     environment
         .and_then(parse_timezone)
         .or_else(|| system.and_then(parse_timezone))
-        .unwrap_or(chrono_tz::UTC)
+        .unwrap_or(TimeZone::UTC)
 }
 
-fn parse_timezone(value: &str) -> Option<Tz> {
+fn parse_timezone(value: &str) -> Option<TimeZone> {
     let value = value.strip_prefix(':').unwrap_or(value);
     let value = [
         "/usr/share/zoneinfo/",
@@ -34,5 +34,5 @@ fn parse_timezone(value: &str) -> Option<Tz> {
         .strip_prefix("posix/")
         .or_else(|| value.strip_prefix("right/"))
         .unwrap_or(value);
-    value.parse().ok()
+    tracker_domain::calendar::time_zone(value)
 }

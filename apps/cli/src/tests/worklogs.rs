@@ -1,4 +1,5 @@
-use chrono::{Duration, TimeZone, Utc};
+use jiff::SignedDuration;
+use jiff::tz::TimeZone;
 use tracker_application::TrackerApplication;
 use tracker_domain::TaskName;
 use tracker_storage::SqliteRepository;
@@ -149,17 +150,19 @@ fn history_pages_keep_exact_scope_revision_and_backend() {
     let path = temp.path().join("tt.db");
     let repository = SqliteRepository::open(&path).unwrap();
     let mut app = TrackerApplication::load(repository).unwrap();
-    let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    let now = TimeZone::UTC
+        .to_timestamp(jiff::civil::datetime(2026, 1, 1, 0, 0, 0, 0))
+        .unwrap();
     let task = app
         .create_task(TaskName::new("History").unwrap(), now)
         .unwrap();
     for index in 0..52 {
-        app.set_active_task(task.id(), now + Duration::seconds(index * 2))
+        app.set_active_task(task.id(), now + SignedDuration::from_secs(index * 2))
             .unwrap();
         let tracker_domain::TrackingState::Running { worklog } = app.current_tracking() else {
             panic!("not running")
         };
-        app.clear_active_task(worklog.id(), now + Duration::seconds(index * 2 + 1))
+        app.clear_active_task(worklog.id(), now + SignedDuration::from_secs(index * 2 + 1))
             .unwrap();
     }
     drop(app);
@@ -192,7 +195,9 @@ fn history_pages_keep_exact_scope_revision_and_backend() {
         };
         assert_eq!(command(&path, T1, &wrong_scope).unwrap_err().exit_code, 2);
         let row = &first["worklogs"][0];
-        let new_start = (now + Duration::seconds(if task_scoped { 102 } else { 101 })).to_rfc3339();
+        let new_start = tracker_protocol::timestamp::format_with_offset(
+            now + SignedDuration::from_secs(if task_scoped { 102 } else { 101 }),
+        );
         command(
             &path,
             T1,

@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tracker_application::task_search::{SearchRank, fuzzy_match};
@@ -18,7 +18,8 @@ use crate::{CliError, read_json};
 #[derive(Serialize)]
 struct TaskItemOutput {
     task: TaskDto,
-    latest_work_start: Option<DateTime<Utc>>,
+    #[serde(with = "tracker_protocol::timestamp::optional_serde_text")]
+    latest_work_start: Option<Timestamp>,
 }
 
 impl From<&TaskListItem> for TaskItemOutput {
@@ -35,7 +36,8 @@ impl From<&TaskListItem> for TaskItemOutput {
 pub(crate) enum PreviewToken {
     Local {
         backend: String,
-        as_of: DateTime<Utc>,
+        #[serde(with = "tracker_protocol::timestamp::serde_text")]
+        as_of: Timestamp,
         task_ids: Vec<String>,
     },
     Remote {
@@ -67,7 +69,7 @@ pub(crate) enum TaskChange {
 pub(crate) fn validate(
     command: Tasks,
     identity: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Request, CliError> {
     Ok(match command {
         Tasks::ArchiveInactive { preview, .. } => {
@@ -92,7 +94,7 @@ fn task_name(name: &str) -> Result<TaskName, CliError> {
 fn archive_request(
     preview: &str,
     identity: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<PreviewToken, CliError> {
     let token: PreviewToken = read_json(preview)?;
     validate_preview(&token, identity)?;
@@ -158,7 +160,7 @@ fn validate_remote_period(preview: &InactiveTaskPreview) -> Result<(), CliError>
 pub(crate) async fn execute(
     backend: &mut Backend,
     request: Request,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Value, CliError> {
     match request {
         Request::ArchiveInactive(token) => archive(backend, token).await,
@@ -167,11 +169,7 @@ pub(crate) async fn execute(
     }
 }
 
-async fn read(
-    backend: &mut Backend,
-    command: Tasks,
-    now: DateTime<Utc>,
-) -> Result<Value, CliError> {
+async fn read(backend: &mut Backend, command: Tasks, now: Timestamp) -> Result<Value, CliError> {
     match command {
         Tasks::List {
             state,
@@ -211,7 +209,7 @@ fn get(backend: &Backend, task_id: TaskId) -> Result<Value, CliError> {
 async fn change_task(
     backend: &mut Backend,
     change: TaskChange,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Value, CliError> {
     let task = match change {
         TaskChange::Create(name) => backend.create_task(name, now).await,
@@ -254,7 +252,7 @@ fn list(
 }
 
 /// Captures the eligible candidate set and backend identity for later confirmation.
-async fn preview(backend: &mut Backend, as_of: DateTime<Utc>) -> Result<Value, CliError> {
+async fn preview(backend: &mut Backend, as_of: Timestamp) -> Result<Value, CliError> {
     let (count, tasks, token) = match backend
         .preview_inactive_tasks(as_of, tracker_domain::InactivityPeriod::default())
         .await?

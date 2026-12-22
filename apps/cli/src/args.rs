@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
-use chrono::{DateTime, NaiveDate, Utc};
-use chrono_tz::Tz;
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use jiff::Timestamp;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use tracker_domain::{NoteDate, TaskId, WorklogId};
 
 #[derive(Debug, Parser)]
@@ -20,7 +21,7 @@ pub struct Cli {
     pub server: Option<String>,
     /// The operation timestamp. Defaults to the current instant.
     #[arg(long, global = true, value_parser = timestamp)]
-    pub at: Option<DateTime<Utc>>,
+    pub at: Option<Timestamp>,
     #[command(subcommand)]
     pub command: Command,
 }
@@ -57,8 +58,8 @@ pub struct NoteDay {
     #[arg(long)]
     pub date: Option<NoteDate>,
     /// IANA timezone that decides today. Defaults to valid TZ, the system timezone, then UTC.
-    #[arg(long)]
-    pub timezone: Option<Tz>,
+    #[arg(long, value_parser = timezone)]
+    pub timezone: Option<TimeZone>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -153,14 +154,14 @@ pub enum Tracking {
 #[derive(Debug, Args)]
 pub struct ExpectedTimes {
     #[arg(long, value_parser = timestamp)]
-    pub expected_start: DateTime<Utc>,
+    pub expected_start: Timestamp,
     /// RFC3339 timestamp with offset, or 'running' for an active worklog.
     #[arg(long, value_parser = end_timestamp)]
     pub expected_end: EndTimestamp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EndTimestamp(pub Option<DateTime<Utc>>);
+pub struct EndTimestamp(pub Option<Timestamp>);
 
 #[derive(Debug, Subcommand)]
 pub enum Worklogs {
@@ -178,7 +179,7 @@ pub enum Worklogs {
         expected: ExpectedTimes,
         /// Replacement start. Omission preserves the expected start.
         #[arg(long, value_parser = timestamp)]
-        start: Option<DateTime<Utc>>,
+        start: Option<Timestamp>,
         /// Replacement end. Omission preserves the expected end.
         #[arg(long, value_parser = end_timestamp)]
         end: Option<EndTimestamp>,
@@ -219,24 +220,41 @@ pub struct ReportArgs {
     pub preset: Option<Preset>,
     /// Inclusive RFC3339 instant, with an explicit offset.
     #[arg(long, value_parser = timestamp, requires = "end", conflicts_with = "from")]
-    pub start: Option<DateTime<Utc>>,
+    pub start: Option<Timestamp>,
     /// Exclusive RFC3339 instant, with an explicit offset.
     #[arg(long, value_parser = timestamp, requires = "start", conflicts_with = "to")]
-    pub end: Option<DateTime<Utc>>,
+    pub end: Option<Timestamp>,
     /// First inclusive calendar date, YYYY-MM-DD.
-    #[arg(long, requires = "to")]
-    pub from: Option<NaiveDate>,
+    #[arg(long, requires = "to", value_parser = date)]
+    pub from: Option<Date>,
     /// Last inclusive calendar date, YYYY-MM-DD.
-    #[arg(long, requires = "from")]
-    pub to: Option<NaiveDate>,
+    #[arg(long, requires = "from", value_parser = date)]
+    pub to: Option<Date>,
     /// IANA timezone. Defaults to valid TZ, the system timezone, then UTC.
-    #[arg(long)]
-    pub timezone: Option<Tz>,
+    #[arg(long, value_parser = timezone)]
+    pub timezone: Option<TimeZone>,
 }
 
-pub fn timestamp(value: &str) -> Result<DateTime<Utc>, String> {
-    DateTime::parse_from_rfc3339(value)
-        .map(|at| at.with_timezone(&Utc))
+/// Reads an IANA time zone name in its exact letter case. The message is
+/// chrono-tz's.
+pub fn timezone(value: &str) -> Result<TimeZone, String> {
+    tracker_domain::calendar::time_zone(value).ok_or_else(|| "failed to parse timezone".to_owned())
+}
+
+/// Reads a calendar date such as `2026-10-05`. The messages are chrono's.
+pub fn date(value: &str) -> Result<Date, String> {
+    tracker_domain::calendar::parse_date(value).ok_or_else(|| {
+        if value.is_empty() {
+            "premature end of input"
+        } else {
+            "input contains invalid characters"
+        }
+        .to_owned()
+    })
+}
+
+pub fn timestamp(value: &str) -> Result<Timestamp, String> {
+    tracker_protocol::timestamp::parse_strict(value)
         .map_err(|_| "expected an RFC3339 timestamp with a UTC offset".to_owned())
 }
 

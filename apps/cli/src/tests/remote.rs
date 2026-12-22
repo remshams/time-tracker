@@ -3,6 +3,8 @@ use std::sync::mpsc;
 use std::thread;
 
 use clap::Parser;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 use tokio::sync::oneshot;
 
@@ -65,11 +67,11 @@ impl Drop for Server {
 #[test]
 fn remote_commands_use_the_server_and_preserve_guards_and_committed_values() {
     let server = Server::start();
-    let now = chrono::Utc::now();
-    let t0 = (now - chrono::Duration::hours(3)).to_rfc3339();
-    let t1 = (now - chrono::Duration::hours(2)).to_rfc3339();
-    let t2 = (now - chrono::Duration::hours(1)).to_rfc3339();
-    let t3 = now.to_rfc3339();
+    let now = Timestamp::now();
+    let t0 = tracker_protocol::timestamp::format_with_offset(now - SignedDuration::from_hours(3));
+    let t1 = tracker_protocol::timestamp::format_with_offset(now - SignedDuration::from_hours(2));
+    let t2 = tracker_protocol::timestamp::format_with_offset(now - SignedDuration::from_hours(1));
+    let t3 = tracker_protocol::timestamp::format_with_offset(now);
     assert_eq!(
         server.command(&t0, &["tasks", "list"]).unwrap()["tasks"],
         serde_json::json!([])
@@ -218,7 +220,8 @@ fn remote_commands_use_the_server_and_preserve_guards_and_committed_values() {
             .unwrap()["archived"],
         false
     );
-    let dormant_at = (now - chrono::Duration::days(20)).to_rfc3339();
+    let dormant_at =
+        tracker_protocol::timestamp::format_with_offset(now - SignedDuration::from_hours(24 * 20));
     let dormant = server
         .command(&dormant_at, &["tasks", "create", "Dormant"])
         .unwrap();
@@ -245,7 +248,7 @@ fn remote_commands_use_the_server_and_preserve_guards_and_committed_values() {
 #[test]
 fn remote_rename_and_archive_act_on_a_task_another_client_renamed() {
     let server = Server::start();
-    let at = chrono::Utc::now().to_rfc3339();
+    let at = tracker_protocol::timestamp::format_with_offset(Timestamp::now());
     let created = server
         .command(&at, &["tasks", "create", "Original"])
         .unwrap();
@@ -279,9 +282,9 @@ async fn report_metadata_failure_keeps_the_existing_semantic_cli_error() {
     use tracker_client::TrackerBackend;
     use tracker_protocol::{ErrorCode, ErrorDto, HealthDto, ReportDto, ReportRowDto};
 
-    let start = chrono::DateTime::from_timestamp(100, 0).unwrap();
-    let end = chrono::DateTime::from_timestamp(300, 0).unwrap();
-    let now = chrono::DateTime::from_timestamp(200, 0).unwrap();
+    let start = Timestamp::from_second(100).unwrap();
+    let end = Timestamp::from_second(300).unwrap();
+    let now = Timestamp::from_second(200).unwrap();
     let task_id = tracker_domain::TaskId::generate();
     let router = axum::Router::new()
         .route(
@@ -335,7 +338,7 @@ async fn report_metadata_failure_keeps_the_existing_semantic_cli_error() {
     let range = crate::reports::Range {
         start,
         end,
-        timezone: chrono_tz::UTC,
+        timezone: TimeZone::UTC,
     };
     let error = crate::reports::execute(&mut backend, range, now)
         .await
