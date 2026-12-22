@@ -341,14 +341,6 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         Ok(item)
     }
 
-    /// Refreshes task metadata and activity without reading active tracking.
-    pub fn refresh_task_catalog(&mut self) -> Result<(), ApplicationError> {
-        let mut tasks = self.repository.load_task_catalog()?;
-        tasks.sort_by_key(|item| item.task.id());
-        self.tasks = tasks;
-        Ok(())
-    }
-
     /// Refreshes active tracking without reading task metadata.
     pub fn refresh_tracking_resource(&mut self) -> Result<(), ApplicationError> {
         self.tracker = Self::tracker_from_active_worklog(self.repository.active_worklog()?)?;

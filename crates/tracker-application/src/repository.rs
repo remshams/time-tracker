@@ -179,9 +179,6 @@ pub trait TrackerRepository {
     /// Reads one task and its latest-work aggregate without loading the catalog.
     fn load_task_item(&self, id: TaskId) -> Result<Option<TaskListItem>, RepositoryError>;
 
-    /// Reads only task metadata and per-task latest-work aggregates.
-    fn load_task_catalog(&self) -> Result<Vec<TaskListItem>, RepositoryError>;
-
     /// Stores a new task. A task in a missing or archived project fails
     /// with `ProjectNotFound` or `ProjectArchived` and stores nothing.
     fn create_task(&self, task: Task) -> Result<(), RepositoryError>;
