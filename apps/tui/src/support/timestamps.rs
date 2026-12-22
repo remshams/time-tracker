@@ -163,25 +163,12 @@ pub(crate) fn correction_timestamp(at: Timestamp, timezone: &TimeZone) -> String
 /// A year that only chrono could hold, such as `+10000`, keeps its earlier
 /// answer: the timestamp is outside the editable range.
 fn parse_local_minute(text: &str) -> Result<DateTime, &'static str> {
-    let (date, time) = text.split_once(' ').ok_or(LOCAL_MINUTE_FORMAT)?;
-    let (hour, minute) = time.split_once(':').ok_or(LOCAL_MINUTE_FORMAT)?;
-    let mut fields = date.rsplitn(3, '-');
-    let (Some(day), Some(month), Some(year)) = (fields.next(), fields.next(), fields.next()) else {
-        return Err(LOCAL_MINUTE_FORMAT);
-    };
-    let [month, day, hour, minute] =
-        [month, day, hour, minute].map(|field| two_digits(field).ok_or(LOCAL_MINUTE_FORMAT));
-    let (month, day, hour, minute) = (month?, day?, hour?, minute?);
+    let (year, [month, day, hour, minute]) =
+        local_minute_fields(text).ok_or(LOCAL_MINUTE_FORMAT)?;
     let year = chrono_year(year).ok_or(LOCAL_MINUTE_FORMAT)?;
     // Check the month and day in a year with the same leap rule, so that an
     // impossible date reads as a format error even outside the range.
-    let leap_rule_year = match () {
-        () if year % 400 == 0 => 2000,
-        () if year % 100 == 0 => 1900,
-        () if year % 4 == 0 => 2004,
-        () => 2001,
-    };
-    Date::new(leap_rule_year, month, day).map_err(|_| LOCAL_MINUTE_FORMAT)?;
+    Date::new(same_leap_rule_year(year), month, day).map_err(|_| LOCAL_MINUTE_FORMAT)?;
     if hour > 23 || minute > 59 {
         return Err(LOCAL_MINUTE_FORMAT);
     }
@@ -189,6 +176,30 @@ fn parse_local_minute(text: &str) -> Result<DateTime, &'static str> {
     Date::new(year, month, day)
         .map(|date| date.at(hour, minute, 0, 0))
         .map_err(|_| OUTSIDE_EDITABLE_RANGE)
+}
+
+/// The year text and the two-digit month, day, hour and minute of
+/// `YEAR-MM-DD HH:MM`.
+fn local_minute_fields(text: &str) -> Option<(&str, [i8; 4])> {
+    let (date, time) = text.split_once(' ')?;
+    let (hour, minute) = time.split_once(':')?;
+    let mut fields = date.rsplitn(3, '-');
+    let (day, month, year) = (fields.next()?, fields.next()?, fields.next()?);
+    let [month, day, hour, minute] = [month, day, hour, minute].map(two_digits);
+    Some((year, [month?, day?, hour?, minute?]))
+}
+
+/// A year from 1900 to 2004 with the same leap year rule as `year`.
+fn same_leap_rule_year(year: i64) -> i16 {
+    if year % 400 == 0 {
+        2000
+    } else if year % 100 == 0 {
+        1900
+    } else if year % 4 == 0 {
+        2004
+    } else {
+        2001
+    }
 }
 
 /// A year in chrono's `%Y` form: four digits from 0 to 9999, otherwise a
