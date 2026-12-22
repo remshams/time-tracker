@@ -6,7 +6,7 @@ use tempfile::TempDir;
 use tower::ServiceExt;
 use tracker_domain::{Task, TaskId, TaskName};
 use tracker_protocol::{
-    InactiveTaskPreviewDto, MutationDto, MutationResultDto, TaskChangeRequest, TasksDto,
+    InactiveTaskPreviewDto, MutationDto, MutationResultDto, TaskChangeRequest, TaskListStateDto,
     TrackingDto, WriteGuard,
 };
 use tracker_storage::SqliteRepository;
@@ -82,10 +82,10 @@ fn merge(mut body: Value, guard: Value) -> Value {
     body
 }
 
-async fn state(router: &axum::Router) -> (TasksDto, TrackingDto) {
+async fn state(router: &axum::Router) -> (TaskListStateDto, TrackingDto) {
     let (status, body) = call(router, Method::GET, "/v1/tasks", None).await;
     assert_eq!(status, StatusCode::OK);
-    let tasks: TasksDto = serde_json::from_value(body).unwrap();
+    let tasks: TaskListStateDto = serde_json::from_value(body).unwrap();
     let (status, body) = call(router, Method::GET, "/v1/tracking", None).await;
     assert_eq!(status, StatusCode::OK);
     let tracking: TrackingDto = serde_json::from_value(body).unwrap();
@@ -280,7 +280,7 @@ async fn health_create_retry_and_create_after_another_write() {
     let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
     let (status, health) = call(&router, Method::GET, "/v1/health", None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(health, json!({"status":"ok","protocol_version":6}));
+    assert_eq!(health, json!({"status":"ok","protocol_version":7}));
     let before = state(&router).await;
     assert!(before.0.tasks.is_empty());
     let task_id = Uuid::now_v7().to_string();
@@ -1054,7 +1054,7 @@ async fn resource_reads_return_only_requested_data_and_include_task_activity() {
 
     let (status, tasks) = call(&router, Method::GET, "/v1/tasks", None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_keys(&tasks, &["tasks"]);
+    assert_keys(&tasks, &["tasks", "active_worklog"]);
     assert_eq!(tasks["tasks"].as_array().unwrap().len(), 2);
     assert_eq!(tasks["tasks"][0]["id"], archived_task.id().to_string());
     assert_eq!(tasks["tasks"][1]["latest_work_start"], wire(at(100)));
@@ -1421,7 +1421,7 @@ async fn history_continuations_keep_collection_scope_and_reject_invalidated_curs
 async fn aggregate_routes_load_empty_idle_state_and_validate_interval_parameters() {
     let directory = TempDir::new().unwrap();
     let router = tracker_server::router_for_database(&directory.path().join("empty.db")).unwrap();
-    let (status, body) = call(&router, Method::GET, "/v1/state/task-list", None).await;
+    let (status, body) = call(&router, Method::GET, "/v1/tasks", None).await;
     assert_eq!(status, StatusCode::OK);
     let state: tracker_protocol::TaskListStateDto = serde_json::from_value(body.clone()).unwrap();
     assert!(state.tasks.is_empty());
@@ -1469,7 +1469,7 @@ async fn aggregate_routes_refresh_both_resources_after_database_changes() {
     let worklog = Worklog::begin(WorklogId::generate(), task.id(), at(2));
     outside.insert_worklog(&worklog).unwrap();
     for uri in [
-        "/v1/state/task-list",
+        "/v1/tasks",
         "/v1/state/daily-overview?start=1970-01-01T00:00:00Z&end=1970-01-01T00:00:10Z&now=1970-01-01T00:00:05Z",
     ] {
         let (status, body) = call(&router, Method::GET, uri, None).await;
@@ -1564,7 +1564,7 @@ async fn write_after_unrelated_write(
     router: &axum::Router,
     method: Method,
     uri: &str,
-    body: impl FnOnce(&(TasksDto, TrackingDto)) -> Value,
+    body: impl FnOnce(&(TaskListStateDto, TrackingDto)) -> Value,
 ) -> MutationDto {
     let read = state(router).await;
     let request = body(&read);
@@ -1578,7 +1578,7 @@ async fn write_after_unrelated_write(
     write(router, method, uri, request).await
 }
 
-fn task_name_in(read: &(TasksDto, TrackingDto), id: &str) -> String {
+fn task_name_in(read: &(TaskListStateDto, TrackingDto), id: &str) -> String {
     read.0
         .tasks
         .iter()
@@ -1588,7 +1588,7 @@ fn task_name_in(read: &(TasksDto, TrackingDto), id: &str) -> String {
         .clone()
 }
 
-fn active_worklog_in(read: &(TasksDto, TrackingDto)) -> Option<String> {
+fn active_worklog_in(read: &(TaskListStateDto, TrackingDto)) -> Option<String> {
     read.1
         .active_worklog
         .as_ref()

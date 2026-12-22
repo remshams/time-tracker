@@ -5,36 +5,16 @@ use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path as RoutePath, Query, State};
 use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
-use tracker_application::{ApplicationError, TaskOrdering, TrackerApplication};
+use tracker_application::{ApplicationError, TrackerApplication};
 use tracker_domain::{InactivityPeriod, Task, TaskId};
 use tracker_protocol::{
     ArchiveInactiveTasksRequest, CreateTaskRequest, InactiveTaskPreviewDto, MutationDto,
-    MutationResultDto, TaskChangeRequest, TaskDto, TaskResourceDto, TasksDto,
+    MutationResultDto, TaskChangeRequest, TaskDto, TaskResourceDto,
 };
 use tracker_storage::SqliteRepository;
 
 use crate::core::{Core, Shared, lock};
 use crate::error::{ApiError, ApiResult, fingerprint, payload, query_payload, task_id, task_name};
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct TasksQuery {}
-
-pub(super) async fn tasks(
-    State(shared): State<Shared>,
-    input: Result<Query<TasksQuery>, QueryRejection>,
-) -> ApiResult<TasksDto> {
-    query_payload(input)?;
-    let mut core = lock(&shared)?;
-    core.app.refresh_task_catalog()?;
-    let tasks = core
-        .app
-        .tasks(TaskOrdering::RecentlyCreated)
-        .iter()
-        .map(TaskDto::from)
-        .collect();
-    Ok(Json(TasksDto { tasks }))
-}
 
 pub(super) fn task_resource(core: &mut Core, id: TaskId) -> Result<TaskDto, ApiError> {
     core.app
