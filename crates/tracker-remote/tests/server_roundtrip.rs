@@ -36,6 +36,63 @@ async fn report_range_validation_uses_microseconds_before_connecting() {
     assert!(client.tracking_observation().is_none());
 }
 
+/// Old servers read the timestamps in query strings, so the client keeps
+/// their text: RFC 3339 with `+00:00` and the fraction in groups of three digits.
+#[tokio::test]
+async fn query_timestamps_keep_their_wire_text() {
+    use axum::extract::RawQuery;
+    use std::sync::{Arc, Mutex};
+
+    let queries = Arc::new(Mutex::new(Vec::<String>::new()));
+    let capture = |queries: Arc<Mutex<Vec<String>>>| {
+        get(move |RawQuery(query): RawQuery| async move {
+            queries.lock().unwrap().push(query.unwrap_or_default());
+            axum::http::StatusCode::SERVICE_UNAVAILABLE
+        })
+    };
+    let server = StubServer::from_router(
+        healthy_router()
+            .route("/v1/reports/task-totals", capture(queries.clone()))
+            .route("/v1/tasks/inactive-preview", capture(queries.clone()))
+            .route("/v1/state/worklog-range", capture(queries.clone())),
+    );
+    let at = |seconds, nanos| DateTime::from_timestamp(seconds, nanos).unwrap();
+
+    let mut client = RemoteApplication::connect(&server.endpoint())
+        .await
+        .unwrap();
+    let _ = client
+        .task_totals(at(100, 100_000_000), at(200, 0), at(300, 123_456_000))
+        .await;
+    let mut client = RemoteApplication::connect(&server.endpoint())
+        .await
+        .unwrap();
+    let _ = client
+        .preview_inactive_tasks_with_period(
+            at(1_700_000_000, 120_000),
+            tracker_domain::InactivityPeriod::new(7).unwrap(),
+        )
+        .await;
+    let mut client = RemoteApplication::connect(&server.endpoint())
+        .await
+        .unwrap();
+    let _ = client
+        .worklogs_in_range(at(-62_198_755_200, 0), at(-1, 999_999_000))
+        .await;
+
+    assert_eq!(
+        *queries.lock().unwrap(),
+        [
+            "start=1970-01-01T00%3A01%3A40.100%2B00%3A00\
+             &end=1970-01-01T00%3A03%3A20%2B00%3A00\
+             &now=1970-01-01T00%3A05%3A00.123456%2B00%3A00",
+            "as_of=2023-11-14T22%3A13%3A20.000120%2B00%3A00&inactive_days=7",
+            "from=-0001-01-01T00%3A00%3A00%2B00%3A00\
+             &to=1969-12-31T23%3A59%3A59.999999%2B00%3A00",
+        ]
+    );
+}
+
 /// Invalid canonical input preserves network probes and existing availability state.
 #[tokio::test]
 async fn invalid_report_refreshes_do_not_contact_the_server_or_start_an_outage_cooldown() {
