@@ -2975,6 +2975,7 @@ dependencies = [
  "tracker-domain",
  "tracker-protocol",
  "tracker-server",
+ "tracker-storage",
  "uuid",
 ]
 

@@ -3,21 +3,22 @@
 use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
-use tracker_application::TaskWorklog;
+use tracker_application::{TaskWorklog, WorklogRangeRead};
 use tracker_domain::{Task, TaskId, WorklogId};
 use tracker_protocol::WorklogRangeDto;
 
-use super::decoding::{app_decode_task, app_decode_worklog};
+use super::decoding::{app_decode_task, app_decode_worklog, decode_projects};
 use super::{ApplicationError, protocol_failure};
 
 /// Decodes the worklogs of a range and requires them to answer the request:
 /// the echoed bounds match, each task and each worklog appears once, and
-/// every worklog has its task and overlaps the range.
+/// every worklog has its task and overlaps the range, and every task's
+/// project is among the projects.
 pub(super) fn decode_worklog_range(
     dto: WorklogRangeDto,
     from: Timestamp,
     to: Timestamp,
-) -> Result<Vec<TaskWorklog>, ApplicationError> {
+) -> Result<WorklogRangeRead, ApplicationError> {
     if dto.from != from || dto.to != to {
         return Err(protocol_failure("worklog range is for other bounds"));
     }
@@ -28,8 +29,11 @@ pub(super) fn decode_worklog_range(
             return Err(protocol_failure("duplicate task in worklog range"));
         }
     }
+    let projects = decode_projects(dto.projects, tasks.values())
+        .map_err(|error| protocol_failure(&error.to_string()))?;
     let mut worklog_ids: HashSet<WorklogId> = HashSet::new();
-    dto.worklogs
+    let worklogs = dto
+        .worklogs
         .into_iter()
         .map(|worklog| {
             let worklog = app_decode_worklog(worklog)?;
@@ -47,7 +51,8 @@ pub(super) fn decode_worklog_range(
                 worklog,
             })
         })
-        .collect()
+        .collect::<Result<_, _>>()?;
+    Ok(WorklogRangeRead { worklogs, projects })
 }
 
 #[cfg(test)]
@@ -79,6 +84,7 @@ mod tests {
                 .iter()
                 .map(|worklog| WorklogDto::from(*worklog))
                 .collect(),
+            projects: Vec::new(),
         }
     }
 
@@ -97,7 +103,8 @@ mod tests {
         let edges = [worklog(&review, 50, Some(101)), worklog(&review, 199, None)];
         let decoded =
             decode_worklog_range(range(&[&review], &[&edges[0], &edges[1]]), at(100), at(200))
-                .unwrap();
+                .unwrap()
+                .worklogs;
         assert_eq!(
             decoded,
             edges
