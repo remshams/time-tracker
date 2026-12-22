@@ -315,7 +315,7 @@ The suite covers task creation, selection, tracking, history, rename, archive, c
 
 Use `--smoke` for launch checks or `--group core`, `editing`, `server`, or `mac` for a focused run. CI requires the smoke tests. The [nightly workflow](../../.github/workflows/native-ui.yml) runs all four groups, each serially on its own desktop, and `gh workflow run native-ui.yml --ref <branch>` runs them for a branch. CI retains logs and result bundles in the `native-macos-diagnostics` artifact and the nightly workflow in `native-ui-diagnostics-<group>`, including after failure. Open the result bundle in Xcode to inspect screenshots and accessibility diagnostics.
 
-The runner forwards absolute CLI, server, proxy, and Python paths using `TEST_RUNNER_` environment variables. UI automation may request permission on your first local run. Allow Xcode to control the desktop when macOS asks. All projects on a Mac share its screen, so the runner holds the lock in `~/Library/Caches/agent-screen/screen.lock` while the tests run, and waits up to ten minutes for another project to release it. Native tests require an active desktop session; real lock, sleep, multiple-display, and keyboard-layout acceptance checks require a dedicated Mac.
+The runner forwards absolute CLI, server, proxy, and Python paths using `TEST_RUNNER_` environment variables. UI automation may request permission on your first local run. Allow Xcode to control the desktop when macOS asks. All projects on a Mac share its screen, so the runner holds the lock in `~/Library/Caches/agent-screen/screen.lock` while the tests run, and waits up to ten minutes for another project to release it. If the screen is still taken then, no test ran and the script exits with 75. Native tests require an active desktop session; real lock, sleep, multiple-display, and keyboard-layout acceptance checks require a dedicated Mac.
 
 On a Mac with Xcode selected, run the SwiftUI scene layout checks from the repository root:
 
@@ -374,7 +374,7 @@ Results and logs go to `.build/swift-mutations`, including individual test logs 
 python3 scripts/swift-mutations.py --files Sources/TrackerClient/Features/Connection/ConnectionStore.swift
 ```
 
-Focused runs label their scope and satisfy the handoff requirement under the scope rules in `AGENTS.md`. Include production files exercised by changed tests and run the full package when the affected files cannot be identified. Documentation-only changes skip mutation checks. Pull requests run focused Swift mutations; full Swift mutation runs remain manual.
+Focused runs label their scope and satisfy the handoff requirement under the scope rules in `AGENTS.md`. Include production files exercised by changed tests and run the full package when the affected files cannot be identified. Documentation-only changes skip mutation checks. Pull requests run focused Swift mutations; the full Swift mutation run happens every night on `main`.
 
 Every pull request runs the required `swift-mutations` job, named `Focused Swift mutation tests`. It always runs `python3 scripts/swift-muter-regressions.py`, even when the diff contains only CI tooling changes. The scope selector examines the full merge-base-to-head diff:
 
@@ -386,7 +386,7 @@ For selected production files, Muter checks each complete file with the package 
 
 Documentation, native UI, Rust, and CI-tooling-only changes yield an explicit empty production scope. Regression checks still run. Broad dependency changes, shared test-support changes, deleted production files, and changed tests without a mapping return `review-required` and keep the gate red until the selector or mapping defines a bounded scope. The job does not expand an uncertain scope to the full package.
 
-The `swift-pr-mutations` artifact contains the scope JSON and `.build/swift-mutations` results. Full Swift package runs remain manual through the Mutation tests workflow, which also runs the required regression checks.
+The `swift-pr-mutations` artifact contains the scope JSON and `.build/swift-mutations` results. The Mutation tests workflow runs the full Swift package every night, and by hand for a branch.
 
 A focused run passes with zero mutants when the selected files contain nothing Muter can mutate. A full run without mutants fails.
 
