@@ -1,4 +1,7 @@
-use chrono::{DateTime, FixedOffset, NaiveDateTime, Offset, TimeDelta, TimeZone, Utc};
+use jiff::civil::{Date, DateTime};
+use jiff::tz::{AmbiguousOffset, TimeZone};
+use jiff::{SignedDuration, Timestamp};
+use tracker_domain::calendar::Year;
 
 /// One bounded timestamp input with a character-indexed cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -6,7 +9,7 @@ pub struct TimestampInput {
     text: String,
     initial_text: String,
     cursor: usize,
-    adjusted_instant: Option<DateTime<Utc>>,
+    adjusted_instant: Option<Timestamp>,
 }
 
 impl TimestampInput {
@@ -69,7 +72,7 @@ impl TimestampInput {
         self.cursor = self.cursor.saturating_add(1).min(self.text.chars().count());
     }
 
-    pub(crate) fn replace_with_adjustment(&mut self, text: String, instant: DateTime<Utc>) {
+    pub(crate) fn replace_with_adjustment(&mut self, text: String, instant: Timestamp) {
         self.cursor = text.chars().count();
         self.text = text;
         self.adjusted_instant = Some(instant);
@@ -91,17 +94,14 @@ pub(crate) fn is_timestamp_character(character: char) -> bool {
 }
 
 /// Formats an instant in `timezone` as a local minute timestamp.
-pub(crate) fn local_time<Tz>(at: DateTime<Utc>, timezone: &Tz) -> String
-where
-    Tz: TimeZone,
-{
-    correction_timestamp(at, timezone).unwrap_or_else(|| "outside local range".to_owned())
+pub(crate) fn local_time(at: Timestamp, timezone: &TimeZone) -> String {
+    correction_timestamp(at, timezone)
 }
 
-pub(crate) const CORRECTION_FORMAT: &str = "%Y-%m-%d %H:%M";
 pub(crate) const OUTSIDE_EDITABLE_RANGE: &str = "Timestamp is outside editable range";
+const LOCAL_MINUTE_FORMAT: &str = "Use YYYY-MM-DD HH:MM";
 
-pub(crate) fn startup_timezone() -> (chrono_tz::Tz, Option<&'static str>) {
+pub(crate) fn startup_timezone() -> (TimeZone, Option<&'static str>) {
     let environment = std::env::var("TZ").ok();
     let system = iana_time_zone::get_timezone().ok();
     resolve_timezone(environment.as_deref(), system.as_deref())
@@ -110,19 +110,19 @@ pub(crate) fn startup_timezone() -> (chrono_tz::Tz, Option<&'static str>) {
 pub(crate) fn resolve_timezone(
     environment: Option<&str>,
     system: Option<&str>,
-) -> (chrono_tz::Tz, Option<&'static str>) {
+) -> (TimeZone, Option<&'static str>) {
     let from_environment = environment.and_then(parse_timezone_name);
     let from_system = system.and_then(parse_timezone_name);
     match from_environment.or(from_system) {
         Some(timezone) => (timezone, None),
         None => (
-            chrono_tz::UTC,
+            TimeZone::UTC,
             Some("Could not detect an IANA timezone; using UTC for this session."),
         ),
     }
 }
 
-pub(crate) fn parse_timezone_name(value: &str) -> Option<chrono_tz::Tz> {
+pub(crate) fn parse_timezone_name(value: &str) -> Option<TimeZone> {
     let value = value.strip_prefix(':').unwrap_or(value);
     let value = [
         "/usr/share/zoneinfo/",
@@ -140,72 +140,113 @@ pub(crate) fn parse_timezone_name(value: &str) -> Option<chrono_tz::Tz> {
         .strip_prefix("posix/")
         .or_else(|| value.strip_prefix("right/"))
         .unwrap_or(value);
-    value.parse().ok()
+    tracker_domain::calendar::time_zone(value)
 }
 
-fn local_naive<Tz>(at: DateTime<Utc>, timezone: &Tz) -> Option<NaiveDateTime>
-where
-    Tz: TimeZone,
-{
-    let offset = timezone.offset_from_utc_datetime(&at.naive_utc()).fix();
-    at.naive_utc().checked_add_offset(offset)
+/// The local minute of `at` in `timezone`, such as `2026-03-29 03:00`. A
+/// year before 0 has a sign, such as `-0001-01-02 03:04`.
+pub(crate) fn correction_timestamp(at: Timestamp, timezone: &TimeZone) -> String {
+    let local = timezone.to_datetime(at);
+    format!(
+        "{}-{:02}-{:02} {:02}:{:02}",
+        Year(local.year()),
+        local.month(),
+        local.day(),
+        local.hour(),
+        local.minute()
+    )
 }
 
-pub(crate) fn correction_timestamp<Tz>(at: DateTime<Utc>, timezone: &Tz) -> Option<String>
-where
-    Tz: TimeZone,
-{
-    local_naive(at, timezone).map(|local| local.format(CORRECTION_FORMAT).to_string())
-}
-
-pub(crate) fn parse_correction_timestamp<Tz>(
-    text: &str,
-    timezone: &Tz,
-    original: Option<DateTime<Utc>>,
-) -> Result<DateTime<Utc>, &'static str>
-where
-    Tz: TimeZone,
-{
-    let local = NaiveDateTime::parse_from_str(text, CORRECTION_FORMAT)
-        .map_err(|_| "Use YYYY-MM-DD HH:MM")?;
-    if local.format(CORRECTION_FORMAT).to_string() != text {
-        return Err("Use YYYY-MM-DD HH:MM");
+/// The local minute that `text` names, written exactly as
+/// [`correction_timestamp`] writes it.
+///
+/// A year that only chrono could hold, such as `+10000`, keeps its earlier
+/// answer: the timestamp is outside the editable range.
+fn parse_local_minute(text: &str) -> Result<DateTime, &'static str> {
+    let (date, time) = text.split_once(' ').ok_or(LOCAL_MINUTE_FORMAT)?;
+    let (hour, minute) = time.split_once(':').ok_or(LOCAL_MINUTE_FORMAT)?;
+    let mut fields = date.rsplitn(3, '-');
+    let (Some(day), Some(month), Some(year)) = (fields.next(), fields.next(), fields.next()) else {
+        return Err(LOCAL_MINUTE_FORMAT);
+    };
+    let [month, day, hour, minute] =
+        [month, day, hour, minute].map(|field| two_digits(field).ok_or(LOCAL_MINUTE_FORMAT));
+    let (month, day, hour, minute) = (month?, day?, hour?, minute?);
+    let year = chrono_year(year).ok_or(LOCAL_MINUTE_FORMAT)?;
+    // Check the month and day in a year with the same leap rule, so that an
+    // impossible date reads as a format error even outside the range.
+    let leap_rule_year = match () {
+        () if year % 400 == 0 => 2000,
+        () if year % 100 == 0 => 1900,
+        () if year % 4 == 0 => 2004,
+        () => 2001,
+    };
+    Date::new(leap_rule_year, month, day).map_err(|_| LOCAL_MINUTE_FORMAT)?;
+    if hour > 23 || minute > 59 {
+        return Err(LOCAL_MINUTE_FORMAT);
     }
-    match timezone.offset_from_local_datetime(&local) {
-        chrono::LocalResult::Single(offset) => local_to_utc(local, offset.fix()),
-        chrono::LocalResult::Ambiguous(first, second) => {
-            let wanted =
-                original.map(|at| timezone.offset_from_utc_datetime(&at.naive_utc()).fix());
-            let first = first.fix();
-            let second = second.fix();
-            match (
-                wanted.is_some_and(|offset| offset == first),
-                wanted.is_some_and(|offset| offset == second),
-            ) {
-                (true, false) => local_to_utc(local, first),
-                (false, true) => local_to_utc(local, second),
-                _ => Err("Ambiguous local time"),
+    let year = i16::try_from(year).map_err(|_| OUTSIDE_EDITABLE_RANGE)?;
+    Date::new(year, month, day)
+        .map(|date| date.at(hour, minute, 0, 0))
+        .map_err(|_| OUTSIDE_EDITABLE_RANGE)
+}
+
+/// A year in chrono's `%Y` form: four digits from 0 to 9999, otherwise a
+/// sign and at least four digits.
+fn chrono_year(text: &str) -> Option<i64> {
+    let (negative, digits) = match text.as_bytes().first()? {
+        b'+' => (false, &text[1..]),
+        b'-' => (true, &text[1..]),
+        _ => (false, text),
+    };
+    if digits.len() < 4 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let magnitude: i64 = digits.parse().ok()?;
+    let year = if negative { -magnitude } else { magnitude };
+    let canonical = if (0..=9999).contains(&year) {
+        format!("{year:04}")
+    } else {
+        format!("{year:+05}")
+    };
+    (canonical == text).then_some(year)
+}
+
+/// Two ASCII digits.
+fn two_digits(text: &str) -> Option<i8> {
+    (text.len() == 2 && text.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| text.parse().ok())
+        .flatten()
+}
+
+pub(crate) fn parse_correction_timestamp(
+    text: &str,
+    timezone: &TimeZone,
+    original: Option<Timestamp>,
+) -> Result<Timestamp, &'static str> {
+    let local = parse_local_minute(text)?;
+    let offset = match timezone.to_ambiguous_timestamp(local).offset() {
+        AmbiguousOffset::Unambiguous { offset } => offset,
+        AmbiguousOffset::Fold { before, after } => {
+            let wanted = original.map(|at| timezone.to_offset(at));
+            match (wanted == Some(before), wanted == Some(after)) {
+                (true, false) => before,
+                (false, true) => after,
+                _ => return Err("Ambiguous local time"),
             }
         }
-        chrono::LocalResult::None => Err("Local time does not exist"),
-    }
+        AmbiguousOffset::Gap { .. } => return Err("Local time does not exist"),
+    };
+    offset
+        .to_timestamp(local)
+        .map_err(|_| OUTSIDE_EDITABLE_RANGE)
 }
 
-fn local_to_utc(local: NaiveDateTime, offset: FixedOffset) -> Result<DateTime<Utc>, &'static str> {
-    local
-        .checked_sub_offset(offset)
-        .map(|utc| DateTime::from_naive_utc_and_offset(utc, Utc))
-        .ok_or(OUTSIDE_EDITABLE_RANGE)
-}
-
-pub(crate) fn resolve_correction_timestamp<Tz>(
+pub(crate) fn resolve_correction_timestamp(
     input: &TimestampInput,
-    timezone: &Tz,
-    original: DateTime<Utc>,
-) -> Result<DateTime<Utc>, &'static str>
-where
-    Tz: TimeZone,
-{
+    timezone: &TimeZone,
+    original: Timestamp,
+) -> Result<Timestamp, &'static str> {
     if let Some(instant) = input.adjusted_instant {
         Ok(instant)
     } else if input.is_unchanged() {
@@ -215,23 +256,20 @@ where
     }
 }
 
-pub(crate) fn adjusted_correction_timestamp<Tz>(
+pub(crate) fn adjusted_correction_timestamp(
     input: &TimestampInput,
-    delta: TimeDelta,
-    timezone: &Tz,
-    original: DateTime<Utc>,
-) -> Result<(String, DateTime<Utc>), &'static str>
-where
-    Tz: TimeZone,
-{
+    delta: SignedDuration,
+    timezone: &TimeZone,
+    original: Timestamp,
+) -> Result<(String, Timestamp), &'static str> {
     let timestamp = match input.adjusted_instant {
         Some(instant) => instant,
         None => parse_correction_timestamp(input.text(), timezone, Some(original))?,
     };
     let adjusted = timestamp
-        .checked_add_signed(delta)
-        .ok_or("Timestamp is out of range")?;
-    let text = correction_timestamp(adjusted, timezone).ok_or(OUTSIDE_EDITABLE_RANGE)?;
+        .checked_add(delta)
+        .map_err(|_| "Timestamp is out of range")?;
+    let text = correction_timestamp(adjusted, timezone);
     if parse_correction_timestamp(&text, timezone, Some(adjusted)) != Ok(adjusted) {
         return Err("Adjustment cannot be represented as a local minute");
     }
@@ -242,108 +280,58 @@ where
 mod rendering_tests {
     use super::*;
     use crate::test_support::at;
-    use chrono::{DateTime, FixedOffset, MappedLocalTime, NaiveDate, TimeZone, Utc};
+    use jiff::tz::Offset;
 
-    #[test]
-    fn local_times_render_as_local_minutes() {
-        let plus_two = FixedOffset::east_opt(2 * 3600).unwrap();
-        assert_eq!(local_time(at(0), &plus_two), "1970-01-01 02:00");
-        assert_eq!(
-            local_time(at(0), &FixedOffset::west_opt(5 * 3600 + 1800).unwrap()),
-            "1969-12-31 18:30"
-        );
-        assert_eq!(
-            local_time(at(0), &FixedOffset::east_opt(0).unwrap()),
-            "1970-01-01 00:00"
-        );
+    fn fixed(seconds: i32) -> TimeZone {
+        TimeZone::fixed(Offset::from_seconds(seconds).unwrap())
     }
 
     #[test]
-    fn local_times_render_chrono_signed_expanded_years() {
+    fn local_times_render_as_local_minutes() {
+        assert_eq!(local_time(at(0), &fixed(2 * 3600)), "1970-01-01 02:00");
+        assert_eq!(
+            local_time(at(0), &fixed(-(5 * 3600 + 1800))),
+            "1969-12-31 18:30"
+        );
+        assert_eq!(local_time(at(0), &fixed(0)), "1970-01-01 00:00");
+    }
+
+    #[test]
+    fn local_times_render_signed_years_before_year_zero() {
         for (year, expected) in [
+            (-9999, "-9999-01-02 03:04"),
             (-1, "-0001-01-02 03:04"),
             (0, "0000-01-02 03:04"),
             (9999, "9999-01-02 03:04"),
-            (10000, "+10000-01-02 03:04"),
         ] {
-            let instant = Utc.with_ymd_and_hms(year, 1, 2, 3, 4, 0).single().unwrap();
-            assert_eq!(local_time(instant, &Utc), expected);
+            let instant = TimeZone::UTC
+                .to_timestamp(jiff::civil::date(year, 1, 2).at(3, 4, 0, 0))
+                .unwrap();
+            assert_eq!(local_time(instant, &TimeZone::UTC), expected);
             assert_eq!(
-                parse_correction_timestamp(expected, &Utc, None),
+                parse_correction_timestamp(expected, &TimeZone::UTC, None),
                 Ok(instant)
             );
         }
     }
 
     #[test]
-    fn local_times_outside_chrono_range_render_a_safe_marker() {
+    fn the_supported_limits_render_in_every_offset() {
+        assert_eq!(local_time(Timestamp::MIN, &fixed(-1)), "-9999-01-02 01:59");
+        assert_eq!(local_time(Timestamp::MAX, &fixed(1)), "9999-12-30 22:00");
         assert_eq!(
-            local_time(DateTime::<Utc>::MIN_UTC, &FixedOffset::west_opt(1).unwrap()),
-            "outside local range"
+            local_time(Timestamp::MAX, &TimeZone::get("Asia/Tokyo").unwrap()),
+            "9999-12-31 07:00"
         );
-        assert_eq!(
-            local_time(DateTime::<Utc>::MAX_UTC, &FixedOffset::east_opt(1).unwrap()),
-            "outside local range"
-        );
-    }
-
-    /// A zone that jumps from UTC+01:00 to UTC+02:00 at a fixed UTC instant.
-    #[derive(Clone, Copy, Debug)]
-    struct SwitchingZone {
-        switch: i64,
-    }
-
-    impl SwitchingZone {
-        fn pick(&self, utc_seconds: i64) -> FixedOffset {
-            if utc_seconds < self.switch {
-                FixedOffset::east_opt(3600).unwrap()
-            } else {
-                FixedOffset::east_opt(2 * 3600).unwrap()
-            }
-        }
-    }
-
-    impl TimeZone for SwitchingZone {
-        type Offset = FixedOffset;
-
-        fn from_offset(_offset: &FixedOffset) -> Self {
-            unimplemented!("the formatter never recovers the zone")
-        }
-
-        fn offset_from_local_date(&self, local: &NaiveDate) -> MappedLocalTime<FixedOffset> {
-            self.offset_from_local_datetime(
-                &local
-                    .and_hms_opt(0, 0, 0)
-                    .expect("midnight exists on every date"),
-            )
-        }
-
-        fn offset_from_local_datetime(
-            &self,
-            local: &NaiveDateTime,
-        ) -> MappedLocalTime<FixedOffset> {
-            MappedLocalTime::Single(self.pick(local.and_utc().timestamp()))
-        }
-
-        fn offset_from_utc_date(&self, utc: &NaiveDate) -> FixedOffset {
-            self.pick(
-                utc.and_hms_opt(0, 0, 0)
-                    .expect("midnight exists on every date")
-                    .and_utc()
-                    .timestamp(),
-            )
-        }
-
-        fn offset_from_utc_datetime(&self, utc: &NaiveDateTime) -> FixedOffset {
-            self.pick(utc.and_utc().timestamp())
-        }
     }
 
     #[test]
     fn local_times_use_the_offset_valid_at_each_instant() {
-        let zone = SwitchingZone { switch: 3600 };
-        assert_eq!(local_time(at(3599), &zone), "1970-01-01 01:59");
-        assert_eq!(local_time(at(3600), &zone), "1970-01-01 03:00");
+        // Berlin moves from UTC+01:00 to UTC+02:00 at 2026-03-29T01:00:00Z.
+        let berlin = TimeZone::get("Europe/Berlin").unwrap();
+        let switch = 1_774_746_000;
+        assert_eq!(local_time(at(switch - 1), &berlin), "2026-03-29 01:59");
+        assert_eq!(local_time(at(switch), &berlin), "2026-03-29 03:00");
     }
 }
 
@@ -351,24 +339,25 @@ mod rendering_tests {
 mod timezone_tests {
     use super::*;
 
+    fn zone(name: &str) -> TimeZone {
+        TimeZone::get(name).unwrap()
+    }
+
     #[test]
     fn timezone_resolution_accepts_common_tz_forms_and_reports_the_utc_fallback() {
         for (value, expected) in [
-            ("UTC", chrono_tz::UTC),
-            (":UTC", chrono_tz::UTC),
-            (
-                "/usr/share/zoneinfo/Europe/London",
-                chrono_tz::Europe::London,
-            ),
+            ("UTC", TimeZone::UTC),
+            (":UTC", TimeZone::UTC),
+            ("/usr/share/zoneinfo/Europe/London", zone("Europe/London")),
             (
                 "../usr/share/zoneinfo/posix/Europe/London",
-                chrono_tz::Europe::London,
+                zone("Europe/London"),
             ),
-            (":/etc/zoneinfo/Europe/London", chrono_tz::Europe::London),
-            ("../etc/zoneinfo/Europe/London", chrono_tz::Europe::London),
+            (":/etc/zoneinfo/Europe/London", zone("Europe/London")),
+            ("../etc/zoneinfo/Europe/London", zone("Europe/London")),
             (
                 "/usr/share/zoneinfo/right/Europe/London",
-                chrono_tz::Europe::London,
+                zone("Europe/London"),
             ),
         ] {
             assert_eq!(parse_timezone_name(value), Some(expected));
@@ -378,17 +367,17 @@ mod timezone_tests {
                 Some(":/etc/zoneinfo/America/Phoenix"),
                 Some("America/Denver")
             ),
-            (chrono_tz::America::Phoenix, None),
+            (zone("America/Phoenix"), None),
             "a valid environment override wins over the OS timezone"
         );
         assert_eq!(
             resolve_timezone(Some("not a timezone"), Some("Europe/Paris")),
-            (chrono_tz::Europe::Paris, None)
+            (zone("Europe/Paris"), None)
         );
         assert_eq!(
             resolve_timezone(Some("europe/london"), Some("utc")),
             (
-                chrono_tz::UTC,
+                TimeZone::UTC,
                 Some("Could not detect an IANA timezone; using UTC for this session.")
             ),
             "names match their letter case"
@@ -396,7 +385,7 @@ mod timezone_tests {
         assert_eq!(
             resolve_timezone(Some("not a timezone"), Some("also invalid")),
             (
-                chrono_tz::UTC,
+                TimeZone::UTC,
                 Some("Could not detect an IANA timezone; using UTC for this session.")
             )
         );
@@ -407,123 +396,19 @@ mod timezone_tests {
 mod correction_tests {
     use super::*;
     use crate::test_support::at;
-    use chrono::{MappedLocalTime, NaiveDate};
+    use jiff::tz::Offset;
 
-    #[derive(Clone, Copy, Debug)]
-    struct CorrectionTestZone;
-
-    impl CorrectionTestZone {
-        fn offset(seconds: i64) -> FixedOffset {
-            let offset = if seconds < 3_600 {
-                3_600
-            } else if seconds < 18_000 {
-                7_200
-            } else if seconds < 100_000 {
-                3_600
-            } else {
-                10_800
-            };
-            FixedOffset::east_opt(offset).unwrap()
-        }
+    fn fixed(seconds: i32) -> TimeZone {
+        TimeZone::fixed(Offset::from_seconds(seconds).unwrap())
     }
 
-    fn early_local_offset(seconds: i64) -> MappedLocalTime<FixedOffset> {
-        if seconds < 7_200 {
-            MappedLocalTime::Single(FixedOffset::east_opt(3_600).unwrap())
-        } else if seconds < 10_800 {
-            MappedLocalTime::None
-        } else {
-            MappedLocalTime::Single(FixedOffset::east_opt(7_200).unwrap())
-        }
+    fn berlin() -> TimeZone {
+        TimeZone::get("Europe/Berlin").unwrap()
     }
 
-    fn late_local_offset(seconds: i64) -> MappedLocalTime<FixedOffset> {
-        if seconds < 25_200 {
-            MappedLocalTime::Ambiguous(
-                FixedOffset::east_opt(7_200).unwrap(),
-                FixedOffset::east_opt(3_600).unwrap(),
-            )
-        } else if seconds < 103_600 {
-            MappedLocalTime::Single(FixedOffset::east_opt(3_600).unwrap())
-        } else if seconds < 110_800 {
-            MappedLocalTime::None
-        } else {
-            MappedLocalTime::Single(FixedOffset::east_opt(10_800).unwrap())
-        }
-    }
-
-    impl TimeZone for CorrectionTestZone {
-        type Offset = FixedOffset;
-
-        fn from_offset(_offset: &Self::Offset) -> Self {
-            Self
-        }
-
-        fn offset_from_local_date(&self, local: &NaiveDate) -> MappedLocalTime<Self::Offset> {
-            self.offset_from_local_datetime(&local.and_hms_opt(0, 0, 0).unwrap())
-        }
-
-        fn offset_from_local_datetime(
-            &self,
-            local: &NaiveDateTime,
-        ) -> MappedLocalTime<Self::Offset> {
-            let seconds = local.and_utc().timestamp();
-            if seconds < 21_600 {
-                early_local_offset(seconds)
-            } else {
-                late_local_offset(seconds)
-            }
-        }
-
-        fn offset_from_utc_date(&self, utc: &NaiveDate) -> Self::Offset {
-            Self::offset(utc.and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp())
-        }
-
-        fn offset_from_utc_datetime(&self, utc: &NaiveDateTime) -> Self::Offset {
-            Self::offset(utc.and_utc().timestamp())
-        }
-    }
-
-    #[derive(Clone, Copy, Debug)]
-    struct SubminuteTransitionZone;
-
-    impl TimeZone for SubminuteTransitionZone {
-        type Offset = FixedOffset;
-
-        fn from_offset(_offset: &Self::Offset) -> Self {
-            Self
-        }
-
-        fn offset_from_local_date(&self, local: &NaiveDate) -> MappedLocalTime<Self::Offset> {
-            self.offset_from_local_datetime(&local.and_hms_opt(0, 0, 0).unwrap())
-        }
-
-        fn offset_from_local_datetime(
-            &self,
-            local: &NaiveDateTime,
-        ) -> MappedLocalTime<Self::Offset> {
-            let seconds = local.and_utc().timestamp();
-            if seconds < 330 {
-                MappedLocalTime::Single(FixedOffset::east_opt(30).unwrap())
-            } else if seconds < 360 {
-                MappedLocalTime::None
-            } else {
-                MappedLocalTime::Single(FixedOffset::east_opt(60).unwrap())
-            }
-        }
-
-        fn offset_from_utc_date(&self, utc: &NaiveDate) -> Self::Offset {
-            self.offset_from_utc_datetime(&utc.and_hms_opt(0, 0, 0).unwrap())
-        }
-
-        fn offset_from_utc_datetime(&self, utc: &NaiveDateTime) -> Self::Offset {
-            if utc.and_utc().timestamp() < 300 {
-                FixedOffset::east_opt(30).unwrap()
-            } else {
-                FixedOffset::east_opt(60).unwrap()
-            }
-        }
-    }
+    /// Berlin's clocks go back from 03:00 CEST to 02:00 CET at this instant,
+    /// 2026-10-25T01:00:00Z, so local 02:00 to 02:59 happens twice.
+    const FALL_BACK: i64 = 1_792_890_000;
 
     #[test]
     fn timestamp_input_edits_and_moves_at_the_character_cursor() {
@@ -563,7 +448,7 @@ mod correction_tests {
 
     #[test]
     fn correction_parsing_requires_local_minute_format() {
-        let timezone = FixedOffset::east_opt(2 * 3600).unwrap();
+        let timezone = fixed(2 * 3600);
         assert_eq!(
             parse_correction_timestamp("1970-01-01 02:00", &timezone, None).unwrap(),
             at(0)
@@ -574,36 +459,91 @@ mod correction_tests {
             "1970-01-01 00:00:00",
             "+9999-01-01 00:00",
             "10000-01-01 00:00",
+            "-001-01-01 00:00",
+            "-00001-01-01 00:00",
+            "+010000-01-01 00:00",
+            "1970-1-01 00:00",
+            "1970-01-1 00:00",
+            "1970-01-01 0:00",
+            "1970-01-01 00:0",
+            "1970-01-01  00:00",
+            " 1970-01-01 00:00",
+            "1970-01-01 00:00 ",
+            "1970-01-01T00:00",
+            "1970-02-29 00:00",
+            "+10000-02-30 00:00",
+            "1970-13-01 00:00",
+            "1970-01-01 24:00",
+            "1970-01-01 23:60",
+            "1970/01/01 00:00",
+            "1970-01-01",
+            "",
             "not-a-timestamp",
         ] {
             assert_eq!(
                 parse_correction_timestamp(invalid, &timezone, None),
-                Err("Use YYYY-MM-DD HH:MM")
+                Err("Use YYYY-MM-DD HH:MM"),
+                "{invalid:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn correction_parsing_follows_the_leap_years() {
+        for leap_day in ["2000-02-29 00:00", "2004-02-29 00:00", "-0004-02-29 00:00"] {
+            assert!(
+                parse_correction_timestamp(leap_day, &TimeZone::UTC, None).is_ok(),
+                "{leap_day}"
+            );
+        }
+        for not_leap in ["1900-02-29 00:00", "2001-02-29 00:00", "-0001-02-29 00:00"] {
+            assert_eq!(
+                parse_correction_timestamp(not_leap, &TimeZone::UTC, None),
+                Err("Use YYYY-MM-DD HH:MM"),
+                "{not_leap}"
+            );
+        }
+        for (text, error) in [
+            ("+10000-02-29 00:00", OUTSIDE_EDITABLE_RANGE),
+            ("+10100-02-29 00:00", "Use YYYY-MM-DD HH:MM"),
+            ("+10400-02-29 00:00", OUTSIDE_EDITABLE_RANGE),
+            ("+10001-02-29 00:00", "Use YYYY-MM-DD HH:MM"),
+        ] {
+            assert_eq!(
+                parse_correction_timestamp(text, &TimeZone::UTC, None),
+                Err(error),
+                "{text}"
             );
         }
     }
 
     #[test]
     fn local_to_utc_range_overflow_is_not_reported_as_a_daylight_saving_gap() {
+        for (text, offset) in [
+            ("-262143-01-01 00:00", 60),
+            ("+262142-12-31 23:59", -60),
+            ("+10000-01-02 03:04", 0),
+            ("-10000-01-02 03:04", 0),
+            ("9999-12-31 00:00", 0),
+            ("-9999-01-01 00:00", 0),
+            ("-9999-01-02 02:00", 60),
+        ] {
+            assert_eq!(
+                parse_correction_timestamp(text, &fixed(offset), None),
+                Err(OUTSIDE_EDITABLE_RANGE),
+                "{text}"
+            );
+        }
         assert_eq!(
-            parse_correction_timestamp(
-                "-262143-01-01 00:00",
-                &FixedOffset::east_opt(60).unwrap(),
-                None,
-            ),
-            Err(OUTSIDE_EDITABLE_RANGE)
-        );
-        assert_eq!(
-            parse_correction_timestamp(
-                "+262142-12-31 23:59",
-                &FixedOffset::west_opt(60).unwrap(),
-                None,
-            ),
-            Err(OUTSIDE_EDITABLE_RANGE)
+            parse_correction_timestamp("9999-12-30 22:00", &TimeZone::UTC, None),
+            Ok(Timestamp::MAX
+                .checked_sub(SignedDuration::from_nanos(999_999_999))
+                .unwrap())
         );
     }
+
     #[test]
-    fn timestamp_input_accepts_every_supported_year_shape_up_to_chrono_limit() {
+    fn timestamp_input_accepts_every_year_shape_up_to_its_length_limit() {
         for timestamp in [
             "-0001-01-02 03:04",
             "0000-01-02 03:04",
@@ -627,38 +567,53 @@ mod correction_tests {
             assert_eq!(input.text(), longest);
         }
     }
+
+    #[test]
+    fn a_skipped_local_time_does_not_exist() {
+        assert_eq!(
+            parse_correction_timestamp("2026-03-29 02:30", &berlin(), None),
+            Err("Local time does not exist")
+        );
+    }
+
     #[test]
     fn changed_ambiguous_input_uses_the_original_offset_or_is_rejected() {
-        let zone = CorrectionTestZone;
-        let mut input = TimestampInput::new("1970-01-01 00:00".to_owned());
+        let mut input = TimestampInput::new("2026-10-25 01:00".to_owned());
         for _ in 0..input.text().chars().count() {
             input.backspace();
         }
-        for character in "1970-01-01 06:30".chars() {
+        for character in "2026-10-25 02:30".chars() {
             input.insert(character);
         }
 
+        // An original in summer time picks the first 02:30, one in winter
+        // time the second. Berlin's local mean time before 1893 is neither.
         assert_eq!(
-            resolve_correction_timestamp(&input, &zone, at(10_000)).unwrap(),
-            at(16_200)
+            resolve_correction_timestamp(&input, &berlin(), at(FALL_BACK - 7_200)).unwrap(),
+            at(FALL_BACK - 1_800)
         );
         assert_eq!(
-            resolve_correction_timestamp(&input, &zone, at(20_000)).unwrap(),
-            at(19_800)
+            resolve_correction_timestamp(&input, &berlin(), at(FALL_BACK + 86_400)).unwrap(),
+            at(FALL_BACK + 1_800)
         );
         assert_eq!(
-            resolve_correction_timestamp(&input, &zone, at(100_000)),
+            resolve_correction_timestamp(&input, &berlin(), at(-2_500_000_000)),
+            Err("Ambiguous local time")
+        );
+        assert_eq!(
+            parse_correction_timestamp("2026-10-25 02:30", &berlin(), None),
             Err("Ambiguous local time")
         );
     }
+
     #[test]
     fn minute_and_hour_adjustments_reformat_in_the_configured_timezone() {
-        let utc = FixedOffset::east_opt(0).unwrap();
-        let original = DateTime::from_timestamp(0, 123_456_000).unwrap();
+        let utc = fixed(0);
+        let original = Timestamp::new(0, 123_456_000).unwrap();
         assert_eq!(
             adjusted_correction_timestamp(
                 &TimestampInput::new("1970-01-01 00:00".to_owned()),
-                TimeDelta::minutes(5),
+                SignedDuration::from_mins(5),
                 &utc,
                 original
             )
@@ -668,63 +623,82 @@ mod correction_tests {
         assert_eq!(
             adjusted_correction_timestamp(
                 &TimestampInput::new("1970-01-01 00:00".to_owned()),
-                TimeDelta::hours(-1),
+                SignedDuration::from_hours(-1),
                 &utc,
                 original
             )
             .unwrap(),
             ("1969-12-31 23:00".to_owned(), at(-3_600))
         );
-        let zone = CorrectionTestZone;
-        let original = at(3300);
+        // Five minutes after 01:55 CET is 03:00 CEST.
+        let spring_forward = 1_774_746_000;
         assert_eq!(
             adjusted_correction_timestamp(
-                &TimestampInput::new("1970-01-01 01:55".to_owned()),
-                TimeDelta::minutes(5),
-                &zone,
-                original
+                &TimestampInput::new("2026-03-29 01:55".to_owned()),
+                SignedDuration::from_mins(5),
+                &berlin(),
+                at(spring_forward - 300)
             )
             .unwrap(),
-            ("1970-01-01 03:00".to_owned(), at(3_600))
+            ("2026-03-29 03:00".to_owned(), at(spring_forward))
         );
     }
-    #[test]
-    fn subminute_offset_transition_rejects_an_unrepresentable_absolute_adjustment() {
-        assert_eq!(
-            parse_correction_timestamp("1970-01-01 00:01", &SubminuteTransitionZone, None,),
-            Ok(at(30)),
-            "local wall-clock second 00 can map to nonzero UTC seconds",
-        );
 
-        let input = TimestampInput::new("1970-01-01 00:01".to_owned());
+    #[test]
+    fn adjustments_past_the_supported_instants_are_out_of_range() {
+        let input = TimestampInput::new("9999-12-30 21:00".to_owned());
         assert_eq!(
             adjusted_correction_timestamp(
                 &input,
-                TimeDelta::minutes(5),
-                &SubminuteTransitionZone,
-                at(30),
+                SignedDuration::from_hours(2),
+                &TimeZone::UTC,
+                at(0)
+            ),
+            Err("Timestamp is out of range")
+        );
+    }
+
+    #[test]
+    fn subminute_offset_transition_rejects_an_unrepresentable_absolute_adjustment() {
+        // Monrovia kept UTC-00:44:30 until 1972-01-07T00:44:30Z, then UTC.
+        let monrovia = TimeZone::get("Africa/Monrovia").unwrap();
+        let switch = 63_593_070;
+        assert_eq!(
+            parse_correction_timestamp("1972-01-06 23:59", &monrovia, None),
+            Ok(at(switch - 60)),
+            "a local minute can map to nonzero UTC seconds",
+        );
+
+        let input = TimestampInput::new("1972-01-06 23:59".to_owned());
+        assert_eq!(
+            adjusted_correction_timestamp(
+                &input,
+                SignedDuration::from_mins(5),
+                &monrovia,
+                at(switch - 60),
             ),
             Err("Adjustment cannot be represented as a local minute")
         );
     }
+
     #[test]
     fn fallback_adjustment_keeps_the_resolved_occurrence_when_the_text_repeats() {
-        let original_start = DateTime::from_timestamp(16_230, 123_456_000).unwrap();
-        let opening = correction_timestamp(original_start, &CorrectionTestZone).unwrap();
+        let original_start = Timestamp::new(FALL_BACK - 1_770, 123_456_000).unwrap();
+        let opening = correction_timestamp(original_start, &berlin());
         let mut input = TimestampInput::new(opening);
         let (text, instant) = adjusted_correction_timestamp(
             &input,
-            TimeDelta::hours(1),
-            &CorrectionTestZone,
+            SignedDuration::from_hours(1),
+            &berlin(),
             original_start,
         )
         .unwrap();
         input.replace_with_adjustment(text, instant);
 
-        assert_eq!(input.text(), "1970-01-01 06:30");
+        assert_eq!(input.text(), "2026-10-25 02:30");
         assert_eq!(
-            resolve_correction_timestamp(&input, &CorrectionTestZone, original_start),
-            Ok(at(19_800))
+            resolve_correction_timestamp(&input, &berlin(), original_start),
+            Ok(at(FALL_BACK + 1_800))
         );
     }
 }

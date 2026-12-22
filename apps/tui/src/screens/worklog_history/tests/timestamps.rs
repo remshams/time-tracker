@@ -6,17 +6,20 @@ use super::*;
 fn history_uses_the_session_timezone_snapshot() {
     let london = app_in_timezone(
         TestService::with_tasks(vec![task(1, "alpha")]),
-        chrono_tz::Europe::London,
+        TimeZone::get("Europe/London").unwrap(),
     );
     for seconds in [0, 1_700_000_000] {
         assert_eq!(
             london.app_view().local_time(at(seconds)),
-            crate::support::timestamps::local_time(at(seconds), &chrono_tz::Europe::London)
+            crate::support::timestamps::local_time(
+                at(seconds),
+                &TimeZone::get("Europe/London").unwrap()
+            )
         );
     }
     let johannesburg = app_in_timezone(
         TestService::with_tasks(vec![task(1, "alpha")]),
-        chrono_tz::Africa::Johannesburg,
+        TimeZone::get("Africa/Johannesburg").unwrap(),
     );
     assert_eq!(
         johannesburg.app_view().local_time(at(0)),
@@ -127,14 +130,12 @@ fn each_time_adjustment_changes_only_the_focused_field_without_writing() {
 #[test]
 fn changed_gap_input_is_rejected_without_calling_the_application() {
     let task = task(1, "alpha");
-    let start = Utc
-        .with_ymd_and_hms(2025, 3, 30, 0, 30, 0)
-        .single()
-        .expect("the UTC timestamp is valid");
-    let end = Utc
-        .with_ymd_and_hms(2025, 3, 30, 1, 30, 0)
-        .single()
-        .expect("the UTC timestamp is valid");
+    let start = jiff::tz::TimeZone::UTC
+        .to_timestamp(jiff::civil::datetime(2025, 3, 30, 0, 30, 0, 0))
+        .unwrap();
+    let end = jiff::tz::TimeZone::UTC
+        .to_timestamp(jiff::civil::datetime(2025, 3, 30, 1, 30, 0, 0))
+        .unwrap();
     let worklog = Worklog::new(worklog_id(10), task.id(), start, Some(end)).unwrap();
     let mut service = TestService::with_tasks(vec![task]);
     service.worklog_pages = vec![
@@ -142,7 +143,7 @@ fn changed_gap_input_is_rejected_without_calling_the_application() {
         Ok(page(vec![worklog], None)),
     ];
     let spy = service.spy();
-    let mut app = app_in_timezone(service, chrono_tz::Europe::Berlin);
+    let mut app = app_in_timezone(service, TimeZone::get("Europe/Berlin").unwrap());
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
     app.handle(Command::WorklogHistory(
         WorklogHistoryCommand::OpenCorrection,
@@ -160,8 +161,8 @@ fn changed_gap_input_is_rejected_without_calling_the_application() {
 #[test]
 fn changed_and_unchanged_fields_keep_their_independent_precision() {
     let task_id = TaskId::from_uuid(uuid::Uuid::from_u128(1));
-    let start = DateTime::from_timestamp(100, 123_456_000).unwrap();
-    let end = DateTime::from_timestamp(200, 654_321_000).unwrap();
+    let start = Timestamp::new(100, 123_456_000).unwrap();
+    let end = Timestamp::new(200, 654_321_000).unwrap();
     let worklog = Worklog::new(worklog_id(10), task_id, start, Some(end)).unwrap();
 
     let (mut app, spy) = correction_app_with_spy(worklog.clone(), vec![worklog.clone()]);
@@ -184,8 +185,8 @@ fn changed_and_unchanged_fields_keep_their_independent_precision() {
 #[test]
 fn untouched_fields_preserve_exact_utc_when_the_timezone_is_stable() {
     let task_id = TaskId::from_uuid(uuid::Uuid::from_u128(1));
-    let start = DateTime::from_timestamp(100, 123_456_000).unwrap();
-    let end = DateTime::from_timestamp(200, 654_321_000).unwrap();
+    let start = Timestamp::new(100, 123_456_000).unwrap();
+    let end = Timestamp::new(200, 654_321_000).unwrap();
     let worklog = Worklog::new(worklog_id(10), task_id, start, Some(end)).unwrap();
     let (mut app, spy) = correction_app_with_spy(worklog.clone(), vec![worklog]);
 
@@ -199,39 +200,52 @@ fn untouched_fields_preserve_exact_utc_when_the_timezone_is_stable() {
 #[test]
 fn a_timezone_snapshot_keeps_utc_rules_when_london_changes_later() {
     let task_id = TaskId::from_uuid(uuid::Uuid::from_u128(1));
-    let original = Utc
-        .with_ymd_and_hms(2025, 1, 15, 10, 0, 0)
-        .single()
+    let original = jiff::tz::TimeZone::UTC
+        .to_timestamp(jiff::civil::datetime(2025, 1, 15, 10, 0, 0, 0))
         .unwrap();
     let worklog = Worklog::begin(worklog_id(10), task_id, original);
     let (mut app, spy) =
-        correction_history_app_with_spy_in(worklog.clone(), vec![worklog], chrono_tz::UTC);
+        correction_history_app_with_spy_in(worklog.clone(), vec![worklog], TimeZone::UTC);
     app.handle(Command::WorklogHistory(
         WorklogHistoryCommand::OpenCorrection,
     ));
     replace_start(&mut app, "2025-07-01 10:00".to_owned());
 
-    let london = chrono_tz::Europe::London;
+    let london = TimeZone::get("Europe/London").unwrap();
     assert_eq!(
         parse_correction_timestamp("2025-07-01 10:00", &london, Some(original)),
-        Ok(Utc.with_ymd_and_hms(2025, 7, 1, 9, 0, 0).single().unwrap())
+        Ok(jiff::tz::TimeZone::UTC
+            .to_timestamp(jiff::civil::datetime(2025, 7, 1, 9, 0, 0, 0))
+            .unwrap())
     );
 
     app.handle(Command::WorklogHistory(WorklogHistoryCommand::Confirm));
 
     assert_eq!(
         spy.correction_calls()[0].2.start(),
-        Utc.with_ymd_and_hms(2025, 7, 1, 10, 0, 0).single().unwrap()
+        jiff::tz::TimeZone::UTC
+            .to_timestamp(jiff::civil::datetime(2025, 7, 1, 10, 0, 0, 0))
+            .unwrap()
     );
 }
 #[test]
-fn out_of_range_local_timestamps_cannot_open_correction() {
+fn the_first_and_last_supported_instants_open_correction() {
     let task_id = TaskId::from_uuid(uuid::Uuid::from_u128(1));
-    for (tag, timestamp, timezone) in [
-        (1, DateTime::<Utc>::MIN_UTC, chrono_tz::America::New_York),
-        (2, DateTime::<Utc>::MAX_UTC, chrono_tz::Asia::Tokyo),
+    for (tag, timestamp, timezone, text) in [
+        (
+            1,
+            Timestamp::MIN,
+            TimeZone::get("America/New_York").unwrap(),
+            "-9999-01-01 21:03",
+        ),
+        (
+            2,
+            Timestamp::MAX,
+            TimeZone::get("Asia/Tokyo").unwrap(),
+            "9999-12-31 07:00",
+        ),
     ] {
-        assert_eq!(correction_timestamp(timestamp, &timezone), None);
+        assert_eq!(correction_timestamp(timestamp, &timezone), text);
         let worklog = Worklog::begin(worklog_id(tag), task_id, timestamp);
         let (mut app, spy) = correction_history_app_with_spy_in(worklog, Vec::new(), timezone);
 
@@ -240,9 +254,8 @@ fn out_of_range_local_timestamps_cannot_open_correction() {
         ));
 
         assert!(
-            matches!(app.app_view().screen_state(), ScreenState::WorklogHistory(state) if matches!(state.mode(), WorklogHistoryMode::Normal))
+            matches!(app.app_view().screen_state(), ScreenState::WorklogHistory(state) if matches!(state.mode(), WorklogHistoryMode::Correction(_)))
         );
-        assert_eq!(text(app.app_view().status()), OUTSIDE_EDITABLE_RANGE);
         assert!(spy.correction_calls().is_empty());
     }
 }
@@ -250,7 +263,7 @@ fn out_of_range_local_timestamps_cannot_open_correction() {
 #[test]
 fn text_edited_back_to_its_opening_value_preserves_the_original_instant() {
     let task_id = TaskId::from_uuid(uuid::Uuid::from_u128(1));
-    let start = DateTime::from_timestamp(100, 123_456_000).unwrap();
+    let start = Timestamp::new(100, 123_456_000).unwrap();
     let worklog = Worklog::begin(worklog_id(10), task_id, start);
     let (mut app, spy) = correction_app_with_spy(worklog.clone(), vec![worklog]);
 

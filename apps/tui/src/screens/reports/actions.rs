@@ -1,4 +1,4 @@
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 
 use crate::app::AppState;
 use crate::application_request::{ApplicationOutcome, ApplicationRequest};
@@ -17,31 +17,30 @@ impl AppState {
         self.refresh_reports_if_needed(report_now());
     }
 
-    pub(crate) fn refresh_reports_if_needed(&mut self, now: DateTime<Utc>) {
+    pub(crate) fn refresh_reports_if_needed(&mut self, now: Timestamp) {
         if self.shell().screen() != Screen::Reports {
             return;
         }
         let timezone = self.shell().timezone();
         let rollover = self.shell().report().is_some_and(|report| {
-            report.follow_calendar
-                && report.calendar_today != now.with_timezone(&timezone).date_naive()
+            report.follow_calendar && report.calendar_today != timezone.to_datetime(now).date()
         });
         let live = self
             .shell()
             .report()
-            .and_then(|report| report.range(timezone))
+            .and_then(|report| report.range(&timezone))
             .is_some_and(|(start, end)| start <= now && now < end);
         if rollover || live {
             self.tick_reports_at(now);
         }
     }
 
-    pub(crate) fn tick_reports_at(&mut self, now: DateTime<Utc>) {
+    pub(crate) fn tick_reports_at(&mut self, now: Timestamp) {
         if self
             .shell()
             .report()
             .and_then(|report| report.last_refresh_second)
-            != Some(now.timestamp())
+            != Some(now.as_second())
         {
             self.refresh_reports_at(now);
         }
@@ -53,19 +52,19 @@ impl AppState {
         }
     }
 
-    fn refresh_reports_at(&mut self, now: DateTime<Utc>) {
+    fn refresh_reports_at(&mut self, now: Timestamp) {
         let timezone = self.shell().timezone();
-        let today = now.with_timezone(&timezone).date_naive();
+        let today = timezone.to_datetime(now).date();
         let report = self.shell_mut().report_mut().expect("report is open");
         report.follow_calendar_date(today);
-        let Some((start, end)) = report.range(timezone) else {
+        let Some((start, end)) = report.range(&timezone) else {
             report.clear_totals();
             report.report_error = true;
             self.shell_mut()
                 .error("Report dates are outside the supported range");
             return;
         };
-        report.last_refresh_second = Some(now.timestamp());
+        report.last_refresh_second = Some(now.as_second());
         self.enqueue(
             ApplicationRequest::ReportTotals { start, end, now },
             move |app, completed| {
@@ -73,7 +72,7 @@ impl AppState {
                     return;
                 }
                 let current_period = app.shell().report().is_some_and(|report| {
-                    report.range(app.shell().timezone()) == Some((start, end))
+                    report.range(&app.shell().timezone()) == Some((start, end))
                 });
                 // Every period change queues a read for its new range.
                 if !current_period {
@@ -305,9 +304,7 @@ impl AppState {
     }
 
     fn choose_report_preset(&mut self, preset: ReportPreset) {
-        let today = report_now()
-            .with_timezone(&self.shell().timezone())
-            .date_naive();
+        let today = self.shell().timezone().to_datetime(report_now()).date();
         if self
             .shell_mut()
             .report_mut()
@@ -412,8 +409,8 @@ impl AppState {
     }
 }
 
-pub(crate) fn format_exact(duration: TimeDelta) -> String {
-    let seconds = duration.num_seconds().max(0);
+pub(crate) fn format_exact(duration: SignedDuration) -> String {
+    let seconds = duration.as_secs().max(0);
     let hours = seconds / 3_600;
     let minutes = (seconds % 3_600) / 60;
     let seconds = seconds % 60;
@@ -428,8 +425,8 @@ pub(crate) fn format_exact(duration: TimeDelta) -> String {
     parts.join(" ")
 }
 
-pub(crate) fn format_rounded(duration: TimeDelta) -> String {
-    let seconds = duration.num_seconds().max(0);
+pub(crate) fn format_rounded(duration: SignedDuration) -> String {
+    let seconds = duration.as_secs().max(0);
     let quarter_minutes = ((seconds + 450) / 900) * 15;
     let hours = quarter_minutes / 60;
     let minutes = quarter_minutes % 60;
@@ -440,15 +437,15 @@ pub(crate) fn format_rounded(duration: TimeDelta) -> String {
     }
 }
 
-fn report_now() -> DateTime<Utc> {
+fn report_now() -> Timestamp {
     #[cfg(debug_assertions)]
     if let Ok(value) = std::env::var("TT_TEST_NOW")
         && value.ends_with('Z')
-        && let Ok(parsed) = DateTime::parse_from_rfc3339(&value)
+        && let Ok(parsed) = value.parse::<Timestamp>()
     {
-        return parsed.with_timezone(&Utc);
+        return parsed;
     }
-    Utc::now()
+    Timestamp::now()
 }
 
 #[cfg(test)]
@@ -459,6 +456,7 @@ mod tests {
     use crate::command::Command;
     use crate::screens::TaskListCommand;
     use crate::test_support::{TestService, app_in_timezone, archived_task, at, task};
+    use jiff::tz::TimeZone;
     use tracker_application::{ApplicationError, RepositoryError};
     use tracker_application::{ReportRow, ReportTotals, WorklogPage, WorklogPageAdoption};
     use tracker_domain::TrackingState;
@@ -468,7 +466,7 @@ mod tests {
             request: effect.request.clone(),
             outcome: ApplicationOutcome::ReportTotals(Ok(ReportTotals {
                 rows: Vec::new(),
-                total: TimeDelta::zero(),
+                total: SignedDuration::ZERO,
             })),
         };
         state.complete_effect_with_resources(effect, completed, Vec::new(), TrackingState::Idle);
@@ -482,7 +480,7 @@ mod tests {
             .shell()
             .report()
             .unwrap()
-            .range(state.shell().timezone())
+            .range(&state.shell().timezone())
             .unwrap();
         let effect = state.take_effect().expect("first report request");
         state.handle_report_command(ReportCommand::PreviousPeriod);
@@ -490,7 +488,7 @@ mod tests {
             .shell()
             .report()
             .unwrap()
-            .range(state.shell().timezone())
+            .range(&state.shell().timezone())
             .unwrap();
         assert_ne!(first, latest);
         assert!(state.shell().report().unwrap().totals.is_none());
@@ -510,10 +508,10 @@ mod tests {
         let ApplicationRequest::ReportTotals { now, end, .. } = &first.request else {
             unreachable!("first request is a report")
         };
-        let next_tick = if *now + TimeDelta::seconds(2) < *end {
-            *now + TimeDelta::seconds(2)
+        let next_tick = if *now + SignedDuration::from_secs(2) < *end {
+            *now + SignedDuration::from_secs(2)
         } else {
-            *now - TimeDelta::seconds(2)
+            *now - SignedDuration::from_secs(2)
         };
         state.refresh_reports_at(next_tick);
         finish_empty_report(&mut state, first);
@@ -535,9 +533,9 @@ mod tests {
                 outcome: ApplicationOutcome::ReportTotals(Ok(ReportTotals {
                     rows: vec![ReportRow {
                         task: selected.clone(),
-                        duration: TimeDelta::seconds(1),
+                        duration: SignedDuration::from_secs(1),
                     }],
-                    total: TimeDelta::seconds(1),
+                    total: SignedDuration::from_secs(1),
                 })),
             },
             Vec::new(),
@@ -549,7 +547,7 @@ mod tests {
             .shell()
             .report()
             .unwrap()
-            .range(state.shell().timezone())
+            .range(&state.shell().timezone())
             .unwrap();
         state.refresh_reports_at(start + (end - start) / 2);
         let request = history.request.clone();
@@ -579,9 +577,9 @@ mod tests {
         let totals = ReportTotals {
             rows: vec![ReportRow {
                 task: selected,
-                duration: TimeDelta::seconds(1),
+                duration: SignedDuration::from_secs(1),
             }],
-            total: TimeDelta::seconds(1),
+            total: SignedDuration::from_secs(1),
         };
         let mut state = AppState::load_task_list(Vec::new(), TrackingState::Idle);
         state.open_reports();
@@ -628,9 +626,9 @@ mod tests {
             .set_totals(ReportTotals {
                 rows: vec![ReportRow {
                     task: selected,
-                    duration: TimeDelta::seconds(1),
+                    duration: SignedDuration::from_secs(1),
                 }],
-                total: TimeDelta::seconds(1),
+                total: SignedDuration::from_secs(1),
             });
         state.handle_report_command(ReportCommand::OpenHistory);
         let history = state.take_effect().expect("history request");
@@ -672,14 +670,14 @@ mod tests {
                 rows: vec![
                     ReportRow {
                         task: first_task,
-                        duration: TimeDelta::seconds(1),
+                        duration: SignedDuration::from_secs(1),
                     },
                     ReportRow {
                         task: second_task.clone(),
-                        duration: TimeDelta::seconds(1),
+                        duration: SignedDuration::from_secs(1),
                     },
                 ],
-                total: TimeDelta::seconds(2),
+                total: SignedDuration::from_secs(2),
             });
         state.handle_report_command(ReportCommand::OpenHistory);
         let history = state.take_effect().expect("history request");
@@ -710,11 +708,11 @@ mod tests {
     }
     #[test]
     fn copied_durations_follow_exact_and_quarter_hour_formats() {
-        assert_eq!(format_exact(TimeDelta::seconds(3_661)), "1h 1m 1s");
-        assert_eq!(format_exact(TimeDelta::zero()), "0s");
-        assert_eq!(format_rounded(TimeDelta::seconds(3_600)), "1h 0m");
-        assert_eq!(format_rounded(TimeDelta::seconds(449)), "0m");
-        assert_eq!(format_rounded(TimeDelta::seconds(450)), "15m");
+        assert_eq!(format_exact(SignedDuration::from_secs(3_661)), "1h 1m 1s");
+        assert_eq!(format_exact(SignedDuration::ZERO), "0s");
+        assert_eq!(format_rounded(SignedDuration::from_secs(3_600)), "1h 0m");
+        assert_eq!(format_rounded(SignedDuration::from_secs(449)), "0m");
+        assert_eq!(format_rounded(SignedDuration::from_secs(450)), "15m");
     }
 
     #[test]
@@ -725,15 +723,17 @@ mod tests {
         spy.set_report_result(Ok(ReportTotals {
             rows: vec![ReportRow {
                 task: selected.clone(),
-                duration: TimeDelta::minutes(15),
+                duration: SignedDuration::from_mins(15),
             }],
-            total: TimeDelta::minutes(15),
+            total: SignedDuration::from_mins(15),
         }));
-        let mut app = app_in_timezone(service, chrono_tz::Europe::Berlin);
+        let mut app = app_in_timezone(service, TimeZone::get("Europe/Berlin").unwrap());
         app.handle(Command::TaskList(TaskListCommand::ShowReports));
         let report = app.shell().report().unwrap();
         assert_eq!(report.selected, Some(selected.id()));
-        let (start, end) = report.range(chrono_tz::Europe::Berlin).unwrap();
+        let (start, end) = report
+            .range(&TimeZone::get("Europe/Berlin").unwrap())
+            .unwrap();
         assert_eq!(spy.report_reads()[0].0, start);
         assert_eq!(spy.report_reads()[0].1, end);
         let same_second = at(report.last_refresh_second.unwrap());
@@ -743,7 +743,7 @@ mod tests {
         app.handle(Command::Reports(ReportCommand::PreviousPeriod));
         assert_eq!(
             app.shell().report().unwrap().from,
-            original_day.pred_opt().unwrap()
+            original_day.yesterday().ok().unwrap()
         );
         assert_eq!(spy.report_reads().len(), 2);
         app.handle(Command::Reports(ReportCommand::NextPeriod));
@@ -761,11 +761,11 @@ mod tests {
         spy.set_report_result(Ok(ReportTotals {
             rows: vec![ReportRow {
                 task: selected,
-                duration: TimeDelta::minutes(15),
+                duration: SignedDuration::from_mins(15),
             }],
-            total: TimeDelta::minutes(15),
+            total: SignedDuration::from_mins(15),
         }));
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowReports));
         let today = app.shell().report().unwrap().from;
         let initial_reads = spy.report_reads().len();
@@ -785,7 +785,7 @@ mod tests {
         app.handle(Command::Reports(ReportCommand::PresetNext));
         let report = app.shell().report().unwrap();
         assert_eq!(report.preset, ReportPreset::Yesterday);
-        assert_eq!(report.from, today.pred_opt().unwrap());
+        assert_eq!(report.from, today.yesterday().ok().unwrap());
         assert_eq!(report.focus, ReportFocus::Presets);
         assert_eq!(spy.report_reads().len(), initial_reads + 2);
         app.handle(Command::Reports(ReportCommand::PresetPrevious));
@@ -813,11 +813,11 @@ mod tests {
     fn automatic_refresh_uses_live_half_open_range_and_calendar_following() {
         let service = TestService::with_tasks(vec![task(1, "daily task")]);
         let spy = service.spy();
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowReports));
         let initial_reads = spy.report_reads().len();
-        let day = chrono::NaiveDate::from_ymd_opt(2024, 5, 2).unwrap();
-        let midnight = day.and_hms_opt(0, 0, 0).unwrap().and_utc();
+        let day = jiff::civil::date(2024, 5, 2);
+        let midnight = TimeZone::UTC.to_timestamp(day.at(0, 0, 0, 0)).unwrap();
         let report = app.shell_mut().report_mut().unwrap();
         report.from = day;
         report.to = day;
@@ -825,19 +825,22 @@ mod tests {
         report.follow_calendar = false;
         report.last_refresh_second = None;
 
-        app.refresh_reports_if_needed(midnight - TimeDelta::seconds(1));
+        app.refresh_reports_if_needed(midnight - SignedDuration::from_secs(1));
         assert_eq!(spy.report_reads().len(), initial_reads);
         app.refresh_reports_if_needed(midnight);
         assert_eq!(spy.report_reads().len(), initial_reads + 1);
-        app.refresh_reports_if_needed(midnight + TimeDelta::days(1));
+        app.refresh_reports_if_needed(midnight + SignedDuration::from_hours(24));
         assert_eq!(spy.report_reads().len(), initial_reads + 1);
-        app.refresh_reports_if_needed(midnight + TimeDelta::days(2));
+        app.refresh_reports_if_needed(midnight + SignedDuration::from_hours(24 * 2));
         assert_eq!(spy.report_reads().len(), initial_reads + 1);
 
         app.shell_mut().report_mut().unwrap().follow_calendar = true;
-        app.refresh_reports_if_needed(midnight + TimeDelta::days(2));
+        app.refresh_reports_if_needed(midnight + SignedDuration::from_hours(24 * 2));
         assert_eq!(spy.report_reads().len(), initial_reads + 2);
-        assert_eq!(app.shell().report().unwrap().from, day + TimeDelta::days(2));
+        assert_eq!(
+            app.shell().report().unwrap().from,
+            day + SignedDuration::from_hours(24 * 2)
+        );
     }
 
     #[test]
@@ -848,12 +851,12 @@ mod tests {
         let totals = ReportTotals {
             rows: vec![ReportRow {
                 task: selected.clone(),
-                duration: TimeDelta::minutes(15),
+                duration: SignedDuration::from_mins(15),
             }],
-            total: TimeDelta::minutes(15),
+            total: SignedDuration::from_mins(15),
         };
         spy.set_report_result(Ok(totals.clone()));
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowReports));
         assert_eq!(app.shell().report().unwrap().selected, Some(selected.id()));
         spy.set_report_result(Err(ApplicationError::Repository(
@@ -884,14 +887,14 @@ mod tests {
         spy.set_report_result(Ok(ReportTotals {
             rows: vec![ReportRow {
                 task: selected.clone(),
-                duration: TimeDelta::seconds(1),
+                duration: SignedDuration::from_secs(1),
             }],
-            total: TimeDelta::seconds(1),
+            total: SignedDuration::from_secs(1),
         }));
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowReports));
         let report = app.shell_mut().report_mut().unwrap();
-        report.to = chrono::NaiveDate::MAX;
+        report.to = jiff::civil::Date::MAX;
         report.follow_calendar = false;
         app.refresh_reports_now();
         assert!(app.shell().report().unwrap().totals.is_none());
@@ -905,7 +908,7 @@ mod tests {
         let archived = archived_task(2, "archived task");
         let service = TestService::with_tasks(vec![active.clone(), archived.clone()]);
         let spy = service.spy();
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowArchivedTasks));
         assert_eq!(app.shell().task_list().selection(), Some(archived.id()));
         app.handle(Command::TaskList(TaskListCommand::ShowReports));
@@ -938,12 +941,12 @@ mod tests {
                 .cloned()
                 .map(|task| ReportRow {
                     task,
-                    duration: TimeDelta::seconds(1),
+                    duration: SignedDuration::from_secs(1),
                 })
                 .collect(),
-            total: TimeDelta::seconds(25),
+            total: SignedDuration::from_secs(25),
         }));
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowReports));
         let selected = |app: &App<TestService>| app.shell().report().unwrap().selected_index();
         assert_eq!(selected(&app), Some(0));
@@ -973,7 +976,7 @@ mod tests {
     #[test]
     fn custom_date_input_stops_at_ten_characters() {
         let service = TestService::with_tasks(vec![task(1, "date task")]);
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowReports));
         app.shell_mut().report_mut().unwrap().mode = ReportMode::Custom {
             from: String::new(),
@@ -997,11 +1000,11 @@ mod tests {
     fn historical_reports_wait_for_manual_refresh() {
         let service = TestService::with_tasks(vec![task(1, "old task")]);
         let spy = service.spy();
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowReports));
         let initial_reads = spy.report_reads().len();
         let report = app.shell_mut().report_mut().unwrap();
-        report.from = chrono::NaiveDate::from_ymd_opt(2020, 1, 1).unwrap();
+        report.from = jiff::civil::date(2020, 1, 1);
         report.to = report.from;
         report.follow_calendar = false;
         app.refresh_reports_now();

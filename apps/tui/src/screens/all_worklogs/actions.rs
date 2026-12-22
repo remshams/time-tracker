@@ -89,7 +89,7 @@ impl AppState {
             }
             C::ShowReports => {
                 self.shell_mut()
-                    .leave_all_worklogs_for_reports(chrono::Utc::now());
+                    .leave_all_worklogs_for_reports(jiff::Timestamp::now());
                 self.refresh_reports_now();
             }
             _ => unreachable!("only tab commands reach this handler"),
@@ -381,6 +381,8 @@ impl AppState {
 
 #[cfg(test)]
 mod tests {
+    use jiff::Timestamp;
+    use jiff::tz::TimeZone;
     use std::time::Duration;
 
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -576,7 +578,7 @@ mod tests {
         let effect = state.take_effect().expect("global open request");
         let original_view_generation = state.shell().task_list().view_generation();
         let original_screen_generation = state.shell().screen_generation();
-        state.shell_mut().open_reports(chrono::Utc::now());
+        state.shell_mut().open_reports(Timestamp::now());
         state.shell_mut().leave_reports(TaskView::Active, None);
         assert_eq!(
             state.shell().task_list().view_generation(),
@@ -620,7 +622,7 @@ mod tests {
     #[test]
     fn pending_open_from_reports_does_not_override_a_new_period() {
         let mut state = AppState::load_task_list(Vec::new(), TrackingState::Idle);
-        state.shell_mut().open_reports(chrono::Utc::now());
+        state.shell_mut().open_reports(Timestamp::now());
         state.open_all_worklogs();
         let effect = state.take_effect().expect("global open request");
         let screen_generation = state.shell().screen_generation();
@@ -635,7 +637,7 @@ mod tests {
         let alpha = task(1, "alpha");
         let beta = task(2, "beta");
         let service = TestService::with_tasks(vec![alpha, beta.clone()]);
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::MoveDown));
         let saved = app.shell().task_list().selection();
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
@@ -661,7 +663,7 @@ mod tests {
         let source = task(1, "source");
         let mut service = TestService::with_tasks(vec![source.clone()]);
         service.authoritative_worklogs = (0..3).map(|start| worklog(source.id(), start)).collect();
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         app.handle(Command::AllWorklogs(C::FocusRows));
         let rows = app.shell().all_worklogs().unwrap().worklogs().to_vec();
@@ -693,7 +695,7 @@ mod tests {
         let mut service = TestService::with_tasks(vec![source, alpha, beta]);
         service.authoritative_worklogs = vec![entry.clone()];
         let spy = service.spy();
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         app.handle(Command::AllWorklogs(C::FocusRows));
         app.handle(Command::AllWorklogs(C::OpenMove));
@@ -738,7 +740,7 @@ mod tests {
         let source = task(1, "source");
         let mut service = TestService::with_tasks(vec![source.clone()]);
         service.authoritative_worklogs = (0..51).map(|start| worklog(source.id(), start)).collect();
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         assert_eq!(app.shell().all_worklogs().unwrap().worklogs().len(), 50);
         app.handle(Command::AllWorklogs(C::FocusRows));
@@ -766,7 +768,7 @@ mod tests {
         let source = task(1, "source");
         let mut service = TestService::with_tasks(vec![source.clone()]);
         service.authoritative_worklogs = (0..25).map(|start| worklog(source.id(), start)).collect();
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         app.handle(Command::AllWorklogs(C::FocusRows));
         app.handle(Command::AllWorklogs(C::PageDown));
@@ -800,7 +802,7 @@ mod tests {
         app.handle(Command::AllWorklogs(C::PageDown));
         assert_eq!(app.shell().all_worklogs().unwrap().selected_id(), selected);
 
-        let mut empty = app_in_timezone(TestService::with_tasks(vec![]), chrono_tz::UTC);
+        let mut empty = app_in_timezone(TestService::with_tasks(vec![]), TimeZone::UTC);
         empty.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         empty.handle(Command::AllWorklogs(C::PageDown));
         assert_eq!(empty.shell().all_worklogs().unwrap().selected_id(), None);
@@ -811,7 +813,7 @@ mod tests {
         let source = task(1, "source");
         let mut service = TestService::with_tasks(vec![source.clone()]);
         service.authoritative_worklogs = (0..3).map(|start| worklog(source.id(), start)).collect();
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         app.handle(Command::AllWorklogs(C::FocusRows));
         app.handle(Command::AllWorklogs(C::GPrefix));
@@ -830,7 +832,7 @@ mod tests {
         let mut service = TestService::with_tasks(vec![source.clone()]);
         service.authoritative_worklogs = (0..51).map(|start| worklog(source.id(), start)).collect();
         let spy = service.spy();
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         app.handle(Command::AllWorklogs(C::LoadOlder));
         assert_eq!(app.shell().all_worklogs().unwrap().worklogs().len(), 51);
@@ -851,7 +853,7 @@ mod tests {
         let mut service = TestService::with_tasks(vec![source.clone()]);
         service.authoritative_worklogs = (0..51).map(|start| worklog(source.id(), start)).collect();
         let spy = service.spy();
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         spy.set_global_worklog_error(
             tracker_application::ApplicationError::worklog_history_changed(source.id()),
@@ -880,7 +882,7 @@ mod tests {
         let destination = task(2, "destination");
         let mut service = TestService::with_tasks(vec![source.clone(), destination]);
         service.authoritative_worklogs = vec![worklog(source.id(), 10)];
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         app.handle(Command::AllWorklogs(C::OpenMove));
         app.handle(Command::AllWorklogs(C::InsertMoveQuery('d')));
@@ -921,7 +923,7 @@ mod tests {
         let mut service = TestService::with_tasks(vec![archived, destination.clone()]);
         service.authoritative_worklogs = vec![entry.clone()];
         let spy = service.spy();
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         app.handle(Command::AllWorklogs(C::FocusRows));
         app.handle(Command::AllWorklogs(C::OpenMove));
@@ -957,7 +959,7 @@ mod tests {
         let mut service = TestService::with_tasks(vec![source.clone(), destination]);
         let entry = worklog(source.id(), 10);
         service.authoritative_worklogs = vec![entry.clone()];
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         app.handle(Command::AllWorklogs(C::FocusRows));
         app.handle(Command::AllWorklogs(C::OpenMove));
@@ -978,7 +980,7 @@ mod tests {
         service.tracking = TrackingState::Running {
             worklog: ActiveWorklog::begin(entry.id(), entry.task_id(), entry.start()),
         };
-        let (mut app, clock) = app_with_test_clock(service, chrono_tz::UTC, at(100));
+        let (mut app, clock) = app_with_test_clock(service, TimeZone::UTC, at(100));
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         app.handle(Command::AllWorklogs(C::FocusRows));
         app.handle(Command::AllWorklogs(C::OpenMove));
@@ -1003,7 +1005,7 @@ mod tests {
         service.authoritative_worklogs =
             (0..151).map(|start| worklog(source.id(), start)).collect();
         let spy = service.spy();
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
         app.handle(Command::AllWorklogs(C::FocusRows));
         for _ in 0..2 {

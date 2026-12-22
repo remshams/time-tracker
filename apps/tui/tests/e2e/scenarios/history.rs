@@ -2,20 +2,22 @@
 
 use std::collections::HashSet;
 
-use chrono::{DateTime, TimeZone, Utc};
+use jiff::civil::datetime;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use termlens::Key;
 
 use crate::context::TestContext;
 use crate::page::{TimeTrackerPage, WorklogHistoryPanel};
 
-fn at(year: i32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(year, month, day, hour, minute, second)
-        .single()
-        .expect("the fixture timestamp must be valid")
+fn at(year: i16, month: i8, day: i8, hour: i8, minute: i8, second: i8) -> Timestamp {
+    TimeZone::UTC
+        .to_timestamp(datetime(year, month, day, hour, minute, second, 0))
+        .unwrap()
 }
 
-fn utc_text(at: DateTime<Utc>) -> String {
-    at.format("%Y-%m-%d %H:%M").to_string()
+fn utc_text(at: Timestamp) -> String {
+    at.strftime("%Y-%m-%d %H:%M").to_string()
 }
 
 fn selected_start(panel: &WorklogHistoryPanel) -> Option<String> {
@@ -133,7 +135,7 @@ fn active_worklog_appears_running_and_its_duration_advances() {
     let before = {
         let database = context.database();
         database.create_task("Live incident review");
-        let start = DateTime::from_timestamp(Utc::now().timestamp() - 3, 0)
+        let start = Timestamp::new(Timestamp::now().as_second() - 3, 0)
             .expect("the active fixture start must be valid");
         database.create_worklog("Live incident review", start, None);
         database
@@ -224,16 +226,16 @@ fn history_loads_older_worklogs_without_duplicates() {
         let database = context.database();
         database.create_task("Long-running migration");
         for minute in 0..51 {
-            let start = base + chrono::TimeDelta::minutes(minute);
+            let start = base + SignedDuration::from_mins(minute);
             database.create_worklog(
                 "Long-running migration",
                 start,
-                Some(start + chrono::TimeDelta::seconds(30)),
+                Some(start + SignedDuration::from_secs(30)),
             );
         }
     }
     let oldest = utc_text(base);
-    let second_oldest = utc_text(base + chrono::TimeDelta::minutes(1));
+    let second_oldest = utc_text(base + SignedDuration::from_mins(1));
 
     let mut tt = context.launch();
     tt.wait_for_first_frame("the custom task list", |screen| {

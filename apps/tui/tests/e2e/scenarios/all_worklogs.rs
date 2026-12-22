@@ -1,6 +1,6 @@
 //! The global worklog tab and its move action.
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use termlens::Key;
 
 use crate::context::TestContext;
@@ -272,7 +272,7 @@ fn older_global_worklogs_remain_reachable_after_the_first_page() {
                 "Afternoon work"
             };
             let start = at(8, minute);
-            database.create_worklog(name, start, Some(start + TimeDelta::seconds(30)));
+            database.create_worklog(name, start, Some(start + SignedDuration::from_secs(30)));
         }
     }
 
@@ -316,7 +316,7 @@ fn moving_a_running_global_worklog_keeps_the_timer_and_identity() {
         let database = context.database();
         database.create_task("Live review");
         database.create_task("Daily planning");
-        let start = DateTime::from_timestamp(Utc::now().timestamp() - 8, 0)
+        let start = Timestamp::new(Timestamp::now().as_second() - 8, 0)
             .expect("the active fixture start must be valid");
         database.create_worklog("Live review", start, None)
     };

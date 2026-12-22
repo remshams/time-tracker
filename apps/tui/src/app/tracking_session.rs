@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_domain::{ActiveWorklog, TaskId, TrackingState, Worklog, WorklogId};
 
 use crate::support::clock::ElapsedClock;
@@ -29,7 +29,7 @@ impl TrackingSession {
     #[cfg(test)]
     pub(crate) fn with_test_clock(
         tracking: TrackingState,
-        wall_clock: DateTime<Utc>,
+        wall_clock: Timestamp,
     ) -> (Self, TestClock) {
         let (clock, handle) = Clock::controlled(wall_clock);
         (Self::with_clock(tracking, clock), handle)
@@ -64,7 +64,7 @@ impl TrackingSession {
                 Duration::ZERO
             };
         };
-        (end - worklog.start()).to_std().unwrap_or(Duration::ZERO)
+        Duration::try_from(end.duration_since(worklog.start())).unwrap_or(Duration::ZERO)
     }
 
     pub(crate) fn sync(&mut self, tracking: TrackingState, fresh_active: bool) {
@@ -104,9 +104,9 @@ impl Clock {
         Self::System
     }
 
-    fn wall_clock(&self) -> DateTime<Utc> {
+    fn wall_clock(&self) -> Timestamp {
         match self {
-            Self::System => Utc::now(),
+            Self::System => Timestamp::now(),
             #[cfg(test)]
             Self::Controlled(clock) => clock.lock().expect("test clock lock").wall_clock,
         }
@@ -132,7 +132,7 @@ impl Clock {
     }
 
     #[cfg(test)]
-    fn controlled(wall_clock: DateTime<Utc>) -> (Self, TestClock) {
+    fn controlled(wall_clock: Timestamp) -> (Self, TestClock) {
         let clock = std::sync::Arc::new(std::sync::Mutex::new(ControlledClock {
             wall_clock,
             monotonic_clock: Instant::now(),
@@ -143,7 +143,7 @@ impl Clock {
 
 #[cfg(test)]
 struct ControlledClock {
-    wall_clock: DateTime<Utc>,
+    wall_clock: Timestamp,
     monotonic_clock: Instant,
 }
 
@@ -161,7 +161,7 @@ impl TestClock {
         clock.monotonic_clock += elapsed;
     }
 
-    pub(crate) fn set_wall_clock(&self, wall_clock: DateTime<Utc>) {
+    pub(crate) fn set_wall_clock(&self, wall_clock: Timestamp) {
         self.clock.lock().expect("test clock lock").wall_clock = wall_clock;
     }
 }

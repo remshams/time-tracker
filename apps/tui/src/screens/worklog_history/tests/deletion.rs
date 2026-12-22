@@ -446,7 +446,7 @@ fn successful_deletion_does_not_reanchor_an_unrelated_timer() {
         None,
     ))];
     service.authoritative_worklogs = vec![active.clone(), target];
-    let (mut app, clock) = app_with_test_clock(service, chrono_tz::UTC, active.start());
+    let (mut app, clock) = app_with_test_clock(service, TimeZone::UTC, active.start());
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
     app.handle(Command::WorklogHistory(WorklogHistoryCommand::MoveDown));
     clock.advance_monotonic(Duration::from_secs(600));

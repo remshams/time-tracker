@@ -1,21 +1,23 @@
-use chrono::{DateTime, Datelike, Duration, Months, NaiveDate, Utc};
-use chrono_tz::Tz;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Span, Timestamp};
 use tracker_application::ReportTotals;
 use tracker_application::calendar_reports::{self, CalendarPreset};
 use tracker_domain::TaskId;
+use tracker_domain::calendar::{format_date, parse_date};
 
 /// Confirmed report totals with labels resolved independently of their durations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ReportPresentation {
     pub(crate) rows: Vec<ReportPresentationRow>,
-    pub(crate) total: Duration,
+    pub(crate) total: SignedDuration,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ReportPresentationRow {
     pub(crate) task_id: TaskId,
     pub(crate) task_name: Option<String>,
-    pub(crate) duration: Duration,
+    pub(crate) duration: SignedDuration,
 }
 
 impl From<ReportTotals> for ReportPresentation {
@@ -95,8 +97,8 @@ pub(crate) enum DateShift {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportState {
     pub(crate) preset: ReportPreset,
-    pub(crate) from: NaiveDate,
-    pub(crate) to: NaiveDate,
+    pub(crate) from: Date,
+    pub(crate) to: Date,
     pub(crate) mode: ReportMode,
     pub(crate) focus: ReportFocus,
     pub(crate) preset_cursor: usize,
@@ -104,14 +106,14 @@ pub struct ReportState {
     pub(crate) selected: Option<TaskId>,
     pub(crate) g_prefix: bool,
     pub(crate) follow_calendar: bool,
-    pub(crate) calendar_today: NaiveDate,
+    pub(crate) calendar_today: Date,
     pub(crate) report_error: bool,
     pub(crate) last_refresh_second: Option<i64>,
 }
 
 impl ReportState {
-    pub(crate) fn new(now: DateTime<Utc>, timezone: Tz) -> Self {
-        let today = now.with_timezone(&timezone).date_naive();
+    pub(crate) fn new(now: Timestamp, timezone: &TimeZone) -> Self {
+        let today = timezone.to_datetime(now).date();
         Self {
             preset: ReportPreset::Today,
             from: today,
@@ -129,7 +131,7 @@ impl ReportState {
         }
     }
 
-    pub(crate) fn range(&self, timezone: Tz) -> Option<(DateTime<Utc>, DateTime<Utc>)> {
+    pub(crate) fn range(&self, timezone: &TimeZone) -> Option<(Timestamp, Timestamp)> {
         calendar_reports::inclusive_range(timezone, self.from, self.to).ok()
     }
 
@@ -186,18 +188,18 @@ impl ReportState {
         }
         if self.from == self.calendar_today {
             Some(ReportPreset::Today)
-        } else if self.calendar_today.pred_opt() == Some(self.from) {
+        } else if self.calendar_today.yesterday().ok() == Some(self.from) {
             Some(ReportPreset::Yesterday)
         } else {
             None
         }
     }
 
-    pub(crate) fn choose(&mut self, preset: ReportPreset, today: NaiveDate) -> bool {
+    pub(crate) fn choose(&mut self, preset: ReportPreset, today: Date) -> bool {
         if preset == ReportPreset::Custom {
             self.mode = ReportMode::Custom {
-                from: self.from.to_string(),
-                to: self.to.to_string(),
+                from: format_date(self.from),
+                to: format_date(self.to),
                 focus_to: false,
             };
             return false;
@@ -214,7 +216,7 @@ impl ReportState {
     }
 
     pub(crate) fn step(&mut self, direction: i32) -> bool {
-        let shifted = (|| -> Option<(NaiveDate, NaiveDate)> {
+        let shifted = (|| -> Option<(Date, Date)> {
             match self.preset {
                 ReportPreset::Today | ReportPreset::Yesterday => Some((
                     shift_days(self.from, direction as i64)?,
@@ -226,17 +228,21 @@ impl ReportState {
                 )),
                 ReportPreset::Month => {
                     let from = shift_months(self.from, direction.is_negative())?;
-                    let to = from.checked_add_months(Months::new(1))?.pred_opt()?;
+                    let to = shift_months(from, false)?.yesterday().ok()?;
                     Some((from, to))
                 }
                 ReportPreset::Year => {
-                    let year = self.from.year().checked_add(direction)?;
-                    let from = NaiveDate::from_ymd_opt(year, 1, 1)?;
-                    let to = NaiveDate::from_ymd_opt(year, 12, 31)?;
+                    let year = self
+                        .from
+                        .year()
+                        .checked_add(i16::try_from(direction).ok()?)?;
+                    let from = Date::new(year, 1, 1).ok()?;
+                    let to = Date::new(year, 12, 31).ok()?;
                     Some((from, to))
                 }
                 ReportPreset::Custom => {
-                    let days = (self.to - self.from).num_days().checked_add(1)?;
+                    let days =
+                        (self.from.duration_until(self.to).as_hours() / 24).checked_add(1)?;
                     Some((
                         shift_days(self.from, direction as i64 * days)?,
                         shift_days(self.to, direction as i64 * days)?,
@@ -258,13 +264,12 @@ impl ReportState {
         let ReportMode::Custom { from, to, .. } = &self.mode else {
             return Err("Custom dates are not open");
         };
-        let from =
-            NaiveDate::parse_from_str(from, "%Y-%m-%d").map_err(|_| "From must be YYYY-MM-DD")?;
-        let to = NaiveDate::parse_from_str(to, "%Y-%m-%d").map_err(|_| "To must be YYYY-MM-DD")?;
+        let from = parse_date(from).ok_or("From must be YYYY-MM-DD")?;
+        let to = parse_date(to).ok_or("To must be YYYY-MM-DD")?;
         if from > to {
             return Err("From must be on or before To");
         }
-        if to.succ_opt().is_none() {
+        if to.tomorrow().is_err() {
             return Err("To is outside the supported date range");
         }
         self.from = from;
@@ -280,19 +285,19 @@ impl ReportState {
             return false;
         };
         let field = if *focus_to { to } else { from };
-        let Ok(date) = NaiveDate::parse_from_str(field, "%Y-%m-%d") else {
+        let Some(date) = parse_date(field) else {
             return false;
         };
         let shifted = match shift {
-            DateShift::PreviousDay => date.pred_opt(),
-            DateShift::NextDay => date.succ_opt(),
-            DateShift::PreviousMonth => date.checked_sub_months(Months::new(1)),
-            DateShift::NextMonth => date.checked_add_months(Months::new(1)),
+            DateShift::PreviousDay => date.yesterday().ok(),
+            DateShift::NextDay => date.tomorrow().ok(),
+            DateShift::PreviousMonth => shift_months(date, true),
+            DateShift::NextMonth => shift_months(date, false),
         };
         let Some(shifted) = shifted else {
             return false;
         };
-        let text = shifted.format("%Y-%m-%d").to_string();
+        let text = format_date(shifted);
         if text.len() != 10 {
             return false;
         }
@@ -300,7 +305,7 @@ impl ReportState {
         true
     }
 
-    pub(crate) fn follow_calendar_date(&mut self, today: NaiveDate) {
+    pub(crate) fn follow_calendar_date(&mut self, today: Date) {
         self.calendar_today = today;
         if self.follow_calendar
             && let Some((from, to)) = preset_dates(self.preset, today)
@@ -311,19 +316,16 @@ impl ReportState {
     }
 }
 
-fn shift_days(date: NaiveDate, days: i64) -> Option<NaiveDate> {
-    date.checked_add_signed(Duration::days(days))
+fn shift_days(date: Date, days: i64) -> Option<Date> {
+    date.checked_add(Span::new().try_days(days).ok()?).ok()
 }
 
-fn shift_months(date: NaiveDate, backwards: bool) -> Option<NaiveDate> {
-    if backwards {
-        date.checked_sub_months(Months::new(1))
-    } else {
-        date.checked_add_months(Months::new(1))
-    }
+fn shift_months(date: Date, backwards: bool) -> Option<Date> {
+    let months = if backwards { -1 } else { 1 };
+    date.checked_add(Span::new().months(months)).ok()
 }
 
-fn preset_dates(preset: ReportPreset, today: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
+fn preset_dates(preset: ReportPreset, today: Date) -> Option<(Date, Date)> {
     let preset = match preset {
         ReportPreset::Today => CalendarPreset::Today,
         ReportPreset::Yesterday => CalendarPreset::Yesterday,
@@ -339,15 +341,15 @@ fn preset_dates(preset: ReportPreset, today: NaiveDate) -> Option<(NaiveDate, Na
 mod tests {
     use super::*;
     use crate::test_support::{at, task};
-    use chrono::TimeDelta;
+    use jiff::SignedDuration;
     use tracker_application::ReportRow;
 
     #[test]
     fn calendar_following_resets_a_shifted_start() {
         let now = at(1_774_896_000);
-        let mut state = ReportState::new(now, chrono_tz::UTC);
+        let mut state = ReportState::new(now, &TimeZone::UTC);
         let today = state.from;
-        state.from = today.pred_opt().unwrap();
+        state.from = today.yesterday().ok().unwrap();
 
         state.follow_calendar_date(today);
 
@@ -358,9 +360,9 @@ mod tests {
     #[test]
     fn calendar_following_resets_a_shifted_end() {
         let now = at(1_774_896_000);
-        let mut state = ReportState::new(now, chrono_tz::UTC);
+        let mut state = ReportState::new(now, &TimeZone::UTC);
         let today = state.from;
-        state.to = today.succ_opt().unwrap();
+        state.to = today.tomorrow().ok().unwrap();
 
         state.follow_calendar_date(today);
 
@@ -370,22 +372,24 @@ mod tests {
 
     #[test]
     fn berlin_day_boundaries_follow_both_dst_changes() {
-        let spring = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap();
-        let autumn = NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
+        let spring = jiff::civil::date(2026, 3, 29);
+        let autumn = jiff::civil::date(2026, 10, 25);
         for (day, hours) in [(spring, 23), (autumn, 25)] {
             let state = ReportState {
                 from: day,
                 to: day,
-                ..ReportState::new(Utc::now(), chrono_tz::Europe::Berlin)
+                ..ReportState::new(Timestamp::now(), &TimeZone::get("Europe/Berlin").unwrap())
             };
-            let (start, end) = state.range(chrono_tz::Europe::Berlin).unwrap();
-            assert_eq!((end - start).num_hours(), hours);
+            let (start, end) = state
+                .range(&TimeZone::get("Europe/Berlin").unwrap())
+                .unwrap();
+            assert_eq!((end - start).as_hours(), hours);
         }
     }
 
     #[test]
     fn custom_dates_require_valid_ordered_calendar_days() {
-        let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         state.mode = ReportMode::Custom {
             from: "2026-02-30".into(),
             to: "2026-03-01".into(),
@@ -412,7 +416,7 @@ mod tests {
     /// has a sign.
     #[test]
     fn custom_dates_accept_short_fields_and_signed_years() {
-        let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         for (from, to, expected_from, expected_to) in [
             ("2026-3-1", "2026-03-2", "2026-03-01", "2026-03-02"),
             ("26-03-01", "026-03-01", "0026-03-01", "0026-03-01"),
@@ -424,8 +428,8 @@ mod tests {
                 focus_to: false,
             };
             assert_eq!(state.apply_custom(), Ok(()), "{from} {to}");
-            assert_eq!(state.from.to_string(), expected_from);
-            assert_eq!(state.to.to_string(), expected_to);
+            assert_eq!(format_date(state.from), expected_from);
+            assert_eq!(format_date(state.to), expected_to);
         }
         for from in [
             "02026-03-01",
@@ -449,7 +453,7 @@ mod tests {
 
     #[test]
     fn custom_date_keys_edit_the_focused_field_across_month_boundaries() {
-        let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         state.mode = ReportMode::Custom {
             from: "2024-01-31".into(),
             to: "2024-02-29".into(),
@@ -476,20 +480,19 @@ mod tests {
 
     #[test]
     fn week_starts_monday_and_today_uses_local_date() {
-        let now = DateTime::parse_from_rfc3339("2026-03-29T22:30:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
-        let mut state = ReportState::new(now, chrono_tz::Europe::Berlin);
+        let now = "2026-03-29T22:30:00Z".parse::<jiff::Timestamp>().unwrap();
+        let mut state = ReportState::new(now, &TimeZone::get("Europe/Berlin").unwrap());
         assert_eq!(state.from.to_string(), "2026-03-30");
         state.choose(ReportPreset::Week, state.from);
         assert_eq!(state.from.to_string(), "2026-03-30");
         assert_eq!(state.to.to_string(), "2026-04-05");
         assert_eq!(
-            state
-                .range(chrono_tz::Europe::Berlin)
-                .unwrap()
-                .1
-                .to_rfc3339(),
+            tracker_protocol::timestamp::format_with_offset(
+                state
+                    .range(&TimeZone::get("Europe/Berlin").unwrap())
+                    .unwrap()
+                    .1
+            ),
             "2026-04-05T22:00:00+00:00"
         );
         assert!(state.step(-1));
@@ -504,14 +507,14 @@ mod tests {
         let first = task(1, "first");
         let second = task(2, "second");
         let report = |rows: Vec<_>| ReportTotals {
-            total: TimeDelta::seconds(rows.len() as i64),
+            total: SignedDuration::from_secs(rows.len() as i64),
             rows,
         };
         let row = |task| ReportRow {
             task,
-            duration: TimeDelta::seconds(1),
+            duration: SignedDuration::from_secs(1),
         };
-        let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         state.set_totals(report(vec![row(first.clone()), row(second.clone())]));
         state.select_index(1);
         state.set_totals(report(vec![row(second.clone()), row(first.clone())]));
@@ -522,18 +525,18 @@ mod tests {
 
     #[test]
     fn losing_all_report_rows_returns_focus_to_presets() {
-        let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         state.set_totals(ReportTotals {
             rows: vec![ReportRow {
                 task: task(1, "tracked"),
-                duration: TimeDelta::minutes(1),
+                duration: SignedDuration::from_mins(1),
             }],
-            total: TimeDelta::minutes(1),
+            total: SignedDuration::from_mins(1),
         });
         state.focus = ReportFocus::Rows;
         state.set_totals(ReportTotals {
             rows: Vec::new(),
-            total: TimeDelta::zero(),
+            total: SignedDuration::ZERO,
         });
         assert_eq!(state.focus, ReportFocus::Presets);
         state.focus = ReportFocus::Rows;
@@ -543,21 +546,19 @@ mod tests {
 
     #[test]
     fn following_today_rolls_to_the_next_local_day() {
-        let now = DateTime::parse_from_rfc3339("2026-03-29T21:30:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
-        let mut state = ReportState::new(now, chrono_tz::Europe::Berlin);
+        let now = "2026-03-29T21:30:00Z".parse::<jiff::Timestamp>().unwrap();
+        let mut state = ReportState::new(now, &TimeZone::get("Europe/Berlin").unwrap());
         assert_eq!(state.from.to_string(), "2026-03-29");
-        state.follow_calendar_date(NaiveDate::from_ymd_opt(2026, 3, 30).unwrap());
+        state.follow_calendar_date(jiff::civil::date(2026, 3, 30));
         assert_eq!(state.from.to_string(), "2026-03-30");
     }
 
     #[test]
     fn stepped_days_use_truthful_labels_in_both_directions() {
-        let today = NaiveDate::from_ymd_opt(2026, 9, 25).unwrap();
+        let today = jiff::civil::date(2026, 9, 25);
         let mut state = ReportState::new(
-            today.and_hms_opt(12, 0, 0).unwrap().and_utc(),
-            chrono_tz::UTC,
+            TimeZone::UTC.to_timestamp(today.at(12, 0, 0, 0)).unwrap(),
+            &TimeZone::UTC,
         );
         assert_eq!(state.period_label(), "Today");
         assert_eq!(state.highlighted_preset(), Some(ReportPreset::Today));
@@ -576,8 +577,8 @@ mod tests {
         assert_eq!(state.highlighted_preset(), None);
 
         let mut from_yesterday = ReportState::new(
-            today.and_hms_opt(12, 0, 0).unwrap().and_utc(),
-            chrono_tz::UTC,
+            TimeZone::UTC.to_timestamp(today.at(12, 0, 0, 0)).unwrap(),
+            &TimeZone::UTC,
         );
         assert!(from_yesterday.choose(ReportPreset::Yesterday, today));
         assert!(from_yesterday.step(1));
@@ -590,11 +591,11 @@ mod tests {
 
     #[test]
     fn longer_periods_keep_their_preset_label_and_highlight_after_stepping() {
-        let today = NaiveDate::from_ymd_opt(2026, 9, 25).unwrap();
+        let today = jiff::civil::date(2026, 9, 25);
         for preset in [ReportPreset::Week, ReportPreset::Month, ReportPreset::Year] {
             let mut state = ReportState::new(
-                today.and_hms_opt(12, 0, 0).unwrap().and_utc(),
-                chrono_tz::UTC,
+                TimeZone::UTC.to_timestamp(today.at(12, 0, 0, 0)).unwrap(),
+                &TimeZone::UTC,
             );
             assert!(state.choose(preset, today));
             assert!(state.step(-1));
@@ -605,33 +606,33 @@ mod tests {
 
     #[test]
     fn calendar_presets_follow_week_month_and_year_rollovers_until_stepped() {
-        let initial = NaiveDate::from_ymd_opt(2026, 12, 31).unwrap();
+        let initial = jiff::civil::date(2026, 12, 31);
         for (preset, next_from, next_to) in [
             (ReportPreset::Week, "2026-12-28", "2027-01-03"),
             (ReportPreset::Month, "2027-01-01", "2027-01-31"),
             (ReportPreset::Year, "2027-01-01", "2027-12-31"),
         ] {
             let mut state = ReportState::new(
-                initial.and_hms_opt(12, 0, 0).unwrap().and_utc(),
-                chrono_tz::UTC,
+                TimeZone::UTC.to_timestamp(initial.at(12, 0, 0, 0)).unwrap(),
+                &TimeZone::UTC,
             );
             assert!(state.choose(preset, initial));
-            state.follow_calendar_date(NaiveDate::from_ymd_opt(2027, 1, 1).unwrap());
+            state.follow_calendar_date(jiff::civil::date(2027, 1, 1));
             assert_eq!(state.from.to_string(), next_from);
             assert_eq!(state.to.to_string(), next_to);
             assert!(state.step(-1));
             let stepped = state.from;
-            state.follow_calendar_date(NaiveDate::from_ymd_opt(2027, 2, 1).unwrap());
+            state.follow_calendar_date(jiff::civil::date(2027, 2, 1));
             assert_eq!(state.from, stepped);
         }
     }
 
     #[test]
     fn stepped_months_preserve_calendar_boundaries() {
-        let today = NaiveDate::from_ymd_opt(2026, 3, 17).unwrap();
+        let today = jiff::civil::date(2026, 3, 17);
         let mut state = ReportState::new(
-            today.and_hms_opt(12, 0, 0).unwrap().and_utc(),
-            chrono_tz::UTC,
+            TimeZone::UTC.to_timestamp(today.at(12, 0, 0, 0)).unwrap(),
+            &TimeZone::UTC,
         );
         assert!(state.choose(ReportPreset::Month, today));
         assert!(state.step(-1));
@@ -644,7 +645,7 @@ mod tests {
 
     #[test]
     fn stepped_custom_ranges_move_by_their_inclusive_length() {
-        let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
+        let mut state = ReportState::new(Timestamp::now(), &TimeZone::UTC);
         state.mode = ReportMode::Custom {
             from: "2026-03-01".into(),
             to: "2026-03-03".into(),

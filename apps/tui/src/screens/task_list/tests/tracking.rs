@@ -77,8 +77,8 @@ fn switching_uses_one_monotonic_timestamp_for_both_worklogs() {
     repository.create_task(beta.clone()).unwrap();
     let (mut app, clock) = app_with_test_clock(
         TrackerApplication::load(repository).unwrap(),
-        chrono_tz::UTC,
-        Utc::now(),
+        TimeZone::UTC,
+        Timestamp::now(),
     );
     let alpha = alpha.id();
     let beta = beta.id();
@@ -101,7 +101,7 @@ fn switching_uses_one_monotonic_timestamp_for_both_worklogs() {
         .unwrap();
     assert_eq!(
         alpha_worklog.end(),
-        Some(alpha_worklog.start() + TimeDelta::seconds(125))
+        Some(alpha_worklog.start() + SignedDuration::from_secs(125))
     );
     assert_eq!(alpha_worklog.end(), Some(beta_worklog.start()));
 }
@@ -148,7 +148,7 @@ fn tracking_outcomes_choose_the_right_status_and_clock_anchor() {
         ),
     };
     concurrent_service.set_returns_already_active = true;
-    concurrent_service.set_timestamp = Some(old + TimeDelta::minutes(1));
+    concurrent_service.set_timestamp = Some(old + SignedDuration::from_mins(1));
     let mut concurrent = App::load(concurrent_service);
     concurrent.handle(Command::TaskList(TaskListCommand::MoveDown));
     concurrent.handle(Command::TaskList(TaskListCommand::ToggleTracking));
@@ -166,10 +166,10 @@ fn tracking_outcomes_choose_the_right_status_and_clock_anchor() {
         ),
     };
     switched_service.set_returns_switched = true;
-    switched_service.set_timestamp = Some(old + TimeDelta::minutes(1));
-    let (mut switched, clock) = app_with_test_clock(switched_service, chrono_tz::UTC, old);
+    switched_service.set_timestamp = Some(old + SignedDuration::from_mins(1));
+    let (mut switched, clock) = app_with_test_clock(switched_service, TimeZone::UTC, old);
     clock.advance_monotonic(Duration::from_secs(60));
-    clock.set_wall_clock(old + TimeDelta::hours(2));
+    clock.set_wall_clock(old + SignedDuration::from_hours(2));
     switched.handle(Command::TaskList(TaskListCommand::MoveDown));
     switched.handle(Command::TaskList(TaskListCommand::ToggleTracking));
     assert_eq!(
@@ -183,8 +183,8 @@ fn a_backward_wall_clock_jump_persists_a_nonnegative_duration() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("tracker.db");
     let task = Task::create(TaskId::generate(), TaskName::new("alpha").unwrap(), at(100));
-    let start = DateTime::from_timestamp_micros(Utc::now().timestamp_micros()).unwrap()
-        + TimeDelta::hours(1);
+    let start = Timestamp::from_microsecond(Timestamp::now().as_microsecond()).unwrap()
+        + SignedDuration::from_hours(1);
     let repository = SqliteRepository::open(&path).unwrap();
     repository.create_task(task.clone()).unwrap();
     repository
@@ -200,7 +200,7 @@ fn a_backward_wall_clock_jump_persists_a_nonnegative_duration() {
         .unwrap()
         .worklogs
         .remove(0);
-    let duration = (stored.end().unwrap() - stored.start()).to_std().unwrap();
+    let duration = Duration::try_from(stored.end().unwrap() - stored.start()).unwrap();
     assert!(duration < Duration::from_secs(60), "got {duration:?}");
     assert!(stored.end().unwrap() >= start);
 }
@@ -209,8 +209,8 @@ fn a_forward_wall_clock_jump_persists_the_displayed_duration() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("tracker.db");
     let task = Task::create(TaskId::generate(), TaskName::new("alpha").unwrap(), at(100));
-    let start = DateTime::from_timestamp_micros(Utc::now().timestamp_micros()).unwrap()
-        - TimeDelta::hours(2);
+    let start = Timestamp::from_microsecond(Timestamp::now().as_microsecond()).unwrap()
+        - SignedDuration::from_hours(2);
     let repository = SqliteRepository::open(&path).unwrap();
     repository.create_task(task.clone()).unwrap();
     repository
@@ -218,7 +218,7 @@ fn a_forward_wall_clock_jump_persists_the_displayed_duration() {
         .unwrap();
     let (mut app, clock) = app_with_test_clock(
         TrackerApplication::load(repository).unwrap(),
-        chrono_tz::UTC,
+        TimeZone::UTC,
         start,
     );
     clock.advance_monotonic(Duration::from_secs(5));
@@ -232,7 +232,7 @@ fn a_forward_wall_clock_jump_persists_the_displayed_duration() {
         .unwrap()
         .worklogs
         .remove(0);
-    let duration = (stored.end().unwrap() - stored.start()).to_std().unwrap();
+    let duration = Duration::try_from(stored.end().unwrap() - stored.start()).unwrap();
     assert!(
         duration >= shown,
         "persisted {duration:?} < shown {shown:?}"

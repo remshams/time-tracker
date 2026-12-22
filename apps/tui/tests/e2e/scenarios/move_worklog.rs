@@ -1,6 +1,6 @@
 //! Worklog move scenarios.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use termlens::Key;
 
 use crate::context::TestContext;
@@ -194,7 +194,7 @@ fn active_worklog_move_preserves_identity_start_and_elapsed_timer() {
         let database = context.database();
         database.create_task("Live review");
         database.create_task("Daily planning");
-        let start = DateTime::from_timestamp(Utc::now().timestamp() - 8, 0)
+        let start = Timestamp::new(Timestamp::now().as_second() - 8, 0)
             .expect("the active fixture start must be valid");
         database.create_worklog("Live review", start, None)
     };

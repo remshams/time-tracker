@@ -8,7 +8,9 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
+use jiff::Timestamp;
+use jiff::civil::datetime;
+use jiff::tz::TimeZone;
 use serde_json::Value;
 
 /// The name of the trigger a scenario installs to make task creates fail.
@@ -27,8 +29,8 @@ pub(crate) struct StoredTask {
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) archived: bool,
-    pub(crate) created_at: DateTime<Utc>,
-    pub(crate) updated_at: DateTime<Utc>,
+    pub(crate) created_at: Timestamp,
+    pub(crate) updated_at: Timestamp,
 }
 
 /// One worklog as stored: its stable identifier, the task it tracks, the
@@ -39,24 +41,24 @@ pub(crate) struct StoredWorklog {
     pub(crate) id: String,
     pub(crate) task_id: String,
     pub(crate) task_name: String,
-    pub(crate) start: DateTime<Utc>,
-    pub(crate) end: Option<DateTime<Utc>>,
+    pub(crate) start: Timestamp,
+    pub(crate) end: Option<Timestamp>,
 }
 
 /// The instant `seconds` after the Unix epoch.
-pub(crate) fn fixture_time(seconds: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp(seconds, 0).expect("the fixture timestamp must be valid")
+pub(crate) fn fixture_time(seconds: i64) -> Timestamp {
+    Timestamp::new(seconds, 0).expect("the fixture timestamp must be valid")
 }
 
 /// A minute on 2025-08-01 UTC, the day most worklog scenarios use.
-pub(crate) fn fixture_day_time(hour: u32, minute: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2025, 8, 1, hour, minute, 0)
-        .single()
+pub(crate) fn fixture_day_time(hour: i8, minute: i8) -> Timestamp {
+    TimeZone::UTC
+        .to_timestamp(datetime(2025, 8, 1, hour, minute, 0, 0))
         .expect("the fixture timestamp must be valid")
 }
 
-fn timestamp_argument(at: DateTime<Utc>) -> String {
-    at.to_rfc3339_opts(SecondsFormat::AutoSi, true)
+fn timestamp_argument(at: Timestamp) -> String {
+    at.to_string()
 }
 
 fn text(value: &Value, field: &str) -> String {
@@ -66,13 +68,13 @@ fn text(value: &Value, field: &str) -> String {
         .to_owned()
 }
 
-fn timestamp(value: &Value, field: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(&text(value, field))
+fn timestamp(value: &Value, field: &str) -> Timestamp {
+    text(value, field)
+        .parse()
         .unwrap_or_else(|_| panic!("tt-cli output must contain an RFC3339 {field:?}: {value}"))
-        .with_timezone(&Utc)
 }
 
-fn optional_timestamp(value: &Value, field: &str) -> Option<DateTime<Utc>> {
+fn optional_timestamp(value: &Value, field: &str) -> Option<Timestamp> {
     (!value[field].is_null()).then(|| timestamp(value, field))
 }
 
@@ -112,7 +114,7 @@ impl Database {
     /// Runs one `tt-cli` command against this database and returns its
     /// `data` value. `at` sets the operation timestamp. A failed command
     /// fails the scenario with the command's error output.
-    fn run(&self, at: Option<DateTime<Utc>>, arguments: &[&str]) -> Value {
+    fn run(&self, at: Option<Timestamp>, arguments: &[&str]) -> Value {
         let mut command = Command::new(crate::binaries::cli());
         command
             .env_clear()
@@ -148,7 +150,7 @@ impl Database {
     }
 
     pub(crate) fn create_fixture_tasks(&self) {
-        let now = Utc::now();
+        let now = Timestamp::now();
         for name in [
             "Write release notes",
             "Fix the coffee machine",
@@ -166,8 +168,8 @@ impl Database {
     pub(crate) fn create_task_at(
         &self,
         name: &str,
-        created_at: DateTime<Utc>,
-        updated_at: DateTime<Utc>,
+        created_at: Timestamp,
+        updated_at: Timestamp,
     ) -> StoredTask {
         assert!(
             updated_at >= created_at,
@@ -200,8 +202,8 @@ impl Database {
     pub(crate) fn create_worklog(
         &self,
         task_name: &str,
-        start: DateTime<Utc>,
-        end: Option<DateTime<Utc>>,
+        start: Timestamp,
+        end: Option<Timestamp>,
     ) -> StoredWorklog {
         let task = self
             .task_by_name(task_name)
@@ -294,11 +296,10 @@ impl Database {
     ///
     /// This is used only to model a second client's write while another
     /// `tt` process is open.
-    pub(crate) fn correct_worklog_start(&self, worklog: &StoredWorklog, start: DateTime<Utc>) {
+    pub(crate) fn correct_worklog_start(&self, worklog: &StoredWorklog, start: Timestamp) {
         let end = worklog.end.map(|end| start + (end - worklog.start));
-        let format_end = |end: Option<DateTime<Utc>>| {
-            end.map_or_else(|| "running".to_owned(), timestamp_argument)
-        };
+        let format_end =
+            |end: Option<Timestamp>| end.map_or_else(|| "running".to_owned(), timestamp_argument);
         self.run(
             None,
             &[

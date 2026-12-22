@@ -1,6 +1,6 @@
 //! Bulk archive workflows through the real terminal and storage adapters.
 
-use chrono::{TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use termlens::Key;
 
 use crate::context::TestContext;
@@ -11,11 +11,11 @@ use crate::remote::RemoteTestContext;
 #[test]
 fn bulk_archive_reports_when_no_task_qualifies_and_is_inactive_on_other_tabs() {
     let context = TestContext::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     context.database().create_task_at(
         "New proposal",
-        now - TimeDelta::days(2),
-        now - TimeDelta::days(2),
+        now - SignedDuration::from_hours(24 * 2),
+        now - SignedDuration::from_hours(24 * 2),
     );
     let mut tt = context.launch();
     tt.wait_for_first_frame("the new task", |screen| {
@@ -58,28 +58,36 @@ fn bulk_archive_reports_when_no_task_qualifies_and_is_inactive_on_other_tabs() {
 #[test]
 fn bulk_archive_uses_all_active_tasks_and_protects_recent_metadata_or_work() {
     let context = TestContext::new();
-    let now = Utc::now();
-    let old = now - TimeDelta::days(30);
+    let now = Timestamp::now();
+    let old = now - SignedDuration::from_hours(24 * 30);
     {
         let database = context.database();
         database.create_task_at("Dormant planning", old, old);
         database.create_task_at("Dormant review", old, old);
-        database.create_task_at("Recently created", now - TimeDelta::days(2), now);
+        database.create_task_at(
+            "Recently created",
+            now - SignedDuration::from_hours(24 * 2),
+            now,
+        );
         database.create_task_at("Recently renamed", old, now);
         database.create_task_at("Recently tracked", old, old);
         database.create_task_at("Crosses cutoff", old, old);
         database.create_task_at("Still tracking", old, old);
         database.create_worklog(
             "Recently tracked",
-            now - TimeDelta::days(1),
-            Some(now - TimeDelta::hours(23)),
+            now - SignedDuration::from_hours(24),
+            Some(now - SignedDuration::from_hours(23)),
         );
         database.create_worklog(
             "Crosses cutoff",
-            now - TimeDelta::days(15),
-            Some(now - TimeDelta::days(13)),
+            now - SignedDuration::from_hours(24 * 15),
+            Some(now - SignedDuration::from_hours(24 * 13)),
         );
-        database.create_worklog("Still tracking", now - TimeDelta::days(20), None);
+        database.create_worklog(
+            "Still tracking",
+            now - SignedDuration::from_hours(24 * 20),
+            None,
+        );
     }
 
     let mut tt = context.launch();
@@ -166,18 +174,18 @@ fn bulk_archive_uses_all_active_tasks_and_protects_recent_metadata_or_work() {
 #[test]
 fn remote_bulk_archive_uses_server_storage() {
     let mut context = RemoteTestContext::new_without_server();
-    let now = Utc::now();
+    let now = Timestamp::now();
     {
         let database = context.server_database();
         database.create_task_at(
             "Old remote task",
-            now - TimeDelta::days(30),
-            now - TimeDelta::days(30),
+            now - SignedDuration::from_hours(24 * 30),
+            now - SignedDuration::from_hours(24 * 30),
         );
-        database.create_task_at("New remote task", now - TimeDelta::days(1), now);
+        database.create_task_at("New remote task", now - SignedDuration::from_hours(24), now);
         database.create_task_at(
             "Recently renamed remote task",
-            now - TimeDelta::days(30),
+            now - SignedDuration::from_hours(24 * 30),
             now,
         );
     }
@@ -216,11 +224,11 @@ fn remote_bulk_archive_uses_server_storage() {
 #[test]
 fn cancelling_a_pending_remote_preview_does_not_reopen_it() {
     let mut context = RemoteTestContext::new_without_server();
-    let now = Utc::now();
+    let now = Timestamp::now();
     context.server_database().create_task_at(
         "Old remote draft",
-        now - TimeDelta::days(30),
-        now - TimeDelta::days(30),
+        now - SignedDuration::from_hours(24 * 30),
+        now - SignedDuration::from_hours(24 * 30),
     );
     context.start();
     let proxy = context.proxy();
@@ -277,11 +285,11 @@ fn cancelling_a_pending_remote_preview_does_not_reopen_it() {
 #[test]
 fn remote_bulk_archive_cannot_be_cancelled_after_confirmation() {
     let mut context = RemoteTestContext::new_without_server();
-    let now = Utc::now();
+    let now = Timestamp::now();
     context.server_database().create_task_at(
         "Old remote note",
-        now - TimeDelta::days(30),
-        now - TimeDelta::days(30),
+        now - SignedDuration::from_hours(24 * 30),
+        now - SignedDuration::from_hours(24 * 30),
     );
     context.start();
     let proxy = context.proxy();
@@ -343,11 +351,11 @@ fn remote_bulk_archive_cannot_be_cancelled_after_confirmation() {
 #[test]
 fn remote_bulk_archive_applies_after_an_unrelated_write_by_another_client() {
     let mut context = RemoteTestContext::new_without_server();
-    let now = Utc::now();
+    let now = Timestamp::now();
     context.server_database().create_task_at(
         "Old shared task",
-        now - TimeDelta::days(30),
-        now - TimeDelta::days(30),
+        now - SignedDuration::from_hours(24 * 30),
+        now - SignedDuration::from_hours(24 * 30),
     );
     context.start();
     let mut archiver = context.launch();

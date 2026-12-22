@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 
 /// Derives displayed elapsed time from a monotonic clock.
 #[derive(Debug, Clone)]
@@ -14,8 +14,8 @@ impl ElapsedClock {
         Self { anchor, base }
     }
 
-    pub(crate) fn base_since(start: DateTime<Utc>, now: DateTime<Utc>) -> Duration {
-        (now - start).to_std().unwrap_or(Duration::ZERO)
+    pub(crate) fn base_since(start: Timestamp, now: Timestamp) -> Duration {
+        Duration::try_from(now.duration_since(start)).unwrap_or(Duration::ZERO)
     }
 
     fn at(&self, since_anchor: Duration) -> Duration {
@@ -27,11 +27,9 @@ impl ElapsedClock {
     }
 }
 
-pub(crate) fn tracking_timestamp(start: DateTime<Utc>, elapsed: Duration) -> DateTime<Utc> {
-    let delta = TimeDelta::from_std(elapsed).unwrap_or(TimeDelta::MAX);
-    start
-        .checked_add_signed(delta)
-        .unwrap_or(DateTime::<Utc>::MAX_UTC)
+pub(crate) fn tracking_timestamp(start: Timestamp, elapsed: Duration) -> Timestamp {
+    let delta = SignedDuration::try_from(elapsed).unwrap_or(SignedDuration::MAX);
+    start.checked_add(delta).ok().unwrap_or(Timestamp::MAX)
 }
 
 #[cfg(test)]
@@ -42,29 +40,27 @@ mod tests {
     fn elapsed_clock_and_client_timestamp_share_one_duration() {
         let clock = ElapsedClock::at_anchor(Duration::from_secs(100), Instant::now());
         assert_eq!(clock.at(Duration::from_secs(5)), Duration::from_secs(105));
-        let start = DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
-            .unwrap()
-            .with_timezone(&Utc);
+        let start = Timestamp::from_second(1_767_225_600).unwrap();
         assert_eq!(
             tracking_timestamp(start, Duration::from_secs(5)),
-            start + TimeDelta::seconds(5)
+            start + SignedDuration::from_secs(5)
         );
     }
 
     #[test]
     fn future_clock_anchors_at_zero_and_timestamp_overflow_saturates() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         assert_eq!(
-            ElapsedClock::base_since(now + TimeDelta::seconds(1), now),
+            ElapsedClock::base_since(now + SignedDuration::from_secs(1), now),
             Duration::ZERO
         );
         assert_eq!(
-            ElapsedClock::base_since(now - TimeDelta::seconds(5), now),
+            ElapsedClock::base_since(now - SignedDuration::from_secs(5), now),
             Duration::from_secs(5)
         );
         assert_eq!(
-            tracking_timestamp(DateTime::<Utc>::MAX_UTC, Duration::MAX),
-            DateTime::<Utc>::MAX_UTC
+            tracking_timestamp(Timestamp::MAX, Duration::MAX),
+            Timestamp::MAX
         );
     }
 }

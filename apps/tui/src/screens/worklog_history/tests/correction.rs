@@ -5,8 +5,8 @@ use super::*;
 #[test]
 fn correction_prefills_local_minutes() {
     let task_id = TaskId::from_uuid(uuid::Uuid::from_u128(1));
-    let start = DateTime::from_timestamp(100, 123_456_000).unwrap();
-    let end = DateTime::from_timestamp(200, 654_321_000).unwrap();
+    let start = Timestamp::new(100, 123_456_000).unwrap();
+    let end = Timestamp::new(200, 654_321_000).unwrap();
     let completed = Worklog::new(worklog_id(10), task_id, start, Some(end)).unwrap();
     let app = correction_app(completed.clone(), vec![completed]);
     let draft = app.app_view().correction().unwrap();
@@ -227,7 +227,7 @@ fn successful_correction_discards_older_pages_and_resolves_selection() {
     assert_eq!(id, corrected.id());
     assert_eq!(expected, corrected.times());
     assert_eq!(replacement, corrected.times());
-    assert!(occurred_at <= Utc::now());
+    assert!(occurred_at <= Timestamp::now());
 
     let mut app = correction_app(corrected.clone(), vec![newest.clone()]);
     app.handle(Command::WorklogHistory(WorklogHistoryCommand::Confirm));
@@ -287,7 +287,7 @@ fn saved_correction_marks_history_unavailable_until_retry_succeeds() {
         Ok(page(vec![corrected.clone()], None)),
     ];
     let spy = service.spy();
-    let mut app = app_in_timezone(service, chrono_tz::UTC);
+    let mut app = app_in_timezone(service, TimeZone::UTC);
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
     app.handle(Command::WorklogHistory(
         WorklogHistoryCommand::OpenCorrection,
@@ -377,10 +377,7 @@ fn successful_correction_refreshes_recently_worked_ordering() {
     repository
         .insert_worklog(&history_worklog(11, beta.id(), 300))
         .unwrap();
-    let mut app = app_in_timezone(
-        TrackerApplication::load(repository).unwrap(),
-        chrono_tz::UTC,
-    );
+    let mut app = app_in_timezone(TrackerApplication::load(repository).unwrap(), TimeZone::UTC);
     assert_eq!(app.app_view().tasks()[0].id(), beta.id());
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
     app.handle(Command::WorklogHistory(
@@ -395,10 +392,14 @@ fn successful_correction_refreshes_recently_worked_ordering() {
 #[test]
 fn correction_reload_uses_the_final_active_start_for_elapsed_and_stopping() {
     let task = task(1, "alpha");
-    let now = Utc::now();
-    let initial = Worklog::begin(worklog_id(10), task.id(), now - TimeDelta::minutes(10));
-    let correction_start = now - TimeDelta::minutes(1);
-    let final_start = now - TimeDelta::minutes(2);
+    let now = Timestamp::now();
+    let initial = Worklog::begin(
+        worklog_id(10),
+        task.id(),
+        now - SignedDuration::from_mins(10),
+    );
+    let correction_start = now - SignedDuration::from_mins(1);
+    let final_start = now - SignedDuration::from_mins(2);
     let final_active = Worklog::begin(worklog_id(10), task.id(), final_start);
     let mut service = TestService::with_tasks(vec![task]);
     service.worklog_pages = vec![
@@ -410,15 +411,14 @@ fn correction_reload_uses_the_final_active_start_for_elapsed_and_stopping() {
         )),
     ];
     let spy = service.spy();
-    let (mut app, clock) = app_with_test_clock(service, chrono_tz::UTC, final_start);
+    let (mut app, clock) = app_with_test_clock(service, TimeZone::UTC, final_start);
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
     app.handle(Command::WorklogHistory(
         WorklogHistoryCommand::OpenCorrection,
     ));
     replace_start(
         &mut app,
-        correction_timestamp(correction_start, &chrono_tz::UTC)
-            .expect("the test timestamp is representable"),
+        correction_timestamp(correction_start, &TimeZone::UTC),
     );
 
     app.handle(Command::WorklogHistory(WorklogHistoryCommand::Confirm));
@@ -435,8 +435,8 @@ fn correction_reload_uses_the_final_active_start_for_elapsed_and_stopping() {
     ));
     app.handle(Command::TaskList(TaskListCommand::ToggleTracking));
     let (_, stopped_at) = spy.clear_calls()[0];
-    assert!(stopped_at >= final_start + TimeDelta::seconds(180));
-    assert!(stopped_at < final_start + TimeDelta::seconds(181));
+    assert!(stopped_at >= final_start + SignedDuration::from_secs(180));
+    assert!(stopped_at < final_start + SignedDuration::from_secs(181));
 }
 #[test]
 fn completed_correction_preserves_a_frozen_timer_across_a_wall_clock_jump() {
@@ -457,7 +457,7 @@ fn completed_correction_preserves_a_frozen_timer_across_a_wall_clock_jump() {
         )),
     ];
     let spy = service.spy();
-    let (mut app, clock) = app_with_test_clock(service, chrono_tz::UTC, active.start());
+    let (mut app, clock) = app_with_test_clock(service, TimeZone::UTC, active.start());
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
     app.handle(Command::WorklogHistory(WorklogHistoryCommand::MoveDown));
     app.handle(Command::WorklogHistory(
@@ -481,9 +481,9 @@ fn completed_correction_preserves_a_frozen_timer_across_a_wall_clock_jump() {
 #[test]
 fn correcting_active_start_reanchors_header_and_running_row_without_negatives() {
     let task = task(1, "alpha");
-    let now = Utc::now();
-    let original_start = now - TimeDelta::minutes(10);
-    let corrected_start = now - TimeDelta::minutes(1);
+    let now = Timestamp::now();
+    let original_start = now - SignedDuration::from_mins(10);
+    let corrected_start = now - SignedDuration::from_mins(1);
     let original = Worklog::begin(worklog_id(10), task.id(), original_start);
     let corrected = Worklog::begin(worklog_id(10), task.id(), corrected_start);
     let mut service = TestService::with_tasks(vec![task.clone()]);
@@ -494,15 +494,14 @@ fn correcting_active_start_reanchors_header_and_running_row_without_negatives() 
         Ok(page(vec![original], None)),
         Ok(page(vec![corrected.clone()], None)),
     ];
-    let mut app = app_in_timezone(service, chrono_tz::UTC);
+    let mut app = app_in_timezone(service, TimeZone::UTC);
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
     app.handle(Command::WorklogHistory(
         WorklogHistoryCommand::OpenCorrection,
     ));
     replace_start(
         &mut app,
-        correction_timestamp(corrected_start, &chrono_tz::UTC)
-            .expect("the test timestamp is representable"),
+        correction_timestamp(corrected_start, &TimeZone::UTC),
     );
     app.handle(Command::WorklogHistory(WorklogHistoryCommand::Confirm));
 

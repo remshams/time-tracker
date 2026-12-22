@@ -1,6 +1,6 @@
 //! Application use cases requested by the TUI, independent of the selected store.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 #[cfg(test)]
 use tracker_application::TrackerApplicationService;
 use tracker_application::{
@@ -22,7 +22,7 @@ pub struct InactiveTaskPreview {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum InactiveArchiveConfirmation {
     Local {
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         candidate_ids: Vec<TaskId>,
     },
     Remote(RemoteInactiveTaskPreview),
@@ -31,7 +31,7 @@ enum InactiveArchiveConfirmation {
 impl InactiveTaskPreview {
     /// Retains the exact candidate identities and cutoff reviewed before a local archive.
     pub(crate) fn local(
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         candidate_ids: Vec<TaskId>,
         sample_names: Vec<String>,
     ) -> Self {
@@ -71,37 +71,37 @@ pub(crate) enum ApplicationRequest {
     RefreshTaskList,
     CreateTask {
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     },
     RenameTask {
         id: TaskId,
         expected_name: TaskName,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     },
     ArchiveTask {
         id: TaskId,
         expected_name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     },
     PreviewInactiveTasks {
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
     },
     ArchiveInactiveTasks {
         preview: InactiveTaskPreview,
     },
     UnarchiveTask {
         id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     },
     SetActiveTask {
         task_id: TaskId,
         expected_active: Option<WorklogId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     },
     ClearActiveTask {
         expected_active: WorklogId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     },
     WorklogsForTask {
         task_id: TaskId,
@@ -120,7 +120,7 @@ pub(crate) enum ApplicationRequest {
         id: WorklogId,
         expected: WorklogTimes,
         replacement: WorklogTimes,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     },
     DeleteCompletedWorklog {
         id: WorklogId,
@@ -128,9 +128,9 @@ pub(crate) enum ApplicationRequest {
         expected: WorklogTimes,
     },
     ReportTotals {
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     },
 }
 
@@ -534,9 +534,9 @@ async fn execute_backend_worklog(
 
 async fn execute_backend_report(
     application: &mut TrackerBackend,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-    now: DateTime<Utc>,
+    start: Timestamp,
+    end: Timestamp,
+    now: Timestamp,
 ) -> Result<ReportPresentation, ApplicationError> {
     let dto = application.report(start, end, now).await?;
     let mut rows = Vec::with_capacity(dto.rows.len());
@@ -718,7 +718,7 @@ async fn execute_backend_task(
 
 #[cfg(test)]
 mod intent_tests {
-    use chrono::TimeDelta;
+    use jiff::SignedDuration;
     use tracker_application::TrackerApplicationService;
     use tracker_domain::{TaskId, TaskName, WorklogId, WorklogTimes};
 
@@ -776,15 +776,15 @@ mod intent_tests {
     #[test]
     fn write_intent_ignores_time_but_keeps_operation_target_and_expected_state() {
         let at = at(1_800_000_000);
-        let later = at + TimeDelta::seconds(1);
+        let later = at + SignedDuration::from_secs(1);
         let task = TaskId::generate();
         let other_task = TaskId::generate();
         let worklog = WorklogId::generate();
         let other_worklog = WorklogId::generate();
         let name = TaskName::new("First name").unwrap();
         let other_name = TaskName::new("Second name").unwrap();
-        let times = WorklogTimes::new(at, Some(at + TimeDelta::seconds(10)));
-        let other_times = WorklogTimes::new(later, Some(at + TimeDelta::seconds(11)));
+        let times = WorklogTimes::new(at, Some(at + SignedDuration::from_secs(10)));
+        let other_times = WorklogTimes::new(later, Some(at + SignedDuration::from_secs(11)));
 
         let same = [
             (
@@ -1141,7 +1141,7 @@ mod reviewed_intent_tests {
 
     #[test]
     fn queued_writes_distinguish_the_reviewed_name_and_active_worklog() {
-        let at = Utc::now();
+        let at = Timestamp::now();
         let id = TaskId::generate();
         let first = TaskName::new("Original name").unwrap();
         let second = TaskName::new("Changed name").unwrap();
@@ -1170,6 +1170,7 @@ mod reviewed_intent_tests {
 
 #[cfg(test)]
 pub(crate) mod remote_resource_tests {
+    use jiff::SignedDuration;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
     use std::thread;
@@ -1200,14 +1201,14 @@ pub(crate) mod remote_resource_tests {
     ) -> (String, thread::JoinHandle<Vec<String>>) {
         let report = format!(
             r#"{{"start":"{}","end":"{}","now":"{}","rows":[{{"task_id":"{task_id}","duration_us":60000000}}],"total_us":60000000}}"#,
-            at(100).to_rfc3339(),
-            at(300).to_rfc3339(),
-            at(200).to_rfc3339(),
+            tracker_protocol::timestamp::format_with_offset(at(100)),
+            tracker_protocol::timestamp::format_with_offset(at(300)),
+            tracker_protocol::timestamp::format_with_offset(at(200)),
         );
         let metadata = format!(
             r#"{{"task":{{"id":"{task_id}","name":"Report task","archived":false,"created_at":"{}","updated_at":"{}","latest_work_start":null}}}}"#,
-            at(100).to_rfc3339(),
-            at(100).to_rfc3339(),
+            tracker_protocol::timestamp::format_with_offset(at(100)),
+            tracker_protocol::timestamp::format_with_offset(at(100)),
         );
         let mut responses = vec![
             health_reply(),
@@ -1304,7 +1305,7 @@ pub(crate) mod remote_resource_tests {
             let ApplicationOutcome::RemoteReportTotals(Ok(totals)) = repeated.outcome else {
                 panic!("a repeated report must reuse confirmed task labels");
             };
-            assert_eq!(totals.total, chrono::TimeDelta::seconds(60));
+            assert_eq!(totals.total, SignedDuration::from_secs(60));
             assert_eq!(totals.rows[0].task_name.as_deref(), Some("Report task"));
             let worklog = tracker_domain::ActiveWorklog::begin(
                 tracker_domain::WorklogId::generate(),
@@ -1329,7 +1330,7 @@ pub(crate) mod remote_resource_tests {
         let ApplicationOutcome::RemoteReportTotals(Ok(totals)) = completed.outcome else {
             panic!("report totals must survive an unavailable task label");
         };
-        assert_eq!(totals.total, chrono::TimeDelta::seconds(60));
+        assert_eq!(totals.total, SignedDuration::from_secs(60));
         assert_eq!(totals.rows.len(), 1);
         assert_eq!(totals.rows[0].task_id, task_id);
         assert_eq!(totals.rows[0].duration, totals.total);
@@ -1371,21 +1372,21 @@ pub(crate) mod remote_resource_tests {
         let third_id = worklog_id(3);
         let first_page = format!(
             r#"{{"worklogs":[{{"id":"{first_id}","task_id":"{task_id}","start":"{}","end":"{}"}},{{"id":"{second_id}","task_id":"{task_id}","start":"{}","end":"{}"}}],"next_cursor":{{"id":"{second_id}","revision":42}}}}"#,
-            at(200).to_rfc3339(),
-            at(250).to_rfc3339(),
-            at(100).to_rfc3339(),
-            at(150).to_rfc3339(),
+            tracker_protocol::timestamp::format_with_offset(at(200)),
+            tracker_protocol::timestamp::format_with_offset(at(250)),
+            tracker_protocol::timestamp::format_with_offset(at(100)),
+            tracker_protocol::timestamp::format_with_offset(at(150)),
         );
         let second_page = format!(
             r#"{{"worklogs":[{{"id":"{third_id}","task_id":"{task_id}","start":"{}","end":"{}"}}],"next_cursor":null}}"#,
-            at(50).to_rfc3339(),
-            at(75).to_rfc3339(),
+            tracker_protocol::timestamp::format_with_offset(at(50)),
+            tracker_protocol::timestamp::format_with_offset(at(75)),
         );
         let metadata = format!(
             r#"{{"task":{{"id":"{task_id}","name":"History task","archived":false,"created_at":"{}","updated_at":"{}","latest_work_start":"{}"}}}}"#,
-            at(0).to_rfc3339(),
-            at(0).to_rfc3339(),
-            at(200).to_rfc3339(),
+            tracker_protocol::timestamp::format_with_offset(at(0)),
+            tracker_protocol::timestamp::format_with_offset(at(0)),
+            tracker_protocol::timestamp::format_with_offset(at(200)),
         );
         let (endpoint, worker) = resource_server(vec![
             health_reply(),
@@ -1525,8 +1526,8 @@ pub(crate) mod remote_resource_tests {
         let task_id = history_task.id();
         let metadata = format!(
             r#"{{"task":{{"id":"{task_id}","name":"Resolved history name","archived":false,"created_at":"{}","updated_at":"{}","latest_work_start":null}}}}"#,
-            at(0).to_rfc3339(),
-            at(200).to_rfc3339(),
+            tracker_protocol::timestamp::format_with_offset(at(0)),
+            tracker_protocol::timestamp::format_with_offset(at(200)),
         );
         let (endpoint, worker) = resource_server(vec![
             health_reply(),

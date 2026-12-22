@@ -233,6 +233,7 @@ mod tests {
     use crate::screens::task_list::{TaskListCommand, TaskListMode, TaskView};
     use crate::test_support::keymap::*;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use jiff::Timestamp;
 
     #[test]
     fn active_mode_maps_movement_actions_and_view_switching() {
@@ -334,7 +335,7 @@ mod tests {
     #[test]
     fn preview_loading_accepts_only_unmodified_escape() {
         let loading = TaskListMode::PreviewingInactiveTasks {
-            as_of: chrono::Utc::now(),
+            as_of: Timestamp::now(),
         };
         assert_eq!(
             map_task_list(loading.clone(), TaskView::Active, key(KeyCode::Esc)),
@@ -767,7 +768,7 @@ mod tests {
     fn footers_describe_search_editing_and_each_bulk_archive_stage_at_every_width() {
         use crate::screens::task_list::InactiveTaskPreview;
 
-        let as_of = chrono::DateTime::<chrono::Utc>::from_timestamp(0, 0).unwrap();
+        let as_of = jiff::Timestamp::new(0, 0).unwrap();
         let preview = InactiveTaskPreview::local(as_of, Vec::new(), Vec::new());
         for (mode, expected) in [
             (

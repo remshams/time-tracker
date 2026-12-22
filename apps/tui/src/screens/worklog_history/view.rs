@@ -253,9 +253,10 @@ fn render_delete_modal(frame: &mut Frame, area: Rect, app: AppView<'_>, worklog:
 
 #[cfg(test)]
 mod tests {
+    use jiff::tz::TimeZone;
     use std::time::Duration;
 
-    use chrono::{DateTime, Utc};
+    use jiff::Timestamp;
     use ratatui::style::Modifier;
     use tracker_application::TrackerApplication;
     use tracker_domain::{Task, TaskId, TaskName, Worklog, WorklogId};
@@ -272,22 +273,22 @@ mod tests {
         let task = Task::create(
             TaskId::from_uuid(uuid::Uuid::from_u128(1)),
             TaskName::new("alpha").unwrap(),
-            DateTime::<Utc>::from_timestamp(100, 0).unwrap(),
+            Timestamp::from_second(100).unwrap(),
         );
         repository.create_task(task.clone()).unwrap();
         for (index, (start, end)) in entries.iter().enumerate() {
             let worklog = Worklog::new(
                 WorklogId::from_uuid(uuid::Uuid::from_u128(index as u128 + 1)),
                 task.id(),
-                DateTime::<Utc>::from_timestamp(*start, 0).unwrap(),
-                Some(DateTime::<Utc>::from_timestamp(*end, 0).unwrap()),
+                Timestamp::new(*start, 0).unwrap(),
+                Some(Timestamp::new(*end, 0).unwrap()),
             )
             .unwrap();
             repository.insert_worklog(&worklog).unwrap();
         }
         let mut app = app_in_timezone(
             TrackerApplication::load(repository).unwrap(),
-            chrono_tz::Africa::Johannesburg,
+            TimeZone::get("Africa/Johannesburg").unwrap(),
         );
         app.handle(Command::TaskList(TaskListCommand::OpenHistory));
         app
@@ -304,7 +305,7 @@ mod tests {
         let source = Task::create(
             TaskId::from_uuid(uuid::Uuid::from_u128(1)),
             TaskName::new("alpha").unwrap(),
-            DateTime::<Utc>::from_timestamp(100, 0).unwrap(),
+            Timestamp::from_second(100).unwrap(),
         );
         repository.create_task(source.clone()).unwrap();
         for (index, name) in destination_names.iter().enumerate() {
@@ -312,7 +313,7 @@ mod tests {
                 .create_task(Task::create(
                     TaskId::from_uuid(uuid::Uuid::from_u128(index as u128 + 2)),
                     TaskName::new(name).unwrap(),
-                    DateTime::<Utc>::from_timestamp(100, 0).unwrap(),
+                    Timestamp::from_second(100).unwrap(),
                 ))
                 .unwrap();
         }
@@ -321,15 +322,15 @@ mod tests {
                 &Worklog::new(
                     WorklogId::from_uuid(uuid::Uuid::from_u128(10)),
                     source.id(),
-                    DateTime::<Utc>::from_timestamp(3_600, 0).unwrap(),
-                    Some(DateTime::<Utc>::from_timestamp(3_615, 0).unwrap()),
+                    Timestamp::from_second(3_600).unwrap(),
+                    Some(Timestamp::from_second(3_615).unwrap()),
                 )
                 .unwrap(),
             )
             .unwrap();
         let mut app = app_in_timezone(
             TrackerApplication::load(repository).unwrap(),
-            chrono_tz::Africa::Johannesburg,
+            TimeZone::get("Africa/Johannesburg").unwrap(),
         );
         app.handle(Command::TaskList(TaskListCommand::OpenHistory));
         app.handle(Command::WorklogHistory(WorklogHistoryCommand::OpenMove));

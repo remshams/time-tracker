@@ -322,6 +322,7 @@ fn busy_label(request: &ApplicationRequest) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use jiff::Timestamp;
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
     use std::thread;
@@ -395,8 +396,8 @@ mod tests {
                 r#"{{"id":"{}","name":"{}","archived":false,"created_at":"{}","updated_at":"{}","latest_work_start":null}}"#,
                 task.id(),
                 task.name(),
-                at(100).to_rfc3339(),
-                at(100).to_rfc3339()
+                tracker_protocol::timestamp::format_with_offset(at(100)),
+                tracker_protocol::timestamp::format_with_offset(at(100))
             )
         };
         let alpha_json = task_json(&alpha);
@@ -405,7 +406,7 @@ mod tests {
             r#"{{"id":"{}","task_id":"{}","start":"{}","end":null}}"#,
             worklog_id(10),
             alpha.id(),
-            at(100).to_rfc3339()
+            tracker_protocol::timestamp::format_with_offset(at(100))
         );
         let aggregate = |active: &str| {
             format!(r#"{{"tasks":[{alpha_json},{beta_json}],"active_worklog":{active}}}"#)
@@ -450,7 +451,7 @@ mod tests {
                         r#"{{"id":"{}","task_id":"{}","start":"{}","end":null}}"#,
                         worklog_id(30),
                         alpha.id(),
-                        at(300).to_rfc3339()
+                        tracker_protocol::timestamp::format_with_offset(at(300))
                     ),
                     _ if stopping => "null".to_owned(),
                     _ => started,
@@ -810,16 +811,16 @@ mod tests {
                 200,
                 format!(
                     r#"{{"worklogs":[{{"id":"{log_id}","task_id":"{task_id}","start":"{}","end":"{}"}}],"next_cursor":null}}"#,
-                    at(100).to_rfc3339(),
-                    at(150).to_rfc3339(),
+                    tracker_protocol::timestamp::format_with_offset(at(100)),
+                    tracker_protocol::timestamp::format_with_offset(at(150)),
                 ),
             ),
             (
                 200,
                 format!(
                     r#"{{"task":{{"id":"{task_id}","name":"History task","archived":false,"created_at":"{}","updated_at":"{}","latest_work_start":null}}}}"#,
-                    at(100).to_rfc3339(),
-                    at(100).to_rfc3339(),
+                    tracker_protocol::timestamp::format_with_offset(at(100)),
+                    tracker_protocol::timestamp::format_with_offset(at(100)),
                 ),
             ),
         ];
@@ -998,7 +999,7 @@ mod tests {
             busy_label(&ApplicationRequest::ArchiveTask {
                 expected_name: tracker_domain::TaskName::new("Reviewed task").unwrap(),
                 id: tracker_domain::TaskId::generate(),
-                occurred_at: chrono::Utc::now(),
+                occurred_at: Timestamp::now(),
             }),
             "Saving..."
         );

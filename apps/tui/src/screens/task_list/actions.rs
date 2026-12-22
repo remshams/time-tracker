@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use tracker_application::{
     ApplicationFailureCategory, ClearActiveTaskOutcome, SetActiveTaskOutcome,
 };
@@ -336,7 +336,7 @@ impl AppState {
         if !self.accepts_active_actions() {
             return;
         }
-        let as_of = Utc::now();
+        let as_of = Timestamp::now();
         self.shell_mut()
             .task_list_mut()
             .open_inactive_archive_preview(as_of);
@@ -436,7 +436,7 @@ impl AppState {
         let request = match purpose {
             InputPurpose::Add => ApplicationRequest::CreateTask {
                 name,
-                occurred_at: Utc::now(),
+                occurred_at: Timestamp::now(),
             },
             InputPurpose::Rename { task_id } => ApplicationRequest::RenameTask {
                 id: task_id,
@@ -447,7 +447,7 @@ impl AppState {
                     .cloned()
                     .expect("rename dialog retains its original valid task name"),
                 name,
-                occurred_at: Utc::now(),
+                occurred_at: Timestamp::now(),
             },
         };
         self.enqueue(request, move |app, completed| {
@@ -488,7 +488,7 @@ impl AppState {
                 id: task_id,
                 expected_name: TaskName::new(&name)
                     .expect("archive dialog retains a valid task name"),
-                occurred_at: Utc::now(),
+                occurred_at: Timestamp::now(),
             },
             move |app, completed| {
                 let same_dialog = app.shell().screen() == crate::screens::Screen::TaskList
@@ -534,7 +534,7 @@ impl AppState {
         self.enqueue(
             ApplicationRequest::UnarchiveTask {
                 id: task.id(),
-                occurred_at: Utc::now(),
+                occurred_at: Timestamp::now(),
             },
             |app, completed| {
                 let ApplicationOutcome::Task(result) = completed.outcome else {
@@ -566,7 +566,7 @@ impl AppState {
         };
         let active = self.tracking().active_worklog().cloned();
         let was_active = active.as_ref().map(ActiveWorklog::task_id);
-        let occurred_at = active.as_ref().map_or_else(Utc::now, |worklog| {
+        let occurred_at = active.as_ref().map_or_else(Timestamp::now, |worklog| {
             tracking_timestamp(
                 worklog.start(),
                 self.tracking().elapsed().unwrap_or(Duration::ZERO),
@@ -630,6 +630,8 @@ mod navigation_tests {
     use crate::command::Command;
     use crate::screens::task_list::{InactiveTaskPreview, TaskListCommand, TaskListMode, TaskView};
     use crate::test_support::{TestService, app_in_timezone, task};
+    use jiff::Timestamp;
+    use jiff::tz::TimeZone;
     use tracker_application::TaskListItem;
     use tracker_domain::{Task, TrackingState};
 
@@ -687,7 +689,7 @@ mod navigation_tests {
             .shell_mut()
             .task_list_mut()
             .confirm_inactive_archive(InactiveTaskPreview::local(
-                chrono::Utc::now(),
+                Timestamp::now(),
                 vec![task(1, "old task").id()],
                 vec!["old task".to_owned()],
             ));
@@ -722,7 +724,7 @@ mod navigation_tests {
             .shell_mut()
             .task_list_mut()
             .confirm_inactive_archive(InactiveTaskPreview::local(
-                chrono::Utc::now(),
+                Timestamp::now(),
                 vec![old.id()],
                 vec!["old task".to_owned()],
             ));
@@ -766,7 +768,7 @@ mod navigation_tests {
     }
 
     fn finish_archive(state: &mut AppState, effect: AppEffect, mut selected: Task) {
-        selected.archive(chrono::Utc::now());
+        selected.archive(Timestamp::now());
         let request = effect.request.clone();
         state.complete_effect_with_resources(
             effect,
@@ -785,7 +787,7 @@ mod navigation_tests {
     #[test]
     fn archived_result_keeps_a_hidden_confirmation_open() {
         let (mut state, effect, selected) = pending_archive();
-        state.shell_mut().open_reports(chrono::Utc::now());
+        state.shell_mut().open_reports(Timestamp::now());
         finish_archive(&mut state, effect, selected);
         assert!(matches!(
             state.shell().task_list().mode(),
@@ -809,7 +811,7 @@ mod navigation_tests {
         state.handle_task_list_command(TaskListCommand::Insert('a'));
         state.handle_task_list_command(TaskListCommand::Confirm);
         let effect = state.take_effect().expect("add request");
-        state.shell_mut().open_reports(chrono::Utc::now());
+        state.shell_mut().open_reports(Timestamp::now());
 
         let added = task(1, "a");
         let request = effect.request.clone();
@@ -839,7 +841,7 @@ mod navigation_tests {
     fn page_motion_uses_the_selected_task_as_its_start() {
         let tasks = (1..=25).map(|id| task(id, &format!("task {id}"))).collect();
         let service = TestService::with_tasks(tasks);
-        let mut app = app_in_timezone(service, chrono_tz::UTC);
+        let mut app = app_in_timezone(service, TimeZone::UTC);
         let ids: Vec<_> = app
             .catalog()
             .visible_tasks(TaskView::Active, None)

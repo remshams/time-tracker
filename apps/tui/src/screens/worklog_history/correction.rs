@@ -1,4 +1,4 @@
-use chrono::{TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use tracker_domain::WorklogTimes;
 
 use crate::app::AppState;
@@ -6,8 +6,7 @@ use crate::application_request::{ApplicationOutcome, ApplicationRequest};
 use crate::screens::WorklogHistoryMode;
 use crate::support::errors::correction_error_text;
 use crate::support::timestamps::{
-    OUTSIDE_EDITABLE_RANGE, adjusted_correction_timestamp, correction_timestamp,
-    resolve_correction_timestamp,
+    adjusted_correction_timestamp, correction_timestamp, resolve_correction_timestamp,
 };
 
 /// The correction field that receives input.
@@ -25,8 +24,8 @@ pub struct CorrectionDraft {
     pub(crate) start: crate::support::timestamps::TimestampInput,
     pub(crate) end: Option<crate::support::timestamps::TimestampInput>,
     pub(crate) focused: CorrectionField,
-    pub(crate) original_start: chrono::DateTime<chrono::Utc>,
-    pub(crate) original_end: Option<chrono::DateTime<chrono::Utc>>,
+    pub(crate) original_start: Timestamp,
+    pub(crate) original_end: Option<Timestamp>,
 }
 
 impl CorrectionDraft {
@@ -57,7 +56,7 @@ impl CorrectionDraft {
         self.focused
     }
 
-    pub(crate) fn original(&self, field: CorrectionField) -> chrono::DateTime<chrono::Utc> {
+    pub(crate) fn original(&self, field: CorrectionField) -> Timestamp {
         match field {
             CorrectionField::Start => self.original_start,
             CorrectionField::End => self
@@ -102,21 +101,10 @@ impl AppState {
             return;
         };
         let timezone = self.shell().timezone();
-        let Some(start) = correction_timestamp(worklog.start(), &timezone) else {
-            self.shell_mut().error(OUTSIDE_EDITABLE_RANGE);
-            return;
-        };
-        let end = match worklog
+        let start = correction_timestamp(worklog.start(), &timezone);
+        let end = worklog
             .end()
-            .map(|end| correction_timestamp(end, &timezone))
-        {
-            Some(Some(end)) => Some(end),
-            Some(None) => {
-                self.shell_mut().error(OUTSIDE_EDITABLE_RANGE);
-                return;
-            }
-            None => None,
-        };
+            .map(|end| correction_timestamp(end, &timezone));
         self.history_state_mut()
             .expect("history is open")
             .open_correction(CorrectionDraft::new(
@@ -161,7 +149,7 @@ impl AppState {
         self.edit_correction(|draft| draft.focused_mut().backspace());
     }
 
-    pub(super) fn adjust_correction(&mut self, delta: TimeDelta) {
+    pub(super) fn adjust_correction(&mut self, delta: SignedDuration) {
         let Some(draft) = self.history_state().and_then(|state| state.correction()) else {
             return;
         };
@@ -214,7 +202,7 @@ impl AppState {
             },
             None => None,
         };
-        let occurred_at = Utc::now();
+        let occurred_at = Timestamp::now();
         let replacement = WorklogTimes::new(start, end);
         let task_id = self
             .history()
