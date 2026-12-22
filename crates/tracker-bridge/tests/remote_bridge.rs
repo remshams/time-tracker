@@ -368,7 +368,6 @@ fn uncertain_creation_recovers_the_same_id_after_polling_or_retries_the_original
             let task_for_get = Arc::clone(&task);
             let task_for_post = Arc::clone(&task);
             let recovered_for_post = Arc::clone(&recovered);
-            let task_list_state = Arc::clone(&task);
             let aggregate_state = Arc::clone(&task);
             let server = Server::launch(
                 TempDir::new().unwrap(),
@@ -376,16 +375,9 @@ fn uncertain_creation_recovers_the_same_id_after_polling_or_retries_the_original
                 move || {
                     Router::new()
                     .route("/v1/health", get(|| async { Json(json!({"status":"ok","protocol_version":tracker_protocol::VERSION})) }))
-                    .route("/v1/state/task-list", get(move || {
+                    .route("/v1/tasks", get(move || {
                         let state = Arc::clone(&aggregate_state);
                         async move { Json(json!({"tasks":state.lock().unwrap().clone().into_iter().collect::<Vec<_>>(),"active_worklog":null})) }
-                    }))
-                    .route("/v1/tasks", get(move || {
-                        let task = Arc::clone(&task_list_state);
-                        async move {
-                            let tasks = task.lock().unwrap().clone().map(|task| vec![task]).unwrap_or_default();
-                            Json(json!({"tasks":tasks}))
-                        }
                     }).post(move |Json(body): Json<Value>| {
                         let requests = Arc::clone(&request_state);
                         let task = Arc::clone(&task_for_post);
@@ -596,7 +588,7 @@ fn remote_rename_rejects_inconsistent_result_names_and_invalid_receipts() {
             move || {
                 Router::new()
                 .route("/v1/health", get(|| async { Json(json!({"status":"ok","protocol_version":tracker_protocol::VERSION})) }))
-                .route("/v1/state/task-list", get(move || {
+                .route("/v1/tasks", get(move || {
                     let task = initial_task.clone();
                     async move { Json(json!({"tasks":[task],"active_worklog":null})) }
                 }))
@@ -757,7 +749,7 @@ fn failed_write_response_remains_uncertain_after_a_successful_recovery_read() {
         || {
             Router::new()
             .route("/v1/health", get(|| async { Json(json!({"status": "ok", "protocol_version": tracker_protocol::VERSION})) }))
-            .route("/v1/state/task-list", get(|| async { Json(json!({"active_worklog":null,"tasks": [{"id":"00000000-0000-0000-0000-000000000001","name":"Tracking project","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null}]})) }))
+            .route("/v1/tasks", get(|| async { Json(json!({"active_worklog":null,"tasks": [{"id":"00000000-0000-0000-0000-000000000001","name":"Tracking project","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null}]})) }))
             .route("/v1/tasks/{id}", get(|| async { Json(json!({"task":{"id":"00000000-0000-0000-0000-000000000001","name":"Tracking project","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null}})) }))
             .route("/v1/tracking", get(|| async { Json(json!({"active_worklog":null})) }).put(|| async { (StatusCode::INTERNAL_SERVER_ERROR, "Unconfirmed write") }))
         },
@@ -996,7 +988,7 @@ fn rejected_reviewed_task_commands_remain_conflicts_when_recovery_reads_fail() {
                 move || {
                     Router::new()
                     .route("/v1/health", get(|| async { Json(json!({"status":"ok","protocol_version":tracker_protocol::VERSION})) }))
-                    .route("/v1/state/task-list", get(move || {
+                    .route("/v1/tasks", get(move || {
                         let after_rejection = read_rejected.load(Ordering::SeqCst);
                         let task = task.clone();
                         async move {

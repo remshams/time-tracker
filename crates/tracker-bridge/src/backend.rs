@@ -58,9 +58,8 @@ impl Backend {
     }
 
     pub fn remote(endpoint: &str) -> Result<Self, String> {
-        let application = RemoteApplication::disconnected(endpoint)
-            .map_err(|error| error.to_string())?
-            .with_coherent_task_views();
+        let application =
+            RemoteApplication::disconnected(endpoint).map_err(|error| error.to_string())?;
         Self::new(TrackerBackend::Remote(Box::new(application)))
     }
 

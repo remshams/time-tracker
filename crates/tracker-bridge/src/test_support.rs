@@ -9,8 +9,8 @@ use serde_json::Value;
 use tracker_application::TaskOrdering;
 use tracker_domain::{TaskId, TaskName, TrackingState, Worklog};
 use tracker_protocol::{
-    ErrorCode, ErrorDto, HealthDto, TaskDto, TaskListStateDto, TaskResourceDto, TasksDto,
-    TrackingDto, WorklogDto,
+    ErrorCode, ErrorDto, HealthDto, TaskDto, TaskListStateDto, TaskResourceDto, TrackingDto,
+    WorklogDto,
 };
 
 use crate::backend::{Backend, BridgeError};
@@ -20,7 +20,7 @@ use crate::tracking::tracking_json;
 use crate::{Bridge, tt_bridge_refresh_resources, tt_bridge_string_free};
 
 /// Task and tracking resources served by the mock resource routes.
-pub(crate) type Resources = (TasksDto, TrackingDto);
+pub(crate) type Resources = (Vec<TaskDto>, TrackingDto);
 
 /// Decodes the bridge response and releases its C string allocation.
 pub(crate) fn response(pointer: *mut c_char) -> Value {
@@ -119,9 +119,7 @@ pub(crate) fn resource_dtos(
     active: Option<Worklog>,
 ) -> Resources {
     (
-        TasksDto {
-            tasks: items.iter().map(TaskDto::from).collect(),
-        },
+        items.iter().map(TaskDto::from).collect(),
         TrackingDto {
             active_worklog: active.as_ref().map(WorklogDto::from),
         },
@@ -133,26 +131,18 @@ pub(crate) fn resource_router(resources: Resources) -> Router {
 }
 
 pub(crate) fn resource_router_state(resources: Arc<Mutex<Resources>>) -> Router {
-    let aggregate_resources = resources.clone();
     let task_list = resources.clone();
     let tracking_state = resources.clone();
     Router::new()
         .route(
-            "/v1/state/task-list",
+            "/v1/tasks",
             get(move || {
-                let resources = aggregate_resources.lock().unwrap();
+                let resources = resources.lock().unwrap();
                 let dto = TaskListStateDto {
-                    tasks: resources.0.tasks.clone(),
+                    tasks: resources.0.clone(),
                     active_worklog: resources.1.active_worklog.clone(),
                 };
                 async move { Json(dto) }
-            }),
-        )
-        .route(
-            "/v1/tasks",
-            get(move || {
-                let tasks = resources.lock().unwrap().0.clone();
-                async move { Json(tasks) }
             }),
         )
         .route(
@@ -167,7 +157,7 @@ pub(crate) fn resource_router_state(resources: Arc<Mutex<Resources>>) -> Router 
             get(move |Path(id): Path<String>| {
                 let tasks = task_list.lock().unwrap().0.clone();
                 async move {
-                    match tasks.tasks.into_iter().find(|task| task.id == id) {
+                    match tasks.into_iter().find(|task| task.id == id) {
                         Some(task) => Json(TaskResourceDto { task }).into_response(),
                         None => (
                             StatusCode::NOT_FOUND,

@@ -276,7 +276,7 @@ fn remote_selected_report_reads_one_daily_overview_without_reconciliation() {
             get(move || {
                 read_requests.fetch_add(1, Ordering::SeqCst);
                 let dto = DailyOverviewDto {
-                    tasks: resources.0.tasks.clone(),
+                    tasks: resources.0.clone(),
                     active_worklog: None,
                     totals: ReportDto {
                         start: at(1000),
@@ -401,7 +401,7 @@ fn failed_aggregate_refresh_retains_each_confirmed_resource_observation() {
     let failing = Arc::new(AtomicBool::new(false));
     let fail_reads = failing.clone();
     let server = Server::start(healthy_router().route(
-        "/v1/state/task-list",
+        "/v1/tasks",
         get(move || {
             let fail = fail_reads.load(Ordering::SeqCst);
             async move {
