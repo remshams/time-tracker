@@ -210,7 +210,7 @@ caches, and seven-day report retention.
 | 1 | [CI](.github/workflows/ci.yml) | Rust formatting, Clippy with warnings denied, a check that `tt-server` has no terminal UI dependencies, a check of the ADR numbers, Python script tests, and arbitre with shellcheck for the workflows | Every ready PR, push to `main`, and manual run |
 | 2 | CI | Full Rust workspace tests on Linux under coverage, including existing integration and TUI E2E tests, and the configured CRAP threshold of 12 | Every ready PR, push to `main`, and manual run |
 | 3 | CI | Pinned Swift formatting and linting, portable Swift tests, and at least 95% executable line coverage on Linux | Every ready PR, push to `main`, and manual run |
-| 4 | CI, `swift-mutations` job | Focused portable Swift mutation checks for changed production files and mapped tests; reports are uploaded as `swift-pr-mutations` | Every ready pull request only |
+| 4 | CI, `swift-mutations` job | Focused portable Swift mutation checks for changed production files; reports are uploaded as `swift-pr-mutations` | Every ready pull request only |
 | 5 | CI | Three native UI smoke tests, full Rust workspace tests and Swift package tests on macOS, native Debug and arm64 Release builds, and scene layout checks | Every manual run, and every ready PR or push to `main` with changes outside the native scope's skip list |
 | 6 | CI | `CI passed` requires every regular job to succeed. It accepts skipped native jobs only when the native scope found no change that affects them | Every ready PR, push to `main`, and manual run |
 | 7 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust mutation suite in four parts and full portable Swift mutation suite, on Linux; missed, timed-out, and unresolved mutants fail their jobs | Daily at 02:17 UTC and manual runs |
@@ -226,15 +226,13 @@ hand: the Swift toolchain and swiftly, Xcode, Muter, arbitre, cargo-audit in
 `dependencies.yml`, the versions in `AGENTS.md` and their pins in the workflows,
 `setup-rust` and `check.py`, and the `rust_image` in the server's `deploy.json`.
 
-The focused Swift job always runs `python3 scripts/swift-muter-regressions.py`, then selects mutation scope from the full pull request diff:
+The focused Swift job always runs `python3 scripts/swift-muter-regressions.py`. It then mutates the production files of the Swift package that the pull request changed, and runs the package's whole test suite against each mutant:
 
 ```sh
-python3 scripts/swift-mutation-scope.py --base <SHA> --head <SHA> --output .build/swift-mutation-scope.json
+python3 scripts/swift-mutations.py --changed-since origin/main
 ```
 
-The job mutates complete selected production files and runs the package test suite. Documentation, native UI, Rust, and CI-tooling-only changes produce an explicit empty production scope. Regression checks still run for those changes.
-
-Broad dependency or shared test-support changes, deleted production files, and changed tests without a curated production mapping return `review-required` and keep the gate red. The selector or mapping must define a bounded scope before CI can pass. The `swift-pr-mutations` artifact contains `.build/swift-mutation-scope.json` and `.build/swift-mutations`. The nightly workflow tests the full package, and you can start it by hand.
+A pull request that changes none of these files mutates nothing. The nightly workflow tests the full package, which also covers a changed test whose production files stayed the same, and you can start it by hand. The `swift-pr-mutations` artifact contains `.build/swift-mutations`.
 
 CI pins Rust 1.100.1 in the [shared Rust setup action](.github/actions/setup-rust/action.yml),
 Swift 6.4.4 for Linux through the

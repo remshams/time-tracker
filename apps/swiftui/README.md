@@ -374,19 +374,13 @@ Results and logs go to `.build/swift-mutations`, including individual test logs 
 python3 scripts/swift-mutations.py --files Sources/TrackerClient/Features/Connection/ConnectionStore.swift
 ```
 
-Focused runs label their scope and satisfy the handoff requirement under the scope rules in `AGENTS.md`. Include production files exercised by changed tests and run the full package when the affected files cannot be identified. Documentation-only changes skip mutation checks. Pull requests run focused Swift mutations; the full Swift mutation run happens every night on `main`.
-
-Every pull request runs the required `swift-mutations` job, named `Focused Swift mutation tests`. It always runs `python3 scripts/swift-muter-regressions.py`, even when the diff contains only CI tooling changes. The scope selector examines the full merge-base-to-head diff:
+Every pull request that can affect these checks runs the `swift-mutations` job, named `Focused Swift mutation tests`. It always runs `python3 scripts/swift-muter-regressions.py`, even when the diff contains only CI tooling changes. Then it mutates the production files that differ from the commit where the branch left `main`, each as a whole and with the package test suite enabled. `check.py --full` runs the same command:
 
 ```sh
-python3 scripts/swift-mutation-scope.py --base <SHA> --head <SHA> --output .build/swift-mutation-scope.json
+python3 scripts/swift-mutations.py --changed-since origin/main
 ```
 
-For selected production files, Muter checks each complete file with the package test suite enabled. Changed portable production files select their matching files. Changed tests use a curated test-to-production mapping, including coordinator tests.
-
-Documentation, native UI, Rust, and CI-tooling-only changes yield an explicit empty production scope. Regression checks still run. Broad dependency changes, shared test-support changes, deleted production files, and changed tests without a mapping return `review-required` and keep the gate red until the selector or mapping defines a bounded scope. The job does not expand an uncertain scope to the full package.
-
-The `swift-pr-mutations` artifact contains the scope JSON and `.build/swift-mutations` results. The Mutation tests workflow runs the full Swift package every night, and by hand for a branch.
+Without a changed production file, it mutates nothing. A change that touches only tests, test support or `Package.swift` therefore waits for the Mutation tests workflow, which runs the full Swift package every night, and by hand for a branch ([ADR 0064](../../docs/architecture/adr/0064-mutate-only-the-production-files-a-swift-branch-changed.md)). The `swift-pr-mutations` artifact contains the `.build/swift-mutations` results.
 
 A focused run passes with zero mutants when the selected files contain nothing Muter can mutate. A full run without mutants fails.
 
