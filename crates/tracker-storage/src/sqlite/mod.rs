@@ -384,6 +384,44 @@ mod unit_tests {
         assert_eq!(us_to_timestamp(timestamp_to_us(time)).unwrap(), time);
     }
 
+    /// Stored microseconds read back to the same instant and write back to
+    /// the same number, before the epoch and in year 0 included.
+    #[test]
+    fn stored_microseconds_round_trip_exactly() {
+        for us in [
+            -62_198_755_200_000_000,
+            -62_167_219_200_000_000,
+            -1_000_001,
+            -1,
+            0,
+            1,
+            1_700_000_000_123_456,
+            253_402_207_200_999_999,
+        ] {
+            assert_eq!(timestamp_to_us(us_to_timestamp(us).unwrap()), us, "{us}");
+        }
+        assert_eq!(
+            us_to_timestamp(-1).unwrap(),
+            DateTime::from_timestamp(-1, 999_999_000).unwrap()
+        );
+    }
+
+    /// Digits below a microsecond are cut toward the earlier instant, also
+    /// before the epoch.
+    #[test]
+    fn sub_microsecond_digits_round_toward_the_past() {
+        for (seconds, nanos, us) in [
+            (0, 999, 0),
+            (0, 1_999, 1),
+            (-1, 999_999_999, -1),
+            (-1, 999_998_001, -2),
+            (-1, 1, -1_000_000),
+        ] {
+            let at = DateTime::from_timestamp(seconds, nanos).unwrap();
+            assert_eq!(timestamp_to_us(at), us, "{seconds} {nanos}");
+        }
+    }
+
     #[test]
     fn identifiers_round_trip_through_text() {
         let task_id = TaskId::generate();
