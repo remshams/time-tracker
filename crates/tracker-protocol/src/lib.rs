@@ -8,7 +8,7 @@ use tracker_application::{
     GlobalWorklogCursor, GlobalWorklogPage, ReportTotals, TaskListItem, TaskWorklog, WorklogCursor,
     WorklogPage,
 };
-use tracker_domain::{DailyNote, Task, Worklog, WorklogId, WorklogSplitHalf};
+use tracker_domain::{DailyNote, Project, Task, Worklog, WorklogId, WorklogSplitHalf};
 
 pub const VERSION: u32 = 7;
 
@@ -24,6 +24,9 @@ pub struct HealthDto {
 pub struct TaskDto {
     pub id: String,
     pub name: String,
+    /// The task's project, or null without one. The reads that return a
+    /// task list also return every project.
+    pub project_id: Option<String>,
     pub archived: bool,
     #[serde(with = "timestamp::serde_text")]
     pub created_at: Timestamp,
@@ -38,6 +41,7 @@ impl From<&Task> for TaskDto {
         Self {
             id: task.id().to_string(),
             name: task.name().as_str().to_owned(),
+            project_id: task.project_id().map(|id| id.to_string()),
             archived: task.is_archived(),
             created_at: task.created_at(),
             updated_at: task.updated_at(),
@@ -57,6 +61,30 @@ impl From<&TaskListItem> for TaskDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
+pub struct ProjectDto {
+    pub id: String,
+    pub name: String,
+    pub archived: bool,
+    #[serde(with = "timestamp::serde_text")]
+    pub created_at: Timestamp,
+    #[serde(with = "timestamp::serde_text")]
+    pub updated_at: Timestamp,
+}
+
+impl From<&Project> for ProjectDto {
+    fn from(project: &Project) -> Self {
+        Self {
+            id: project.id().to_string(),
+            name: project.name().as_str().to_owned(),
+            archived: project.is_archived(),
+            created_at: project.created_at(),
+            updated_at: project.updated_at(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct TaskResourceDto {
     pub task: TaskDto,
 }
@@ -67,20 +95,24 @@ pub struct TrackingDto {
     pub active_worklog: Option<WorklogDto>,
 }
 
-/// Task catalog and active tracking captured in one database read transaction.
+/// Task catalog, active tracking and every project, archived ones and those
+/// without tasks included, captured in one database read transaction.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct TaskListStateDto {
     pub tasks: Vec<TaskDto>,
     pub active_worklog: Option<WorklogDto>,
+    pub projects: Vec<ProjectDto>,
 }
 
-/// Task-list state and interval totals captured under one server operation lock.
+/// Task-list state, every project and interval totals captured in one
+/// database read transaction.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct DailyOverviewDto {
     pub tasks: Vec<TaskDto>,
     pub active_worklog: Option<WorklogDto>,
+    pub projects: Vec<ProjectDto>,
     #[serde(flatten)]
     pub totals: ReportDto,
 }
@@ -140,6 +172,9 @@ pub struct ArchiveInactiveTasksRequest {
 pub struct CreateTaskRequest {
     pub task_id: String,
     pub name: String,
+    /// The project to create the task in, or absent for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
     #[serde(with = "timestamp::serde_text")]
     pub occurred_at: Timestamp,
     #[serde(flatten)]
@@ -176,6 +211,17 @@ pub enum TaskChangeRequest {
         #[serde(flatten)]
         guard: WriteGuard,
     },
+    /// Moves the task to `project_id`, or out of its project when it is
+    /// null. The server rejects the move when the stored project differs
+    /// from `expected_project_id`, where null means "no project".
+    MoveToProject {
+        expected_project_id: Option<String>,
+        project_id: Option<String>,
+        #[serde(with = "timestamp::serde_text")]
+        occurred_at: Timestamp,
+        #[serde(flatten)]
+        guard: WriteGuard,
+    },
 }
 
 impl TaskChangeRequest {
@@ -183,7 +229,43 @@ impl TaskChangeRequest {
         match self {
             Self::Rename { guard, .. }
             | Self::Archive { guard, .. }
-            | Self::Restore { guard, .. } => guard,
+            | Self::Restore { guard, .. }
+            | Self::MoveToProject { guard, .. } => guard,
+        }
+    }
+}
+
+/// Creates a project with a client-chosen ID, as for tasks.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct CreateProjectRequest {
+    pub project_id: String,
+    pub name: String,
+    #[serde(with = "timestamp::serde_text")]
+    pub occurred_at: Timestamp,
+    #[serde(flatten)]
+    pub guard: WriteGuard,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ProjectChangeRequest {
+    /// The server rejects the rename when the stored name differs from
+    /// `expected_name`.
+    Rename {
+        expected_name: String,
+        name: String,
+        #[serde(with = "timestamp::serde_text")]
+        occurred_at: Timestamp,
+        #[serde(flatten)]
+        guard: WriteGuard,
+    },
+}
+
+impl ProjectChangeRequest {
+    pub fn guard(&self) -> &WriteGuard {
+        match self {
+            Self::Rename { guard, .. } => guard,
         }
     }
 }
@@ -323,8 +405,9 @@ impl From<&DailyNote> for DailyNoteDto {
 
 /// Every worklog that overlaps the half-open range `[from, to)`, across all
 /// tasks, ordered by start, then ID. `tasks` holds each task of those
-/// worklogs once, archived tasks included, ordered by ID. The server echoes
-/// the bounds it read at microsecond precision.
+/// worklogs once, archived tasks included, ordered by ID. `projects` holds
+/// every project, read in the same transaction. The server echoes the bounds
+/// it read at microsecond precision.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct WorklogRangeDto {
@@ -334,10 +417,16 @@ pub struct WorklogRangeDto {
     pub to: Timestamp,
     pub tasks: Vec<TaskDto>,
     pub worklogs: Vec<WorklogDto>,
+    pub projects: Vec<ProjectDto>,
 }
 
 impl WorklogRangeDto {
-    pub fn from_rows(from: Timestamp, to: Timestamp, rows: &[TaskWorklog]) -> Self {
+    pub fn from_rows(
+        from: Timestamp,
+        to: Timestamp,
+        rows: &[TaskWorklog],
+        projects: &[Project],
+    ) -> Self {
         let tasks = rows
             .iter()
             .map(|row| (row.task.id(), TaskDto::from(&row.task)))
@@ -350,6 +439,7 @@ impl WorklogRangeDto {
                 .iter()
                 .map(|row| WorklogDto::from(&row.worklog))
                 .collect(),
+            projects: projects.iter().map(ProjectDto::from).collect(),
         }
     }
 }
@@ -387,6 +477,7 @@ pub struct SaveDailyNoteRequest {
 )]
 pub enum MutationResultDto {
     Task(TaskDto),
+    Project(ProjectDto),
     ArchivedInactive {
         count: usize,
     },
@@ -621,7 +712,7 @@ mod tests {
             row(2, &alpha, 250, Some(260)),
             row(3, &beta, 400, None),
         ];
-        let dto = WorklogRangeDto::from_rows(at(150), at(500), &rows);
+        let dto = WorklogRangeDto::from_rows(at(150), at(500), &rows, &[]);
         assert_eq!(
             serde_json::to_value(&dto).unwrap(),
             serde_json::json!({
@@ -629,7 +720,72 @@ mod tests {
                 "to": "1970-01-01T00:08:20Z",
                 "tasks": [TaskDto::from(&alpha), TaskDto::from(&beta)],
                 "worklogs": rows.iter().map(|row| WorklogDto::from(&row.worklog)).collect::<Vec<_>>(),
+                "projects": [],
             })
+        );
+    }
+
+    #[test]
+    fn tasks_projects_and_project_writes_use_the_documented_wire_form() {
+        let at = Timestamp::from_second(100).unwrap();
+        let project = Project::create(
+            ID.parse().unwrap(),
+            tracker_domain::ProjectName::new("Globex").unwrap(),
+            at,
+        );
+        let name = tracker_domain::TaskName::new("Review").unwrap();
+        let task = Task::create_in_project(
+            tracker_domain::TaskId::generate(),
+            name.clone(),
+            Some(project.id()),
+            at,
+        );
+        let without = Task::create(tracker_domain::TaskId::generate(), name, at);
+        assert_eq!(TaskDto::from(&task).project_id.as_deref(), Some(ID));
+        assert_eq!(
+            serde_json::to_value(TaskDto::from(&without)).unwrap()["project_id"],
+            serde_json::Value::Null
+        );
+        assert_eq!(
+            serde_json::to_value(ProjectDto::from(&project)).unwrap(),
+            serde_json::json!({
+                "id": ID, "name": "Globex", "archived": false,
+                "created_at": "1970-01-01T00:01:40Z", "updated_at": "1970-01-01T00:01:40Z",
+            })
+        );
+        let request_id = serde_json::json!({ "request_id": ID });
+        let moved: TaskChangeRequest = serde_json::from_value(serde_json::json!({
+            "action": "move_to_project", "expected_project_id": null, "project_id": ID,
+            "occurred_at": "1970-01-01T00:01:40Z", "request_id": ID,
+        }))
+        .unwrap();
+        assert!(matches!(
+            &moved,
+            TaskChangeRequest::MoveToProject { expected_project_id: None, project_id: Some(id), .. }
+                if id == ID
+        ));
+        assert_eq!(serde_json::to_value(moved.guard()).unwrap(), request_id);
+        let renamed: ProjectChangeRequest = serde_json::from_value(serde_json::json!({
+            "action": "rename", "expected_name": "Globex", "name": "Initech",
+            "occurred_at": "1970-01-01T00:01:40Z", "request_id": ID,
+        }))
+        .unwrap();
+        assert_eq!(serde_json::to_value(renamed.guard()).unwrap(), request_id);
+        let created = CreateTaskRequest {
+            task_id: ID.to_owned(),
+            name: "Review".to_owned(),
+            project_id: None,
+            occurred_at: at,
+            guard: WriteGuard {
+                request_id: ID.to_owned(),
+            },
+        };
+        assert!(
+            !serde_json::to_value(&created)
+                .unwrap()
+                .as_object()
+                .unwrap()
+                .contains_key("project_id")
         );
     }
 
