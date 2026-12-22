@@ -268,6 +268,7 @@ async fn stale_and_refused_project_writes_change_nothing_and_reload_the_projects
 struct Stub {
     address: SocketAddr,
     _shutdown: oneshot::Sender<()>,
+    list: Arc<Mutex<Value>>,
     bodies: Arc<Mutex<Vec<Value>>>,
 }
 
@@ -278,6 +279,8 @@ impl Stub {
         reply: impl Fn(&Value, usize) -> Option<Value> + Send + Sync + 'static,
     ) -> Self {
         let list = json!({"tasks": [task], "active_worklog": null, "projects": [project]});
+        let list = Arc::new(Mutex::new(list));
+        let stored = list.clone();
         let bodies = Arc::new(Mutex::new(Vec::new()));
         let received = bodies.clone();
         let reply = Arc::new(reply);
@@ -304,7 +307,8 @@ impl Stub {
             )
             .route(
                 "/v1/tasks",
-                get(move || async move { Json(list) }).post(write.clone()),
+                get(move || async move { Json(stored.lock().unwrap().clone()) })
+                    .post(write.clone()),
             )
             .route("/v1/tasks/{id}", patch(write.clone()))
             .route("/v1/projects", axum::routing::post(write.clone()))
@@ -313,8 +317,17 @@ impl Stub {
         Self {
             address,
             _shutdown: shutdown,
+            list,
             bodies,
         }
+    }
+
+    /// Adds a task to the served list.
+    fn store_task(&self, task: Value) {
+        self.list.lock().unwrap()["tasks"]
+            .as_array_mut()
+            .unwrap()
+            .push(task);
     }
 
     async fn client(&self) -> RemoteApplication {
@@ -443,11 +456,11 @@ async fn project_write_results_that_contradict_the_command_are_protocol_failures
     }
 }
 
-#[tokio::test]
-async fn a_task_creation_with_a_lost_reply_is_resent_only_for_the_same_project() {
-    let project_id = ProjectId::generate();
+/// A stub that loses the reply to the first write and confirms later
+/// task creations.
+fn server_that_loses_the_first_reply(project_id: ProjectId) -> Stub {
     let start = wire(at(1));
-    let server = Stub::start(
+    Stub::start(
         &task_json(
             &json!(TaskId::generate().to_string()),
             "Planning",
@@ -463,7 +476,13 @@ async fn a_task_creation_with_a_lost_reply_is_resent_only_for_the_same_project()
                 )})
             })
         },
-    );
+    )
+}
+
+#[tokio::test]
+async fn a_task_creation_with_a_lost_reply_is_resent_only_for_the_same_project() {
+    let project_id = ProjectId::generate();
+    let server = server_that_loses_the_first_reply(project_id);
     let mut client = server.client().await;
     let research = || TaskName::new("Research").unwrap();
     client
@@ -487,4 +506,30 @@ async fn a_task_creation_with_a_lost_reply_is_resent_only_for_the_same_project()
     let bodies = server.bodies.lock().unwrap();
     assert_eq!(bodies.len(), 2);
     assert_eq!(bodies[0], bodies[1]);
+}
+
+#[tokio::test]
+async fn a_creation_that_reached_the_server_does_not_block_another_one() {
+    let project_id = ProjectId::generate();
+    let server = server_that_loses_the_first_reply(project_id);
+    let mut client = server.client().await;
+    let research = || TaskName::new("Research").unwrap();
+    client
+        .create_task_in_project(research(), Some(project_id), at(10))
+        .await
+        .unwrap_err();
+    let first = server.bodies.lock().unwrap()[0].clone();
+    server.store_task(task_json(
+        &first["task_id"],
+        "Research",
+        &first["project_id"],
+        &first["occurred_at"],
+    ));
+    let task = client
+        .create_task_in_project(research(), None, at(11))
+        .await
+        .unwrap();
+    assert_eq!(task.project_id(), None);
+    assert_ne!(json!(task.id().to_string()), first["task_id"]);
+    assert_eq!(server.bodies.lock().unwrap().len(), 2);
 }

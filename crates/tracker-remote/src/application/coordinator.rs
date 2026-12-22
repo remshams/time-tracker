@@ -265,26 +265,13 @@ impl RemoteApplication {
     ) -> Result<Task, ApplicationError> {
         self.session.begin_command();
         let project_id = project_id.map(|id| id.to_string());
-        let pending_create = self.pending_create.clone();
-        if let Some(pending) = &pending_create {
-            self.refresh_task_list()
-                .await
-                .map_err(|error| map_application_error(&error, None))?;
-            if pending.name != name.as_str() || pending.project_id != project_id {
-                return Err(ApplicationError::semantic_failure(
-                    ApplicationFailureCategory::General,
-                    "Recover the pending task creation before creating another task",
-                ));
-            }
-            let id = pending
-                .task_id
-                .parse()
-                .map_err(|_| protocol_failure("invalid pending task id"))?;
-            if let Some(task) = self.task(id).cloned() {
-                self.pending_create = None;
-                return Ok(task);
-            }
+        if let Some(task) = self
+            .recover_pending_create(&name, project_id.as_deref())
+            .await?
+        {
+            return Ok(task);
         }
+        let pending_create = self.pending_create.clone();
         let body = self
             .pending_create
             .clone()
@@ -316,6 +303,39 @@ impl RemoteApplication {
             self.pending_create = None;
         }
         result
+    }
+
+    /// Settles an earlier creation whose outcome is unknown. If the server
+    /// has its task, the creation is done, and the task is returned when it
+    /// is the one asked for now. Otherwise only the same creation may be sent
+    /// again.
+    async fn recover_pending_create(
+        &mut self,
+        name: &TaskName,
+        project_id: Option<&str>,
+    ) -> Result<Option<Task>, ApplicationError> {
+        let Some(pending) = self.pending_create.clone() else {
+            return Ok(None);
+        };
+        self.refresh_task_list()
+            .await
+            .map_err(|error| map_application_error(&error, None))?;
+        let same = pending.name == name.as_str() && pending.project_id.as_deref() == project_id;
+        let id = pending
+            .task_id
+            .parse()
+            .map_err(|_| protocol_failure("invalid pending task id"))?;
+        if let Some(task) = self.task(id).cloned() {
+            self.pending_create = None;
+            return Ok(same.then_some(task));
+        }
+        if same {
+            return Ok(None);
+        }
+        Err(ApplicationError::semantic_failure(
+            ApplicationFailureCategory::General,
+            "Recover the pending task creation before creating another task",
+        ))
     }
 
     /// Renames the task whatever its current name on the server.
