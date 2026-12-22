@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Partially superseded by [ADR 0063](0063-raise-the-protocol-version-for-every-api-change.md) for keeping the protocol version.
 
 ## Date
 

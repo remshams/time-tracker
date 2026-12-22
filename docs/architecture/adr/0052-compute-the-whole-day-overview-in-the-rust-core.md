@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed
+Proposed. Partially superseded by [ADR 0063](0063-raise-the-protocol-version-for-every-api-change.md) for keeping the protocol version and the `server_update_required` kind.
 
 ## Date
 

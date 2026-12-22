@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Partially superseded by [ADR 0048](0048-let-the-server-refuse-stale-writes.md), which removes the write gate this record's note rules referred to.
+Accepted. Partially superseded by [ADR 0048](0048-let-the-server-refuse-stale-writes.md), which removes the write gate this record's note rules referred to, and by [ADR 0063](0063-raise-the-protocol-version-for-every-api-change.md) for keeping the protocol version.
 
 ## Date
 

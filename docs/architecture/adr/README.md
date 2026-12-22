@@ -60,13 +60,13 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0043](0043-use-design-tokens-for-spacing-type-and-opacity-in-the-omarchy-app.md) | Use design tokens for spacing, type and opacity in the Omarchy app | Proposed |
 | [0044](0044-show-quick-track-in-a-non-activating-panel.md) | Show Quick Track in a non-activating panel | Accepted |
 | [0045](0045-enforce-feature-dependencies-with-a-checked-graph.md) | Enforce feature dependencies with a checked graph | Proposed |
-| [0046](0046-split-a-worklog-in-one-write.md) | Split a worklog in one write | Accepted |
-| [0047](0047-keep-a-daily-note-per-task-and-local-date.md) | Keep a daily note per task and local date | Accepted; partially superseded by ADR 0048. |
+| [0046](0046-split-a-worklog-in-one-write.md) | Split a worklog in one write | Accepted; partially superseded by ADR 0063. |
+| [0047](0047-keep-a-daily-note-per-task-and-local-date.md) | Keep a daily note per task and local date | Accepted; partially superseded by ADR 0048 and ADR 0063. |
 | [0048](0048-let-the-server-refuse-stale-writes.md) | Let the server refuse stale writes instead of a bridge write gate | Accepted |
 | [0049](0049-group-worklogs-into-local-days-in-the-rust-core.md) | Group worklogs into local days in the Rust core | Proposed |
 | [0050](0050-drop-superseded-replies-through-one-helper-per-client.md) | Drop superseded replies through one helper per client | Proposed |
 | [0051](0051-run-platform-ci-jobs-only-for-the-paths-they-read.md) | Run platform CI jobs only for the paths they read | Partially superseded by ADR 0060; all other decisions remain accepted. |
-| [0052](0052-compute-the-whole-day-overview-in-the-rust-core.md) | Compute the whole day overview in the Rust core | Proposed |
+| [0052](0052-compute-the-whole-day-overview-in-the-rust-core.md) | Compute the whole day overview in the Rust core | Proposed; partially superseded by ADR 0063. |
 | [0053](0053-record-read-failures-on-the-connection-store.md) | Record read failures on the connection store | Proposed; partially superseded by ADR 0054. |
 | [0054](0054-keep-shared-state-in-one-owning-store.md) | Keep shared state in one owning store | Proposed |
 | [0055](0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md) | Let the presentation gate decide whether a dialog can open | Proposed |
@@ -77,4 +77,5 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0060](0060-run-the-full-native-ui-suite-at-night.md) | Run the full native UI suite at night | Proposed |
 | [0061](0061-use-jiff-for-time-and-keep-chronos-text.md) | Use jiff for time and keep chrono's text | Proposed |
 | [0062](0062-run-every-mutation-test-at-night.md) | Run every mutation test at night | Proposed; partially superseded by ADR 0064 |
+| [0063](0063-raise-the-protocol-version-for-every-api-change.md) | Raise the protocol version for every API change | Proposed |
 | [0064](0064-mutate-only-the-production-files-a-swift-branch-changed.md) | Mutate only the production files a Swift branch changed | Proposed |
