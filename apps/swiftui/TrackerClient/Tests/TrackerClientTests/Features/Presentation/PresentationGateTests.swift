@@ -5,7 +5,7 @@ import XCTest
 @MainActor
 extension PresentationGate {
     /// Builds a gate whose connection is never confirmed, so no dialog can open. The other suites and
-    /// `Support/TestSupport.swift` use it too. It lives here because the mutation scope maps this file to the stores.
+    /// `Support/TestSupport.swift` use it too.
     convenience init() {
         self.init(connection: ConnectionStore(settings: .local))
     }
