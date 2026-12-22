@@ -1,11 +1,12 @@
 //! Project writes and the projects of the last task-list or range read.
 
+use jiff::Timestamp;
 use reqwest::Method;
-use tracker_domain::{Project, ProjectId};
+use tracker_domain::{Project, ProjectId, ProjectName};
 use tracker_protocol::{CreateProjectRequest, ProjectChangeRequest};
 
 use super::decoding::project_result;
-use super::{ApplicationError, RemoteSession, protocol_failure};
+use super::{ApplicationError, RemoteApplication, RemoteSession, canonical, protocol_failure};
 
 /// Keeps every project, ordered by ID, from the last read that returned
 /// them, and sends project writes.
@@ -79,5 +80,58 @@ impl ProjectsClient {
                 },
             )
             .await
+    }
+}
+
+impl RemoteApplication {
+    /// Every project, archived ones included, ordered by ID, from the last
+    /// read that returned the task list or a worklog range.
+    pub fn projects(&self) -> &[Project] {
+        self.projects.projects()
+    }
+
+    /// Creates a project. The server refuses a name that another project
+    /// has, ignoring case. Creating it again after a lost reply also gets
+    /// that refusal, and the reload that follows shows the project.
+    pub async fn create_project(
+        &mut self,
+        name: ProjectName,
+        occurred_at: Timestamp,
+    ) -> Result<Project, ApplicationError> {
+        self.session.begin_command();
+        let id = ProjectId::generate();
+        let body = CreateProjectRequest {
+            project_id: id.to_string(),
+            name: name.as_str().to_owned(),
+            occurred_at: canonical(occurred_at),
+            guard: Self::guard(),
+        };
+        let result = self
+            .projects
+            .create_project(&mut self.session, id, &body)
+            .await;
+        self.finish_mutation(result).await
+    }
+
+    /// Renames a project while its stored name still equals `expected_name`.
+    pub async fn rename_project(
+        &mut self,
+        id: ProjectId,
+        expected_name: &ProjectName,
+        name: ProjectName,
+        occurred_at: Timestamp,
+    ) -> Result<Project, ApplicationError> {
+        self.session.begin_command();
+        let body = ProjectChangeRequest::Rename {
+            expected_name: expected_name.as_str().to_owned(),
+            name: name.as_str().to_owned(),
+            occurred_at: canonical(occurred_at),
+            guard: Self::guard(),
+        };
+        let result = self
+            .projects
+            .change_project(&mut self.session, id, &body)
+            .await;
+        self.finish_mutation(result).await
     }
 }

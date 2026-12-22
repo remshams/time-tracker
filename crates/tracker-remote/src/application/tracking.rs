@@ -1,7 +1,8 @@
 use super::{
-    ApplicationError, ClearActiveTaskOutcome, Method, RemoteError, RemoteSession,
-    SetActiveTaskOutcome, SetTrackingRequest, TaskId, TrackingDto, TrackingState, WorklogId,
-    clear_tracking_result, decode_active, protocol_failure, set_tracking_result,
+    ApplicationError, ClearActiveTaskOutcome, Method, RemoteApplication, RemoteError,
+    RemoteSession, SetActiveTaskOutcome, SetTrackingRequest, TaskId, Timestamp, TrackingDto,
+    TrackingState, WorklogId, canonical, clear_tracking_result, decode_active,
+    map_application_error, protocol_failure, set_tracking_result,
 };
 
 /// Tracking protocol operations and the confirmed active worklog.
@@ -105,5 +106,94 @@ impl TrackingClient {
                 },
             )
             .await
+    }
+}
+
+impl RemoteApplication {
+    pub async fn refresh_tracking(&mut self) -> Result<(), RemoteError> {
+        self.tracking.refresh_tracking(&mut self.session).await
+    }
+
+    pub fn current_tracking(&self) -> &TrackingState {
+        self.tracking.current_tracking()
+    }
+
+    /// Returns the confirmed tracking state, or `None` before the first tracking read.
+    pub fn tracking_observation(&self) -> Option<&TrackingState> {
+        self.tracking.tracking_observation()
+    }
+
+    /// Reads tracking once so a command without a reviewed timer names the one it replaces.
+    async fn establish_tracking_baseline(&mut self) -> Result<(), ApplicationError> {
+        self.refresh_task_list()
+            .await
+            .map_err(|error| map_application_error(&error, None))
+    }
+
+    pub async fn set_active_task(
+        &mut self,
+        task_id: TaskId,
+        occurred_at: Timestamp,
+    ) -> Result<SetActiveTaskOutcome, ApplicationError> {
+        self.session.begin_command();
+        if self.tracking_observation().is_none() {
+            self.establish_tracking_baseline().await?;
+        }
+        self.set_active_task_with_expected_active(
+            task_id,
+            active_id(self.current_tracking()),
+            occurred_at,
+        )
+        .await
+    }
+
+    /// Sends the active worklog the caller reviewed; the server rejects the switch if it changed.
+    pub async fn set_active_task_with_expected_active(
+        &mut self,
+        task_id: TaskId,
+        expected_active: Option<WorklogId>,
+        occurred_at: Timestamp,
+    ) -> Result<SetActiveTaskOutcome, ApplicationError> {
+        self.session.begin_command();
+        let new_id = WorklogId::generate();
+        let body = SetTrackingRequest {
+            task_id: Some(task_id.to_string()),
+            worklog_id: Some(new_id.to_string()),
+            expected_active: expected_active.map(|id| id.to_string()),
+            occurred_at: canonical(occurred_at),
+            guard: Self::guard(),
+        };
+        let result = self
+            .tracking
+            .set_active_task(&mut self.session, task_id, new_id, expected_active, &body)
+            .await;
+        self.finish_mutation(result).await
+    }
+
+    pub async fn clear_active_task(
+        &mut self,
+        expected_active: WorklogId,
+        occurred_at: Timestamp,
+    ) -> Result<ClearActiveTaskOutcome, ApplicationError> {
+        self.session.begin_command();
+        let body = SetTrackingRequest {
+            task_id: None,
+            worklog_id: None,
+            expected_active: Some(expected_active.to_string()),
+            occurred_at: canonical(occurred_at),
+            guard: Self::guard(),
+        };
+        let result = self
+            .tracking
+            .clear_active_task(&mut self.session, expected_active, &body)
+            .await;
+        self.finish_mutation(result).await
+    }
+}
+
+fn active_id(state: &TrackingState) -> Option<WorklogId> {
+    match state {
+        TrackingState::Idle => None,
+        TrackingState::Running { worklog } => Some(worklog.id()),
     }
 }
