@@ -101,6 +101,7 @@ def checks(base: str) -> list[Check]:
     return [
         Check("Rust formatting", rust, (("cargo", "fmt", "--all", "--check"),)),
         Check("Crate graph", anything, ((PYTHON, "scripts/crate-dependencies.py"),)),
+        Check("ADR numbers", anything, ((PYTHON, "scripts/adr.py", "check"),)),
         Check("Workflow lint", workflows, (("arbitre",),), tools=("arbitre",)),
         Check("Swift mutation scope", mutations, (select_mutants,)),
         Check("Rust lint", rust, (
