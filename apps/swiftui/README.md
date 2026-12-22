@@ -72,7 +72,7 @@ Confirmation archives all currently eligible tasks for the displayed period. Loc
 
 Changing the period or cancelling discards the preview. Each change sends one preview request, and the dialog drops responses to older requests. A failed confirmation requires a fresh preview before another submission. After success or failure, the app reloads the task list and never repeats the archive command automatically. Dialog contents remain stable during dismissal.
 
-Remote mode requires `/v1` protocol 7 and the aggregate state routes. Upgrade the server and all clients together; incompatible protocol versions fail the health check. One inactive preview and archive route serves both configurable native periods and the fixed 14-day TUI operation. The TUI does not gain a configurable period.
+Remote mode requires `/v1` protocol 7. Upgrade the server and all clients together; incompatible protocol versions fail the health check. One inactive preview and archive route serves both configurable native periods and the fixed 14-day TUI operation. The TUI does not gain a configurable period.
 
 ## Edit worklog times
 
