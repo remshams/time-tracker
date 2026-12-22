@@ -1,6 +1,8 @@
 //! Versioned JSON messages shared by the server and remote client.
 
-use chrono::{DateTime, Utc};
+pub mod timestamp;
+
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tracker_application::{
     GlobalWorklogCursor, GlobalWorklogPage, ReportTotals, TaskListItem, TaskWorklog, WorklogCursor,
@@ -23,9 +25,12 @@ pub struct TaskDto {
     pub id: String,
     pub name: String,
     pub archived: bool,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub latest_work_start: Option<DateTime<Utc>>,
+    #[serde(with = "timestamp::serde_text")]
+    pub created_at: Timestamp,
+    #[serde(with = "timestamp::serde_text")]
+    pub updated_at: Timestamp,
+    #[serde(default, with = "timestamp::optional_serde_text")]
+    pub latest_work_start: Option<Timestamp>,
 }
 
 impl From<&Task> for TaskDto {
@@ -91,8 +96,10 @@ pub struct DailyOverviewDto {
 pub struct WorklogDto {
     pub id: String,
     pub task_id: String,
-    pub start: DateTime<Utc>,
-    pub end: Option<DateTime<Utc>>,
+    #[serde(with = "timestamp::serde_text")]
+    pub start: Timestamp,
+    #[serde(default, with = "timestamp::optional_serde_text")]
+    pub end: Option<Timestamp>,
 }
 
 impl From<&Worklog> for WorklogDto {
@@ -117,7 +124,8 @@ pub struct WriteGuard {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct InactiveTaskPreviewDto {
-    pub as_of: DateTime<Utc>,
+    #[serde(with = "timestamp::serde_text")]
+    pub as_of: Timestamp,
     pub inactive_days: u32,
     pub count: usize,
     pub candidate_task_ids: Vec<String>,
@@ -126,7 +134,8 @@ pub struct InactiveTaskPreviewDto {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ArchiveInactiveTasksRequest {
-    pub as_of: DateTime<Utc>,
+    #[serde(with = "timestamp::serde_text")]
+    pub as_of: Timestamp,
     pub inactive_days: u32,
     #[serde(flatten)]
     pub guard: WriteGuard,
@@ -137,7 +146,8 @@ pub struct ArchiveInactiveTasksRequest {
 pub struct CreateTaskRequest {
     pub task_id: String,
     pub name: String,
-    pub occurred_at: DateTime<Utc>,
+    #[serde(with = "timestamp::serde_text")]
+    pub occurred_at: Timestamp,
     #[serde(flatten)]
     pub guard: WriteGuard,
 }
@@ -151,7 +161,8 @@ pub enum TaskChangeRequest {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_name: Option<String>,
         name: String,
-        occurred_at: DateTime<Utc>,
+        #[serde(with = "timestamp::serde_text")]
+        occurred_at: Timestamp,
         #[serde(flatten)]
         guard: WriteGuard,
     },
@@ -160,12 +171,14 @@ pub enum TaskChangeRequest {
     Archive {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         expected_name: Option<String>,
-        occurred_at: DateTime<Utc>,
+        #[serde(with = "timestamp::serde_text")]
+        occurred_at: Timestamp,
         #[serde(flatten)]
         guard: WriteGuard,
     },
     Restore {
-        occurred_at: DateTime<Utc>,
+        #[serde(with = "timestamp::serde_text")]
+        occurred_at: Timestamp,
         #[serde(flatten)]
         guard: WriteGuard,
     },
@@ -187,7 +200,8 @@ pub struct SetTrackingRequest {
     pub task_id: Option<String>,
     pub worklog_id: Option<String>,
     pub expected_active: Option<String>,
-    pub occurred_at: DateTime<Utc>,
+    #[serde(with = "timestamp::serde_text")]
+    pub occurred_at: Timestamp,
     #[serde(flatten)]
     pub guard: WriteGuard,
 }
@@ -197,18 +211,25 @@ pub struct SetTrackingRequest {
 pub enum WorklogChangeRequest {
     Move {
         expected_task_id: String,
-        expected_start: DateTime<Utc>,
-        expected_end: Option<DateTime<Utc>>,
+        #[serde(with = "timestamp::serde_text")]
+        expected_start: Timestamp,
+        #[serde(default, with = "timestamp::optional_serde_text")]
+        expected_end: Option<Timestamp>,
         destination_task_id: String,
         #[serde(flatten)]
         guard: WriteGuard,
     },
     Correct {
-        expected_start: DateTime<Utc>,
-        expected_end: Option<DateTime<Utc>>,
-        replacement_start: DateTime<Utc>,
-        replacement_end: Option<DateTime<Utc>>,
-        occurred_at: DateTime<Utc>,
+        #[serde(with = "timestamp::serde_text")]
+        expected_start: Timestamp,
+        #[serde(default, with = "timestamp::optional_serde_text")]
+        expected_end: Option<Timestamp>,
+        #[serde(with = "timestamp::serde_text")]
+        replacement_start: Timestamp,
+        #[serde(default, with = "timestamp::optional_serde_text")]
+        replacement_end: Option<Timestamp>,
+        #[serde(with = "timestamp::serde_text")]
+        occurred_at: Timestamp,
         #[serde(flatten)]
         guard: WriteGuard,
     },
@@ -262,13 +283,17 @@ pub struct WorklogSplitMoveDto {
 #[serde(deny_unknown_fields)]
 pub struct SplitWorklogRequest {
     pub expected_task_id: String,
-    pub expected_start: DateTime<Utc>,
-    pub expected_end: Option<DateTime<Utc>>,
-    pub split_at: DateTime<Utc>,
+    #[serde(with = "timestamp::serde_text")]
+    pub expected_start: Timestamp,
+    #[serde(default, with = "timestamp::optional_serde_text")]
+    pub expected_end: Option<Timestamp>,
+    #[serde(with = "timestamp::serde_text")]
+    pub split_at: Timestamp,
     pub later_worklog_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub movement: Option<WorklogSplitMoveDto>,
-    pub occurred_at: DateTime<Utc>,
+    #[serde(with = "timestamp::serde_text")]
+    pub occurred_at: Timestamp,
     #[serde(flatten)]
     pub guard: WriteGuard,
 }
@@ -277,8 +302,10 @@ pub struct SplitWorklogRequest {
 #[serde(deny_unknown_fields)]
 pub struct DeleteWorklogRequest {
     pub expected_task_id: String,
-    pub expected_start: DateTime<Utc>,
-    pub expected_end: DateTime<Utc>,
+    #[serde(with = "timestamp::serde_text")]
+    pub expected_start: Timestamp,
+    #[serde(with = "timestamp::serde_text")]
+    pub expected_end: Timestamp,
     #[serde(flatten)]
     pub guard: WriteGuard,
 }
@@ -307,14 +334,16 @@ impl From<&DailyNote> for DailyNoteDto {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct WorklogRangeDto {
-    pub from: DateTime<Utc>,
-    pub to: DateTime<Utc>,
+    #[serde(with = "timestamp::serde_text")]
+    pub from: Timestamp,
+    #[serde(with = "timestamp::serde_text")]
+    pub to: Timestamp,
     pub tasks: Vec<TaskDto>,
     pub worklogs: Vec<WorklogDto>,
 }
 
 impl WorklogRangeDto {
-    pub fn from_rows(from: DateTime<Utc>, to: DateTime<Utc>, rows: &[TaskWorklog]) -> Self {
+    pub fn from_rows(from: Timestamp, to: Timestamp, rows: &[TaskWorklog]) -> Self {
         let tasks = rows
             .iter()
             .map(|row| (row.task.id(), TaskDto::from(&row.task)))
@@ -349,7 +378,8 @@ pub struct SaveDailyNoteRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expected_text: Option<String>,
     pub text: String,
-    pub occurred_at: DateTime<Utc>,
+    #[serde(with = "timestamp::serde_text")]
+    pub occurred_at: Timestamp,
     #[serde(flatten)]
     pub guard: WriteGuard,
 }
@@ -486,9 +516,12 @@ pub struct ReportRowDto {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ReportDto {
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
-    pub now: DateTime<Utc>,
+    #[serde(with = "timestamp::serde_text")]
+    pub start: Timestamp,
+    #[serde(with = "timestamp::serde_text")]
+    pub end: Timestamp,
+    #[serde(with = "timestamp::serde_text")]
+    pub now: Timestamp,
     pub rows: Vec<ReportRowDto>,
     pub total_us: i64,
 }
@@ -496,9 +529,9 @@ pub struct ReportDto {
 impl ReportDto {
     pub fn from_totals(
         totals: &ReportTotals,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Self {
         Self {
             start,
@@ -509,15 +542,11 @@ impl ReportDto {
                 .iter()
                 .map(|row| ReportRowDto {
                     task_id: row.task.id().to_string(),
-                    duration_us: row
-                        .duration
-                        .num_microseconds()
+                    duration_us: i64::try_from(row.duration.as_micros())
                         .expect("report duration validated by application"),
                 })
                 .collect(),
-            total_us: totals
-                .total
-                .num_microseconds()
+            total_us: i64::try_from(totals.total.as_micros())
                 .expect("report duration validated by application"),
         }
     }
@@ -554,7 +583,7 @@ mod tests {
 
     #[test]
     fn task_list_items_keep_their_latest_work_start() {
-        let at = DateTime::from_timestamp(100, 0).unwrap();
+        let at = Timestamp::from_second(100).unwrap();
         let task = Task::create(
             tracker_domain::TaskId::generate(),
             tracker_domain::TaskName::new("Review").unwrap(),
@@ -570,7 +599,7 @@ mod tests {
 
     #[test]
     fn a_worklog_range_lists_each_task_once_by_id() {
-        let at = |seconds| DateTime::from_timestamp(seconds, 0).unwrap();
+        let at = |seconds| Timestamp::from_second(seconds).unwrap();
         let task = |tag: u128, name: &str| {
             Task::create(
                 format!("00000000-0000-7000-8000-{tag:012}")
@@ -656,8 +685,8 @@ mod tests {
 
     /// The instant `seconds` and `nanos` after the epoch, with `nanos` counted forward
     /// from the start of the second, also before the epoch.
-    fn instant(seconds: i64, nanos: u32) -> DateTime<Utc> {
-        DateTime::from_timestamp(seconds, nanos).unwrap()
+    fn instant(seconds: i64, nanos: i32) -> Timestamp {
+        Timestamp::new(seconds, nanos).unwrap()
     }
 
     fn worklog_json(start: &str, end: Option<&str>) -> serde_json::Value {
