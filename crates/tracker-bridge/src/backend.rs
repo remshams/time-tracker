@@ -470,11 +470,11 @@ impl Backend {
     /// The day overview's seven local days of `timezone`, oldest first.
     pub fn day_overview(
         &mut self,
-        timezone: TimeZone,
+        timezone: &TimeZone,
         now: Timestamp,
     ) -> Result<Vec<OverviewDay>, ApplicationError> {
         self.runtime
-            .block_on(self.application.day_overview(&timezone, now))
+            .block_on(self.application.day_overview(timezone, now))
     }
 
     pub fn history_error(&self, error: ApplicationError) -> BridgeError {

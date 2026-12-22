@@ -154,7 +154,7 @@ fn read_error(error: ApplicationError) -> BridgeError {
 
 fn overview(
     bridge: &mut Bridge,
-    timezone: TimeZone,
+    timezone: &TimeZone,
     now: Timestamp,
 ) -> Result<OverviewJson, BridgeError> {
     let days = bridge
@@ -191,7 +191,7 @@ pub unsafe extern "C" fn tt_bridge_day_overview(
         with_bridge(bridge, |bridge| {
             let timezone: TimeZone = read_text(time_zone, "Invalid time zone")?;
             let now: Timestamp = read_text(now, "Invalid current time")?;
-            overview(bridge, timezone, now)
+            overview(bridge, &timezone, now)
         })
     }
 }

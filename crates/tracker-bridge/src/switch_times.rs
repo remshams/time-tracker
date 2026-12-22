@@ -98,7 +98,6 @@ fn typed_problem(
     running_start: Timestamp,
     timezone: &TimeZone,
 ) -> (&'static str, String) {
-    let started = timezone.to_datetime(running_start);
     match problem {
         SwitchTimeProblem::Unreadable => (
             "unreadable",
@@ -109,14 +108,17 @@ fn typed_problem(
             "This time doesn't exist today because the clocks change.".to_owned(),
         ),
         SwitchTimeProblem::InFuture => ("inFuture", "That time is still ahead.".to_owned()),
-        SwitchTimeProblem::NotAfterStart => (
-            "notAfterStart",
-            format!(
-                "{running_task_name} started at {:02}:{:02}. Pick a later time.",
-                started.hour(),
-                started.minute()
-            ),
-        ),
+        SwitchTimeProblem::NotAfterStart => {
+            let started = timezone.to_datetime(running_start);
+            (
+                "notAfterStart",
+                format!(
+                    "{running_task_name} started at {:02}:{:02}. Pick a later time.",
+                    started.hour(),
+                    started.minute()
+                ),
+            )
+        }
     }
 }
 
