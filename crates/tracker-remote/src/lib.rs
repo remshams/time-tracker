@@ -5,9 +5,7 @@ mod transport;
 
 use reqwest::StatusCode;
 
-pub use application::{
-    InactiveTaskPreview, RemoteApplication, RemoteFailureKind, SERVER_UPDATE_REQUIRED,
-};
+pub use application::{InactiveTaskPreview, RemoteApplication, RemoteFailureKind};
 
 /// A connection or wire failure. Semantic command errors use
 /// `ApplicationError` in operation results.

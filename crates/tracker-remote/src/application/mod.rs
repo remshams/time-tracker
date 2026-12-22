@@ -97,7 +97,6 @@ impl InactiveTaskPreview {
     }
 }
 
-pub use error::SERVER_UPDATE_REQUIRED;
 pub use remote_application::RemoteApplication;
 
 use reports::ReportsClient;
@@ -116,7 +115,7 @@ use decoding::{
     set_tracking_result, task_result, validate_inactive_preview, validate_report, worklog_result,
     worklog_split_result,
 };
-use error::{classify_error, map_application_error, map_write_error, protocol_failure};
+use error::{classify_error, map_application_error, protocol_failure};
 
 #[cfg(test)]
 mod id_validation_tests;
