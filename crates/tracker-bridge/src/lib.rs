@@ -63,7 +63,7 @@ impl Bridge {
 }
 
 #[cfg(test)]
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 #[cfg(test)]
 use lifecycle::{open_at, open_bridge, open_fixture};
 #[cfg(test)]

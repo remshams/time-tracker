@@ -1,14 +1,14 @@
 use super::*;
 use crate::test_support::*;
-use chrono::Duration;
+use jiff::SignedDuration;
 
-fn preview(bridge: &mut Bridge, days: u32, as_of: DateTime<Utc>) -> Value {
+fn preview(bridge: &mut Bridge, days: u32, as_of: Timestamp) -> Value {
     let instant = CString::new(timestamp(as_of)).unwrap();
     // SAFETY: The bridge and string remain live with exclusive access.
     response(unsafe { tt_bridge_preview_inactive_tasks_at(bridge, days, instant.as_ptr()) })
 }
 
-fn archive(bridge: &mut Bridge, days: u32, as_of: DateTime<Utc>) -> Value {
+fn archive(bridge: &mut Bridge, days: u32, as_of: Timestamp) -> Value {
     let instant = CString::new(timestamp(as_of)).unwrap();
     // SAFETY: The bridge and string remain live with exclusive access.
     response(unsafe { tt_bridge_archive_inactive_tasks_at(bridge, days, instant.as_ptr()) })
@@ -18,33 +18,33 @@ fn archive(bridge: &mut Bridge, days: u32, as_of: DateTime<Utc>) -> Value {
 fn local_preview_uses_chosen_period_and_archive_preserves_running_work() {
     let repository = SqliteRepository::open_in_memory().unwrap();
     let mut application = TrackerApplication::load(repository).unwrap();
-    let as_of = Utc::now();
+    let as_of = Timestamp::now();
     let old = application
         .create_task(
             TaskName::new("Old task").unwrap(),
-            as_of - Duration::days(40),
+            as_of - SignedDuration::from_hours(24 * 40),
         )
         .unwrap();
     let medium = application
         .create_task(
             TaskName::new("Medium task").unwrap(),
-            as_of - Duration::days(10),
+            as_of - SignedDuration::from_hours(24 * 10),
         )
         .unwrap();
     let recent = application
         .create_task(
             TaskName::new("Recent task").unwrap(),
-            as_of - Duration::days(1),
+            as_of - SignedDuration::from_hours(24),
         )
         .unwrap();
     let running = application
         .create_task(
             TaskName::new("Running task").unwrap(),
-            as_of - Duration::days(40),
+            as_of - SignedDuration::from_hours(24 * 40),
         )
         .unwrap();
     application
-        .set_active_task(running.id(), as_of - Duration::hours(1))
+        .set_active_task(running.id(), as_of - SignedDuration::from_hours(1))
         .unwrap();
     let mut bridge = Bridge::new(Backend::local(application).unwrap());
     let week = preview(&mut bridge, 7, as_of);
@@ -96,11 +96,11 @@ fn local_preview_uses_chosen_period_and_archive_preserves_running_work() {
 fn local_context_mismatch_invalidates_confirmation_and_preview_is_handle_specific() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("context.db");
-    let as_of = Utc::now();
+    let as_of = Timestamp::now();
     let mut bridge = open_fixture(&path).unwrap();
     let mut second = open_at(&path).unwrap();
     assert!(archive(&mut second, 14, as_of).get("error").is_some());
-    for (days, when) in [(7, as_of), (14, as_of + Duration::seconds(1))] {
+    for (days, when) in [(7, as_of), (14, as_of + SignedDuration::from_secs(1))] {
         assert!(preview(&mut bridge, 14, as_of).get("error").is_none());
         assert_eq!(
             archive(&mut bridge, days, when)["error"],
@@ -147,7 +147,7 @@ fn context_compares_utc_microseconds_across_offsets_and_submicrosecond_inputs() 
 fn malformed_inputs_clear_retained_preview_without_changes() {
     let directory = tempfile::tempdir().unwrap();
     let mut bridge = open_fixture(&directory.path().join("inputs.db")).unwrap();
-    let as_of = Utc::now();
+    let as_of = Timestamp::now();
     let valid = CString::new(timestamp(as_of)).unwrap();
     let invalid = c"invalid";
     let non_utf8 = CString::new(vec![0xff]).unwrap();
@@ -191,7 +191,7 @@ fn local_confirmation_rechecks_candidates_and_consumes_failed_preview() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("changed.db");
     let mut bridge = open_fixture(&path).unwrap();
-    let as_of = Utc::now();
+    let as_of = Timestamp::now();
     let selected = preview(&mut bridge, 14, as_of);
     let id: TaskId = selected["data"]["tasks"][0]["id"]
         .as_str()
@@ -226,10 +226,10 @@ fn remote_preview_and_archive_use_server_candidates_and_keep_the_running_task() 
     let id = writer.application.tasks(TaskOrdering::default())[0]
         .task
         .id();
-    let as_of = Utc::now();
+    let as_of = Timestamp::now();
     writer
         .application
-        .set_active_task(id, as_of - Duration::hours(1))
+        .set_active_task(id, as_of - SignedDuration::from_hours(1))
         .unwrap();
     let server = Server::start(tracker_server::router_for_database(&path).unwrap());
     let mut bridge = server.client();
@@ -270,7 +270,7 @@ fn remote_archive_after_other_clients_writes_archives_what_matches_when_it_runs(
     let mut second = server.client();
     first.application.refresh_resources().unwrap();
     second.application.refresh_resources().unwrap();
-    let as_of = Utc::now();
+    let as_of = Timestamp::now();
     let selected = preview(&mut first, 14, as_of);
     assert_eq!(selected["data"]["tasks"].as_array().unwrap().len(), 3);
     let created = second
@@ -319,7 +319,7 @@ fn unavailable_preview_and_confirmation_invalidate_context_and_preserve_confirme
         let server = Server::start(tracker_server::router_for_database(&path).unwrap());
         let mut bridge = server.client();
         bridge.application.refresh_resources().unwrap();
-        let as_of = Utc::now();
+        let as_of = Timestamp::now();
         assert!(preview(&mut bridge, 14, as_of).get("error").is_none());
         let before = test_resource_values(&bridge.application);
         drop(server);

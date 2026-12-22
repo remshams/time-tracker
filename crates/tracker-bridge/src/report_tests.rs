@@ -2,8 +2,8 @@ use super::*;
 use crate::test_support::*;
 use tracker_application::WORKLOG_PAGE_SIZE;
 
-fn at(seconds: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp(seconds, 0).unwrap()
+fn at(seconds: i64) -> Timestamp {
+    Timestamp::from_second(seconds).unwrap()
 }
 
 fn report(bridge: &mut Bridge, start: i64, end: i64, now: i64) -> Value {
@@ -139,8 +139,8 @@ fn local_reports_echo_the_microsecond_cutoff_used_for_totals() {
         .application
         .set_active_task(task_id, at(1005))
         .unwrap();
-    let now = DateTime::from_timestamp(1010, 123_456_789).unwrap();
-    let expected_now = DateTime::from_timestamp(1010, 123_456_000).unwrap();
+    let now = Timestamp::new(1010, 123_456_789).unwrap();
+    let expected_now = Timestamp::new(1010, 123_456_000).unwrap();
 
     let totals = bridge
         .application

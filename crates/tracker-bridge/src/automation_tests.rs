@@ -11,7 +11,7 @@ fn local_guarded_tracking_rejects_a_timer_started_by_another_bridge() {
     let task_id = second.application.tasks(TaskOrdering::default())[0]
         .task
         .id();
-    let at = DateTime::from_timestamp(1010, 0).unwrap();
+    let at = Timestamp::from_second(1010).unwrap();
     second.application.set_active_task(task_id, at).unwrap();
 
     let error = first
@@ -32,7 +32,7 @@ fn local_guarded_switch_keeps_invalid_timestamps_distinct_from_stale_intent() {
     let directory = tempfile::tempdir().unwrap();
     let mut bridge = open_fixture(&directory.path().join("guarded-switch.db")).unwrap();
     let tasks = bridge.application.tasks(TaskOrdering::default());
-    let at = DateTime::from_timestamp(1010, 0).unwrap();
+    let at = Timestamp::from_second(1010).unwrap();
     let tracker_application::SetActiveTaskOutcome::Started { worklog } = bridge
         .application
         .set_active_task(tasks[0].task.id(), at)
@@ -46,7 +46,7 @@ fn local_guarded_switch_keeps_invalid_timestamps_distinct_from_stale_intent() {
         .set_active_task_if_active(
             tasks[1].task.id(),
             Some(worklog.id()),
-            at - chrono::TimeDelta::seconds(1),
+            at - jiff::SignedDuration::from_secs(1),
         )
         .unwrap_err();
     assert_eq!(error.kind, "general");

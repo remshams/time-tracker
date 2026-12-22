@@ -37,7 +37,7 @@ fn explicit_databases_keep_their_records_separate_and_persist_after_reopening() 
             .application
             .create_task(
                 TaskName::new("Isolated task").unwrap(),
-                DateTime::UNIX_EPOCH,
+                Timestamp::UNIX_EPOCH,
             )
             .unwrap();
         assert!(

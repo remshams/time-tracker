@@ -16,7 +16,7 @@ fn local_creation_returns_a_permanent_id_and_preserves_tracking() {
     let first = bridge.application.tasks(TaskOrdering::default())[0]
         .task
         .id();
-    let at: DateTime<Utc> = "2026-10-05T08:00:00.123456Z".parse().unwrap();
+    let at: Timestamp = "2026-10-05T08:00:00.123456Z".parse().unwrap();
     assert!(bridge.application.set_active_task(first, at).is_ok());
     let before = test_resource_values(&bridge.application);
     let created = create(&mut bridge, "  Plan release 🛠  ", &timestamp(at));

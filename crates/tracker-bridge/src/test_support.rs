@@ -4,7 +4,7 @@ use std::ffi::{CStr, c_char};
 use std::sync::{Arc, Mutex};
 
 use axum::{Json, Router, extract::Path, http::StatusCode, response::IntoResponse, routing::get};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::Value;
 use tracker_application::TaskOrdering;
 use tracker_domain::{TaskId, TaskName, TrackingState, Worklog};
@@ -64,15 +64,15 @@ pub(crate) fn cached_task_name(application: &Backend, id: TaskId) -> TaskName {
 pub(crate) fn archive_cached_task(
     application: &mut Backend,
     id: TaskId,
-    at: DateTime<Utc>,
+    at: Timestamp,
 ) -> Result<tracker_domain::Task, BridgeError> {
     let name = cached_task_name(application, id);
     application.archive_task_with_expected_name(id, name, at)
 }
 
 /// Returns a timestamp with sub-second precision, so tests catch truncation.
-pub(crate) fn at(seconds: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp(seconds, 123_456_000).unwrap()
+pub(crate) fn at(seconds: i64) -> Timestamp {
+    Timestamp::new(seconds, 123_456_000).unwrap()
 }
 
 /// Records a worklog on the bridge's local application and returns it from history.

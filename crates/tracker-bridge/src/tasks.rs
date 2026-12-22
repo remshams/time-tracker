@@ -1,6 +1,6 @@
 use std::ffi::c_char;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Serialize;
 use serde_json::{Value, json};
 use tracker_domain::TaskName;
@@ -18,10 +18,7 @@ pub(super) struct TaskJson {
     pub(super) latest_start: Option<String>,
 }
 
-pub(super) fn task_json(
-    task: &tracker_domain::Task,
-    latest_start: Option<DateTime<Utc>>,
-) -> TaskJson {
+pub(super) fn task_json(task: &tracker_domain::Task, latest_start: Option<Timestamp>) -> TaskJson {
     TaskJson {
         id: task.id().to_string(),
         name: task.name().as_str().to_owned(),

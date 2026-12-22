@@ -8,7 +8,7 @@ use std::{
 };
 
 use axum::{Json, Router, http::StatusCode, routing::get};
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::oneshot;
@@ -138,7 +138,7 @@ impl Client {
         let id = CString::new(id).unwrap();
         let expected = CString::new(expected).unwrap();
         let name = CString::new("Draft name").unwrap();
-        let instant = CString::new(at().to_rfc3339()).unwrap();
+        let instant = CString::new(tracker_protocol::timestamp::format_with_offset(at())).unwrap();
         // SAFETY: This client owns the bridge and all input strings remain live.
         response(unsafe {
             if rename {
@@ -175,14 +175,14 @@ impl Client {
             )
         }
     }
-    fn create(&mut self, name: &str, at: DateTime<Utc>) -> Value {
+    fn create(&mut self, name: &str, at: Timestamp) -> Value {
         let name = CString::new(name).unwrap();
-        let at = CString::new(at.to_rfc3339()).unwrap();
+        let at = CString::new(tracker_protocol::timestamp::format_with_offset(at)).unwrap();
         // SAFETY: The client owns the bridge and both strings remain live.
         response(unsafe { tt_bridge_create_task_at(self.0, name.as_ptr(), at.as_ptr()) })
     }
     /// Renames under the name this client last read, as the macOS app does.
-    fn rename(&mut self, id: &str, name: &str, at: DateTime<Utc>) -> Value {
+    fn rename(&mut self, id: &str, name: &str, at: Timestamp) -> Value {
         let tasks = self.task_list(false).0;
         let expected = tasks["data"]["value"]
             .as_array()
@@ -195,7 +195,7 @@ impl Client {
         let id = CString::new(id).unwrap();
         let expected = CString::new(expected).unwrap();
         let name = CString::new(name).unwrap();
-        let at = CString::new(at.to_rfc3339()).unwrap();
+        let at = CString::new(tracker_protocol::timestamp::format_with_offset(at)).unwrap();
         // SAFETY: The client owns the bridge and every input string remains live.
         response(unsafe {
             tt_bridge_rename_task_with_expected_name_at(
@@ -208,21 +208,21 @@ impl Client {
         })
     }
     /// Starts or switches from the worklog this client last read, as the macOS app does.
-    fn start(&mut self, task: &str, at: DateTime<Utc>) -> Value {
+    fn start(&mut self, task: &str, at: Timestamp) -> Value {
         let tracking = self.task_list(false).1;
         let expected = tracking["data"]["value"]["id"].as_str();
         self.start_if_active(task, expected, at)
     }
-    fn stop(&mut self, id: &str, at: DateTime<Utc>) -> Value {
+    fn stop(&mut self, id: &str, at: Timestamp) -> Value {
         let id = CString::new(id).unwrap();
-        let at = CString::new(at.to_rfc3339()).unwrap();
+        let at = CString::new(tracker_protocol::timestamp::format_with_offset(at)).unwrap();
         // SAFETY: All inputs are live, and the client owns exclusive bridge access.
         response(unsafe { tt_bridge_stop_tracking_at(self.0, id.as_ptr(), at.as_ptr()) })
     }
-    fn start_if_active(&mut self, task: &str, expected: Option<&str>, at: DateTime<Utc>) -> Value {
+    fn start_if_active(&mut self, task: &str, expected: Option<&str>, at: Timestamp) -> Value {
         let task = CString::new(task).unwrap();
         let expected = expected.map(|id| CString::new(id).unwrap());
-        let at = CString::new(at.to_rfc3339()).unwrap();
+        let at = CString::new(tracker_protocol::timestamp::format_with_offset(at)).unwrap();
         // SAFETY: Inputs are live, and bridge access belongs exclusively to this client.
         response(unsafe {
             tt_bridge_start_tracking_if_active_at(
@@ -267,7 +267,7 @@ fn take_string(pointer: *mut c_char) -> String {
 fn response(pointer: *mut c_char) -> Value {
     serde_json::from_str(&take_string(pointer)).unwrap()
 }
-fn at() -> DateTime<Utc> {
+fn at() -> Timestamp {
     "2026-09-20T12:00:00Z".parse().unwrap()
 }
 
@@ -288,7 +288,7 @@ fn remote_mode_uses_only_server_tasks_and_preserves_click_timestamps() {
         "2026-09-20T12:00:00.000000Z"
     );
     let old_id = started["data"]["active"]["id"].as_str().unwrap();
-    let switched = client.start(second, at() + Duration::seconds(10));
+    let switched = client.start(second, at() + SignedDuration::from_secs(10));
     assert_eq!(switched["data"]["active"]["taskId"], second);
     assert_ne!(switched["data"]["active"]["id"], old_id);
     let first_history = client.history(first, None);
@@ -297,7 +297,7 @@ fn remote_mode_uses_only_server_tasks_and_preserves_click_timestamps() {
         switched["data"]["active"]["start"]
     );
     let active = switched["data"]["active"]["id"].as_str().unwrap();
-    let stopped = client.stop(active, at() + Duration::seconds(25));
+    let stopped = client.stop(active, at() + SignedDuration::from_secs(25));
     assert!(stopped["data"]["active"].is_null(), "{stopped}");
     let history = client.history(second, None);
     assert_eq!(
@@ -319,7 +319,7 @@ fn remote_creation_persists_client_ids_timestamps_and_preserves_tracking() {
     let mut client = Client::open(&server.endpoint());
     let initial = client.task_list(true);
     let active = client.start(initial.0["data"]["value"][0]["id"].as_str().unwrap(), at());
-    let created = client.create("  Server project 🛠  ", at() + Duration::seconds(5));
+    let created = client.create("  Server project 🛠  ", at() + SignedDuration::from_secs(5));
     assert!(created.get("error").is_none(), "{created}");
     let id: tracker_domain::TaskId = created["data"]["task"]["id"]
         .as_str()
@@ -344,8 +344,8 @@ fn remote_creation_persists_client_ids_timestamps_and_preserves_tracking() {
     let stored = TrackerApplication::load(SqliteRepository::open(server.path()).unwrap()).unwrap();
     let task = stored.task(id).unwrap();
     assert_eq!(task.name().as_str(), "Server project 🛠");
-    assert_eq!(task.created_at(), at() + Duration::seconds(5));
-    let duplicate = client.create("Server project 🛠", at() + Duration::seconds(6));
+    assert_eq!(task.created_at(), at() + SignedDuration::from_secs(5));
+    let duplicate = client.create("Server project 🛠", at() + SignedDuration::from_secs(6));
     assert_ne!(
         duplicate["data"]["task"]["id"],
         created["data"]["task"]["id"]
@@ -422,7 +422,7 @@ fn uncertain_creation_recovers_the_same_id_after_polling_or_retries_the_original
             // Without a write gate, a retry before any reload reaches the server.
             // It finds the committed task or resends the original intent, so it
             // never creates a second task.
-            let retried = client.create("Recovery project", at() + Duration::seconds(30));
+            let retried = client.create("Recovery project", at() + SignedDuration::from_secs(30));
             if committed {
                 assert_eq!(
                     retried["data"]["task"]["id"], first["task_id"],
@@ -435,7 +435,7 @@ fn uncertain_creation_recovers_the_same_id_after_polling_or_retries_the_original
             client.task_list(true);
             *recovered.lock().unwrap() = true;
             let count = requests.lock().unwrap().len();
-            let confirmed = client.create("Recovery project", at() + Duration::seconds(90));
+            let confirmed = client.create("Recovery project", at() + SignedDuration::from_secs(90));
             assert!(confirmed.get("error").is_none(), "{failure}: {confirmed}");
             assert_eq!(confirmed["data"]["task"]["id"], first["task_id"]);
             let sent = requests.lock().unwrap();
@@ -489,7 +489,7 @@ fn remote_rename_preserves_active_and_archived_tasks_and_existing_worklogs() {
     let archived_id = initial.0["data"]["value"][1]["id"].as_str().unwrap();
     let started = client.start(id, at());
     let history = client.history(id, None);
-    let renamed_at = Utc::now() + Duration::seconds(5);
+    let renamed_at = Timestamp::now() + SignedDuration::from_secs(5);
     let renamed = client.rename(id, "  Shared name 🛠  ", renamed_at);
     assert!(renamed.get("error").is_none(), "{renamed}");
     assert_eq!(
@@ -503,7 +503,7 @@ fn remote_rename_preserves_active_and_archived_tasks_and_existing_worklogs() {
     assert_eq!(stored.name().as_str(), "Shared name 🛠");
     assert_eq!(
         stored.updated_at(),
-        DateTime::from_timestamp_micros(renamed_at.timestamp_micros()).unwrap()
+        Timestamp::from_microsecond(renamed_at.as_microsecond()).unwrap()
     );
     application
         .archive_task(archived_id.parse().unwrap(), renamed_at)
@@ -532,17 +532,17 @@ fn remote_rename_conflicts_and_outages_require_reconciliation_without_changing_c
     let initial = first.task_list(true);
     second.task_list(true);
     let id = initial.0["data"]["value"][0]["id"].as_str().unwrap();
-    let concurrent = second.rename(id, "Other client name", Utc::now());
+    let concurrent = second.rename(id, "Other client name", Timestamp::now());
     assert!(concurrent.get("error").is_none(), "{concurrent}");
-    let conflict = first.rename(id, "Updated name", Utc::now());
+    let conflict = first.rename(id, "Updated name", Timestamp::now());
     assert_eq!(conflict["kind"], "conflict", "{conflict}");
     assert_eq!(conflict["uncertain"], false);
     first.task_list(true);
-    let renamed = first.rename(id, "Updated name", Utc::now());
+    let renamed = first.rename(id, "Updated name", Timestamp::now());
     assert!(renamed.get("error").is_none(), "{renamed}");
     let confirmed = first.task_list(false);
     server.stop();
-    let offline = first.rename(id, "Offline name", Utc::now());
+    let offline = first.rename(id, "Offline name", Timestamp::now());
     assert_eq!(offline["kind"], "unavailable");
     assert_eq!(offline["uncertain"], false);
     assert_eq!(first.task_list(false), confirmed);
@@ -561,25 +561,25 @@ fn after_an_unreachable_server_the_server_refuses_stale_writes_instead_of_the_br
     second.task_list(true);
     let id = initial.0["data"]["value"][0]["id"].as_str().unwrap();
     server.stop();
-    let offline = first.rename(id, "Offline name", Utc::now());
+    let offline = first.rename(id, "Offline name", Timestamp::now());
     assert_eq!(offline["kind"], "unavailable", "{offline}");
 
     let directory = std::mem::replace(&mut server.directory, TempDir::new().unwrap());
     let _server = Server::with_database(directory, address);
-    let concurrent = second.rename(id, "Other client name", Utc::now());
+    let concurrent = second.rename(id, "Other client name", Timestamp::now());
     assert!(concurrent.get("error").is_none(), "{concurrent}");
-    let stale = first.rename(id, "Updated name", Utc::now());
+    let stale = first.rename(id, "Updated name", Timestamp::now());
     assert_eq!(stale["kind"], "conflict", "{stale}");
     assert_eq!(stale["error"], "Task changed in another client", "{stale}");
     // The conflict reloaded the task, so the reviewed name is current again.
-    let renamed = first.rename(id, "Updated name", Utc::now());
+    let renamed = first.rename(id, "Updated name", Timestamp::now());
     assert_eq!(renamed["data"]["task"]["name"], "Updated name", "{renamed}");
-    let created = first.create("After the outage", Utc::now());
+    let created = first.create("After the outage", Timestamp::now());
     assert_eq!(
         created["data"]["task"]["name"], "After the outage",
         "{created}"
     );
-    let started = first.start(id, Utc::now());
+    let started = first.start(id, Timestamp::now());
     assert!(started["data"]["active"]["id"].is_string(), "{started}");
 }
 
@@ -588,7 +588,7 @@ fn remote_rename_rejects_inconsistent_result_names_and_invalid_receipts() {
     for failure in ["missing-replayed", "wrong-request", "result-name"] {
         let id = tracker_domain::TaskId::generate().to_string();
         let id_for_post = id.clone();
-        let initial_task = json!({"id":id,"name":"Original","archived":false,"created_at":at(),"updated_at":at(),"latest_work_start":null});
+        let initial_task = json!({"id":id,"name":"Original","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null});
         let task_for_get = initial_task.clone();
         let server = Server::launch(
             TempDir::new().unwrap(),
@@ -607,7 +607,7 @@ fn remote_rename_rejects_inconsistent_result_names_and_invalid_receipts() {
                 }).patch(move |Json(body): Json<Value>| {
                     let id = id_for_post.clone();
                     async move {
-                        let task = json!({"id":id,"name":if failure == "result-name" {"Wrong name"} else {"Updated"},"archived":false,"created_at":at(),"updated_at":at(),"latest_work_start":null});
+                        let task = json!({"id":id,"name":if failure == "result-name" {"Wrong name"} else {"Updated"},"archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null});
                         let mut receipt = json!({"request_id":if failure == "wrong-request" {json!(tracker_domain::WorklogId::generate().to_string())} else {body["request_id"].clone()},"replayed":false,"result":{"kind":"task","value":task}});
                         if failure == "missing-replayed" {
                             receipt.as_object_mut().unwrap().remove("replayed");
@@ -638,11 +638,11 @@ fn stale_remote_writes_never_stop_another_clients_timer() {
     second.task_list(true);
     let switched = second.start(
         tasks[1]["id"].as_str().unwrap(),
-        at() + Duration::seconds(5),
+        at() + SignedDuration::from_secs(5),
     );
     let rejected = first.stop(
         started["data"]["active"]["id"].as_str().unwrap(),
-        at() + Duration::seconds(10),
+        at() + SignedDuration::from_secs(10),
     );
     assert_eq!(rejected["kind"], "conflict", "{rejected}");
     assert_eq!(rejected["uncertain"], false);
@@ -653,7 +653,7 @@ fn stale_remote_writes_never_stop_another_clients_timer() {
     assert!(
         first.stop(
             switched["data"]["active"]["id"].as_str().unwrap(),
-            at() + Duration::seconds(15)
+            at() + SignedDuration::from_secs(15)
         )["data"]["active"]
             .is_null()
     );
@@ -671,29 +671,40 @@ fn start_never_switches_a_timer_learned_from_history_but_not_rendered_yet() {
     let started = second.start(first_task, at());
     let active_id = started["data"]["active"]["id"].as_str().unwrap();
     first.history(first_task, None);
-    let rejected = first.start_if_active(second_task, None, at() + Duration::seconds(1));
+    let rejected = first.start_if_active(second_task, None, at() + SignedDuration::from_secs(1));
     assert_eq!(rejected["kind"], "conflict", "{rejected}");
     assert_eq!(
         second.task_list(true).1["data"]["value"],
         started["data"]["active"]
     );
     first.task_list(true);
-    let switched = first.start_if_active(second_task, Some(active_id), at() + Duration::seconds(2));
+    let switched = first.start_if_active(
+        second_task,
+        Some(active_id),
+        at() + SignedDuration::from_secs(2),
+    );
     assert_eq!(
         switched["data"]["active"]["taskId"], second_task,
         "{switched}"
     );
     let new_id = switched["data"]["active"]["id"].as_str().unwrap();
-    let stale = first.start_if_active(first_task, Some(active_id), at() + Duration::seconds(3));
+    let stale = first.start_if_active(
+        first_task,
+        Some(active_id),
+        at() + SignedDuration::from_secs(3),
+    );
     assert_eq!(stale["kind"], "conflict");
     first.task_list(true);
-    let stopped = first.stop(new_id, at() + Duration::seconds(4));
+    let stopped = first.stop(new_id, at() + SignedDuration::from_secs(4));
     assert!(stopped["data"]["active"].is_null());
-    let running_while_idle =
-        first.start_if_active(first_task, Some(new_id), at() + Duration::seconds(5));
+    let running_while_idle = first.start_if_active(
+        first_task,
+        Some(new_id),
+        at() + SignedDuration::from_secs(5),
+    );
     assert_eq!(running_while_idle["kind"], "conflict");
     first.task_list(true);
-    let idle_start = first.start_if_active(first_task, None, at() + Duration::seconds(6));
+    let idle_start = first.start_if_active(first_task, None, at() + SignedDuration::from_secs(6));
     assert_eq!(idle_start["data"]["active"]["taskId"], first_task);
 }
 
@@ -746,8 +757,8 @@ fn failed_write_response_remains_uncertain_after_a_successful_recovery_read() {
         || {
             Router::new()
             .route("/v1/health", get(|| async { Json(json!({"status": "ok", "protocol_version": tracker_protocol::VERSION})) }))
-            .route("/v1/state/task-list", get(|| async { Json(json!({"active_worklog":null,"tasks": [{"id":"00000000-0000-0000-0000-000000000001","name":"Tracking project","archived":false,"created_at":at(),"updated_at":at(),"latest_work_start":null}]})) }))
-            .route("/v1/tasks/{id}", get(|| async { Json(json!({"task":{"id":"00000000-0000-0000-0000-000000000001","name":"Tracking project","archived":false,"created_at":at(),"updated_at":at(),"latest_work_start":null}})) }))
+            .route("/v1/state/task-list", get(|| async { Json(json!({"active_worklog":null,"tasks": [{"id":"00000000-0000-0000-0000-000000000001","name":"Tracking project","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null}]})) }))
+            .route("/v1/tasks/{id}", get(|| async { Json(json!({"task":{"id":"00000000-0000-0000-0000-000000000001","name":"Tracking project","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null}})) }))
             .route("/v1/tracking", get(|| async { Json(json!({"active_worklog":null})) }).put(|| async { (StatusCode::INTERNAL_SERVER_ERROR, "Unconfirmed write") }))
         },
     );
@@ -767,13 +778,13 @@ fn remote_history_restarts_when_the_cursor_revision_is_stale() {
         .create_task(TaskName::new("History on the server").unwrap(), at())
         .unwrap();
     for index in 0..51 {
-        let start = at() + Duration::seconds(index * 10);
+        let start = at() + SignedDuration::from_secs(index * 10);
         application.set_active_task(task.id(), start).unwrap();
         let TrackingState::Running { worklog } = application.current_tracking() else {
             panic!("timer must be running")
         };
         application
-            .clear_active_task(worklog.id(), start + Duration::seconds(1))
+            .clear_active_task(worklog.id(), start + SignedDuration::from_secs(1))
             .unwrap();
     }
     drop(application);
@@ -802,10 +813,10 @@ fn remote_history_restarts_when_the_cursor_revision_is_stale() {
                 worklog.id(),
                 worklog.times(),
                 tracker_domain::WorklogTimes::new(
-                    worklog.start() + Duration::seconds(1),
-                    worklog.end().map(|end| end + Duration::seconds(2)),
+                    worklog.start() + SignedDuration::from_secs(1),
+                    worklog.end().map(|end| end + SignedDuration::from_secs(2)),
                 ),
-                at() + Duration::seconds(1_000),
+                at() + SignedDuration::from_secs(1_000),
             )
             .await
             .unwrap();
@@ -973,7 +984,7 @@ fn rejected_reviewed_task_commands_remain_conflicts_when_recovery_reads_fail() {
     for rename in [false, true] {
         for unavailable in [false, true] {
             let id = tracker_domain::TaskId::generate().to_string();
-            let task = json!({"id":id,"name":"Reviewed name","archived":false,"created_at":at(),"updated_at":at(),"latest_work_start":null});
+            let task = json!({"id":id,"name":"Reviewed name","archived":false,"created_at":wire(at()),"updated_at":wire(at()),"latest_work_start":null});
             let rejected = Arc::new(AtomicBool::new(false));
             let requests = Arc::new(Mutex::new(Vec::new()));
             let task_for_read = task.clone();
@@ -1023,4 +1034,8 @@ fn rejected_reviewed_task_commands_remain_conflicts_when_recovery_reads_fail() {
             );
         }
     }
+}
+
+fn wire(at: Timestamp) -> serde_json::Value {
+    serde_json::Value::String(tracker_protocol::timestamp::format(at))
 }

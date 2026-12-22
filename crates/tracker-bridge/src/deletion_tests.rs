@@ -32,8 +32,8 @@ fn delete_expected(bridge: &mut Bridge, expected: &Worklog) -> Value {
         bridge,
         expected.id(),
         expected.task_id(),
-        expected.start().timestamp(),
-        expected.end().unwrap().timestamp(),
+        expected.start().as_second(),
+        expected.end().unwrap().as_second(),
     )
 }
 
