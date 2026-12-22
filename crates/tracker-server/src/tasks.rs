@@ -3,7 +3,7 @@
 use axum::Json;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{Path as RoutePath, Query, State};
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 use tracker_application::{ApplicationError, TaskOrdering, TrackerApplication};
 use tracker_domain::{InactivityPeriod, Task, TaskId};
@@ -56,17 +56,18 @@ pub(super) async fn task(
         task: task_resource(&mut core, id)?,
     }))
 }
-const INACTIVE_AS_OF_TOLERANCE: TimeDelta = TimeDelta::minutes(15);
+const INACTIVE_AS_OF_TOLERANCE: SignedDuration = SignedDuration::from_mins(15);
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct InactivePreviewQuery {
-    as_of: DateTime<Utc>,
+    #[serde(with = "tracker_protocol::timestamp::serde_text")]
+    as_of: Timestamp,
     inactive_days: u32,
 }
 
-fn validate_inactive_as_of(as_of: DateTime<Utc>, now: DateTime<Utc>) -> Result<(), ApiError> {
-    let difference = as_of.signed_duration_since(now);
+fn validate_inactive_as_of(as_of: Timestamp, now: Timestamp) -> Result<(), ApiError> {
+    let difference = as_of.duration_since(now);
     if difference < -INACTIVE_AS_OF_TOLERANCE || difference > INACTIVE_AS_OF_TOLERANCE {
         Err(ApiError::invalid(
             "Inactive task preview time is outside the allowed range",
@@ -77,8 +78,8 @@ fn validate_inactive_as_of(as_of: DateTime<Utc>, now: DateTime<Utc>) -> Result<(
 }
 
 /// Validates an inactive-task request and returns its inactivity period.
-fn inactivity_period(as_of: DateTime<Utc>, days: u32) -> Result<InactivityPeriod, ApiError> {
-    validate_inactive_as_of(as_of, Utc::now())?;
+fn inactivity_period(as_of: Timestamp, days: u32) -> Result<InactivityPeriod, ApiError> {
+    validate_inactive_as_of(as_of, Timestamp::now())?;
     InactivityPeriod::new(days).map_err(|error| ApiError::invalid(&error.to_string()))
 }
 
@@ -197,9 +198,9 @@ mod tests {
 
     #[test]
     fn inactive_preview_accepts_exact_time_limits() {
-        let now = Utc::now();
-        let tolerance = TimeDelta::minutes(15);
-        let tick = TimeDelta::microseconds(1);
+        let now = Timestamp::now();
+        let tolerance = SignedDuration::from_mins(15);
+        let tick = SignedDuration::from_micros(1);
         assert!(validate_inactive_as_of(now - tolerance, now).is_ok());
         assert!(validate_inactive_as_of(now + tolerance, now).is_ok());
         assert!(validate_inactive_as_of(now - tolerance - tick, now).is_err());

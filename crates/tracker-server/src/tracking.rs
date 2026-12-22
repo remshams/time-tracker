@@ -83,7 +83,7 @@ mod tracking_tests {
     use super::*;
     use crate::bootstrap::lock_database;
     use crate::core::Core;
-    use chrono::{DateTime, Utc};
+    use jiff::Timestamp;
     use std::path::Path;
     use std::sync::{Arc, Mutex};
     use tracker_application::{TaskOrdering, TrackerApplication};
@@ -103,8 +103,8 @@ mod tracking_tests {
         Arc::new(Mutex::new(Core::new(database_lock, app)))
     }
 
-    fn at(seconds: i64) -> DateTime<Utc> {
-        DateTime::from_timestamp(seconds, 0).unwrap()
+    fn at(seconds: i64) -> Timestamp {
+        Timestamp::from_second(seconds).unwrap()
     }
 
     fn request(
