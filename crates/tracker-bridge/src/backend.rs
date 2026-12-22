@@ -1,5 +1,5 @@
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use tokio::runtime::{Builder, Runtime};
 #[cfg(test)]
 use tracker_application::TaskOrdering;
@@ -87,9 +87,9 @@ impl Backend {
     /// Refreshes the task list with totals and returns the report's canonical cutoff.
     pub fn refresh_totals(
         &mut self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<super::ReportJson, BridgeError> {
         let report = self
             .runtime
@@ -166,7 +166,7 @@ impl Backend {
     pub fn create_task(
         &mut self,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, BridgeError> {
         let result = self
             .runtime
@@ -179,7 +179,7 @@ impl Backend {
         task_id: TaskId,
         expected_name: TaskName,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, BridgeError> {
         let result = self
             .runtime
@@ -197,7 +197,7 @@ impl Backend {
     pub fn set_active_task(
         &mut self,
         task_id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, BridgeError> {
         let result = self
             .runtime
@@ -208,7 +208,7 @@ impl Backend {
     pub fn clear_active_task(
         &mut self,
         worklog_id: WorklogId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<ClearActiveTaskOutcome, BridgeError> {
         let result = self
             .runtime
@@ -218,7 +218,7 @@ impl Backend {
 
     pub fn preview_inactive_tasks(
         &mut self,
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<InactivePreview, BridgeError> {
         let result = self
@@ -254,7 +254,7 @@ impl Backend {
         id: WorklogId,
         expected: WorklogTimes,
         replacement: WorklogTimes,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Worklog, BridgeError> {
         let result = self.runtime.block_on(self.application.correct_worklog(
             id,
@@ -290,9 +290,9 @@ impl Backend {
     pub fn split_worklog(
         &mut self,
         reviewed: &Worklog,
-        at: DateTime<Utc>,
+        at: Timestamp,
         movement: Option<WorklogSplitMove>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<(Worklog, Worklog), BridgeError> {
         let result = self.runtime.block_on(self.application.split_worklog(
             reviewed,
@@ -368,7 +368,7 @@ impl Backend {
     pub fn resume_tracking(
         &mut self,
         task_id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, BridgeError> {
         let result = self.runtime.block_on(
             self.application
@@ -382,7 +382,7 @@ impl Backend {
         &mut self,
         task_id: TaskId,
         expected: Option<WorklogId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, BridgeError> {
         let result = self
             .runtime
@@ -421,7 +421,7 @@ impl Backend {
         date: NoteDate,
         expected: Option<&DailyNoteText>,
         text: Option<&DailyNoteText>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Option<DailyNote>, BridgeError> {
         let result = self.runtime.block_on(self.application.save_daily_note(
             task_id,
@@ -470,11 +470,11 @@ impl Backend {
     /// The day overview's seven local days of `timezone`, oldest first.
     pub fn day_overview(
         &mut self,
-        timezone: Tz,
-        now: DateTime<Utc>,
+        timezone: TimeZone,
+        now: Timestamp,
     ) -> Result<Vec<OverviewDay>, ApplicationError> {
         self.runtime
-            .block_on(self.application.day_overview(timezone, now))
+            .block_on(self.application.day_overview(&timezone, now))
     }
 
     pub fn history_error(&self, error: ApplicationError) -> BridgeError {
@@ -485,7 +485,7 @@ impl Backend {
         &mut self,
         id: TaskId,
         expected_name: TaskName,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<Task, BridgeError> {
         let result = self
             .runtime
@@ -496,7 +496,7 @@ impl Backend {
         result.map_err(|error| self.archive_operation_error(error))
     }
 
-    pub fn unarchive_task(&mut self, id: TaskId, at: DateTime<Utc>) -> Result<Task, BridgeError> {
+    pub fn unarchive_task(&mut self, id: TaskId, at: Timestamp) -> Result<Task, BridgeError> {
         let result = self
             .runtime
             .block_on(self.application.unarchive_task(id, at));
@@ -523,7 +523,7 @@ fn report_rows(report: &ClientReport) -> Result<Vec<super::ReportRowJson>, Bridg
         .map(|row| {
             Ok(super::ReportRowJson {
                 task_id: row.task_id.to_string(),
-                duration_microseconds: row.duration.num_microseconds().ok_or_else(|| {
+                duration_microseconds: i64::try_from(row.duration.as_micros()).map_err(|_| {
                     BridgeError::from("Report duration exceeds the supported range".to_owned())
                 })?,
             })

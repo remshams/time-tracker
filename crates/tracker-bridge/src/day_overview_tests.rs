@@ -9,7 +9,7 @@ const REVIEW: &str = "00000000-0000-7000-8000-000000000002";
 const LATE: &str = "00000000-0000-7000-8000-00000000000a";
 const MORNING: &str = "00000000-0000-7000-8000-00000000000b";
 
-fn utc(text: &str) -> DateTime<Utc> {
+fn utc(text: &str) -> Timestamp {
     text.parse().unwrap()
 }
 
@@ -265,8 +265,13 @@ fn invalid_arguments_name_the_bad_value() {
         (Some("Europe/Berlin"), Some("noon"), "Invalid current time"),
         (
             Some("Asia/Tokyo"),
-            Some("+262142-12-31T23:59:59Z"),
+            Some("9999-12-30T22:00:00Z"),
             "A timestamp has no local date in this time zone",
+        ),
+        (
+            Some("Asia/Tokyo"),
+            Some("+262142-12-31T23:59:59Z"),
+            "Invalid current time",
         ),
     ] {
         let result = overview(&mut bridge, time_zone, now);

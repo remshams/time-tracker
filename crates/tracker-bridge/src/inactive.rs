@@ -1,7 +1,7 @@
 use std::ffi::c_char;
 
 #[cfg(test)]
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::json;
 use tracker_application::timestamps::canonical_timestamp as canonical;
 use tracker_domain::InactivityPeriod;

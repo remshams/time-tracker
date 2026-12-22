@@ -1,11 +1,12 @@
 use std::ffi::c_char;
 
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde::Serialize;
 use tracker_application::day_overview::{OverviewDay, OverviewSegment, TaskTotal, UntrackedGap};
 use tracker_application::{ApplicationError, ApplicationFailureSource};
 use tracker_domain::Task;
+use tracker_domain::calendar::format_date;
 use tracker_remote::SERVER_UPDATE_REQUIRED;
 
 use crate::Bridge;
@@ -89,7 +90,7 @@ impl From<&Task> for TaskRefJson {
 
 fn day_json(day: &OverviewDay) -> DayJson {
     DayJson {
-        date: day.date.to_string(),
+        date: format_date(day.date),
         total_seconds: day.total_seconds,
         tracked_seconds: day.tracked_seconds,
         untracked_seconds: day.untracked_seconds,
@@ -153,8 +154,8 @@ fn read_error(error: ApplicationError) -> BridgeError {
 
 fn overview(
     bridge: &mut Bridge,
-    timezone: Tz,
-    now: DateTime<Utc>,
+    timezone: TimeZone,
+    now: Timestamp,
 ) -> Result<OverviewJson, BridgeError> {
     let days = bridge
         .application
@@ -188,8 +189,8 @@ pub unsafe extern "C" fn tt_bridge_day_overview(
     // and valid C strings or null.
     unsafe {
         with_bridge(bridge, |bridge| {
-            let timezone: Tz = read_text(time_zone, "Invalid time zone")?;
-            let now: DateTime<Utc> = read_text(now, "Invalid current time")?;
+            let timezone: TimeZone = read_text(time_zone, "Invalid time zone")?;
+            let now: Timestamp = read_text(now, "Invalid current time")?;
             overview(bridge, timezone, now)
         })
     }

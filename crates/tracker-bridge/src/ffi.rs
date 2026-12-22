@@ -1,7 +1,7 @@
 use std::ffi::{CStr, CString, c_char};
-use std::str::FromStr;
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -14,9 +14,48 @@ pub(super) struct ResourceJson<T> {
     pub(super) value: T,
 }
 
-pub(super) fn timestamp(value: DateTime<Utc>) -> String {
-    value.to_rfc3339_opts(SecondsFormat::Micros, true)
+pub(super) fn timestamp(value: Timestamp) -> String {
+    tracker_protocol::timestamp::format_microseconds(value)
 }
+
+/// A value that the bridge reads from request text.
+pub(super) trait BridgeText: Sized {
+    fn read(text: &str) -> Option<Self>;
+}
+
+impl BridgeText for String {
+    fn read(text: &str) -> Option<Self> {
+        Some(text.to_owned())
+    }
+}
+
+impl BridgeText for Timestamp {
+    fn read(text: &str) -> Option<Self> {
+        tracker_protocol::timestamp::parse(text).ok()
+    }
+}
+
+impl BridgeText for TimeZone {
+    fn read(text: &str) -> Option<Self> {
+        tracker_domain::calendar::time_zone(text)
+    }
+}
+
+macro_rules! bridge_text_from_str {
+    ($($kind:ty),* $(,)?) => {
+        $(impl BridgeText for $kind {
+            fn read(text: &str) -> Option<Self> {
+                text.parse().ok()
+            }
+        })*
+    };
+}
+
+bridge_text_from_str!(
+    tracker_domain::TaskId,
+    tracker_domain::WorklogId,
+    tracker_domain::NoteDate,
+);
 
 fn encode(result: Result<Value, BridgeError>) -> *mut c_char {
     let value = match result {
@@ -85,8 +124,8 @@ pub(super) unsafe fn with_request<R: DeserializeOwned, T: Serialize>(
 }
 
 /// Parses one value of a JSON request, failing with `message`.
-pub(super) fn parse<T: FromStr>(text: &str, message: &str) -> Result<T, BridgeError> {
-    text.parse().map_err(|_| message.to_owned().into())
+pub(super) fn parse<T: BridgeText>(text: &str, message: &str) -> Result<T, BridgeError> {
+    T::read(text).ok_or_else(|| message.to_owned().into())
 }
 
 /// Parses a required C string argument. Null, non-UTF-8 and unparsable input
@@ -94,7 +133,7 @@ pub(super) fn parse<T: FromStr>(text: &str, message: &str) -> Result<T, BridgeEr
 ///
 /// # Safety
 /// A non-null `value` must point to a live, NUL-terminated C string.
-pub(super) unsafe fn read_text<T: FromStr>(
+pub(super) unsafe fn read_text<T: BridgeText>(
     value: *const c_char,
     message: &str,
 ) -> Result<T, BridgeError> {
@@ -107,7 +146,7 @@ pub(super) unsafe fn read_text<T: FromStr>(
 ///
 /// # Safety
 /// A non-null `value` must point to a live, NUL-terminated C string.
-pub(super) unsafe fn read_optional_text<T: FromStr>(
+pub(super) unsafe fn read_optional_text<T: BridgeText>(
     value: *const c_char,
     message: &str,
 ) -> Result<Option<T>, BridgeError> {
@@ -118,7 +157,7 @@ pub(super) unsafe fn read_optional_text<T: FromStr>(
     unsafe { CStr::from_ptr(value) }
         .to_str()
         .ok()
-        .and_then(|text| text.parse().ok())
+        .and_then(T::read)
         .map(Some)
         .ok_or_else(|| message.to_owned().into())
 }

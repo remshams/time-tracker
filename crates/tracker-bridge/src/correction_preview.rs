@@ -1,7 +1,7 @@
 use std::ffi::c_char;
 
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 use tracker_application::worklog_correction::{
     CorrectionInstant, CorrectionPreview, CorrectionProblem, LocalTimeError,
@@ -72,13 +72,13 @@ fn preview(request: PreviewRequest) -> Result<PreviewJson, BridgeError> {
         .as_ref()
         .map(|value| value.instant("end"))
         .transpose()?;
-    let timezone: Tz = parse(&request.time_zone, "Invalid time zone")?;
-    let now: DateTime<Utc> = parse(&request.now, "Invalid current time")?;
+    let timezone: TimeZone = parse(&request.time_zone, "Invalid time zone")?;
+    let now: Timestamp = parse(&request.now, "Invalid current time")?;
     Ok(preview_json(preview_worklog_correction(
         WorklogTimes::new(original_start, original_end),
         start,
         end,
-        timezone,
+        &timezone,
         now,
     )))
 }

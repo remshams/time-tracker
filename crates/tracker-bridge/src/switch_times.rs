@@ -1,7 +1,7 @@
 use std::ffi::c_char;
 
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 use tracker_application::switch_times::{
     FALLBACK_INTERVAL, SwitchTimeInterval, SwitchTimeProblem, read_switch_time,
@@ -40,20 +40,20 @@ struct SuggestionJson {
 }
 
 fn switch_times(request: SwitchTimesRequest) -> Result<SwitchTimesJson, BridgeError> {
-    let running_start: DateTime<Utc> =
+    let running_start: Timestamp =
         parse(&request.running_start, "Invalid running start timestamp")?;
-    let now: DateTime<Utc> = parse(&request.now, "Invalid current time")?;
-    let timezone: Tz = parse(&request.time_zone, "Invalid time zone")?;
+    let now: Timestamp = parse(&request.now, "Invalid current time")?;
+    let timezone: TimeZone = parse(&request.time_zone, "Invalid time zone")?;
     let interval = SwitchTimeInterval::from_minutes(request.interval_minutes).ok_or_else(|| {
         BridgeError::from("The interval must be 5, 10, 15 or 30 minutes".to_owned())
     })?;
-    let suggested = suggest_switch_times(running_start, now, timezone, interval);
+    let suggested = suggest_switch_times(running_start, now, &timezone, interval);
     let suggestions = suggested
         .times
         .iter()
         .map(|&at| SuggestionJson {
             at: timestamp(at),
-            minutes_ago: (now - at).num_minutes(),
+            minutes_ago: now.duration_since(at).as_mins(),
         })
         .collect::<Vec<_>>();
     let name = &request.running_task_name;
@@ -62,11 +62,11 @@ fn switch_times(request: SwitchTimesRequest) -> Result<SwitchTimesJson, BridgeEr
         .as_deref()
         .filter(|text| !text.trim().is_empty());
     let (typed_at, problem) = match typed {
-        Some(text) => match read_switch_time(text, running_start, now, timezone) {
+        Some(text) => match read_switch_time(text, running_start, now, &timezone) {
             Ok(at) => (Some(timestamp(at)), None),
             Err(problem) => (
                 None,
-                Some(typed_problem(problem, name, running_start, timezone)),
+                Some(typed_problem(problem, name, running_start, &timezone)),
             ),
         },
         None if suggestions.is_empty() => (
@@ -95,9 +95,10 @@ fn switch_times(request: SwitchTimesRequest) -> Result<SwitchTimesJson, BridgeEr
 fn typed_problem(
     problem: SwitchTimeProblem,
     running_task_name: &str,
-    running_start: DateTime<Utc>,
-    timezone: Tz,
+    running_start: Timestamp,
+    timezone: &TimeZone,
 ) -> (&'static str, String) {
+    let started = timezone.to_datetime(running_start);
     match problem {
         SwitchTimeProblem::Unreadable => (
             "unreadable",
@@ -111,8 +112,9 @@ fn typed_problem(
         SwitchTimeProblem::NotAfterStart => (
             "notAfterStart",
             format!(
-                "{running_task_name} started at {}. Pick a later time.",
-                running_start.with_timezone(&timezone).format("%H:%M")
+                "{running_task_name} started at {:02}:{:02}. Pick a later time.",
+                started.hour(),
+                started.minute()
             ),
         ),
     }

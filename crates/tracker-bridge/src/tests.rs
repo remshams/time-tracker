@@ -54,7 +54,7 @@ fn opening_failure_returns_an_owned_error_string() {
 }
 
 fn now() -> CString {
-    CString::new(timestamp(Utc::now())).unwrap()
+    CString::new(timestamp(Timestamp::now())).unwrap()
 }
 
 /// Starts or switches from the worklog this bridge last read, as the macOS app does.
@@ -196,7 +196,7 @@ fn start_rejects_missing_and_newly_archived_tasks_without_switching() {
     let tasks = bridge.application.tasks(TaskOrdering::default());
     let started = start_tracking(&mut bridge, tasks[0].task.id());
     let mut other = open_fixture(&path).unwrap();
-    archive_cached_task(&mut other.application, tasks[1].task.id(), Utc::now()).unwrap();
+    archive_cached_task(&mut other.application, tasks[1].task.id(), Timestamp::now()).unwrap();
 
     let archived = start_tracking(&mut bridge, tasks[1].task.id());
     assert_eq!(
@@ -293,7 +293,7 @@ fn opening_a_database_starts_empty_and_preserves_existing_tasks() {
     assert!(tasks_json(&first.application).unwrap().value.is_empty());
     let task = first
         .application
-        .create_task(TaskName::new("Saved project").unwrap(), Utc::now())
+        .create_task(TaskName::new("Saved project").unwrap(), Timestamp::now())
         .unwrap_or_else(|error| panic!("{}", error.message));
     let before = test_resource_values(&first.application);
     drop(first);
@@ -310,19 +310,19 @@ fn opening_a_database_starts_empty_and_preserves_existing_tasks() {
 fn history_bridge_returns_bounded_pages_without_repeating_rows() {
     let repository = SqliteRepository::open_in_memory().unwrap();
     let mut application = TrackerApplication::load(repository).unwrap();
-    let start = DateTime::from_timestamp(1_000, 0).unwrap();
+    let start = Timestamp::from_second(1_000).unwrap();
     let task = application
         .create_task(TaskName::new("Review backlog").unwrap(), start)
         .unwrap();
     for index in 0..51 {
-        let at = start + chrono::Duration::seconds(index * 10);
+        let at = start + jiff::SignedDuration::from_secs(index * 10);
         application.set_active_task(task.id(), at).unwrap();
         let active_id = match application.current_tracking() {
             TrackingState::Running { worklog } => worklog.id(),
             TrackingState::Idle => panic!("tracking should be running"),
         };
         application
-            .clear_active_task(active_id, at + chrono::Duration::seconds(1))
+            .clear_active_task(active_id, at + jiff::SignedDuration::from_secs(1))
             .unwrap();
     }
 

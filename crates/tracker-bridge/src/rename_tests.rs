@@ -1,7 +1,7 @@
 use super::*;
 use crate::test_support::*;
 
-fn rename(bridge: &mut Bridge, id: TaskId, name: &str, at: DateTime<Utc>) -> Value {
+fn rename(bridge: &mut Bridge, id: TaskId, name: &str, at: Timestamp) -> Value {
     let expected = CString::new(cached_task_name(&bridge.application, id).as_str()).unwrap();
     let id = CString::new(id.to_string()).unwrap();
     let name = CString::new(name).unwrap();
@@ -26,7 +26,7 @@ fn renaming_active_and_archived_tasks_preserves_ids_tracking_and_worklog_history
     let tasks = bridge.application.tasks(TaskOrdering::default());
     let active = tasks[0].task.id();
     let archived = tasks[1].task.id();
-    let at = Utc::now();
+    let at = Timestamp::now();
     assert!(bridge.application.set_active_task(archived, at).is_ok());
     let TrackingState::Running { worklog } = bridge.application.current_tracking() else {
         panic!("tracking should be running")
@@ -35,19 +35,19 @@ fn renaming_active_and_archived_tasks_preserves_ids_tracking_and_worklog_history
     assert!(
         bridge
             .application
-            .clear_active_task(old_worklog, at + chrono::Duration::seconds(1))
+            .clear_active_task(old_worklog, at + jiff::SignedDuration::from_secs(1))
             .is_ok()
     );
     archive_cached_task(
         &mut bridge.application,
         archived,
-        at + chrono::Duration::seconds(2),
+        at + jiff::SignedDuration::from_secs(2),
     )
     .unwrap();
     assert!(
         bridge
             .application
-            .set_active_task(active, at + chrono::Duration::seconds(3))
+            .set_active_task(active, at + jiff::SignedDuration::from_secs(3))
             .is_ok()
     );
     let before = test_resource_values(&bridge.application);
@@ -61,7 +61,7 @@ fn renaming_active_and_archived_tasks_preserves_ids_tracking_and_worklog_history
         .worklogs_for_task(archived, None)
         .unwrap()
         .worklogs;
-    let renamed_at = at + chrono::Duration::seconds(4);
+    let renamed_at = at + jiff::SignedDuration::from_secs(4);
     for (id, expected_archived) in [(active, false), (archived, true)] {
         let renamed = rename(&mut bridge, id, "  Shared name 🛠  ", renamed_at);
         let observed_tasks = test_task_values(&bridge.application);
@@ -117,7 +117,7 @@ fn renaming_active_and_archived_tasks_preserves_ids_tracking_and_worklog_history
         );
         assert_eq!(
             task.updated_at(),
-            DateTime::from_timestamp_micros(renamed_at.timestamp_micros()).unwrap()
+            Timestamp::from_microsecond(renamed_at.as_microsecond()).unwrap()
         );
     }
 }
@@ -138,18 +138,18 @@ fn rename_validates_task_names_and_missing_ids_without_changes() {
         ),
         ("🛠".repeat(257), "task name must be at most 256 characters"),
     ] {
-        let failure = rename(&mut bridge, id, &name, Utc::now());
+        let failure = rename(&mut bridge, id, &name, Timestamp::now());
         assert_eq!(failure["error"], expected);
         assert_eq!(failure["kind"], "general");
         assert_eq!(failure["uncertain"], false);
     }
     assert_eq!(
-        rename(&mut bridge, TaskId::generate(), "Missing", Utc::now())["error"],
+        rename(&mut bridge, TaskId::generate(), "Missing", Timestamp::now())["error"],
         "Task not found"
     );
     assert_eq!(test_resource_values(&bridge.application), before);
     assert!(
-        rename(&mut bridge, id, &"🛠".repeat(256), Utc::now())
+        rename(&mut bridge, id, &"🛠".repeat(256), Timestamp::now())
             .get("error")
             .is_none()
     );
@@ -165,7 +165,7 @@ fn reviewed_commands_validate_c_inputs_before_writing() {
     let id = CString::new(task.id().to_string()).unwrap();
     let expected = CString::new(task.name().as_str()).unwrap();
     let name = CString::new("Draft name").unwrap();
-    let at = CString::new(timestamp(Utc::now())).unwrap();
+    let at = CString::new(timestamp(Timestamp::now())).unwrap();
     let invalid = CString::new("invalid").unwrap();
     let non_utf8 = CString::new(vec![0xff]).unwrap();
     let before = test_resource_values(&bridge.application);

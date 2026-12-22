@@ -1,11 +1,12 @@
 use std::ffi::c_char;
 
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 use tracker_application::worklog_days::{
     HourAxis, WorklogDay, WorklogDays, WorklogSegment, group_worklog_days,
 };
+use tracker_domain::calendar::format_date;
 use tracker_domain::{WorklogId, WorklogTimes};
 
 use crate::backend::BridgeError;
@@ -100,11 +101,14 @@ fn days(request: DaysRequest) -> Result<DaysJson, BridgeError> {
         .iter()
         .map(worklog)
         .collect::<Result<Vec<_>, _>>()?;
-    let timezone: Tz = parse(&request.time_zone, "Invalid time zone")?;
-    let now: DateTime<Utc> = parse(&request.now, "Invalid current time")?;
-    group_worklog_days(&worklogs, timezone, now, request.has_older)
-        .map(days_json)
-        .map_err(|error| error.to_string().into())
+    let timezone: TimeZone = parse(&request.time_zone, "Invalid time zone")?;
+    let now: Timestamp = parse(&request.now, "Invalid current time")?;
+    Ok(days_json(group_worklog_days(
+        &worklogs,
+        &timezone,
+        now,
+        request.has_older,
+    )))
 }
 
 fn days_json(days: WorklogDays) -> DaysJson {
@@ -116,7 +120,7 @@ fn days_json(days: WorklogDays) -> DaysJson {
 
 fn day_json(day: WorklogDay) -> DayJson {
     DayJson {
-        date: day.date.to_string(),
+        date: format_date(day.date),
         days_ago: day.days_ago,
         total_seconds: day.total_seconds,
         segments: day.segments.iter().map(segment_json).collect(),
@@ -296,9 +300,8 @@ mod tests {
         bad_zone["timeZone"] = json!("Mars/Base");
         let mut bad_now = request(json!([]));
         bad_now["now"] = json!("noon");
-        let mut beyond_last_date = request(json!([]));
-        beyond_last_date["timeZone"] = json!("Asia/Tokyo");
-        beyond_last_date["now"] = json!("+262142-12-31T23:59:59Z");
+        let mut beyond_last_instant = request(json!([]));
+        beyond_last_instant["now"] = json!("+262142-12-31T23:59:59Z");
         let mut unknown = request(json!([]));
         unknown["extra"] = json!(1);
         for (body, message) in [
@@ -316,10 +319,7 @@ mod tests {
             ),
             (bad_zone, "Invalid time zone"),
             (bad_now, "Invalid current time"),
-            (
-                beyond_last_date,
-                "A timestamp has no local date in this time zone",
-            ),
+            (beyond_last_instant, "Invalid current time"),
         ] {
             assert_eq!(call(&body)["error"], json!(message), "{body}");
         }

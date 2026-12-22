@@ -11,7 +11,7 @@ use crate::backend::Backend;
 use crate::ffi::{read_text, with_bridge};
 
 #[cfg(test)]
-use chrono::DateTime;
+use jiff::Timestamp;
 #[cfg(test)]
 use tracker_application::TaskOrdering;
 #[cfg(test)]
@@ -36,7 +36,7 @@ pub(super) fn open_fixture(path: &Path) -> Result<Bridge, String> {
         for name in ["Review backlog", "Plan release", "Write documentation"] {
             bridge
                 .application
-                .create_task(TaskName::new(name).unwrap(), DateTime::UNIX_EPOCH)
+                .create_task(TaskName::new(name).unwrap(), Timestamp::UNIX_EPOCH)
                 .map_err(|error| error.message)?;
         }
     }
