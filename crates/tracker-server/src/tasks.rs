@@ -14,7 +14,10 @@ use tracker_protocol::{
 use tracker_storage::SqliteRepository;
 
 use crate::core::{Core, Shared, lock};
-use crate::error::{ApiError, ApiResult, fingerprint, payload, query_payload, task_id, task_name};
+use crate::error::{
+    ApiError, ApiResult, fingerprint, optional_project_id, payload, query_payload, task_id,
+    task_name,
+};
 
 pub(super) fn task_resource(core: &mut Core, id: TaskId) -> Result<TaskDto, ApiError> {
     core.app
@@ -116,10 +119,11 @@ pub(super) async fn create_task(
     let request = payload(input)?;
     let id = task_id(&request.task_id)?;
     let name = task_name(&request.name)?;
+    let project = optional_project_id(request.project_id.as_deref())?;
     let key = fingerprint("POST /v1/tasks", &request)?;
     let mut core = lock(&shared)?;
     let response = core.execute(&request.guard, key, |app| {
-        app.create_task_with_id(id, name, request.occurred_at)?;
+        app.create_task_with_id(id, name, project, request.occurred_at)?;
         changed_task(app, id)
     })?;
     Ok(Json(response))
@@ -166,6 +170,17 @@ pub(super) async fn change_task(
             TaskChangeRequest::Restore { occurred_at, .. } => {
                 app.unarchive_task(id, occurred_at)?
             }
+            TaskChangeRequest::MoveToProject {
+                expected_project_id,
+                project_id,
+                occurred_at,
+                ..
+            } => app.move_task_to_project(
+                id,
+                optional_project_id(expected_project_id.as_deref())?,
+                optional_project_id(project_id.as_deref())?,
+                occurred_at,
+            )?,
         };
         changed_task(app, task.id())
     })?;

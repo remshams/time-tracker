@@ -19,6 +19,7 @@ use tracker_storage::SqliteRepository;
 
 use crate::core::Core;
 use crate::daily_notes::{daily_notes, save_daily_note};
+use crate::projects::{change_project, create_project};
 use crate::reports::report;
 use crate::resources::{daily_overview, task_list_state, worklog_range};
 use crate::security::{reject_unexpected_host, tailscale_address_matches, validate_bind_address};
@@ -49,6 +50,8 @@ pub fn router_for_database(path: &Path) -> Result<Router, Box<dyn Error + Send +
         .route("/v1/tasks/inactive-preview", get(preview_inactive_tasks))
         .route("/v1/tasks/archive-inactive", post(archive_inactive_tasks))
         .route("/v1/tasks/{id}", get(task).patch(change_task))
+        .route("/v1/projects", post(create_project))
+        .route("/v1/projects/{id}", patch(change_project))
         .route("/v1/tracking", get(tracking).put(set_tracking))
         .route("/v1/worklogs", get(all_worklogs))
         .route(

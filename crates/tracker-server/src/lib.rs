@@ -4,6 +4,7 @@ mod bootstrap;
 mod core;
 mod daily_notes;
 mod error;
+mod projects;
 mod reports;
 mod resources;
 mod security;

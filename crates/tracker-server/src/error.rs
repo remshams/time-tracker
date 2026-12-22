@@ -6,7 +6,7 @@ use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::http::StatusCode;
 use serde::Serialize;
 use tracker_application::{ApplicationError, ApplicationFailureCategory};
-use tracker_domain::{TaskId, TaskName, WorklogId};
+use tracker_domain::{ProjectId, ProjectName, TaskId, TaskName, WorklogId};
 use tracker_protocol::{ErrorCode, ErrorDto};
 
 pub(super) type ApiResult<T> = Result<Json<T>, ApiError>;
@@ -86,7 +86,9 @@ fn failure_status(category: ApplicationFailureCategory) -> (StatusCode, ErrorCod
         ApplicationFailureCategory::WorklogChanged => {
             (StatusCode::CONFLICT, ErrorCode::WorklogChanged)
         }
-        ApplicationFailureCategory::TaskChanged => (StatusCode::CONFLICT, ErrorCode::Conflict),
+        ApplicationFailureCategory::TaskChanged | ApplicationFailureCategory::ProjectChanged => {
+            (StatusCode::CONFLICT, ErrorCode::Conflict)
+        }
         ApplicationFailureCategory::WorklogHistoryChanged => {
             (StatusCode::CONFLICT, ErrorCode::WorklogHistoryChanged)
         }
@@ -119,6 +121,20 @@ pub(super) fn worklog_id(raw: &str) -> Result<WorklogId, ApiError> {
 
 pub(super) fn task_name(raw: &str) -> Result<TaskName, ApiError> {
     TaskName::new(raw).map_err(|error| ApiError::invalid(&error.to_string()))
+}
+
+pub(super) fn project_id(raw: &str) -> Result<ProjectId, ApiError> {
+    raw.parse()
+        .map_err(|_| ApiError::invalid("invalid project id"))
+}
+
+/// Parses an optional project ID, where `None` means "no project".
+pub(super) fn optional_project_id(raw: Option<&str>) -> Result<Option<ProjectId>, ApiError> {
+    raw.map(project_id).transpose()
+}
+
+pub(super) fn project_name(raw: &str) -> Result<ProjectName, ApiError> {
+    ProjectName::new(raw).map_err(|error| ApiError::invalid(&error.to_string()))
 }
 
 pub(super) fn fingerprint(route: &str, request: &impl Serialize) -> Result<String, ApiError> {
@@ -202,6 +218,11 @@ mod tests {
                 Category::DailyNoteChanged,
                 StatusCode::CONFLICT,
                 ErrorCode::DailyNoteChanged,
+            ),
+            (
+                Category::ProjectChanged,
+                StatusCode::CONFLICT,
+                ErrorCode::Conflict,
             ),
         ];
         for (category, status, code) in cases {
