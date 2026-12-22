@@ -49,6 +49,11 @@ fn task_item_from_raw((raw, latest_us): RawTaskItem) -> Result<TaskListItem, Sto
     })
 }
 
+/// Lists every task with its latest worklog start.
+///
+/// The latest work start is derived as a per-task `MAX(start_us)`
+/// aggregate in this query, backed by the `worklogs_task_start` index;
+/// full worklogs are never loaded for the listing.
 pub(crate) fn list_task_items_on(conn: &Connection) -> Result<Vec<TaskListItem>, StorageError> {
     let mut statement = conn.prepare(TASK_ITEMS_SQL)?;
     let mut rows = statement.query([])?;
@@ -179,7 +184,7 @@ impl SqliteRepository {
 
     /// Lists every task, ordered by identifier. This plain listing is not
     /// part of the application ports; the port's task-list read model is
-    /// [`SqliteRepository::list_task_items`].
+    /// `list_task_items_on`.
     #[cfg(any(test, feature = "test-support"))]
     pub fn list_tasks(&self) -> Result<Vec<Task>, StorageError> {
         let mut statement = self.conn.prepare(
@@ -193,12 +198,9 @@ impl SqliteRepository {
         Ok(tasks)
     }
 
-    /// Lists every task with its latest worklog start.
-    ///
-    /// The latest work start is derived as a per-task `MAX(start_us)`
-    /// aggregate in this query, backed by the `worklogs_task_start` index;
-    /// full worklogs are never loaded for the listing.
-    pub fn list_task_items(&self) -> Result<Vec<TaskListItem>, StorageError> {
+    /// Lists every task with its latest worklog start, outside a transaction.
+    #[cfg(test)]
+    pub(super) fn list_task_items(&self) -> Result<Vec<TaskListItem>, StorageError> {
         list_task_items_on(&self.conn)
     }
 
