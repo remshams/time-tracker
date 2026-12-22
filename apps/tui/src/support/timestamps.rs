@@ -158,7 +158,7 @@ pub(crate) fn correction_timestamp(at: Timestamp, timezone: &TimeZone) -> String
 /// The local minute that `text` names, written exactly as
 /// [`correction_timestamp`] writes it.
 ///
-/// A year outside -9999 to 9999 is outside the editable range (ADR 0060).
+/// A year outside -9999 to 9999 is outside the editable range (ADR 0061).
 /// The chrono version saved `+10000` and called a year past its own range,
 /// such as `+300000`, a format error.
 fn parse_local_minute(text: &str) -> Result<DateTime, &'static str> {
