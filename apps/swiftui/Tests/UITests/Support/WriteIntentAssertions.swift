@@ -29,7 +29,7 @@ extension TrackerUITestCase {
         let write = try XCTUnwrap(requests.firstIndex { $0.method == method && $0.path.contains(path) },
                                   "The app sent the write.", file: file, line: line)
         let reads = requests[..<write].filter {
-            $0.method == "GET" && ($0.path.contains("/v1/state/task-list") || $0.path.contains("/v1/worklogs?task_id="))
+            $0.method == "GET" && ($0.path.hasSuffix("/v1/tasks") || $0.path.contains("/v1/worklogs?task_id="))
         }
         XCTAssertEqual(reads.map(\.path), [], "No task-list or history read precedes the write.",
                        file: file, line: line)
