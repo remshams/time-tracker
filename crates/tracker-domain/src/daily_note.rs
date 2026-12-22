@@ -3,7 +3,9 @@
 use std::fmt;
 use std::str::FromStr;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
+
+use crate::calendar::{format_date, parse_date};
 
 use crate::ids::TaskId;
 
@@ -12,7 +14,7 @@ use crate::ids::TaskId;
 /// The client decides the day from its own clock and time zone; the core
 /// never derives it from timestamps. The text form is `YYYY-MM-DD`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct NoteDate(NaiveDate);
+pub struct NoteDate(Date);
 
 /// Why a note date was rejected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -21,7 +23,7 @@ pub struct NoteDateError;
 
 impl NoteDate {
     /// Wraps a calendar date.
-    pub fn new(date: NaiveDate) -> Self {
+    pub fn new(date: Date) -> Self {
         Self(date)
     }
 }
@@ -32,7 +34,7 @@ impl FromStr for NoteDate {
     /// Accepts only the zero-padded `YYYY-MM-DD` form with a four-digit
     /// year, so each day has exactly one text form and one storage key.
     fn from_str(raw: &str) -> Result<Self, Self::Err> {
-        let date = NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| NoteDateError)?;
+        let date = parse_date(raw).ok_or(NoteDateError)?;
         let date = Self(date);
         // Four-digit years only, so the key always has the ten-character form
         // that storage checks.
@@ -46,7 +48,7 @@ impl FromStr for NoteDate {
 
 impl fmt::Display for NoteDate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0.format("%Y-%m-%d"))
+        f.write_str(&format_date(self.0))
     }
 }
 
@@ -175,10 +177,7 @@ mod tests {
     fn note_dates_accept_only_the_padded_iso_form() {
         let date: NoteDate = "2026-12-02".parse().unwrap();
         assert_eq!(date.to_string(), "2026-12-02");
-        assert_eq!(
-            NoteDate::new(NaiveDate::from_ymd_opt(2026, 12, 2).unwrap()),
-            date
-        );
+        assert_eq!(NoteDate::new(Date::new(2026, 12, 2).unwrap()), date);
         for raw in [
             "2026-12-2",
             "2026-2-02",
@@ -194,12 +193,12 @@ mod tests {
         }
     }
 
-    /// A date built from a calendar value shows the same text as chrono:
+    /// A date built from a calendar value shows the same text as chrono did:
     /// four year digits, with a sign before year 0.
     #[test]
     fn note_dates_show_four_digit_years_with_a_sign_before_year_zero() {
         for (year, text) in [(2026, "2026-12-02"), (0, "0000-12-02"), (-1, "-0001-12-02")] {
-            let date = NoteDate::new(NaiveDate::from_ymd_opt(year, 12, 2).unwrap());
+            let date = NoteDate::new(Date::new(year, 12, 2).unwrap());
             assert_eq!(date.to_string(), text);
         }
     }

@@ -6,7 +6,7 @@
 //! leave the state unchanged; timestamps are validated before the state
 //! moves.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::ids::{TaskId, WorklogId};
 use crate::task::Task;
@@ -31,14 +31,14 @@ pub enum TrackingError {
     #[error("worklog {worklog_id} cannot stop at {stop_at} before starting at {start}")]
     StopBeforeStart {
         worklog_id: WorklogId,
-        start: DateTime<Utc>,
-        stop_at: DateTime<Utc>,
+        start: Timestamp,
+        stop_at: Timestamp,
     },
     /// The stop time equals the worklog start.
     #[error("worklog {worklog_id} must stop later than its start at {start}")]
     StopAtStart {
         worklog_id: WorklogId,
-        start: DateTime<Utc>,
+        start: Timestamp,
     },
     /// A switch targeted the task that is already active.
     #[error("task {id} is already the active task")]
@@ -119,7 +119,7 @@ impl Tracker {
         &mut self,
         task: &Task,
         worklog_id: WorklogId,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<Worklog, TrackingError> {
         if matches!(self.state, TrackingState::Running { .. }) {
             return Err(TrackingError::AlreadyRunning);
@@ -137,7 +137,7 @@ impl Tracker {
     ///
     /// Fails when nothing is running or when `at` is not later than the worklog's start.
     /// On failure the worklog stays active.
-    pub fn stop(&mut self, at: DateTime<Utc>) -> Result<Worklog, TrackingError> {
+    pub fn stop(&mut self, at: Timestamp) -> Result<Worklog, TrackingError> {
         let active = match &self.state {
             TrackingState::Idle => return Err(TrackingError::NotRunning),
             TrackingState::Running { worklog } => worklog.clone(),
@@ -158,7 +158,7 @@ impl Tracker {
         &mut self,
         task: &Task,
         worklog_id: WorklogId,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<SwitchedWorklogs, TrackingError> {
         let active = match &self.state {
             TrackingState::Idle => return Err(TrackingError::NotRunning),
@@ -219,8 +219,8 @@ mod tests {
         task
     }
 
-    fn at(seconds: i64) -> DateTime<Utc> {
-        DateTime::from_timestamp(seconds, 0).unwrap()
+    fn at(seconds: i64) -> Timestamp {
+        Timestamp::from_second(seconds).unwrap()
     }
 
     #[test]

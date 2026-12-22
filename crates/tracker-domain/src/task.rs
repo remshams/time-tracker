@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::ids::{ProjectId, TaskId};
 
@@ -95,9 +95,9 @@ pub struct Task {
     /// The project the task and all its time belong to, if any.
     project_id: Option<ProjectId>,
     /// When the task was created, in UTC.
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
     /// When the task's metadata last changed semantically, in UTC.
-    updated_at: DateTime<Utc>,
+    updated_at: Timestamp,
 }
 
 impl Task {
@@ -122,19 +122,19 @@ impl Task {
     }
 
     /// Returns the task creation timestamp.
-    pub fn created_at(&self) -> DateTime<Utc> {
+    pub fn created_at(&self) -> Timestamp {
         self.created_at
     }
 
     /// Returns the last semantic metadata-change timestamp.
-    pub fn updated_at(&self) -> DateTime<Utc> {
+    pub fn updated_at(&self) -> Timestamp {
         self.updated_at
     }
 
     /// Creates a new, not archived task stamped with the client's creation
     /// timestamp. Creation sets `created_at` and `updated_at` to the same
     /// value.
-    pub fn create(id: TaskId, name: TaskName, created_at: DateTime<Utc>) -> Self {
+    pub fn create(id: TaskId, name: TaskName, created_at: Timestamp) -> Self {
         Self::create_in_project(id, name, None, created_at)
     }
 
@@ -144,7 +144,7 @@ impl Task {
         id: TaskId,
         name: TaskName,
         project_id: Option<ProjectId>,
-        created_at: DateTime<Utc>,
+        created_at: Timestamp,
     ) -> Self {
         Self {
             id,
@@ -163,8 +163,8 @@ impl Task {
         name: TaskName,
         archived: bool,
         project_id: Option<ProjectId>,
-        created_at: DateTime<Utc>,
-        updated_at: DateTime<Utc>,
+        created_at: Timestamp,
+        updated_at: Timestamp,
     ) -> Result<Self, TaskError> {
         if updated_at < created_at {
             return Err(TaskError::UpdatedBeforeCreated);
@@ -186,7 +186,7 @@ impl Task {
     /// of the stored value and `occurred_at`, so a client clock that reports
     /// an earlier time cannot move the timestamp backward. Returns whether
     /// the task changed.
-    pub fn rename(&mut self, name: TaskName, occurred_at: DateTime<Utc>) -> bool {
+    pub fn rename(&mut self, name: TaskName, occurred_at: Timestamp) -> bool {
         if name == self.name {
             return false;
         }
@@ -199,7 +199,7 @@ impl Task {
     ///
     /// Archiving an already archived task is an idempotent no-op. Returns
     /// whether the task changed.
-    pub fn archive(&mut self, occurred_at: DateTime<Utc>) -> bool {
+    pub fn archive(&mut self, occurred_at: Timestamp) -> bool {
         if self.archived {
             return false;
         }
@@ -213,7 +213,7 @@ impl Task {
     ///
     /// Restoring a task that is not archived is an idempotent no-op.
     /// Returns whether the task changed.
-    pub fn restore(&mut self, occurred_at: DateTime<Utc>) -> bool {
+    pub fn restore(&mut self, occurred_at: Timestamp) -> bool {
         if !self.archived {
             return false;
         }
@@ -230,7 +230,7 @@ impl Task {
     pub fn move_to_project(
         &mut self,
         project_id: Option<ProjectId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> bool {
         if project_id == self.project_id {
             return false;
@@ -241,7 +241,7 @@ impl Task {
     }
 
     /// Advances `updated_at` to the later of the stored value and `at`.
-    fn touch(&mut self, at: DateTime<Utc>) {
+    fn touch(&mut self, at: Timestamp) {
         self.updated_at = self.updated_at.max(at);
     }
 }
@@ -254,8 +254,8 @@ mod tests {
         TaskId::from_uuid(uuid::Uuid::from_u128(tag as u128))
     }
 
-    fn at(seconds: i64) -> DateTime<Utc> {
-        DateTime::from_timestamp(seconds, 0).unwrap()
+    fn at(seconds: i64) -> Timestamp {
+        Timestamp::from_second(seconds).unwrap()
     }
 
     fn created(tag: u32, seconds: i64) -> Task {

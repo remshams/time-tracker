@@ -3,7 +3,7 @@
 //! One task has many worklogs. A worklog without an end time is active; at
 //! most one worklog is active across the whole tracker.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::ids::{TaskId, WorklogId};
 
@@ -14,24 +14,24 @@ use crate::ids::{TaskId, WorklogId};
 /// without gaining a way to move a worklog to another task.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WorklogTimes {
-    start: DateTime<Utc>,
-    end: Option<DateTime<Utc>>,
+    start: Timestamp,
+    end: Option<Timestamp>,
 }
 
 impl WorklogTimes {
     /// Creates a timestamp pair. Domain validation happens when the pair is
     /// applied to a worklog.
-    pub fn new(start: DateTime<Utc>, end: Option<DateTime<Utc>>) -> Self {
+    pub fn new(start: Timestamp, end: Option<Timestamp>) -> Self {
         Self { start, end }
     }
 
     /// Returns the start timestamp.
-    pub fn start(&self) -> DateTime<Utc> {
+    pub fn start(&self) -> Timestamp {
         self.start
     }
 
     /// Returns the optional end timestamp.
-    pub fn end(&self) -> Option<DateTime<Utc>> {
+    pub fn end(&self) -> Option<Timestamp> {
         self.end
     }
 
@@ -57,7 +57,7 @@ impl WorklogTimes {
     pub fn validate_correction(
         &self,
         replacement: Self,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<(), WorklogCorrectionError> {
         if self.is_active() != replacement.is_active() {
             return Err(WorklogCorrectionError::CompletionStateChanged);
@@ -83,8 +83,8 @@ impl WorklogTimes {
 pub struct Worklog {
     id: WorklogId,
     task_id: TaskId,
-    start: DateTime<Utc>,
-    end: Option<DateTime<Utc>>,
+    start: Timestamp,
+    end: Option<Timestamp>,
 }
 
 /// Why a worklog could not be built.
@@ -178,8 +178,8 @@ impl Worklog {
     pub fn new(
         id: WorklogId,
         task_id: TaskId,
-        start: DateTime<Utc>,
-        end: Option<DateTime<Utc>>,
+        start: Timestamp,
+        end: Option<Timestamp>,
     ) -> Result<Self, WorklogError> {
         WorklogTimes::new(start, end).validate()?;
         Ok(Self {
@@ -191,7 +191,7 @@ impl Worklog {
     }
 
     /// Builds a new active worklog with no end time.
-    pub fn begin(id: WorklogId, task_id: TaskId, start: DateTime<Utc>) -> Self {
+    pub fn begin(id: WorklogId, task_id: TaskId, start: Timestamp) -> Self {
         Self {
             id,
             task_id,
@@ -211,12 +211,12 @@ impl Worklog {
     }
 
     /// Returns the start timestamp.
-    pub fn start(&self) -> DateTime<Utc> {
+    pub fn start(&self) -> Timestamp {
         self.start
     }
 
     /// Returns the optional end timestamp.
-    pub fn end(&self) -> Option<DateTime<Utc>> {
+    pub fn end(&self) -> Option<Timestamp> {
         self.end
     }
 
@@ -253,7 +253,7 @@ impl Worklog {
     pub fn corrected(
         &self,
         replacement: WorklogTimes,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Self, WorklogCorrectionError> {
         self.times().validate_correction(replacement, occurred_at)?;
         Ok(Self {
@@ -292,9 +292,9 @@ impl Worklog {
     /// destination exists, accepts worklogs and has no overlapping worklog.
     pub fn split_at(
         &self,
-        at: DateTime<Utc>,
+        at: Timestamp,
         later_id: WorklogId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
         movement: Option<WorklogSplitMove>,
     ) -> Result<(Self, Self), WorklogSplitError> {
         if later_id == self.id {
@@ -346,12 +346,12 @@ impl Worklog {
 pub struct ActiveWorklog {
     id: WorklogId,
     task_id: TaskId,
-    start: DateTime<Utc>,
+    start: Timestamp,
 }
 
 impl ActiveWorklog {
     /// Starts tracking the given task at the given instant.
-    pub fn begin(id: WorklogId, task_id: TaskId, start: DateTime<Utc>) -> Self {
+    pub fn begin(id: WorklogId, task_id: TaskId, start: Timestamp) -> Self {
         Self { id, task_id, start }
     }
 
@@ -366,14 +366,14 @@ impl ActiveWorklog {
     }
 
     /// Returns when tracking started.
-    pub fn start(&self) -> DateTime<Utc> {
+    pub fn start(&self) -> Timestamp {
         self.start
     }
 
     /// Stops the worklog at the given instant.
     ///
     /// Fails when `at` is not later than the start time. The worklog stays untouched.
-    pub fn stop(self, at: DateTime<Utc>) -> Result<Worklog, crate::tracking::TrackingError> {
+    pub fn stop(self, at: Timestamp) -> Result<Worklog, crate::tracking::TrackingError> {
         if at < self.start {
             return Err(crate::tracking::TrackingError::StopBeforeStart {
                 worklog_id: self.id,
@@ -418,8 +418,8 @@ mod tests {
         TaskId::from_uuid(uuid::Uuid::from_u128(tag as u128))
     }
 
-    fn at(seconds: i64) -> DateTime<Utc> {
-        DateTime::from_timestamp(seconds, 0).unwrap()
+    fn at(seconds: i64) -> Timestamp {
+        Timestamp::from_second(seconds).unwrap()
     }
 
     #[test]

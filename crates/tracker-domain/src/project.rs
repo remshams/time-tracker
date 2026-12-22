@@ -1,6 +1,6 @@
 //! Projects that group tasks.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::ids::ProjectId;
 use crate::task::{TaskName, TaskNameError};
@@ -82,8 +82,8 @@ pub struct Project {
     id: ProjectId,
     name: ProjectName,
     archived: bool,
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
+    created_at: Timestamp,
+    updated_at: Timestamp,
 }
 
 impl Project {
@@ -109,17 +109,17 @@ impl Project {
     }
 
     /// Returns the project creation timestamp.
-    pub fn created_at(&self) -> DateTime<Utc> {
+    pub fn created_at(&self) -> Timestamp {
         self.created_at
     }
 
     /// Returns when the project's metadata last changed.
-    pub fn updated_at(&self) -> DateTime<Utc> {
+    pub fn updated_at(&self) -> Timestamp {
         self.updated_at
     }
 
     /// Creates a new project that is not archived.
-    pub fn create(id: ProjectId, name: ProjectName, created_at: DateTime<Utc>) -> Self {
+    pub fn create(id: ProjectId, name: ProjectName, created_at: Timestamp) -> Self {
         Self {
             id,
             name,
@@ -134,8 +134,8 @@ impl Project {
         id: ProjectId,
         name: ProjectName,
         archived: bool,
-        created_at: DateTime<Utc>,
-        updated_at: DateTime<Utc>,
+        created_at: Timestamp,
+        updated_at: Timestamp,
     ) -> Result<Self, ProjectError> {
         if updated_at < created_at {
             return Err(ProjectError::UpdatedBeforeCreated);
@@ -153,7 +153,7 @@ impl Project {
     ///
     /// The current name changes nothing. A real rename advances `updated_at`,
     /// which never moves backward.
-    pub fn rename(&mut self, name: ProjectName, occurred_at: DateTime<Utc>) -> bool {
+    pub fn rename(&mut self, name: ProjectName, occurred_at: Timestamp) -> bool {
         if name == self.name {
             return false;
         }
@@ -171,8 +171,8 @@ mod tests {
         ProjectName::new(raw).unwrap()
     }
 
-    fn at(seconds: i64) -> DateTime<Utc> {
-        DateTime::from_timestamp(seconds, 0).unwrap()
+    fn at(seconds: i64) -> Timestamp {
+        Timestamp::from_second(seconds).unwrap()
     }
 
     #[test]

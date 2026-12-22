@@ -3,6 +3,7 @@
 //! This crate holds tasks, projects, worklogs, tracking state, daily notes, identifiers,
 //! and domain invariants. It has no application, presentation, storage, or transport code.
 
+pub mod calendar;
 mod daily_note;
 mod ids;
 mod inactivity;
