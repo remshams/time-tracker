@@ -175,14 +175,18 @@ impl<'a> Reader<'a> {
         })
     }
 
+    /// The next character as a byte. A character outside ASCII becomes a
+    /// byte no field accepts, so it reads as invalid instead of splitting
+    /// the character.
     fn next(&mut self) -> Result<u8, TimestampError> {
-        let byte = *self
-            .rest
-            .as_bytes()
-            .first()
-            .ok_or(TimestampError::TooShort)?;
-        self.rest = &self.rest[1..];
-        Ok(byte)
+        let mut chars = self.rest.chars();
+        let character = chars.next().ok_or(TimestampError::TooShort)?;
+        self.rest = chars.as_str();
+        Ok(if character.is_ascii() {
+            character as u8
+        } else {
+            u8::MAX
+        })
     }
 
     fn literal(&mut self, expected: u8) -> Result<(), TimestampError> {
@@ -383,6 +387,31 @@ mod tests {
             ("2023-11-14T22:13:20.9999999999Z", 999_999_999),
         ] {
             assert_eq!(parse(text), Ok(instant(1_700_000_000, nanos)), "{text}");
+        }
+    }
+
+    /// Text from a request may hold any character, and one outside ASCII
+    /// is refused with chrono's reason, without a panic.
+    #[test]
+    fn characters_outside_ascii_are_invalid() {
+        for text in [
+            "2026-01-02T\u{e9}0:00:00Z",
+            "2026-01-02T00:\u{e9}0:00Z",
+            "2026-01-02T00:00:00\u{e9}",
+            "2026-01-02T00:00:00+\u{a0}1:00",
+            "2026-01-02T00:00:00+01:\u{e9}0",
+            "2026-01-02T00:00:00.5\u{e9}",
+            "2026-01-02\u{a0}00:00:00Z",
+        ] {
+            for read in [parse, parse_strict] {
+                assert_eq!(read(text), Err(TimestampError::Invalid), "{text:?}");
+            }
+        }
+        for read in [parse, parse_strict] {
+            assert_eq!(
+                read("2026-01-02T00:00:00Z\u{e9}"),
+                Err(TimestampError::TooLong)
+            );
         }
     }
 
