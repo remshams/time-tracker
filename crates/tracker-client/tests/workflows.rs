@@ -10,7 +10,9 @@ use tracker_application::{
     TrackerApplication,
 };
 use tracker_client::TrackerBackend;
-use tracker_domain::{InactivityPeriod, ProjectName, TaskName, WorklogTimes};
+use tracker_domain::{
+    DailyNote, DailyNoteText, InactivityPeriod, ProjectName, TaskName, WorklogTimes,
+};
 use tracker_storage::SqliteRepository;
 
 struct Server {
@@ -343,6 +345,25 @@ async fn incompatible_server_protocol_is_reported_without_adopting_state() {
     assert!(backend.task_observation().is_none());
     assert!(backend.tracking_observation().is_none());
     assert!(backend.tasks(TaskOrdering::default()).is_empty());
+}
+
+#[tokio::test]
+async fn selected_backends_save_and_read_daily_notes() {
+    let server = Server::start();
+    for mut backend in [local(), TrackerBackend::remote(&server.endpoint).unwrap()] {
+        let task = backend.create_task(name("Project"), at(0)).await.unwrap();
+        let date = "2026-12-02".parse().unwrap();
+        let text = DailyNoteText::new("Planned").unwrap();
+        let note = DailyNote::new(task.id(), date, text.clone());
+
+        let saved = backend
+            .save_daily_note(task.id(), date, None, Some(&text), at(1))
+            .await
+            .unwrap();
+
+        assert_eq!(saved, Some(note.clone()));
+        assert_eq!(backend.daily_notes(date).await.unwrap(), vec![note]);
+    }
 }
 
 #[tokio::test]
