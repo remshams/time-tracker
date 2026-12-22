@@ -242,7 +242,7 @@ impl ReportState {
                 }
                 ReportPreset::Custom => {
                     let days =
-                        (self.from.duration_until(self.to).as_hours() / 24).checked_add(1)?;
+                        i64::from(self.from.until(self.to).ok()?.get_days()).checked_add(1)?;
                     Some((
                         shift_days(self.from, direction as i64 * days)?,
                         shift_days(self.to, direction as i64 * days)?,
