@@ -3,6 +3,8 @@
 
 import argparse
 from collections import Counter
+import contextlib
+import fcntl
 import json
 import math
 import os
@@ -18,6 +20,15 @@ from scripts.swift_muter_tools import terminate_group
 
 
 DIAGNOSTICS_TIMEOUT = 20
+# The UI tests of every project on a Mac take this lock, because they share its one screen. Merrylights uses the same
+# path in its scripts/screen.py, so change both together.
+SCREEN_LOCK = Path.home() / "Library/Caches/agent-screen/screen.lock"
+SCREEN_WAIT_SECONDS = 600
+SCREEN_POLL_SECONDS = 5
+
+
+class ScreenError(Exception):
+    pass
 
 
 def positive_seconds(value):
@@ -25,6 +36,30 @@ def positive_seconds(value):
     if not math.isfinite(seconds) or seconds <= 0:
         raise ValueError("Native UI deadlines must be positive, finite numbers")
     return seconds
+
+
+@contextlib.contextmanager
+def screen_lock(path=SCREEN_LOCK, *, wait=SCREEN_WAIT_SECONDS, poll=SCREEN_POLL_SECONDS):
+    """Holds the Mac's screen until the block ends. Waits up to `wait` seconds for another project to let go of it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+") as file:
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    file.seek(0)
+                    raise ScreenError(f"The screen is still taken after {wait:g} seconds: {file.read().strip()}") from None
+                time.sleep(poll)
+        file.truncate(0)
+        file.write(f"Time Tracker UI tests, process {os.getpid()}, in {Path.cwd()}\n")
+        file.flush()
+        try:
+            yield
+        finally:
+            file.truncate(0)
 
 
 def collect_diagnostics(directory, process_id):
@@ -164,8 +199,13 @@ def main():
         raise SystemExit(128 + signum)
 
     signal.signal(signal.SIGTERM, interrupted)
-    started = time.monotonic()
-    status = run(command, arguments.log, idle_timeout=arguments.idle_timeout, timeout=arguments.timeout)
+    try:
+        with screen_lock() if sys.platform == "darwin" else contextlib.nullcontext():
+            started = time.monotonic()
+            status = run(command, arguments.log, idle_timeout=arguments.idle_timeout, timeout=arguments.timeout)
+    except ScreenError as error:
+        print(f"The native UI tests didn't start. {error}", file=sys.stderr)
+        return 1
     report = {**summarize(arguments.log), "wall_seconds": time.monotonic() - started, "exit_status": status,
               "timeout_seconds": arguments.timeout, "idle_timeout_seconds": arguments.idle_timeout}
     arguments.log.with_name("native-ui-timings.json").write_text(json.dumps(report, indent=2) + "\n")
