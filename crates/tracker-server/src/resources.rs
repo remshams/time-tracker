@@ -1,4 +1,5 @@
-//! Aggregate resource reads captured under one server operation lock.
+//! Aggregate resource reads captured under one server operation lock. Each
+//! returns the projects that the application adopted from the same read.
 
 use axum::Json;
 use axum::extract::rejection::QueryRejection;
@@ -34,6 +35,7 @@ pub(super) async fn task_list_state(
             .map(TaskDto::from)
             .collect(),
         active_worklog: core.active_worklog(),
+        projects: core.projects(),
     }))
 }
 
@@ -54,6 +56,7 @@ pub(super) async fn daily_overview(
             .map(TaskDto::from)
             .collect(),
         active_worklog: core.active_worklog(),
+        projects: core.projects(),
         totals: ReportDto::from_totals(&totals, start, end, now),
     }))
 }
@@ -79,7 +82,12 @@ pub(super) async fn worklog_range(
         canonical_timestamp(query.from),
         canonical_timestamp(query.to),
     );
-    let core = lock(&shared)?;
+    let mut core = lock(&shared)?;
     let rows = core.app.worklogs_in_range(from, to)?;
-    Ok(Json(WorklogRangeDto::from_rows(from, to, &rows)))
+    Ok(Json(WorklogRangeDto::from_rows(
+        from,
+        to,
+        &rows,
+        core.app.projects(),
+    )))
 }

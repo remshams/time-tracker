@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use tracker_application::TrackerApplication;
 use tracker_domain::TrackingState;
-use tracker_protocol::{MutationDto, MutationResultDto, WorklogDto, WriteGuard};
+use tracker_protocol::{MutationDto, MutationResultDto, ProjectDto, WorklogDto, WriteGuard};
 use tracker_storage::SqliteRepository;
 use uuid::Uuid;
 
@@ -38,6 +38,12 @@ impl Core {
             TrackingState::Idle => None,
             TrackingState::Running { worklog } => Some(WorklogDto::from(&worklog.to_worklog())),
         }
+    }
+
+    /// The projects the application adopted from its last task-list or
+    /// range read.
+    pub(super) fn projects(&self) -> Vec<ProjectDto> {
+        self.app.projects().iter().map(ProjectDto::from).collect()
     }
 
     pub(super) fn execute(
