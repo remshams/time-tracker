@@ -128,12 +128,10 @@ fn digits(rest: &mut &str, longest: usize) -> Result<i64, DateTextError> {
             DateTextError::Invalid
         });
     }
+    // Only ASCII digits, so parsing can fail only on overflow.
     let value = rest[..count]
-        .bytes()
-        .try_fold(0_i64, |value, byte| {
-            value.checked_mul(10)?.checked_add(i64::from(byte - b'0'))
-        })
-        .ok_or(DateTextError::OutOfRange)?;
+        .parse::<i64>()
+        .map_err(|_| DateTextError::OutOfRange)?;
     *rest = &rest[count..];
     Ok(value)
 }
@@ -271,6 +269,8 @@ mod tests {
             ("+10000-01-01", DateTextError::OutOfRange),
             ("-10000-01-01", DateTextError::OutOfRange),
             ("+2147483648-01-01", DateTextError::OutOfRange),
+            ("+2147483648x", DateTextError::OutOfRange),
+            ("-2147483649x", DateTextError::OutOfRange),
             ("99999999999999999999999-01-01", DateTextError::Invalid),
             ("+99999999999999999999-01-01", DateTextError::OutOfRange),
         ] {
