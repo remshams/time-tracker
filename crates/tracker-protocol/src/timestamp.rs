@@ -28,9 +28,10 @@
 //! offset sign. [`parse_strict`] refuses it.
 //!
 //! For text this reader refuses, the reason can differ from chrono's. The server
-//! answers every unreadable request with a fixed message, so only a
-//! client's decode error, `invalid server response: ...`, can name another
-//! kind. Text this reader accepts reads as the same instant as chrono read
+//! answers every unreadable request with a fixed message, so another kind
+//! shows only where a client reads the text: a decode error,
+//! `invalid server response: ...`, or the CLI's error for a malformed preview
+//! token. Text this reader accepts reads as the same instant as chrono read
 //! it.
 
 use std::fmt;
@@ -515,9 +516,12 @@ mod tests {
     #[test]
     fn chronos_other_spellings_are_refused() {
         for text in [
+            "2026 -01-02T03:04:05Z",
+            "2026-01 -02T03:04:05Z",
             "2026-01-02T 03:04:05Z",
             "2026-01-02T03 :04:05Z",
             "2026-01-02T03:04 :05Z",
+            "2026-01-02T03: 04:05Z",
             "2026-01-02T03:04: 05Z",
             "2026-01-02T03:04:05 +01:00",
             "2026-01-02T03:04:05+01:00 ",
@@ -528,6 +532,7 @@ mod tests {
             "2026-01-02T03:04:05utc",
             "2026-01-02T03:04:05+01 00",
             "2026-01-02T03:04:05+01 :00",
+            "2026-01-02T03:04:05+01: 00",
             "2026-01-02T03:04:05+01::00",
             "2026-01-02T03:04:05+01: :00",
             "2026-01-02T03:04:05\u{2212}01:00",
