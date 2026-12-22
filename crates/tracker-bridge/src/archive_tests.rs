@@ -406,6 +406,7 @@ fn task_write_recovery_adopts_an_aggregate_or_preserves_the_last_coherent_pair()
                             original_task.clone()
                         }],
                         active_worklog: after.then(|| active.clone()),
+                        projects: vec![],
                     };
                     async move {
                         (
@@ -603,6 +604,7 @@ fn confirmed_receipt_survives_failed_recovery_and_the_next_write_reaches_the_ser
                         let dto = tracker_protocol::TaskListStateDto {
                             tasks: state.0.clone(),
                             active_worklog: state.1.active_worklog.clone(),
+                            projects: vec![],
                         };
                         let fail = failures.load(Ordering::SeqCst);
                         async move {

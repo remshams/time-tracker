@@ -661,6 +661,7 @@ fn remote_move_failed_recovery_keeps_uncertain_transport_error() {
                         Json(tracker_protocol::TaskListStateDto {
                             tasks: resources.0,
                             active_worklog: resources.1.active_worklog,
+                            projects: vec![],
                         })
                         .into_response()
                     }
