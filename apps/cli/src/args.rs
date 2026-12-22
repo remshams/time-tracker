@@ -241,16 +241,11 @@ pub fn timezone(value: &str) -> Result<TimeZone, String> {
     tracker_domain::calendar::time_zone(value).ok_or_else(|| "failed to parse timezone".to_owned())
 }
 
-/// Reads a calendar date such as `2026-10-05`. The messages are chrono's.
+/// Reads a calendar date such as `2026-10-05` as chrono's
+/// `NaiveDate::from_str` read it, whitespace around the numbers included.
+/// The messages are chrono's.
 pub fn date(value: &str) -> Result<Date, String> {
-    tracker_domain::calendar::parse_date(value).ok_or_else(|| {
-        if value.is_empty() {
-            "premature end of input"
-        } else {
-            "input contains invalid characters"
-        }
-        .to_owned()
-    })
+    tracker_domain::calendar::read_date(value).map_err(|error| error.to_string())
 }
 
 pub fn timestamp(value: &str) -> Result<Timestamp, String> {

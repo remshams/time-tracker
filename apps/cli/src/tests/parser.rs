@@ -213,3 +213,41 @@ fn json_file_inputs_reject_fifos_and_directories_without_waiting_for_writers() {
         2
     );
 }
+
+/// `--from` and `--to` read dates as chrono's `NaiveDate::from_str` did:
+/// whitespace may surround each number, and the error names chrono's reason.
+#[test]
+fn report_dates_read_like_chrono() {
+    let parse = |from: &str| {
+        Cli::try_parse_from(["tt-cli", "reports", "--from", from, "--to", "2026-01-03"])
+            .map(|cli| match cli.command {
+                Command::Reports(report) => report.from,
+                _ => None,
+            })
+            .map_err(|error| error.to_string())
+    };
+    for accepted in ["2026 - 01 - 02", " 2026-01-02", "2026-01-02 ", "2026-1-2"] {
+        assert_eq!(
+            parse(accepted),
+            Ok(Some(jiff::civil::date(2026, 1, 2))),
+            "{accepted:?}"
+        );
+    }
+    for (refused, reason) in [
+        ("2026-02-30", "input is out of range"),
+        ("2026-13-01", "input is out of range"),
+        ("2026-01", "premature end of input"),
+        ("2026-01-02x", "trailing input"),
+        ("", "premature end of input"),
+        ("x", "input contains invalid characters"),
+    ] {
+        assert_eq!(
+            parse(refused),
+            Err(format!(
+                "error: invalid value '{refused}' for '--from <FROM>': {reason}\n\n\
+                 For more information, try '--help'.\n"
+            )),
+            "{refused:?}"
+        );
+    }
+}
