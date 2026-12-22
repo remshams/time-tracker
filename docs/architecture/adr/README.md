@@ -20,7 +20,7 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0003](0003-canonical-timestamp-precision.md) | Canonical timestamp precision | Accepted |
 | [0004](0004-paginated-worklog-history.md) | Paginate worklog history by cursor | Partially superseded by ADR 0006, ADR 0007, ADR 0017 and ADR 0024; all other decisions remain accepted. |
 | [0005](0005-worklog-correction.md) | Correct worklog timestamps without overlap | Partially superseded by ADR 0006, ADR 0007, ADR 0017 and ADR 0024; all other decisions remain accepted. |
-| [0006](0006-local-minute-tui-timestamps.md) | Local-minute TUI timestamps | Accepted |
+| [0006](0006-local-minute-tui-timestamps.md) | Local-minute TUI timestamps | Partially superseded by ADR 0060; all other decisions remain accepted. |
 | [0007](0007-completed-worklog-deletion.md) | Delete completed worklogs | Accepted |
 | [0008](0008-move-worklogs-between-tasks.md) | Move worklogs between tasks | Partially superseded by ADR 0017; all other decisions remain accepted. |
 | [0009](0009-task-search.md) | Search and rank tasks by recent activity | Accepted |
@@ -74,3 +74,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) | Check pushes locally and start CI when a PR is ready | Proposed; partially superseded by ADR 0060 |
 | [0059](0059-give-each-task-an-optional-project.md) | Give each task an optional project | Proposed |
 | [0060](0060-run-the-full-native-ui-suite-at-night.md) | Run the full native UI suite at night | Proposed |
+| [0060](0060-use-jiff-for-time-and-keep-chronos-text.md) | Use jiff for time and keep chrono's text | Proposed |

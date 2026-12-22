@@ -1,0 +1,48 @@
+# 0060: use jiff for time and keep chrono's text
+
+## Status
+
+Proposed
+
+## Date
+
+2026-12-22
+
+## Context
+
+The Rust crates used chrono for instants and dates and chrono-tz for IANA time zones. chrono has a history of slow releases and soundness issues: `localtime_r` read the environment without synchronization (RUSTSEC-2020-0159), and its API leaves time zone rules to a second crate. chrono-tz compiles a fixed tz database into the binary, so zone rules only change with a crate update. Both crates also need care at daylight saving transitions: `LocalResult` reports a gap or a fold, and each caller picks an answer.
+
+jiff has one type for an instant, `Timestamp`, civil types for local dates and times, and time zones in the same crate. It reads the system tz database, falls back to a bundled copy where none exists, and reports gaps and folds as `AmbiguousOffset`. One crate replaces two.
+
+jiff's text and range differ from chrono's:
+
+- jiff writes the fraction of a second with its last nonzero digit, `.1` where chrono wrote `.100`, and a year before 0 with six digits, `-000001` where chrono wrote `-0001`.
+- jiff's parser accepts spellings chrono refused, such as `+02` offsets and `[UTC]` annotations, and refuses some chrono accepted, such as more than nine fraction digits.
+- jiff supports years -9999 to 9999. chrono reached about year 262143.
+- jiff names time zones regardless of letter case. chrono-tz needed the exact case.
+
+Servers and clients of different versions read each other's timestamps, the bridge hands text to the macOS and Omarchy apps, and the CLI prints JSON that scripts read.
+
+## Decision
+
+- Use jiff 1.1.1 with its default features for all instants, dates and time zones. Remove chrono and chrono-tz.
+- Write and read timestamp text through `tracker_protocol::timestamp`. It writes chrono's form: `Z`, no fraction for a whole second, otherwise three, six or nine digits, and a signed four-digit year before year 0. Protocol fields use it through `serde(with = ...)`. The jiff `serde` feature stays off, so a timestamp can't reach JSON in jiff's own text.
+- The reader accepts what chrono wrote and the RFC 3339 spellings other writers use, with at most nine fraction digits counted and a leap second read as the next minute's first second. It does not copy chrono's whitespace skipping, one-digit time fields or `UTC` suffix, which no client writes.
+- Write and read dates through `tracker_domain::calendar`, which keeps chrono's `%Y-%m-%d` text and leniency.
+- Look up time zones with `tracker_domain::calendar::time_zone`, which requires the exact IANA name, as chrono-tz did.
+- Keep canonical timestamps and stored microseconds rounded toward the past ([ADR 0003](0003-canonical-timestamp-precision.md)). jiff's `as_microsecond` rounds toward zero, so the code divides nanoseconds with `div_euclid`.
+- Keep the TUI's local minute text of [ADR 0006](0006-local-minute-tui-timestamps.md). A correction for a year only chrono could hold, such as `+10000`, still fails as outside the editable range.
+
+## Consequences
+
+The wire format, the stored microseconds and the text in the apps, the CLI and the TUI stay the same, so servers and clients of the earlier version work with this one in any upgrade order.
+
+Instants before -9999-01-02T01:59:59Z or after 9999-12-30T22:00:00.999999999Z can't be represented. A stored microsecond count outside that range reads as corrupt data. A request or option with such a timestamp is refused as invalid. chrono could hold these instants, but no client can produce one in normal use.
+
+Every supported instant now has a local date in every time zone. Grouping worklogs into days no longer fails, and the TUI shows every worklog's local time and opens its correction. The day overview still fails when the last supported date has no next day in the zone.
+
+Time zone rules come from the machine's tz database instead of the copy compiled into chrono-tz. They follow the operating system's updates, and a machine with older data can disagree about recent rule changes. chrono-tz also had no daylight saving time after 2099; jiff continues the last rule.
+
+`tracker_protocol::timestamp` and `tracker_domain::calendar` are more code to keep than chrono's built-in formatting. Their tests pin the earlier text.
+
+ADR 0006's "outside local range" marker for instants chrono couldn't place in a zone no longer exists, because every supported instant has a local time.
