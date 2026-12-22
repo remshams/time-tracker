@@ -1,13 +1,18 @@
 //! Project reads and writes through a real `tt-server`.
 
-use std::path::Path;
-use std::{net::SocketAddr, sync::mpsc, thread};
+use std::sync::{Arc, Mutex, mpsc};
+use std::{net::SocketAddr, thread};
 
+use axum::response::IntoResponse;
+use axum::routing::{get, patch};
+use axum::{Json, Router};
 use jiff::Timestamp;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::oneshot;
-use tracker_application::ApplicationError;
-use tracker_domain::{Project, ProjectId, ProjectName, TaskName};
+use tracker_application::{ApplicationError, ApplicationFailureSource};
+use tracker_domain::{Project, ProjectId, ProjectName, TaskId, TaskName};
+use tracker_protocol::VERSION;
 use tracker_remote::RemoteApplication;
 use tracker_storage::SqliteRepository;
 
@@ -36,7 +41,8 @@ impl Server {
             .unwrap()
             .create_project(&archived)
             .unwrap();
-        let (address, shutdown, thread) = launch(&database);
+        let (address, shutdown, thread) =
+            launch(tracker_server::router_for_database(&database).unwrap());
         Self {
             _directory: directory,
             address,
@@ -66,8 +72,7 @@ impl Drop for Server {
     }
 }
 
-fn launch(database: &Path) -> (SocketAddr, oneshot::Sender<()>, thread::JoinHandle<()>) {
-    let database = database.to_owned();
+fn launch(router: Router) -> (SocketAddr, oneshot::Sender<()>, thread::JoinHandle<()>) {
     let (address_tx, address_rx) = mpsc::channel();
     let (shutdown_tx, shutdown_rx) = oneshot::channel();
     let thread = thread::spawn(move || {
@@ -76,7 +81,6 @@ fn launch(database: &Path) -> (SocketAddr, oneshot::Sender<()>, thread::JoinHand
             .build()
             .unwrap();
         runtime.block_on(async move {
-            let router = tracker_server::router_for_database(&database).unwrap();
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             address_tx.send(listener.local_addr().unwrap()).unwrap();
             axum::serve(listener, router)
@@ -92,6 +96,10 @@ fn launch(database: &Path) -> (SocketAddr, oneshot::Sender<()>, thread::JoinHand
 
 fn at(seconds: i64) -> Timestamp {
     Timestamp::from_second(seconds).unwrap()
+}
+
+fn wire(at: Timestamp) -> Value {
+    json!(tracker_protocol::timestamp::format(at))
 }
 
 fn project_name(raw: &str) -> ProjectName {
@@ -252,4 +260,231 @@ async fn stale_and_refused_project_writes_change_nothing_and_reload_the_projects
         other.task(task.id()).unwrap().project_id(),
         Some(globex.id())
     );
+}
+
+/// A stub server with one task and one project. It answers each write with
+/// `reply(body)`, or with an unreadable reply for `None`, and records the
+/// write bodies.
+struct Stub {
+    address: SocketAddr,
+    _shutdown: oneshot::Sender<()>,
+    bodies: Arc<Mutex<Vec<Value>>>,
+}
+
+impl Stub {
+    fn start(
+        task: &Value,
+        project: &Value,
+        reply: impl Fn(&Value, usize) -> Option<Value> + Send + Sync + 'static,
+    ) -> Self {
+        let list = json!({"tasks": [task], "active_worklog": null, "projects": [project]});
+        let bodies = Arc::new(Mutex::new(Vec::new()));
+        let received = bodies.clone();
+        let reply = Arc::new(reply);
+        let write = move |Json(body): Json<Value>| {
+            let received = received.clone();
+            let reply = reply.clone();
+            async move {
+                let mut received = received.lock().unwrap();
+                let result = reply(&body, received.len());
+                received.push(body.clone());
+                match result {
+                    Some(result) => Json(json!({
+                        "request_id": body["request_id"], "replayed": false, "result": result,
+                    }))
+                    .into_response(),
+                    None => "lost reply".into_response(),
+                }
+            }
+        };
+        let router = Router::new()
+            .route(
+                "/v1/health",
+                get(|| async { Json(json!({"status": "ok", "protocol_version": VERSION})) }),
+            )
+            .route(
+                "/v1/tasks",
+                get(move || async move { Json(list) }).post(write.clone()),
+            )
+            .route("/v1/tasks/{id}", patch(write.clone()))
+            .route("/v1/projects", axum::routing::post(write.clone()))
+            .route("/v1/projects/{id}", patch(write));
+        let (address, shutdown, _) = launch(router);
+        Self {
+            address,
+            _shutdown: shutdown,
+            bodies,
+        }
+    }
+
+    async fn client(&self) -> RemoteApplication {
+        let mut client = RemoteApplication::connect(&format!("http://{}/", self.address))
+            .await
+            .unwrap();
+        client.refresh_task_list().await.unwrap();
+        client
+    }
+}
+
+fn task_json(id: &Value, name: &str, project_id: &Value, occurred_at: &Value) -> Value {
+    json!({
+        "id": id, "name": name, "archived": false, "project_id": project_id,
+        "created_at": occurred_at, "updated_at": occurred_at, "latest_work_start": null,
+    })
+}
+
+fn project_json(id: &Value, name: &str, occurred_at: &Value) -> Value {
+    json!({
+        "id": id, "name": name, "archived": false,
+        "created_at": occurred_at, "updated_at": occurred_at,
+    })
+}
+
+#[tokio::test]
+async fn project_write_results_that_contradict_the_command_are_protocol_failures() {
+    let task_id = TaskId::generate();
+    let project_id = ProjectId::generate();
+    let start = wire(at(1));
+    let other_time = wire(at(99));
+    // Every command first runs with an unaltered result, which must pass.
+    for (command, altered) in [
+        (
+            "create project",
+            vec![
+                ("name", json!("Initech")),
+                ("archived", json!(true)),
+                ("created_at", start.clone()),
+                ("updated_at", other_time.clone()),
+            ],
+        ),
+        ("rename project", vec![("name", json!("Globex"))]),
+        ("create task", vec![("project_id", Value::Null)]),
+        ("move task", vec![("project_id", Value::Null)]),
+    ] {
+        let unaltered = std::iter::once(None);
+        for altered in unaltered.chain(altered.into_iter().map(Some)) {
+            let context = format!("{command}: {altered:?}");
+            let task = task_json(
+                &json!(task_id.to_string()),
+                "Planning",
+                &Value::Null,
+                &start,
+            );
+            let project = project_json(&json!(project_id.to_string()), "Globex", &start);
+            let (stored_task, stored_project) = (task.clone(), project.clone());
+            let field = altered.clone();
+            let server = Stub::start(&task, &project, move |body, _| {
+                let name = body["name"].as_str().unwrap_or_default();
+                let (kind, mut value) = match command {
+                    "create project" => (
+                        "project",
+                        project_json(&body["project_id"], name, &body["occurred_at"]),
+                    ),
+                    "rename project" => {
+                        let mut project = stored_project.clone();
+                        project["name"] = json!(name);
+                        ("project", project)
+                    }
+                    "create task" => (
+                        "task",
+                        task_json(
+                            &body["task_id"],
+                            name,
+                            &body["project_id"],
+                            &body["occurred_at"],
+                        ),
+                    ),
+                    _ => {
+                        let mut task = stored_task.clone();
+                        task["project_id"] = body["project_id"].clone();
+                        ("task", task)
+                    }
+                };
+                if let Some((field, other)) = &field {
+                    value[*field] = other.clone();
+                }
+                Some(json!({"kind": kind, "value": value}))
+            });
+            let mut client = server.client().await;
+            let result = match command {
+                "create project" => client
+                    .create_project(project_name("Umbrella"), at(10))
+                    .await
+                    .map(|_| ()),
+                "rename project" => client
+                    .rename_project(
+                        project_id,
+                        &project_name("Globex"),
+                        project_name("Umbrella"),
+                        at(10),
+                    )
+                    .await
+                    .map(|_| ()),
+                "create task" => client
+                    .create_task_in_project(
+                        TaskName::new("Research").unwrap(),
+                        Some(project_id),
+                        at(10),
+                    )
+                    .await
+                    .map(|_| ()),
+                _ => client
+                    .move_task_to_project(task_id, None, Some(project_id), at(10))
+                    .await
+                    .map(|_| ()),
+            };
+            assert_eq!(server.bodies.lock().unwrap().len(), 1, "{context}");
+            assert_eq!(
+                result.err().map(|error| error.failure().source()),
+                altered.map(|_| ApplicationFailureSource::RemoteProtocol),
+                "{context}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_task_creation_with_a_lost_reply_is_resent_only_for_the_same_project() {
+    let project_id = ProjectId::generate();
+    let start = wire(at(1));
+    let server = Stub::start(
+        &task_json(
+            &json!(TaskId::generate().to_string()),
+            "Planning",
+            &Value::Null,
+            &start,
+        ),
+        &project_json(&json!(project_id.to_string()), "Globex", &start),
+        |body, earlier_writes| {
+            (earlier_writes > 0).then(|| {
+                let name = body["name"].as_str().unwrap();
+                json!({"kind": "task", "value": task_json(
+                    &body["task_id"], name, &body["project_id"], &body["occurred_at"],
+                )})
+            })
+        },
+    );
+    let mut client = server.client().await;
+    let research = || TaskName::new("Research").unwrap();
+    client
+        .create_task_in_project(research(), Some(project_id), at(10))
+        .await
+        .unwrap_err();
+    let refused = client
+        .create_task_in_project(research(), None, at(11))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        message(&refused),
+        "Recover the pending task creation before creating another task"
+    );
+    assert_eq!(server.bodies.lock().unwrap().len(), 1);
+    let task = client
+        .create_task_in_project(research(), Some(project_id), at(12))
+        .await
+        .unwrap();
+    assert_eq!(task.project_id(), Some(project_id));
+    let bodies = server.bodies.lock().unwrap();
+    assert_eq!(bodies.len(), 2);
+    assert_eq!(bodies[0], bodies[1]);
 }
