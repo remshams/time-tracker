@@ -28,26 +28,28 @@ Servers and clients of different versions read each other's timestamps, the brid
 - Use jiff 1.1.1 for all instants, dates and time zones. Remove chrono and chrono-tz.
 - Compile the tz rules in, as chrono-tz did. The workspace turns off jiff's default features and enables `tzdb-bundle-always` without `tzdb-zoneinfo` and `tzdb-concatenated`, so jiff never reads the machine's tz files. `tz-system` is off too, so no crate can ask jiff for the system zone; the CLI and TUI read the zone name from `TZ` or `iana-time-zone` and look it up in the compiled-in rules. The domain stays free of I/O, and every machine uses the same rules. jiff-tzdb is an indirect dependency, which Dependabot doesn't update on its own: the rules change when a jiff release requires a newer jiff-tzdb, or when someone runs `cargo update -p jiff-tzdb`.
 - Write and read timestamp text through `tracker_protocol::timestamp`. It writes chrono's form: `Z`, no fraction for a whole second, otherwise three, six or nine digits, and a signed four-digit year before year 0. Protocol fields use it through `serde(with = ...)`. The jiff `serde` feature stays off, so a timestamp can't reach JSON in jiff's own text.
-- The reader accepts what chrono wrote and the RFC 3339 spellings other writers use, with at most nine fraction digits counted and a leap second read as the next minute's first second. It does not copy chrono's whitespace skipping, one-digit time fields or `UTC` suffix, which no client writes.
+- The reader accepts what chrono wrote and the RFC 3339 spellings other writers use, with at most nine fraction digits counted and a leap second read as the next minute's first second. It does not copy chrono's other spellings, which no client writes: whitespace around the numbers and the offset, one-digit time fields, a `UTC` suffix in any letter case, spaces or repeated separators in the offset, and U+2212 as the offset sign. The strict reader for the CLI options refuses U+2212 too, which chrono's `parse_from_rfc3339` accepted.
 - Write and read dates through `tracker_domain::calendar`, which keeps chrono's `%Y-%m-%d` text and leniency.
 - Look up time zones with `tracker_domain::calendar::time_zone`, which requires the exact IANA name, as chrono-tz did.
 - Keep canonical timestamps and stored microseconds rounded toward the past ([ADR 0003](0003-canonical-timestamp-precision.md)). jiff's `as_microsecond` rounds toward zero, so the code divides nanoseconds with `div_euclid`.
-- Keep the TUI's local minute text of [ADR 0006](0006-local-minute-tui-timestamps.md). A correction for a year only chrono could hold, such as `+10000`, still fails as outside the editable range.
+- Keep the TUI's local minute text of [ADR 0006](0006-local-minute-tui-timestamps.md). A typed correction with a year outside -9999 to 9999 fails as outside the editable range.
 
 ## Consequences
 
-The wire format, the stored microseconds and the text in the apps, the CLI and the TUI stay the same, so servers and clients of the earlier version work with this one in any upgrade order.
+The wire format, the stored microseconds and the text in the apps, the CLI and the TUI stay the same, so servers and clients of the earlier version work with this one in any upgrade order. One exception: an instant outside years -9999 to 9999, which only a server or database written by the chrono version can hold, fails the whole read that carries it. A client refuses the whole server response, such as the task list or a worklog page, and a local read fails the whole list with `CorruptData("timestamp")`, not only that row.
 
 Instants before -9999-01-02T01:59:59Z or after 9999-12-30T22:00:00.999999999Z can't be represented. A stored microsecond count outside that range reads as corrupt data. A request or option with such a timestamp is refused as invalid. chrono could hold these instants, but no client can produce one in normal use.
 
 A leap second such as `--at 2026-01-02T03:04:60Z` is now echoed as the next second, `2026-01-02T03:05:00Z`, instead of `03:04:60Z`. The stored microseconds are the same as before.
 
-For a malformed timestamp, the error kind in a serde message, such as a server's 400 body or a client's decode error, can differ from chrono's. A timestamp that is accepted reads as the same instant as with chrono.
+For a malformed timestamp, the error kind can differ from chrono's. The server answers with its fixed "Invalid query parameters" or "Invalid JSON request", so only a client's decode error, `invalid server response: ...`, shows it. A timestamp that is accepted reads as the same instant as with chrono.
 
 Every supported instant now has a local date in every time zone. Grouping worklogs into days no longer fails, and the TUI shows every worklog's local time and opens its correction. The day overview still fails when the last supported date has no next day in the zone.
 
 The bundled rules are jiff-tzdb 1.0.0's tzdb 2026f instead of chrono-tz 0.10.4's 2025b. Newer rules change offsets in a few zones, such as Casablanca from September 2026, Havana and western Canada from November 2026, and Brazil in 1965. chrono-tz also had no daylight saving time after 2099; jiff continues the last rule. A tz update now waits for a jiff-tzdb release.
 
 `tracker_protocol::timestamp` and `tracker_domain::calendar` are more code to keep than chrono's built-in formatting. Their tests pin the earlier text.
+
+The TUI correction changes with the range. The chrono version saved a typed `+10000-01-02 03:04`, and called a year past chrono's own range, such as `+300000-01-01 00:00`, a format error ("Use YYYY-MM-DD HH:MM"). Both now say "Timestamp is outside editable range".
 
 ADR 0006's "outside local range" marker for instants chrono couldn't place in a zone no longer exists, because every supported instant has a local time.
