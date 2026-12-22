@@ -120,7 +120,7 @@ Worklog move:
 - Moving is separate from correction. Correction preserves the task; move changes only the owning task.
 - A move preserves the worklog ID, timestamps, and active or completed state. It rejects archived destinations, same-task overlap, active-worklog conflicts, stale source data, and cancellation without changing storage. A successful move returns both task aggregates, increments both tasks' history revisions, leaves the UI in the source history, and reloads that history without changing either task's `updated_at`.
 
-A year before `0000` has a sign, such as `-0001`; the month, day, hour, and minute layout stays the same. Timestamps run from year -9999 to 9999 ([ADR 0060](docs/architecture/adr/0060-use-jiff-for-time-and-keep-chronos-text.md)).
+A year before `0000` has a sign, such as `-0001`; the month, day, hour, and minute layout stays the same. Timestamps run from year -9999 to 9999 ([ADR 0061](docs/architecture/adr/0061-use-jiff-for-time-and-keep-chronos-text.md)).
 
 Task text input (`a` and `e`):
 
