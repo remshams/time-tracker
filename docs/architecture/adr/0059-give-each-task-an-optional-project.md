@@ -25,7 +25,8 @@ Quick Track will find a project by its name, so two projects with equal names wo
 - Projects are archived, never deleted, so tasks and their time keep their project.
 - A rename carries the reviewed name and fails when the stored name differs ([ADR 0048](0048-let-the-server-refuse-stale-writes.md)).
 - Migration 9 adds the STRICT table `projects` and the nullable column `tasks.project_id`, which references it. Existing tasks get no project.
-- The task response gets the task's project, which raises the protocol to 7. The reads that return the task list also return all projects, archived ones included. There is no separate project route.
+- The task response gets the task's project, which raises the protocol to 7. `GET /v1/tasks`, `/v1/state/daily-overview` and `/v1/state/worklog-range` also return all projects, archived ones included, from the same transaction as their tasks. There is no separate project read, so every task of these reads comes with its project. The local and the remote application keep the projects of the last such read. After a project write, the local application updates its list and the remote one reads the task list again.
+- `POST /v1/projects` creates a project, `PATCH /v1/projects/{id}` renames it, `POST /v1/tasks` takes an optional `project_id`, and the `move_to_project` change of `PATCH /v1/tasks/{id}` moves a task. A stale move or rename answers HTTP 409 `conflict`. A missing or archived project and a taken name answer HTTP 400 `invalid_request`.
 
 ## Consequences
 
