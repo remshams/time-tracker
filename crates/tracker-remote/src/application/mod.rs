@@ -1,10 +1,10 @@
 //! Remote resource reads and shared command recovery.
 
-mod coordinator;
 mod daily_notes;
 mod decoding;
 mod error;
 mod projects;
+mod remote_application;
 mod reports;
 mod session;
 mod tasks;
@@ -14,7 +14,7 @@ mod worklogs;
 
 use std::{
     collections::{HashMap, HashSet},
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 use crate::{RemoteError, transport::Transport};
@@ -97,8 +97,8 @@ impl InactiveTaskPreview {
     }
 }
 
-pub use coordinator::RemoteApplication;
 pub use error::SERVER_UPDATE_REQUIRED;
+pub use remote_application::RemoteApplication;
 
 use reports::ReportsClient;
 use session::RemoteSession;
@@ -117,36 +117,6 @@ use decoding::{
     worklog_split_result,
 };
 use error::{classify_error, map_application_error, map_write_error, protocol_failure};
-
-fn creation_needs_recovery(error: &ApplicationError, receipt_confirmed: bool) -> bool {
-    receipt_confirmed
-        || matches!(
-            error.failure().source(),
-            ApplicationFailureSource::RemoteUnavailable | ApplicationFailureSource::RemoteProtocol
-        )
-}
-
-fn original_worklog_matches(
-    worklog: &Worklog,
-    expected_task: Option<TaskId>,
-    expected: WorklogTimes,
-) -> bool {
-    expected_task.is_none_or(|id| id == worklog.task_id())
-        && worklog.start() == canonical(expected.start())
-        && worklog.end() == expected.end().map(canonical)
-}
-
-/// Bounds repeated report attempts for five seconds after a server availability failure.
-fn report_cooldown_active(last: Option<Instant>, now: Instant) -> bool {
-    last.is_some_and(|at| now.saturating_duration_since(at) < Duration::from_secs(5))
-}
-
-fn active_id(state: &TrackingState) -> Option<WorklogId> {
-    match state {
-        TrackingState::Idle => None,
-        TrackingState::Running { worklog } => Some(worklog.id()),
-    }
-}
 
 #[cfg(test)]
 mod id_validation_tests;

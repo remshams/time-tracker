@@ -1,3 +1,4 @@
+use super::reports::report_cooldown_active;
 use super::*;
 use jiff::SignedDuration;
 use std::time::Duration as StdDuration;

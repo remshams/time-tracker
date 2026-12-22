@@ -1,8 +1,10 @@
+use std::time::Duration;
+
 use tracker_protocol::timestamp::format_with_offset;
 
 use super::{
-    ApplicationError, DailyOverviewDto, Instant, RemoteError, RemoteSession, ReportDto, Timestamp,
-    canonical, map_application_error, report_cooldown_active, validate_report,
+    ApplicationError, DailyOverviewDto, Instant, RemoteApplication, RemoteError, RemoteSession,
+    ReportDto, Timestamp, canonical, map_application_error, validate_report,
 };
 
 struct ReportRequest {
@@ -103,4 +105,27 @@ impl ReportsClient {
     pub(super) fn adopt(&mut self, report: ReportDto) {
         self.report_cache = Some(report);
     }
+}
+
+impl RemoteApplication {
+    /// Publishes validated totals only after the echoed microsecond context matches the request.
+    pub async fn task_totals(
+        &mut self,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
+    ) -> Result<ReportDto, ApplicationError> {
+        self.reports
+            .task_totals(&mut self.session, start, end, now)
+            .await
+    }
+
+    pub fn report_observation(&self) -> Option<&ReportDto> {
+        self.reports.report_observation()
+    }
+}
+
+/// Bounds repeated report attempts for five seconds after a server availability failure.
+pub(super) fn report_cooldown_active(last: Option<Instant>, now: Instant) -> bool {
+    last.is_some_and(|at| now.saturating_duration_since(at) < Duration::from_secs(5))
 }

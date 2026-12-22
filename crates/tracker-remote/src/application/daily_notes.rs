@@ -1,9 +1,14 @@
-//! Daily note responses checked against the request that produced them.
+//! Daily note reads and writes, with responses checked against the request that
+//! produced them.
 
+use jiff::Timestamp;
 use tracker_domain::{DailyNote, DailyNoteText, NoteDate, TaskId};
-use tracker_protocol::{DailyNotesDto, MutationResultDto};
+use tracker_protocol::{DailyNotesDto, MutationResultDto, SaveDailyNoteRequest};
 
-use super::{ApplicationError, protocol_failure};
+use super::error::map_write_error;
+use super::{
+    ApplicationError, RemoteApplication, canonical, map_application_error, protocol_failure,
+};
 
 /// Rebuilds note text and rejects text that the server should have stored
 /// in normalized form.
@@ -18,7 +23,7 @@ fn decode_task_id(raw: &str) -> Result<TaskId, ApplicationError> {
 
 /// Decodes the notes of one day and requires them to belong to the
 /// requested date.
-pub(super) fn decode_daily_notes(
+fn decode_daily_notes(
     dto: DailyNotesDto,
     date: NoteDate,
 ) -> Result<Vec<DailyNote>, ApplicationError> {
@@ -39,7 +44,7 @@ pub(super) fn decode_daily_notes(
 
 /// Decodes a save receipt and requires it to describe the note the command
 /// asked for.
-pub(super) fn daily_note_result(
+fn daily_note_result(
     result: MutationResultDto,
     task_id: TaskId,
     date: NoteDate,
@@ -61,6 +66,60 @@ pub(super) fn daily_note_result(
         return Err(protocol_failure("daily note contradicts command"));
     }
     Ok(stored_text.map(|text| DailyNote::new(task_id, date, text)))
+}
+
+impl RemoteApplication {
+    /// Every note stored for the day, ordered by task ID.
+    ///
+    /// A server without daily notes answers with a bare 404, which is
+    /// reported as a server that needs an update.
+    pub async fn daily_notes(
+        &mut self,
+        date: NoteDate,
+    ) -> Result<Vec<DailyNote>, ApplicationError> {
+        self.session
+            .ensure_version()
+            .await
+            .map_err(|error| map_application_error(&error, None))?;
+        let dto: DailyNotesDto = self
+            .session
+            .read(&format!("v1/daily-notes/{date}"))
+            .await
+            // The write mapping also turns a bare 404 into "update the server",
+            // which is what a server without daily notes answers.
+            .map_err(|error| map_write_error(&error, None))?;
+        decode_daily_notes(dto, date)
+    }
+
+    /// Stores, replaces or deletes the task's note for the day while the
+    /// stored text still equals `expected`. Notes have no cached state, so a
+    /// failed save needs no recovery read.
+    pub async fn save_daily_note(
+        &mut self,
+        task_id: TaskId,
+        date: NoteDate,
+        expected: Option<&DailyNoteText>,
+        text: Option<&DailyNoteText>,
+        occurred_at: Timestamp,
+    ) -> Result<Option<DailyNote>, ApplicationError> {
+        self.session.begin_command();
+        let body = SaveDailyNoteRequest {
+            expected_text: expected.map(|text| text.as_str().to_owned()),
+            text: text.map_or_else(String::new, |text| text.as_str().to_owned()),
+            occurred_at: canonical(occurred_at),
+            guard: Self::guard(),
+        };
+        self.session
+            .mutation(
+                reqwest::Method::PUT,
+                &format!("v1/daily-notes/{date}/{task_id}"),
+                &body,
+                &body.guard,
+                None,
+                |result| daily_note_result(result, task_id, date, text),
+            )
+            .await
+    }
 }
 
 #[cfg(test)]

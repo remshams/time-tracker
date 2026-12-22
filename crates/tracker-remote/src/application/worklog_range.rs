@@ -1,4 +1,5 @@
-//! Worklog range responses checked against the request that produced them.
+//! The worklog range read, with its response checked against the request that
+//! produced it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -6,15 +7,19 @@ use jiff::Timestamp;
 use tracker_application::{TaskWorklog, WorklogRangeRead};
 use tracker_domain::{Task, TaskId, WorklogId};
 use tracker_protocol::WorklogRangeDto;
+use tracker_protocol::timestamp::format_with_offset;
 
 use super::decoding::{app_decode_task, app_decode_worklog, decode_projects};
-use super::{ApplicationError, protocol_failure};
+use super::error::map_write_error;
+use super::{
+    ApplicationError, RemoteApplication, canonical, map_application_error, protocol_failure,
+};
 
 /// Decodes the worklogs of a range and requires them to answer the request:
 /// the echoed bounds match, each task and each worklog appears once, and
 /// every worklog has its task and overlaps the range, and every task's
 /// project is among the projects.
-pub(super) fn decode_worklog_range(
+fn decode_worklog_range(
     dto: WorklogRangeDto,
     from: Timestamp,
     to: Timestamp,
@@ -53,6 +58,39 @@ pub(super) fn decode_worklog_range(
         })
         .collect::<Result<_, _>>()?;
     Ok(WorklogRangeRead { worklogs, projects })
+}
+
+impl RemoteApplication {
+    /// Every worklog that overlaps `[from, to)`, across all tasks, with its
+    /// task. The bounds are canonicalized to microseconds. The read leaves
+    /// the cached tasks and tracking as they are and adopts its projects.
+    ///
+    /// A server without the range read answers with a bare 404, which is
+    /// reported as a server that needs an update.
+    pub async fn worklogs_in_range(
+        &mut self,
+        from: Timestamp,
+        to: Timestamp,
+    ) -> Result<Vec<TaskWorklog>, ApplicationError> {
+        let (from, to) = (canonical(from), canonical(to));
+        self.session
+            .ensure_version()
+            .await
+            .map_err(|error| map_application_error(&error, None))?;
+        let mut url = self.session.url("v1/state/worklog-range");
+        url.query_pairs_mut()
+            .append_pair("from", &format_with_offset(from))
+            .append_pair("to", &format_with_offset(to));
+        let dto: WorklogRangeDto = self
+            .session
+            .get(url)
+            .await
+            .map_err(|error| map_write_error(&error, None))?;
+        let read = decode_worklog_range(dto, from, to)?;
+        self.projects.adopt(read.projects);
+        self.session.confirmed();
+        Ok(read.worklogs)
+    }
 }
 
 #[cfg(test)]
