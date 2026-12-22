@@ -90,7 +90,7 @@ fn repository_failures_have_stable_semantic_classifications_and_sanitized_messag
         ),
         (
             RepositoryError::ProjectChanged { id: project_id },
-            ApplicationFailureCategory::General,
+            ApplicationFailureCategory::ProjectChanged,
             "Project changed in another client",
         ),
         (

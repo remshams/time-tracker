@@ -13,7 +13,7 @@ fn projects_are_created_renamed_and_listed_with_canonical_timestamps() {
         .unwrap();
     assert_eq!(created.name(), &name("Globex"));
     assert_eq!(created.created_at(), at_nanos(10, 1_000));
-    assert_eq!(application.projects().unwrap(), vec![created.clone()]);
+    assert_eq!(application.projects(), std::slice::from_ref(&created));
 
     let renamed = application
         .rename_project(
@@ -26,7 +26,7 @@ fn projects_are_created_renamed_and_listed_with_canonical_timestamps() {
     assert_eq!(renamed.id(), created.id());
     assert_eq!(renamed.name(), &name("Initech"));
     assert_eq!(renamed.updated_at(), at_nanos(20, 5_000));
-    assert_eq!(application.projects().unwrap(), vec![renamed]);
+    assert_eq!(application.projects(), [renamed]);
 }
 
 #[test]
@@ -47,9 +47,82 @@ fn repository_failures_reach_the_caller_unchanged() {
             RepositoryError::ProjectChanged { id: project.id() }
         ))
     );
-    assert_eq!(application.projects().unwrap(), vec![project]);
+    assert_eq!(application.projects(), [project]);
+}
+
+#[test]
+fn a_refused_project_write_shows_the_projects_another_client_changed() {
+    let repository = MemoryRepository::default();
+    let mut application = TrackerApplication::load(repository.clone()).unwrap();
+    let project = application.create_project(name("Globex"), at(10)).unwrap();
+    let mut other = TrackerApplication::load(repository.clone()).unwrap();
+
+    let renamed = other
+        .rename_project(project.id(), &name("Globex"), name("Initech"), at(20))
+        .unwrap();
+    application
+        .rename_project(project.id(), &name("Globex"), name("Umbrella"), at(30))
+        .unwrap_err();
+    assert_eq!(application.projects(), std::slice::from_ref(&renamed));
+
+    let acme = other.create_project(name("Acme"), at(40)).unwrap();
+    repository.fail_next_write(RepositoryError::ProjectNameTaken { id: acme.id() }, None);
+    application
+        .create_project(name("acme"), at(50))
+        .unwrap_err();
+    assert_eq!(application.projects(), other.projects());
+    assert_eq!(application.projects().len(), 2);
+}
+
+#[test]
+fn each_read_that_returns_tasks_replaces_the_projects_from_the_same_snapshot() {
+    let project = |tag: u128, raw: &str| {
+        Project::rehydrate(
+            format!("00000000-0000-7000-8000-{tag:012}")
+                .parse()
+                .unwrap(),
+            name(raw),
+            tag == 1,
+            at(1),
+            at(1),
+        )
+        .unwrap()
+    };
+    let repository = MemoryRepository::default();
+    repository.0.borrow_mut().projects = vec![project(2, "Globex"), project(1, "Initech")];
+    let mut application = TrackerApplication::load(repository.clone()).unwrap();
+    assert_eq!(
+        application.projects(),
+        [project(1, "Initech"), project(2, "Globex")]
+    );
+
+    type Read = dyn Fn(&mut TrackerApplication<MemoryRepository>);
+    let reads: [&Read; 3] = [
+        &|application| application.refresh_task_list().unwrap(),
+        &|application| {
+            application
+                .task_list_report_totals(at(0), at(10), at(10))
+                .unwrap();
+        },
+        &|application| {
+            application.worklogs_in_range(at(0), at(10)).unwrap();
+        },
+    ];
+    for (tag, read) in (3..).zip(reads) {
+        repository
+            .0
+            .borrow_mut()
+            .projects
+            .push(project(tag, &format!("Project {tag}")));
+        read(&mut application);
+        let mut stored = repository.0.borrow().projects.clone();
+        stored.sort_by_key(Project::id);
+        assert_eq!(application.projects(), stored);
+    }
+
     repository.0.borrow_mut().fail_reads = true;
-    assert!(application.projects().is_err());
+    assert!(application.refresh_task_list().is_err());
+    assert_eq!(application.projects().len(), 5);
 }
 
 fn task_name(raw: &str) -> TaskName {

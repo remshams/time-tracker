@@ -37,13 +37,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         project_id: Option<ProjectId>,
         occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
-        let occurred_at = canonical_timestamp(occurred_at);
-        self.store_new_task(Task::create_in_project(
-            TaskId::generate(),
-            name,
-            project_id,
-            occurred_at,
-        ))
+        self.create_task_with_id(TaskId::generate(), name, project_id, occurred_at)
     }
 
     /// Moves a task, and with it all its time, to `project_id`, or out of
@@ -69,7 +63,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
                 self.replace_task(task.clone());
                 Ok(task)
             }
-            Err(error) => Err(self.task_failure_with_recovery(error.into())),
+            Err(error) => Err(self.write_failure_with_recovery(error.into())),
         }
     }
 
@@ -105,7 +99,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
                 self.refresh_after_task_operation()?;
                 Ok(task)
             }
-            Err(error) => Err(self.task_failure_with_recovery(archive_error(error))),
+            Err(error) => Err(self.write_failure_with_recovery(archive_error(error))),
         }
     }
 
@@ -128,7 +122,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
                 self.replace_task(task.clone());
                 Ok(task)
             }
-            Err(error) => Err(self.task_failure_with_recovery(error.into())),
+            Err(error) => Err(self.write_failure_with_recovery(error.into())),
         }
     }
 
@@ -151,7 +145,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
                 self.refresh_after_task_operation()?;
                 Ok(task)
             }
-            Err(error) => Err(self.task_failure_with_recovery(archive_error(error))),
+            Err(error) => Err(self.write_failure_with_recovery(archive_error(error))),
         }
     }
 
@@ -172,7 +166,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
                 self.refresh_after_task_operation()?;
                 Ok(task)
             }
-            Err(error) => Err(self.task_failure_with_recovery(error.into())),
+            Err(error) => Err(self.write_failure_with_recovery(error.into())),
         }
     }
 
@@ -224,29 +218,31 @@ impl<R: TrackerRepository> TrackerApplication<R> {
                 }
                 Ok(archive.tasks)
             }
-            Err(error) => Err(self.task_failure_with_recovery(error.into())),
+            Err(error) => Err(self.write_failure_with_recovery(error.into())),
         }
     }
 
-    fn task_failure_with_recovery(&mut self, primary: ApplicationError) -> ApplicationError {
+    pub(super) fn write_failure_with_recovery(
+        &mut self,
+        primary: ApplicationError,
+    ) -> ApplicationError {
         match self.refresh_after_task_operation() {
             Ok(()) => primary,
             Err(recovery) => primary.with_recovery_failure(recovery),
         }
     }
 
-    /// Creates a task with a caller-owned identifier, which makes remote retries safe.
+    /// Creates a task with a caller-owned identifier, which makes remote
+    /// retries safe. The project rule of
+    /// [`TrackerApplication::create_task_in_project`] applies.
     pub fn create_task_with_id(
         &mut self,
         id: TaskId,
         name: TaskName,
+        project_id: Option<ProjectId>,
         occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
-        let occurred_at = canonical_timestamp(occurred_at);
-        self.store_new_task(Task::create(id, name, occurred_at))
-    }
-
-    fn store_new_task(&mut self, task: Task) -> Result<Task, ApplicationError> {
+        let task = Task::create_in_project(id, name, project_id, canonical_timestamp(occurred_at));
         self.repository.create_task(task.clone())?;
         self.replace_task(task.clone());
         Ok(task)

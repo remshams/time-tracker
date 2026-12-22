@@ -11,7 +11,8 @@ pub use worklogs::{move_candidates_for_tasks, search_active_tasks_in};
 
 use jiff::Timestamp;
 use tracker_domain::{
-    Task, TaskId, TaskName, Tracker, TrackingError, TrackingState, Worklog, WorklogId, WorklogTimes,
+    Project, Task, TaskId, TaskName, Tracker, TrackingError, TrackingState, Worklog, WorklogId,
+    WorklogTimes,
 };
 
 use crate::{
@@ -317,18 +318,24 @@ pub struct TrackerApplication<R> {
     /// requested ordering.
     tasks: Vec<TaskListItem>,
     tracker: Tracker,
+    /// Every project in `ProjectId` order, from the read that last returned
+    /// projects and this service's own project writes.
+    projects: Vec<Project>,
 }
 
 impl<R: TrackerRepository> TrackerApplication<R> {
-    /// Loads task and tracking state from one coherent backend read.
+    /// Loads task, tracking and project state from one coherent backend read.
     pub fn load(repository: R) -> Result<Self, ApplicationError> {
-        let (tasks, active_worklog) = repository.load_task_tracking_resources()?;
-        let (tasks, tracker) = Self::state_from_resources(tasks, active_worklog)?;
-        Ok(Self {
+        let read = repository.load_task_tracking_resources()?;
+        let (tasks, tracker) = Self::state_from_resources(read.items, read.active_worklog)?;
+        let mut application = Self {
             repository,
             tasks,
             tracker,
-        })
+            projects: Vec::new(),
+        };
+        application.adopt_projects(read.projects);
+        Ok(application)
     }
 
     /// Reads and adopts one task resource, preserving an authoritative absence.
@@ -347,10 +354,13 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         Ok(())
     }
 
-    /// Replaces task and tracking caches together for a coherent workflow.
+    /// Replaces task, tracking and project caches together for a coherent
+    /// workflow.
     pub fn refresh_task_list(&mut self) -> Result<(), ApplicationError> {
-        let (tasks, active_worklog) = self.repository.load_task_tracking_resources()?;
-        self.adopt_task_tracking_resources(tasks, active_worklog)
+        let read = self.repository.load_task_tracking_resources()?;
+        self.adopt_task_tracking_resources(read.items, read.active_worklog)?;
+        self.adopt_projects(read.projects);
+        Ok(())
     }
 
     fn state_from_resources(

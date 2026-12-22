@@ -25,6 +25,7 @@ pub enum ApplicationFailureCategory {
     ActiveTask,
     InactiveTaskCandidatesChanged,
     DailyNoteChanged,
+    ProjectChanged,
 }
 
 /// Where an operation or its state recovery failed.
@@ -447,6 +448,18 @@ fn repository_error_category(error: &RepositoryError) -> ApplicationFailureCateg
     match error {
         RepositoryError::TaskNotFound { .. } => ApplicationFailureCategory::TaskNotFound,
         RepositoryError::TaskChanged { .. } => ApplicationFailureCategory::TaskChanged,
+        RepositoryError::TaskIsActive { .. } => ApplicationFailureCategory::ActiveTask,
+        RepositoryError::InactiveTaskCandidatesChanged => {
+            ApplicationFailureCategory::InactiveTaskCandidatesChanged
+        }
+        RepositoryError::DailyNoteChanged { .. } => ApplicationFailureCategory::DailyNoteChanged,
+        RepositoryError::ProjectChanged { .. } => ApplicationFailureCategory::ProjectChanged,
+        _ => worklog_error_category(error),
+    }
+}
+
+fn worklog_error_category(error: &RepositoryError) -> ApplicationFailureCategory {
+    match error {
         RepositoryError::WorklogNotFound { .. } => ApplicationFailureCategory::WorklogNotFound,
         RepositoryError::WorklogChanged { .. } => ApplicationFailureCategory::WorklogChanged,
         RepositoryError::WorklogIsActive { .. } => ApplicationFailureCategory::ActiveWorklog,
@@ -457,11 +470,6 @@ fn repository_error_category(error: &RepositoryError) -> ApplicationFailureCateg
         RepositoryError::SameTaskWorklogOverlap { .. } => {
             ApplicationFailureCategory::WorklogOverlap
         }
-        RepositoryError::TaskIsActive { .. } => ApplicationFailureCategory::ActiveTask,
-        RepositoryError::InactiveTaskCandidatesChanged => {
-            ApplicationFailureCategory::InactiveTaskCandidatesChanged
-        }
-        RepositoryError::DailyNoteChanged { .. } => ApplicationFailureCategory::DailyNoteChanged,
         _ => ApplicationFailureCategory::General,
     }
 }

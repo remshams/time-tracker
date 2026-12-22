@@ -1140,7 +1140,7 @@ fn the_range_read_returns_overlapping_worklogs_of_all_tasks_with_their_tasks() {
             .push(completed_worklog(11, alpha.id(), 100, 200));
         data.worklogs.push(worklog(12, alpha.id(), 300));
     }
-    let application = TrackerApplication::load(repository.clone()).unwrap();
+    let mut application = TrackerApplication::load(repository.clone()).unwrap();
 
     // The bounds lose their nanoseconds, so the worklog that starts at 300
     // begins at the end of the range and stays out.
