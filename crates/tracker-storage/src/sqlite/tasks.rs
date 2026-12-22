@@ -1,6 +1,6 @@
 //! Task persistence and task-list queries.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use tracker_application::{
     InactiveTaskArchive, InactiveTaskPreviewRead, TaskListItem, timestamps::canonical_timestamp,
@@ -87,10 +87,7 @@ const INACTIVE_TASKS_SQL: &str =
        )
      ORDER BY t.id";
 
-fn inactive_task_cutoff(
-    as_of: DateTime<Utc>,
-    period: InactivityPeriod,
-) -> Result<i64, StorageError> {
+fn inactive_task_cutoff(as_of: Timestamp, period: InactivityPeriod) -> Result<i64, StorageError> {
     let window_us = i64::from(period.days())
         .checked_mul(DAY_US)
         .ok_or(StorageError::InvalidInactiveTaskTime)?;
@@ -101,7 +98,7 @@ fn inactive_task_cutoff(
 
 fn inactive_tasks_on(
     conn: &Connection,
-    as_of: DateTime<Utc>,
+    as_of: Timestamp,
     period: InactivityPeriod,
 ) -> Result<Vec<Task>, StorageError> {
     let cutoff_us = inactive_task_cutoff(as_of, period)?;
@@ -149,7 +146,7 @@ impl SqliteRepository {
         id: TaskId,
         expected_project_id: Option<ProjectId>,
         project_id: Option<ProjectId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, StorageError> {
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
         let mut task = task_by_id_on(&transaction, id)?.ok_or(StorageError::TaskNotFound { id })?;
@@ -210,7 +207,7 @@ impl SqliteRepository {
         &self,
         id: TaskId,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, StorageError> {
         self.rename_task_guarded(id, None, name, occurred_at)
     }
@@ -221,7 +218,7 @@ impl SqliteRepository {
         id: TaskId,
         expected_name: &TaskName,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, StorageError> {
         self.rename_task_guarded(id, Some(expected_name), name, occurred_at)
     }
@@ -233,7 +230,7 @@ impl SqliteRepository {
         id: TaskId,
         expected_name: Option<&TaskName>,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, StorageError> {
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
         let mut task = task_by_id_on(&transaction, id)?.ok_or(StorageError::TaskNotFound { id })?;
@@ -258,11 +255,7 @@ impl SqliteRepository {
     }
 
     /// Archives a task atomically while preserving concurrent name changes.
-    pub fn archive_task(
-        &self,
-        id: TaskId,
-        occurred_at: DateTime<Utc>,
-    ) -> Result<Task, StorageError> {
+    pub fn archive_task(&self, id: TaskId, occurred_at: Timestamp) -> Result<Task, StorageError> {
         self.archive_task_guarded(id, None, occurred_at)
     }
 
@@ -271,7 +264,7 @@ impl SqliteRepository {
         &self,
         id: TaskId,
         expected_name: &TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, StorageError> {
         self.archive_task_guarded(id, Some(expected_name), occurred_at)
     }
@@ -282,7 +275,7 @@ impl SqliteRepository {
         &self,
         id: TaskId,
         expected_name: Option<&TaskName>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, StorageError> {
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
         let mut task = task_by_id_on(&transaction, id)?.ok_or(StorageError::TaskNotFound { id })?;
@@ -303,11 +296,7 @@ impl SqliteRepository {
     }
 
     /// Restores a task atomically without changing its worklogs or name.
-    pub fn unarchive_task(
-        &self,
-        id: TaskId,
-        occurred_at: DateTime<Utc>,
-    ) -> Result<Task, StorageError> {
+    pub fn unarchive_task(&self, id: TaskId, occurred_at: Timestamp) -> Result<Task, StorageError> {
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
         let mut task = task_by_id_on(&transaction, id)?.ok_or(StorageError::TaskNotFound { id })?;
         let occurred_at = canonical_timestamp(occurred_at);
@@ -326,7 +315,7 @@ impl SqliteRepository {
     /// Reads the current eligible set from one SQLite snapshot.
     pub fn preview_inactive_tasks_with_period(
         &self,
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<InactiveTaskPreviewRead, StorageError> {
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Deferred)?;
@@ -340,7 +329,7 @@ impl SqliteRepository {
     pub fn archive_inactive_tasks_with_period(
         &self,
         expected_ids: &[TaskId],
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<InactiveTaskArchive, StorageError> {
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;

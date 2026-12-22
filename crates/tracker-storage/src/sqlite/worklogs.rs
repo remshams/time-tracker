@@ -1,6 +1,6 @@
 //! Worklog lookup, history, move, split, correction, and deletion persistence.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use tracker_application::{
     GlobalWorklogCursor, GlobalWorklogPage, TaskWorklog, WORKLOG_PAGE_SIZE, WorklogCorrection,
@@ -35,7 +35,7 @@ pub(crate) fn worklog_by_id_on(
 fn latest_work_start_on(
     conn: &Connection,
     task_id: TaskId,
-) -> Result<Option<DateTime<Utc>>, StorageError> {
+) -> Result<Option<Timestamp>, StorageError> {
     conn.query_row(
         "SELECT MAX(start_us) FROM worklogs WHERE task_id = ?1",
         [task_id.to_string()],
@@ -49,7 +49,7 @@ fn latest_work_start_on(
 /// that adopt both after a worklog read or write.
 fn active_adoption_on(
     conn: &Connection,
-) -> Result<(Option<Worklog>, Option<DateTime<Utc>>), StorageError> {
+) -> Result<(Option<Worklog>, Option<Timestamp>), StorageError> {
     let active_worklog = active_worklog_on(conn)?;
     let active_task_latest_work_start = active_worklog
         .as_ref()
@@ -307,8 +307,8 @@ impl SqliteRepository {
     /// nothing.
     pub fn worklogs_in_range(
         &self,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
+        from: Timestamp,
+        to: Timestamp,
     ) -> Result<Vec<TaskWorklog>, StorageError> {
         let mut statement = self.conn.prepare(
             "SELECT w.id, w.task_id, w.start_us, w.end_us,

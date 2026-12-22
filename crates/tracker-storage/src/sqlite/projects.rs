@@ -1,6 +1,6 @@
 //! Project reads and writes.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use tracker_application::timestamps::canonical_timestamp;
 use tracker_domain::{Project, ProjectId, ProjectName};
@@ -90,7 +90,7 @@ impl SqliteRepository {
         id: ProjectId,
         expected_name: &ProjectName,
         name: ProjectName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Project, StorageError> {
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
         let projects = projects_on(&transaction)?;

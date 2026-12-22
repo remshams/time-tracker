@@ -1,9 +1,9 @@
-use chrono::TimeDelta;
+use jiff::SignedDuration;
 use tracker_application::TaskWorklog;
 
 use super::*;
 
-fn completed(tag: u32, task: TaskId, start: DateTime<Utc>, end: DateTime<Utc>) -> Worklog {
+fn completed(tag: u32, task: TaskId, start: Timestamp, end: Timestamp) -> Worklog {
     Worklog::new(worklog_id(tag), task, start, Some(end)).unwrap()
 }
 
@@ -14,7 +14,7 @@ fn ids(rows: &[TaskWorklog]) -> Vec<WorklogId> {
 #[test]
 fn the_range_read_keeps_worklogs_that_overlap_and_drops_those_that_touch() {
     let repository = repo();
-    let micro = TimeDelta::microseconds(1);
+    let micro = SignedDuration::from_micros(1);
     let (from, to) = (at(1_000), at(2_000));
     // Different tasks may overlap, so each worklog gets its own task.
     for (tag, start, end) in [

@@ -93,7 +93,7 @@ fn version_5_database_gains_global_history_without_changing_worklogs() {
                 rusqlite::params![
                     worklog_id(1).to_string(),
                     task_id(1).to_string(),
-                    at(200).timestamp_micros()
+                    at(200).as_microsecond()
                 ],
             )
             .unwrap();
@@ -136,9 +136,9 @@ fn a_version_1_database_migrates_to_the_latest_version_and_keeps_every_record() 
     create_v1_database(&path);
 
     // The backfill timestamp is captured between these two readings.
-    let before = Utc::now();
+    let before = Timestamp::now();
     let repository = SqliteRepository::open(&path).unwrap();
-    let after = Utc::now();
+    let after = Timestamp::now();
     assert_eq!(user_version(&repository), LATEST_VERSION);
     let backfill = repository.list_tasks().unwrap()[0].created_at();
 

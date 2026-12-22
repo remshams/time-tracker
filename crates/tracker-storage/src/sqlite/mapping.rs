@@ -2,8 +2,9 @@
 
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::Row;
+use tracker_application::timestamps::timestamp_microseconds;
 use tracker_domain::{
     Project, ProjectError, ProjectId, ProjectName, Task, TaskError, TaskId, TaskName, Worklog,
     WorklogError, WorklogId,
@@ -11,14 +12,16 @@ use tracker_domain::{
 
 use crate::StorageError;
 
-/// Converts a UTC timestamp to stored microseconds.
-pub(crate) fn timestamp_to_us(time: DateTime<Utc>) -> i64 {
-    time.timestamp_micros()
+/// Converts a UTC timestamp to stored microseconds, cutting finer digits
+/// toward the earlier instant.
+pub(crate) fn timestamp_to_us(time: Timestamp) -> i64 {
+    timestamp_microseconds(time)
 }
 
-/// Converts stored microseconds back to a UTC timestamp.
-pub(crate) fn us_to_timestamp(us: i64) -> Result<DateTime<Utc>, StorageError> {
-    DateTime::from_timestamp_micros(us).ok_or(StorageError::CorruptData("timestamp"))
+/// Converts stored microseconds back to a UTC timestamp. A count outside
+/// the instants jiff supports, years -9999 to 9999, is corrupt.
+pub(crate) fn us_to_timestamp(us: i64) -> Result<Timestamp, StorageError> {
+    Timestamp::from_microsecond(us).map_err(|_| StorageError::CorruptData("timestamp"))
 }
 
 pub(crate) fn task_id_from_stored(value: &str) -> Result<TaskId, StorageError> {

@@ -428,7 +428,7 @@ mod tests {
         Worklog::begin(
             WorklogId::from_uuid(uuid::Uuid::from_u128(u128::from(worklog_tag))),
             TaskId::from_uuid(uuid::Uuid::from_u128(u128::from(task_tag))),
-            chrono::DateTime::from_timestamp(0, 0).unwrap(),
+            jiff::Timestamp::from_second(0).unwrap(),
         )
     }
 

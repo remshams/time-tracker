@@ -10,7 +10,7 @@ fn configurable_inactivity_period_uses_exact_metadata_and_work_boundaries() {
     for days in [1, 7, 30] {
         let repository = repo();
         let as_of = at(4_000_000);
-        let cutoff = as_of.timestamp() - i64::from(days) * 86_400;
+        let cutoff = as_of.as_second() - i64::from(days) * 86_400;
         for (id, name, created, updated) in [
             (1, "Old planning", cutoff - 100, cutoff - 1),
             (2, "Created at cutoff", cutoff, cutoff),
@@ -146,7 +146,9 @@ fn configurable_inactivity_cutoffs_reject_overflow_without_writing() {
         .unwrap();
     for (as_of, days) in [
         (at(4_000_000), u32::MAX),
-        (DateTime::<Utc>::MIN_UTC, 50_000_000),
+        // The window fits microseconds, but the cutoff falls before the
+        // earliest one.
+        (Timestamp::MIN, 106_751_991),
     ] {
         let period = InactivityPeriod::new(days).unwrap();
         assert!(matches!(
@@ -201,7 +203,7 @@ fn inactive_preview_respects_creation_update_and_worklog_boundaries() {
                 worklog_id(4),
                 task_id(4),
                 at(cutoff - 20),
-                Some(as_of + chrono::TimeDelta::seconds(1)),
+                Some(as_of + SignedDuration::from_secs(1)),
             )
             .unwrap(),
         )
@@ -211,8 +213,8 @@ fn inactive_preview_respects_creation_update_and_worklog_boundaries() {
             &Worklog::new(
                 worklog_id(5),
                 task_id(5),
-                at(as_of.timestamp() - 20),
-                Some(at(as_of.timestamp() - 1)),
+                at(as_of.as_second() - 20),
+                Some(at(as_of.as_second() - 1)),
             )
             .unwrap(),
         )
@@ -231,7 +233,7 @@ fn inactive_preview_respects_creation_update_and_worklog_boundaries() {
                 worklog_id(6),
                 task_id(6),
                 as_of,
-                Some(as_of + chrono::TimeDelta::seconds(10)),
+                Some(as_of + SignedDuration::from_secs(10)),
             )
             .unwrap(),
         )
@@ -351,7 +353,7 @@ fn renaming_after_preview_prevents_bulk_archive() {
 #[test]
 fn completed_work_at_or_after_preview_prevents_the_entire_bulk_archive() {
     let as_of = at(2_000_000);
-    for start in [as_of, as_of + chrono::TimeDelta::seconds(1)] {
+    for start in [as_of, as_of + SignedDuration::from_secs(1)] {
         let repository = repo();
         for id in 1..=2 {
             repository
@@ -371,7 +373,7 @@ fn completed_work_at_or_after_preview_prevents_the_entire_bulk_archive() {
                     worklog_id(1),
                     task_id(2),
                     start,
-                    Some(start + chrono::TimeDelta::seconds(1)),
+                    Some(start + SignedDuration::from_secs(1)),
                 )
                 .unwrap(),
             )

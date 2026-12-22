@@ -116,14 +116,11 @@ fn a_move_sets_changes_and_removes_the_project_with_a_canonical_timestamp() {
             task_id(1),
             Some(project_id(1)),
             Some(project_id(3)),
-            DateTime::from_timestamp(300, 1_234).unwrap(),
+            Timestamp::new(300, 1_234).unwrap(),
         )
         .unwrap();
     assert_eq!(moved.project_id(), Some(project_id(3)));
-    assert_eq!(
-        moved.updated_at(),
-        DateTime::from_timestamp(300, 1_000).unwrap()
-    );
+    assert_eq!(moved.updated_at(), Timestamp::new(300, 1_000).unwrap());
     assert_eq!(repository.find_task(task_id(1)).unwrap(), Some(moved));
 
     let removed = repository

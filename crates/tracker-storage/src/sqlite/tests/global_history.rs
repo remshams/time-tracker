@@ -68,7 +68,7 @@ fn global_cursor_rejects_other_client_insert_update_and_delete() {
             rusqlite::params![
                 worklog_id(56).to_string(),
                 task_id(1).to_string(),
-                at(100).timestamp_micros()
+                at(100).as_microsecond()
             ],
         )
         .unwrap();

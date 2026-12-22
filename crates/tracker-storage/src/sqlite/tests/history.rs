@@ -16,7 +16,7 @@ fn worklog_pages_walk_55_records_through_the_next_cursor_without_repeats_or_gaps
     let starts: Vec<i64> = first
         .worklogs
         .iter()
-        .map(|worklog| worklog.start().timestamp())
+        .map(|worklog| worklog.start().as_second())
         .collect();
     assert_eq!(starts, (6..=55).rev().collect::<Vec<_>>());
     let cursor = first.next_cursor.expect("more history follows");
@@ -30,7 +30,7 @@ fn worklog_pages_walk_55_records_through_the_next_cursor_without_repeats_or_gaps
     let rest_starts: Vec<i64> = second
         .worklogs
         .iter()
-        .map(|worklog| worklog.start().timestamp())
+        .map(|worklog| worklog.start().as_second())
         .collect();
     assert_eq!(rest_starts, [5, 4, 3, 2, 1]);
 

@@ -11,7 +11,7 @@ mod worklogs;
 use std::path::Path;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::{Connection, OpenFlags};
 use tracker_application::{
     GlobalWorklogCursor, GlobalWorklogPage, InactiveTaskArchive, InactiveTaskPreviewRead,
@@ -96,7 +96,7 @@ impl TrackerRepository for SqliteRepository {
         id: TaskId,
         expected_project_id: Option<ProjectId>,
         project_id: Option<ProjectId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError> {
         SqliteRepository::compare_and_move_task_to_project(
             self,
@@ -118,16 +118,12 @@ impl TrackerRepository for SqliteRepository {
         &self,
         id: TaskId,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError> {
         SqliteRepository::rename_task(self, id, name, occurred_at).map_err(Into::into)
     }
 
-    fn archive_task(
-        &self,
-        id: TaskId,
-        occurred_at: DateTime<Utc>,
-    ) -> Result<Task, RepositoryError> {
+    fn archive_task(&self, id: TaskId, occurred_at: Timestamp) -> Result<Task, RepositoryError> {
         SqliteRepository::archive_task(self, id, occurred_at).map_err(Into::into)
     }
 
@@ -137,7 +133,7 @@ impl TrackerRepository for SqliteRepository {
         id: TaskId,
         expected_name: &TaskName,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError> {
         SqliteRepository::compare_and_rename_task(self, id, expected_name, name, occurred_at)
             .map_err(Into::into)
@@ -148,24 +144,20 @@ impl TrackerRepository for SqliteRepository {
         &self,
         id: TaskId,
         expected_name: &TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError> {
         SqliteRepository::compare_and_archive_task(self, id, expected_name, occurred_at)
             .map_err(Into::into)
     }
 
     /// Returns the persisted restored task through the port, converting storage failures to repository errors.
-    fn unarchive_task(
-        &self,
-        id: TaskId,
-        occurred_at: DateTime<Utc>,
-    ) -> Result<Task, RepositoryError> {
+    fn unarchive_task(&self, id: TaskId, occurred_at: Timestamp) -> Result<Task, RepositoryError> {
         SqliteRepository::unarchive_task(self, id, occurred_at).map_err(Into::into)
     }
 
     fn preview_inactive_tasks_with_period(
         &self,
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<InactiveTaskPreviewRead, RepositoryError> {
         SqliteRepository::preview_inactive_tasks_with_period(self, as_of, period)
@@ -175,7 +167,7 @@ impl TrackerRepository for SqliteRepository {
     fn archive_inactive_tasks_with_period(
         &self,
         expected_ids: &[TaskId],
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<InactiveTaskArchive, RepositoryError> {
         SqliteRepository::archive_inactive_tasks_with_period(self, expected_ids, as_of, period)
@@ -184,18 +176,18 @@ impl TrackerRepository for SqliteRepository {
 
     fn task_list_report_read(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<TaskListReportRead, RepositoryError> {
         SqliteRepository::task_list_report_read(self, start, end, now).map_err(Into::into)
     }
 
     fn report_read(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ReportRead, RepositoryError> {
         SqliteRepository::report_read(self, start, end, now).map_err(Into::into)
     }
@@ -211,8 +203,8 @@ impl TrackerRepository for SqliteRepository {
     fn stop_worklog(
         &self,
         id: WorklogId,
-        expected_start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        expected_start: Timestamp,
+        end: Timestamp,
     ) -> Result<Worklog, RepositoryError> {
         SqliteRepository::stop_worklog(self, id, expected_start, end).map_err(Into::into)
     }
@@ -220,8 +212,8 @@ impl TrackerRepository for SqliteRepository {
     fn switch_worklog(
         &self,
         id: WorklogId,
-        expected_start: DateTime<Utc>,
-        stop_at: DateTime<Utc>,
+        expected_start: Timestamp,
+        stop_at: Timestamp,
         next: &Worklog,
     ) -> Result<(), RepositoryError> {
         SqliteRepository::switch_worklog(self, id, expected_start, stop_at, next)
@@ -237,8 +229,8 @@ impl TrackerRepository for SqliteRepository {
 
     fn worklogs_in_range(
         &self,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
+        from: Timestamp,
+        to: Timestamp,
     ) -> Result<Vec<TaskWorklog>, RepositoryError> {
         SqliteRepository::worklogs_in_range(self, from, to).map_err(Into::into)
     }
@@ -319,7 +311,7 @@ impl TrackerRepository for SqliteRepository {
         date: NoteDate,
         expected: Option<&DailyNoteText>,
         text: Option<&DailyNoteText>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Option<DailyNote>, RepositoryError> {
         SqliteRepository::compare_and_set_daily_note(
             self,
@@ -345,7 +337,7 @@ impl TrackerRepository for SqliteRepository {
         id: ProjectId,
         expected_name: &ProjectName,
         name: ProjectName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Project, RepositoryError> {
         SqliteRepository::compare_and_rename_project(self, id, expected_name, name, occurred_at)
             .map_err(Into::into)
@@ -380,7 +372,7 @@ mod unit_tests {
 
     #[test]
     fn timestamp_round_trips_through_microseconds() {
-        let time = DateTime::from_timestamp(1_700_000_000, 123_456_000).unwrap();
+        let time = Timestamp::new(1_700_000_000, 123_456_000).unwrap();
         assert_eq!(us_to_timestamp(timestamp_to_us(time)).unwrap(), time);
     }
 
@@ -402,8 +394,24 @@ mod unit_tests {
         }
         assert_eq!(
             us_to_timestamp(-1).unwrap(),
-            DateTime::from_timestamp(-1, 999_999_000).unwrap()
+            Timestamp::new(-1, 999_999_000).unwrap()
         );
+    }
+
+    /// A count outside the instants jiff supports, years -9999 to 9999, is
+    /// corrupt data. chrono read counts up to year 262142.
+    #[test]
+    fn stored_microseconds_outside_the_supported_instants_are_corrupt() {
+        let first = Timestamp::MIN.as_microsecond();
+        let last = Timestamp::MAX.as_microsecond();
+        assert_eq!(us_to_timestamp(first).unwrap(), Timestamp::MIN);
+        assert!(us_to_timestamp(last).is_ok());
+        for us in [first - 1, last + 1, i64::MIN, i64::MAX] {
+            assert!(matches!(
+                us_to_timestamp(us),
+                Err(StorageError::CorruptData("timestamp"))
+            ));
+        }
     }
 
     /// Digits below a microsecond are cut toward the earlier instant, also
@@ -417,7 +425,7 @@ mod unit_tests {
             (-1, 999_998_001, -2),
             (-1, 1, -1_000_000),
         ] {
-            let at = DateTime::from_timestamp(seconds, nanos).unwrap();
+            let at = Timestamp::new(seconds, nanos).unwrap();
             assert_eq!(timestamp_to_us(at), us, "{seconds} {nanos}");
         }
     }
@@ -499,7 +507,7 @@ mod unit_tests {
             .create_task(Task::create(
                 TaskId::generate(),
                 TaskName::new("held").unwrap(),
-                DateTime::from_timestamp(100, 0).unwrap(),
+                Timestamp::from_second(100).unwrap(),
             ))
             .unwrap();
         // A second connection on the same file can read and write while the
@@ -510,7 +518,7 @@ mod unit_tests {
             .create_task(Task::create(
                 TaskId::generate(),
                 TaskName::new("next").unwrap(),
-                DateTime::from_timestamp(100, 0).unwrap(),
+                Timestamp::from_second(100).unwrap(),
             ))
             .unwrap();
         assert_eq!(writer.list_tasks().unwrap().len(), 2);

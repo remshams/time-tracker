@@ -252,8 +252,8 @@ fn correction_rejects_zero_and_collapsed_durations_without_changing_storage() {
     repository.create_task(named_task(1, "corrected")).unwrap();
     let original = Worklog::new(worklog_id(1), task_id(1), at(100), Some(at(200))).unwrap();
     repository.insert_worklog(&original).unwrap();
-    let start = DateTime::from_timestamp(150, 123_456_000).unwrap();
-    for end in [start, DateTime::from_timestamp(150, 123_456_999).unwrap()] {
+    let start = Timestamp::new(150, 123_456_000).unwrap();
+    for end in [start, Timestamp::new(150, 123_456_999).unwrap()] {
         let before = repository.connection().total_changes();
         assert!(matches!(
             repository.compare_and_set_worklog_times(
@@ -269,7 +269,7 @@ fn correction_rejects_zero_and_collapsed_durations_without_changing_storage() {
         );
         assert_eq!(repository.connection().total_changes(), before);
     }
-    let end = DateTime::from_timestamp(150, 123_457_000).unwrap();
+    let end = Timestamp::new(150, 123_457_000).unwrap();
     let corrected = repository
         .compare_and_set_worklog_times(
             original.id(),

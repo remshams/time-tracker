@@ -65,15 +65,12 @@ fn a_reviewed_rename_is_stored_with_a_canonical_timestamp() {
             project_id(1),
             &name("Globex"),
             name("GLOBEX"),
-            DateTime::from_timestamp(300, 1_234).unwrap(),
+            Timestamp::new(300, 1_234).unwrap(),
         )
         .unwrap();
 
     assert_eq!(renamed.name(), &name("GLOBEX"));
-    assert_eq!(
-        renamed.updated_at(),
-        DateTime::from_timestamp(300, 1_000).unwrap()
-    );
+    assert_eq!(renamed.updated_at(), Timestamp::new(300, 1_000).unwrap());
     assert_eq!(
         repository.projects().unwrap(),
         vec![renamed.clone(), project(2, "Initech")]
