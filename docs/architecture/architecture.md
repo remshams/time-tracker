@@ -720,7 +720,8 @@ the feature dependency check and clang-tidy), `apps/omarchy/bin/test --coverage`
 `apps/omarchy/e2e` don't import each other) and the release build.
 A machine leaves the checks it can't run to CI. Mutation checks with cargo-mutants
 and `scripts/swift-mutations.py` cover the files a task changed
-([ADR 0014](adr/0014-scope-mutation-checks-to-task-changes.md)).
+([ADR 0014](adr/0014-scope-mutation-checks-to-task-changes.md),
+[ADR 0064](adr/0064-mutate-only-the-production-files-a-swift-branch-changed.md)).
 
 CI starts when a pull request is ready for review. It runs formatting, lint, the
 crate graph check and Python tests, Rust tests with coverage and CRAP, the Swift

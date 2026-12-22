@@ -2,7 +2,7 @@
 
 ## Status
 
-Partially superseded by ADR 0015, and by [ADR 0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) for the local Swift mutation scope and for a scheduled full run that tests Muter updates, and by [ADR 0062](0062-run-every-mutation-test-at-night.md) for the manual full runs; all other decisions remain accepted.
+Partially superseded by ADR 0015, and by [ADR 0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) for the local Swift mutation scope and for a scheduled full run that tests Muter updates, and by [ADR 0062](0062-run-every-mutation-test-at-night.md) for the manual full runs, and by [ADR 0064](0064-mutate-only-the-production-files-a-swift-branch-changed.md) for the Swift files that a changed test exercises and the `review-required` status; all other decisions remain accepted.
 
 ## Date
 
