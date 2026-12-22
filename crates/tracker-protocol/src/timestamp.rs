@@ -11,15 +11,27 @@
 //! use: `T`, `t` or a space between date and time, `Z`, `z` or a numeric
 //! offset, and a fraction of any length, of which the first nine digits
 //! count. A leap second, `:60`, is the first instant of the next minute, as
-//! chrono stored it. chrono also skipped whitespace before each number and
-//! after the offset, and accepted one-digit time fields, a `UTC` suffix and
-//! a doubled colon in the offset, such as `+01::00`. No client writes those,
-//! so this reader refuses them.
+//! chrono stored it.
 //!
-//! For text it refuses, the reason can differ from chrono's, so the error in
-//! a serde message, such as a server's 400 body or a client's decode error,
-//! may name another kind. Text this reader accepts reads as the same
-//! instant as chrono read it.
+//! chrono's relaxed reading also accepted these, and no client writes them,
+//! so this reader refuses them:
+//!
+//! - whitespace before each number of the date or time, after the year,
+//!   month, hour and minute numbers, and before or after the offset
+//! - one-digit hour, minute or second fields
+//! - a `UTC` suffix in any letter case, such as `utc`
+//! - spaces or repeated separators in the offset, such as `+01 00`,
+//!   `+01 :00`, `+01::00` and `+01: :00`
+//! - U+2212 MINUS SIGN as the offset sign
+//!
+//! chrono's strict reading, which the CLI used, also accepted U+2212 as the
+//! offset sign. [`parse_strict`] refuses it.
+//!
+//! For text this reader refuses, the reason can differ from chrono's. The server
+//! answers every unreadable request with a fixed message, so only a
+//! client's decode error, `invalid server response: ...`, can name another
+//! kind. Text this reader accepts reads as the same instant as chrono read
+//! it.
 
 use std::fmt;
 
@@ -105,7 +117,8 @@ pub fn parse(text: &str) -> Result<Timestamp, TimestampError> {
 }
 
 /// Reads strict RFC 3339: a four-digit year, two-digit fields and an offset
-/// with a colon, as chrono's `parse_from_rfc3339` did for the CLI.
+/// with a colon, as chrono's `parse_from_rfc3339` did for the CLI, except
+/// that U+2212 is no offset sign.
 pub fn parse_strict(text: &str) -> Result<Timestamp, TimestampError> {
     Reader::new(text, Strictness::Strict).timestamp()
 }
@@ -495,6 +508,36 @@ mod tests {
             assert_eq!(parse(text), Err(TimestampError::Invalid), "{text:?}");
             assert_eq!(parse_strict(text), Err(TimestampError::Invalid), "{text:?}");
         }
+    }
+
+    /// Each spelling the module doc lists as accepted by chrono and refused
+    /// here.
+    #[test]
+    fn chronos_other_spellings_are_refused() {
+        for text in [
+            "2026-01-02T 03:04:05Z",
+            "2026-01-02T03 :04:05Z",
+            "2026-01-02T03:04 :05Z",
+            "2026-01-02T03:04: 05Z",
+            "2026-01-02T03:04:05 +01:00",
+            "2026-01-02T03:04:05+01:00 ",
+            "2026-01-02T3:04:05Z",
+            "2026-01-02T03:4:05Z",
+            "2026-01-02T03:04:5Z",
+            "2026-01-02T03:04:05UTC",
+            "2026-01-02T03:04:05utc",
+            "2026-01-02T03:04:05+01 00",
+            "2026-01-02T03:04:05+01 :00",
+            "2026-01-02T03:04:05+01::00",
+            "2026-01-02T03:04:05+01: :00",
+            "2026-01-02T03:04:05\u{2212}01:00",
+        ] {
+            assert!(parse(text).is_err(), "{text:?}");
+        }
+        assert_eq!(
+            parse_strict("2026-01-02T03:04:05\u{2212}01:00"),
+            Err(TimestampError::Invalid)
+        );
     }
 
     #[test]
