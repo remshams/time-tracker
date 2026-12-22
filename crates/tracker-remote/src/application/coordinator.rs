@@ -179,7 +179,7 @@ impl RemoteApplication {
             .await
     }
 
-    /// Returns the confirmed task catalog, or `None` before the first catalog read.
+    /// Returns the confirmed task catalog, or `None` before the first task-list read.
     pub fn task_observation(&self) -> Option<&[TaskListItem]> {
         self.tasks.task_observation()
     }
