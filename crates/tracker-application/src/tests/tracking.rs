@@ -492,8 +492,8 @@ fn guarded_start_from_idle_uses_the_requested_id_and_canonical_timestamp() {
     let repository = MemoryRepository::with_tasks(vec![alpha.clone(), task(2, "beta")]);
     let mut application = TrackerApplication::load(repository.clone()).unwrap();
     let requested_id = WorklogId::generate();
-    let occurred_at = DateTime::from_timestamp(100, 123_456_789).unwrap();
-    let canonical = DateTime::from_timestamp(100, 123_456_000).unwrap();
+    let occurred_at = Timestamp::new(100, 123_456_789).unwrap();
+    let canonical = Timestamp::new(100, 123_456_000).unwrap();
 
     let outcome = application
         .set_active_task_with_id_and_expected_active(alpha.id(), requested_id, None, occurred_at)
@@ -624,7 +624,7 @@ fn stop_and_switch_reject_zero_duration_after_microsecond_canonicalization_witho
     let beta = task(2, "beta");
     let repository = MemoryRepository::with_tasks(vec![alpha.clone(), beta.clone()]);
     let mut application = TrackerApplication::load(repository.clone()).unwrap();
-    let start = DateTime::from_timestamp(100, 123_456_000).unwrap();
+    let start = Timestamp::new(100, 123_456_000).unwrap();
     let active = match application.set_active_task(alpha.id(), start).unwrap() {
         SetActiveTaskOutcome::Started { worklog } => worklog,
         other => panic!("expected start, got {other:?}"),
@@ -634,7 +634,7 @@ fn stop_and_switch_reject_zero_duration_after_microsecond_canonicalization_witho
         message: "unexpected write".to_owned(),
     };
     repository.fail_next_write(pending_write.clone(), None);
-    for stop in [start, DateTime::from_timestamp(100, 123_456_999).unwrap()] {
+    for stop in [start, Timestamp::new(100, 123_456_999).unwrap()] {
         let expected = Err(ApplicationError::Domain(TrackingError::StopAtStart {
             worklog_id: active.id(),
             start,
@@ -655,7 +655,7 @@ fn stop_and_switch_reject_zero_duration_after_microsecond_canonicalization_witho
         );
     }
     repository.0.borrow_mut().fail_next_write = None;
-    let boundary = DateTime::from_timestamp(100, 123_457_000).unwrap();
+    let boundary = Timestamp::new(100, 123_457_000).unwrap();
     assert!(
         matches!(application.set_active_task(beta.id(), boundary), Ok(SetActiveTaskOutcome::Switched { stopped, started }) if stopped.end() == Some(boundary) && started.start() == boundary)
     );

@@ -1,5 +1,5 @@
 use super::*;
-use chrono::TimeDelta;
+use jiff::SignedDuration;
 
 /// Collapsed ranges must fail as invalid input even when the backend cannot be read.
 #[test]
@@ -7,8 +7,8 @@ fn report_ranges_collapsing_to_one_microsecond_fail_before_reading() {
     let repository = MemoryRepository::default();
     let mut application = TrackerApplication::load(repository.clone()).unwrap();
     repository.0.borrow_mut().fail_reads = true;
-    let start = DateTime::from_timestamp(100, 100).unwrap();
-    let end = DateTime::from_timestamp(100, 900).unwrap();
+    let start = Timestamp::new(100, 100).unwrap();
+    let end = Timestamp::new(100, 900).unwrap();
 
     assert_eq!(
         application.report_totals(start, end, at(200)),
@@ -29,9 +29,9 @@ fn report_clipping_uses_canonical_start_end_and_now() {
         .insert_worklog(&worklog(1, active_task.id(), 100))
         .unwrap();
     let mut application = TrackerApplication::load(repository).unwrap();
-    let start = DateTime::from_timestamp(100, 900).unwrap();
-    let end = DateTime::from_timestamp(100, 2_100).unwrap();
-    let now = DateTime::from_timestamp(100, 1_900).unwrap();
+    let start = Timestamp::new(100, 900).unwrap();
+    let end = Timestamp::new(100, 2_100).unwrap();
+    let now = Timestamp::new(100, 1_900).unwrap();
 
     for totals in [
         application.report_totals(start, end, now).unwrap(),
@@ -39,8 +39,8 @@ fn report_clipping_uses_canonical_start_end_and_now() {
             .task_list_report_totals(start, end, now)
             .unwrap(),
     ] {
-        assert_eq!(totals.total, TimeDelta::microseconds(1));
-        assert_eq!(totals.rows[0].duration, TimeDelta::microseconds(1));
+        assert_eq!(totals.total, SignedDuration::from_micros(1));
+        assert_eq!(totals.rows[0].duration, SignedDuration::from_micros(1));
     }
 
     for totals in [
@@ -49,8 +49,8 @@ fn report_clipping_uses_canonical_start_end_and_now() {
             .task_list_report_totals(start, end, at(101))
             .unwrap(),
     ] {
-        assert_eq!(totals.total, TimeDelta::microseconds(2));
-        assert_eq!(totals.rows[0].duration, TimeDelta::microseconds(2));
+        assert_eq!(totals.total, SignedDuration::from_micros(2));
+        assert_eq!(totals.rows[0].duration, SignedDuration::from_micros(2));
     }
 }
 
@@ -74,12 +74,12 @@ fn report_clips_completed_and_active_work_and_orders_ties_by_id() {
         .report_totals(at(100), at(300), at(210))
         .unwrap();
 
-    assert_eq!(totals.total, TimeDelta::seconds(40));
+    assert_eq!(totals.total, SignedDuration::from_secs(40));
     assert_eq!(totals.rows.len(), 2);
     assert_eq!(totals.rows[0].task.id(), alpha.id());
-    assert_eq!(totals.rows[0].duration, TimeDelta::seconds(20));
+    assert_eq!(totals.rows[0].duration, SignedDuration::from_secs(20));
     assert_eq!(totals.rows[1].task.id(), beta.id());
-    assert_eq!(totals.rows[1].duration, TimeDelta::seconds(20));
+    assert_eq!(totals.rows[1].duration, SignedDuration::from_secs(20));
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn report_rejects_invalid_range_and_returns_empty_without_worklogs() {
         application.report_totals(at(100), at(200), at(50)).unwrap(),
         ReportTotals {
             rows: Vec::new(),
-            total: TimeDelta::zero(),
+            total: SignedDuration::ZERO,
         }
     );
 }
@@ -116,16 +116,16 @@ fn report_keeps_completed_future_work_but_caps_open_work_at_now() {
         .report_totals(at(300), at(330), at(310))
         .unwrap();
 
-    assert_eq!(totals.total, TimeDelta::seconds(25));
+    assert_eq!(totals.total, SignedDuration::from_secs(25));
     assert_eq!(totals.rows[0].task.id(), completed_task.id());
-    assert_eq!(totals.rows[0].duration, TimeDelta::seconds(20));
+    assert_eq!(totals.rows[0].duration, SignedDuration::from_secs(20));
     assert_eq!(totals.rows[1].task.id(), active_task.id());
-    assert_eq!(totals.rows[1].duration, TimeDelta::seconds(5));
+    assert_eq!(totals.rows[1].duration, SignedDuration::from_secs(5));
 
     let future = application
         .report_totals(at(300), at(330), at(290))
         .unwrap();
-    assert_eq!(future.total, TimeDelta::seconds(20));
+    assert_eq!(future.total, SignedDuration::from_secs(20));
     assert_eq!(future.rows.len(), 1);
     assert_eq!(future.rows[0].task.id(), completed_task.id());
 }
@@ -163,32 +163,27 @@ fn report_rejects_a_combined_duration_that_exceeds_signed_microseconds() {
     let alpha = task(1, "alpha");
     let beta = task(2, "beta");
     let repository = MemoryRepository::with_tasks(vec![alpha.clone(), beta.clone()]);
-    let end = DateTime::from_timestamp_micros(5_000_000_000_000_000_000).unwrap();
+    // Each task's eight worklogs fit microseconds; the two together don't.
+    let (start, end) = (Timestamp::MIN, Timestamp::MAX);
     {
         let mut data = repository.0.borrow_mut();
-        data.worklogs.push(
-            Worklog::new(
-                WorklogId::from_uuid(uuid::Uuid::from_u128(1)),
-                alpha.id(),
-                at(0),
-                Some(end),
-            )
-            .unwrap(),
-        );
-        data.worklogs.push(
-            Worklog::new(
-                WorklogId::from_uuid(uuid::Uuid::from_u128(2)),
-                beta.id(),
-                at(0),
-                Some(end),
-            )
-            .unwrap(),
-        );
+        for tag in 0..16 {
+            let task = if tag % 2 == 0 { &alpha } else { &beta };
+            data.worklogs.push(
+                Worklog::new(
+                    WorklogId::from_uuid(uuid::Uuid::from_u128(tag + 1)),
+                    task.id(),
+                    start,
+                    Some(end),
+                )
+                .unwrap(),
+            );
+        }
     }
     let mut application = TrackerApplication::load(repository).unwrap();
 
     assert_eq!(
-        application.report_totals(at(0), end, end),
+        application.report_totals(start, end, end),
         Err(ApplicationError::ReportDurationOverflow)
     );
 }
@@ -210,7 +205,7 @@ fn selected_task_list_totals_adopt_unreported_tasks_and_tracking_from_one_read()
         .task_list_report_totals(at(200), at(300), at(210))
         .unwrap();
 
-    assert_eq!(totals.total, TimeDelta::seconds(10));
+    assert_eq!(totals.total, SignedDuration::from_secs(10));
     assert_eq!(totals.rows.len(), 1);
     assert_eq!(totals.rows[0].task.id(), initial.id());
     assert_eq!(application.task(added.id()), Some(&added));

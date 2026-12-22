@@ -72,7 +72,7 @@ fn tui_service_contract_preserves_task_tracking_and_history_workflows() {
     let totals = service.report_totals(at(100), at(130), at(130)).unwrap();
     assert_eq!(totals.rows.len(), 1);
     assert_eq!(totals.rows[0].task.id(), destination.id());
-    assert_eq!(totals.rows[0].duration, TimeDelta::seconds(8));
+    assert_eq!(totals.rows[0].duration, SignedDuration::from_secs(8));
     let deleted = service
         .delete_completed_worklog(moved.id(), destination.id(), moved.times())
         .unwrap();

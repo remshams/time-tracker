@@ -1,6 +1,6 @@
 //! Application read models and successful tracking outcomes.
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use tracker_domain::{ActiveWorklog, Task, TaskId, Worklog, WorklogId};
 
 /// How the task list is ordered.
@@ -58,7 +58,7 @@ impl TaskOrdering {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskListItem {
     pub task: Task,
-    pub latest_work_start: Option<DateTime<Utc>>,
+    pub latest_work_start: Option<Timestamp>,
 }
 
 /// An eligible destination for moving an existing worklog.
@@ -72,14 +72,14 @@ pub struct MoveCandidate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportRow {
     pub task: Task,
-    pub duration: TimeDelta,
+    pub duration: SignedDuration,
 }
 
 /// Positive task totals and their combined duration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportTotals {
     pub rows: Vec<ReportRow>,
-    pub total: TimeDelta,
+    pub total: SignedDuration,
 }
 
 /// A worklog and the task it belongs to, read together.
@@ -116,13 +116,13 @@ pub struct WorklogCursor {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorklogPageAdoption {
     /// The requested task's authoritative latest worklog start.
-    pub requested_task_latest_work_start: Option<DateTime<Utc>>,
+    pub requested_task_latest_work_start: Option<Timestamp>,
     /// The global active worklog, if one exists.
     pub active_worklog: Option<Worklog>,
     /// The active task's authoritative latest worklog start. It is present
     /// when `active_worklog` is present, including when it is the requested
     /// task.
-    pub active_task_latest_work_start: Option<DateTime<Utc>>,
+    pub active_task_latest_work_start: Option<Timestamp>,
 }
 
 /// One bounded page of a task's worklog history.

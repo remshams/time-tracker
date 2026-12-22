@@ -8,8 +8,9 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Days, NaiveDate, TimeDelta, Utc};
-use chrono_tz::Tz;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Span, Timestamp};
 use tracker_domain::{Task, WorklogId, WorklogTimes};
 
 use crate::TaskWorklog;
@@ -19,7 +20,7 @@ use crate::worklog_days::{
 };
 
 /// How many local days the overview shows, today included.
-const OVERVIEW_DAYS: u64 = 7;
+const OVERVIEW_DAYS: i64 = 7;
 
 /// Untracked time shorter than this doesn't show as a gap.
 const SHORTEST_GAP_SECONDS: i64 = 60;
@@ -33,7 +34,7 @@ const WORKING_HOURS: HourAxis = HourAxis {
 /// One local day of the overview.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OverviewDay {
-    pub date: NaiveDate,
+    pub date: Date,
     /// The sum of the segments' seconds. Worklogs of different tasks that
     /// overlap each count, so this equals the sum of the task totals.
     pub total_seconds: i64,
@@ -48,9 +49,9 @@ pub struct OverviewDay {
     /// whole hours, and at least 08:00 to 18:00.
     pub axis: HourAxis,
     /// The earliest segment start, or `None` without segments.
-    pub first_start: Option<DateTime<Utc>>,
+    pub first_start: Option<Timestamp>,
     /// The latest segment end, which is now while tracking runs on this day.
-    pub last_end: Option<DateTime<Utc>>,
+    pub last_end: Option<Timestamp>,
     /// Whole seconds in which at least one worklog ran: the total without
     /// the time that overlapping worklogs count twice. The covered time is
     /// rounded down once, not per worklog.
@@ -75,8 +76,8 @@ pub struct OverviewSegment {
 /// Untracked time between two worklogs.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UntrackedGap {
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
+    pub start: Timestamp,
+    pub end: Timestamp,
     /// Wall-clock hours on the day, like a segment's.
     pub start_hour: f64,
     pub end_hour: f64,
@@ -94,13 +95,11 @@ pub struct TaskTotal {
 /// start of tomorrow. A date that the time zone skipped moves the start to
 /// the next date.
 pub fn day_overview_range(
-    timezone: Tz,
-    now: DateTime<Utc>,
-) -> Result<(DateTime<Utc>, DateTime<Utc>), LocalDateOutOfRange> {
-    let today = local_date(now, timezone)?;
-    let before_oldest = today
-        .checked_sub_days(Days::new(OVERVIEW_DAYS))
-        .ok_or(LocalDateOutOfRange)?;
+    timezone: &TimeZone,
+    now: Timestamp,
+) -> Result<(Timestamp, Timestamp), LocalDateOutOfRange> {
+    let today = local_date(now, timezone);
+    let before_oldest = days_before(today, OVERVIEW_DAYS)?;
     let from = next_day_start(timezone, before_oldest).ok_or(LocalDateOutOfRange)?;
     let to = next_day_start(timezone, today).ok_or(LocalDateOutOfRange)?;
     Ok((from, to))
@@ -114,21 +113,19 @@ pub fn day_overview_range(
 /// the overview get no segments, however long ago a worklog started.
 pub fn day_overview(
     worklogs: &[TaskWorklog],
-    timezone: Tz,
-    now: DateTime<Utc>,
+    timezone: &TimeZone,
+    now: Timestamp,
 ) -> Result<Vec<OverviewDay>, LocalDateOutOfRange> {
-    let today = local_date(now, timezone)?;
-    let oldest = today
-        .checked_sub_days(Days::new(OVERVIEW_DAYS - 1))
-        .ok_or(LocalDateOutOfRange)?;
+    let today = local_date(now, timezone);
+    let oldest = days_before(today, OVERVIEW_DAYS - 1)?;
     let times: Vec<(WorklogId, WorklogTimes)> = worklogs
         .iter()
         .map(|row| (row.worklog.id(), row.worklog.times()))
         .collect();
     let rows: HashMap<WorklogId, &TaskWorklog> =
         worklogs.iter().map(|row| (row.worklog.id(), row)).collect();
-    let mut segments_by_date: HashMap<NaiveDate, Vec<WorklogSegment>> = HashMap::new();
-    for segment in segments_on_dates(&times, timezone, now, oldest..=today)? {
+    let mut segments_by_date: HashMap<Date, Vec<WorklogSegment>> = HashMap::new();
+    for segment in segments_on_dates(&times, timezone, now, oldest..=today) {
         segments_by_date
             .entry(segment.date)
             .or_default()
@@ -137,20 +134,24 @@ pub fn day_overview(
     (0..OVERVIEW_DAYS)
         .rev()
         .map(|days_ago| {
-            let date = today
-                .checked_sub_days(Days::new(days_ago))
-                .ok_or(LocalDateOutOfRange)?;
+            let date = days_before(today, days_ago)?;
             let segments = segments_by_date.remove(&date).unwrap_or_default();
             Ok(overview_day(date, segments, &rows, timezone))
         })
         .collect()
 }
 
+/// The date `days` days before `date`.
+fn days_before(date: Date, days: i64) -> Result<Date, LocalDateOutOfRange> {
+    date.checked_sub(Span::new().days(days))
+        .map_err(|_| LocalDateOutOfRange)
+}
+
 fn overview_day(
-    date: NaiveDate,
+    date: Date,
     mut segments: Vec<WorklogSegment>,
     rows: &HashMap<WorklogId, &TaskWorklog>,
-    timezone: Tz,
+    timezone: &TimeZone,
 ) -> OverviewDay {
     // A stable sort, so segments that start together keep the read order.
     segments.sort_by_key(|segment| segment.start);
@@ -193,15 +194,15 @@ impl Coverage {
     /// one of them covers. The covered time is measured at full precision and
     /// rounded down to whole seconds once; the untracked seconds are the rest
     /// of the whole seconds from the first start to the last end.
-    fn of(segments: &[OverviewSegment], date: NaiveDate, timezone: Tz) -> Self {
+    fn of(segments: &[OverviewSegment], date: Date, timezone: &TimeZone) -> Self {
         let mut gaps = Vec::new();
-        let mut covered = TimeDelta::zero();
-        let mut stretch: Option<(DateTime<Utc>, DateTime<Utc>)> = None;
+        let mut covered = SignedDuration::ZERO;
+        let mut stretch: Option<(Timestamp, Timestamp)> = None;
         for OverviewSegment { segment, .. } in segments {
             stretch = Some(match stretch {
                 Some((from, until)) if segment.start <= until => (from, until.max(segment.end)),
                 Some((from, until)) => {
-                    covered += until - from;
+                    covered += until.duration_since(from);
                     gaps.extend(untracked_gap(until, segment.start, date, timezone));
                     (segment.start, segment.end)
                 }
@@ -215,25 +216,25 @@ impl Coverage {
                 untracked_seconds: 0,
             };
         };
-        covered += until - from;
-        let tracked_seconds = covered.num_seconds();
+        covered += until.duration_since(from);
+        let tracked_seconds = covered.as_secs();
         let first_start = segments[0].segment.start;
         Self {
             gaps,
             tracked_seconds,
-            untracked_seconds: (until - first_start).num_seconds() - tracked_seconds,
+            untracked_seconds: until.duration_since(first_start).as_secs() - tracked_seconds,
         }
     }
 }
 
 /// The gap between two covered stretches, when it lasts at least a minute.
 fn untracked_gap(
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-    date: NaiveDate,
-    timezone: Tz,
+    start: Timestamp,
+    end: Timestamp,
+    date: Date,
+    timezone: &TimeZone,
 ) -> Option<UntrackedGap> {
-    let seconds = (end - start).num_seconds();
+    let seconds = end.duration_since(start).as_secs();
     (seconds >= SHORTEST_GAP_SECONDS).then(|| {
         let start_hour = wall_clock_hours(start, date, timezone);
         UntrackedGap {

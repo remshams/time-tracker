@@ -1,6 +1,6 @@
 //! Task queries and commands.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_domain::{InactivityPeriod, ProjectId, Task, TaskId, TaskName, TrackingError};
 
 use super::{TrackerApplication, canonical_timestamp};
@@ -24,7 +24,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     pub fn create_task(
         &mut self,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         self.create_task_in_project(name, None, occurred_at)
     }
@@ -35,7 +35,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         &mut self,
         name: TaskName,
         project_id: Option<ProjectId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         let occurred_at = canonical_timestamp(occurred_at);
         self.store_new_task(Task::create_in_project(
@@ -57,7 +57,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         id: TaskId,
         expected_project_id: Option<ProjectId>,
         project_id: Option<ProjectId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         match self.repository.compare_and_move_task_to_project(
             id,
@@ -77,7 +77,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         &mut self,
         id: TaskId,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         let occurred_at = canonical_timestamp(occurred_at);
         // The port changes only the name and its metadata timestamp, so a
@@ -92,7 +92,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     pub fn archive_task(
         &mut self,
         id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         let occurred_at = canonical_timestamp(occurred_at);
         self.refresh_task_list()?;
@@ -116,7 +116,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         id: TaskId,
         expected_name: &TaskName,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         match self.repository.compare_and_rename_task(
             id,
@@ -138,7 +138,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         &mut self,
         id: TaskId,
         expected_name: &TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         self.refresh_task_list()?;
         match self.repository.compare_and_archive_task(
@@ -158,7 +158,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     pub fn unarchive_task(
         &mut self,
         id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         let occurred_at = canonical_timestamp(occurred_at);
         // Another client may have restored this task and started tracking it
@@ -178,7 +178,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
 
     pub fn preview_inactive_tasks(
         &mut self,
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
     ) -> Result<Vec<Task>, ApplicationError> {
         self.preview_inactive_tasks_with_period(as_of, InactivityPeriod::default())
     }
@@ -186,14 +186,14 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     pub fn archive_inactive_tasks(
         &mut self,
         expected_ids: &[TaskId],
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
     ) -> Result<Vec<Task>, ApplicationError> {
         self.archive_inactive_tasks_with_period(expected_ids, as_of, InactivityPeriod::default())
     }
 
     pub fn preview_inactive_tasks_with_period(
         &mut self,
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<Vec<Task>, ApplicationError> {
         let preview = self
@@ -209,7 +209,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     pub fn archive_inactive_tasks_with_period(
         &mut self,
         expected_ids: &[TaskId],
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<Vec<Task>, ApplicationError> {
         match self.repository.archive_inactive_tasks_with_period(
@@ -240,7 +240,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         &mut self,
         id: TaskId,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         let occurred_at = canonical_timestamp(occurred_at);
         self.store_new_task(Task::create(id, name, occurred_at))

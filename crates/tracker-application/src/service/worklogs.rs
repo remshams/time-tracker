@@ -1,6 +1,6 @@
 //! Worklog history queries and commands.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_domain::{TaskId, Worklog, WorklogId, WorklogSplitMove, WorklogTimes};
 
 use super::{TrackerApplication, canonical_timestamp, canonical_worklog_times};
@@ -95,8 +95,8 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     /// The read leaves the cached task catalog and tracking as they are.
     pub fn worklogs_in_range(
         &self,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
+        from: Timestamp,
+        to: Timestamp,
     ) -> Result<Vec<TaskWorklog>, ApplicationError> {
         Ok(self
             .repository
@@ -159,10 +159,10 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     pub fn split_worklog(
         &mut self,
         reviewed: &Worklog,
-        at: DateTime<Utc>,
+        at: Timestamp,
         later_id: WorklogId,
         movement: Option<WorklogSplitMove>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<(Worklog, Worklog), ApplicationError> {
         let Some(reviewed) = canonical_worklog(reviewed) else {
             let id = reviewed.id();
@@ -192,7 +192,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         id: WorklogId,
         expected: WorklogTimes,
         replacement: WorklogTimes,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Worklog, ApplicationError> {
         let expected = canonical_worklog_times(expected);
         let replacement = canonical_worklog_times(replacement);

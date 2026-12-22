@@ -23,7 +23,7 @@
 //! archived projects. A task is created in or moved into only a project that
 //! exists and is not archived, and a move checks the reviewed project.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_domain::{
     DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Project, ProjectId, ProjectName, Task,
     TaskId, TaskName, Worklog, WorklogId, WorklogTimes,
@@ -133,9 +133,9 @@ pub struct TaskListReportRead {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorklogCorrection {
     pub worklog: Worklog,
-    pub task_latest_work_start: Option<DateTime<Utc>>,
+    pub task_latest_work_start: Option<Timestamp>,
     pub active_worklog: Option<Worklog>,
-    pub active_task_latest_work_start: Option<DateTime<Utc>>,
+    pub active_task_latest_work_start: Option<Timestamp>,
 }
 
 /// The committed result of deleting a completed worklog.
@@ -145,7 +145,7 @@ pub struct WorklogCorrection {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorklogDeletion {
     pub worklog: Worklog,
-    pub task_latest_work_start: Option<DateTime<Utc>>,
+    pub task_latest_work_start: Option<Timestamp>,
 }
 
 /// The committed result of moving a worklog to another task.
@@ -156,10 +156,10 @@ pub struct WorklogDeletion {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorklogMove {
     pub worklog: Worklog,
-    pub source_task_latest_work_start: Option<DateTime<Utc>>,
-    pub destination_task_latest_work_start: Option<DateTime<Utc>>,
+    pub source_task_latest_work_start: Option<Timestamp>,
+    pub destination_task_latest_work_start: Option<Timestamp>,
     pub active_worklog: Option<Worklog>,
-    pub active_task_latest_work_start: Option<DateTime<Utc>>,
+    pub active_task_latest_work_start: Option<Timestamp>,
 }
 
 /// The aggregates and active row a committed split leaves behind.
@@ -168,10 +168,10 @@ pub struct WorklogMove {
 /// without a post-commit read. The halves are the ones the caller passed in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorklogSplit {
-    pub earlier_task_latest_work_start: Option<DateTime<Utc>>,
-    pub later_task_latest_work_start: Option<DateTime<Utc>>,
+    pub earlier_task_latest_work_start: Option<Timestamp>,
+    pub later_task_latest_work_start: Option<Timestamp>,
     pub active_worklog: Option<Worklog>,
-    pub active_task_latest_work_start: Option<DateTime<Utc>>,
+    pub active_task_latest_work_start: Option<Timestamp>,
 }
 
 /// Persistence contract for the application and its repository test adapters.
@@ -195,7 +195,7 @@ pub trait TrackerRepository {
         id: TaskId,
         expected_project_id: Option<ProjectId>,
         project_id: Option<ProjectId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError>;
 
     /// Reads task-list aggregates and global active tracking in one coherent
@@ -208,17 +208,16 @@ pub trait TrackerRepository {
         &self,
         id: TaskId,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError>;
-    fn archive_task(&self, id: TaskId, occurred_at: DateTime<Utc>)
-    -> Result<Task, RepositoryError>;
+    fn archive_task(&self, id: TaskId, occurred_at: Timestamp) -> Result<Task, RepositoryError>;
     /// Renames only while the stored name matches the reviewed name.
     fn compare_and_rename_task(
         &self,
         id: TaskId,
         expected_name: &TaskName,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError>;
 
     /// Checks the reviewed name and archives under the same write lock.
@@ -226,20 +225,16 @@ pub trait TrackerRepository {
         &self,
         id: TaskId,
         expected_name: &TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError>;
 
     /// Restores a task while preserving its name and worklogs, returning the persisted task.
-    fn unarchive_task(
-        &self,
-        id: TaskId,
-        occurred_at: DateTime<Utc>,
-    ) -> Result<Task, RepositoryError>;
+    fn unarchive_task(&self, id: TaskId, occurred_at: Timestamp) -> Result<Task, RepositoryError>;
 
     /// Reads eligible tasks and active tracking from one backend transaction.
     fn preview_inactive_tasks_with_period(
         &self,
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<InactiveTaskPreviewRead, RepositoryError>;
 
@@ -248,7 +243,7 @@ pub trait TrackerRepository {
     fn archive_inactive_tasks_with_period(
         &self,
         expected_ids: &[TaskId],
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<InactiveTaskArchive, RepositoryError>;
 
@@ -315,8 +310,8 @@ pub trait TrackerRepository {
     /// by start, then worklog ID. An empty or reversed range reads nothing.
     fn worklogs_in_range(
         &self,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
+        from: Timestamp,
+        to: Timestamp,
     ) -> Result<Vec<TaskWorklog>, RepositoryError>;
 
     /// Reads only the global active worklog.
@@ -328,16 +323,16 @@ pub trait TrackerRepository {
     fn stop_worklog(
         &self,
         id: WorklogId,
-        expected_start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        expected_start: Timestamp,
+        end: Timestamp,
     ) -> Result<Worklog, RepositoryError>;
     /// Stops the active worklog only when its stored start still matches
     /// `expected_start`, then creates `next` in the same transaction.
     fn switch_worklog(
         &self,
         id: WorklogId,
-        expected_start: DateTime<Utc>,
-        stop_at: DateTime<Utc>,
+        expected_start: Timestamp,
+        stop_at: Timestamp,
         next: &Worklog,
     ) -> Result<(), RepositoryError>;
 
@@ -345,18 +340,18 @@ pub trait TrackerRepository {
     /// transaction for the task-list totals workflow.
     fn task_list_report_read(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<TaskListReportRead, RepositoryError>;
 
     /// Returns positive task totals and tracker state from one read snapshot.
     /// Open worklogs end at `now` for the report calculation.
     fn report_read(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ReportRead, RepositoryError>;
 
     /// Reads every note stored for the day, ordered by task identifier.
@@ -372,7 +367,7 @@ pub trait TrackerRepository {
         date: NoteDate,
         expected: Option<&DailyNoteText>,
         text: Option<&DailyNoteText>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Option<DailyNote>, RepositoryError>;
 
     /// Reads every project, archived ones included, ordered by identifier.
@@ -388,6 +383,6 @@ pub trait TrackerRepository {
         id: ProjectId,
         expected_name: &ProjectName,
         name: ProjectName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Project, RepositoryError>;
 }

@@ -1,6 +1,6 @@
 //! Daily note queries and commands.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_domain::{DailyNote, DailyNoteText, NoteDate, TaskId};
 
 use super::{TrackerApplication, canonical_timestamp};
@@ -26,7 +26,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         date: NoteDate,
         expected: Option<&DailyNoteText>,
         text: Option<&DailyNoteText>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Option<DailyNote>, ApplicationError> {
         Ok(self.repository.compare_and_set_daily_note(
             task_id,

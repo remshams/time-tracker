@@ -9,7 +9,7 @@ mod worklogs;
 
 pub use worklogs::{move_candidates_for_tasks, search_active_tasks_in};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_domain::{
     Task, TaskId, TaskName, Tracker, TrackingError, TrackingState, Worklog, WorklogId, WorklogTimes,
 };
@@ -38,15 +38,15 @@ pub trait TrackerApplicationService {
     /// backend read. Full task-list refreshes are explicit client operations.
     fn report_totals(
         &mut self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ReportTotals, ApplicationError>;
 
     fn create_task(
         &mut self,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError>;
     /// Renames only if the persisted name still matches the reviewed name.
     fn rename_task_with_expected_name(
@@ -54,19 +54,19 @@ pub trait TrackerApplicationService {
         id: TaskId,
         expected_name: &TaskName,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError>;
     /// Archives only if the persisted name still matches the reviewed name.
     fn archive_task_with_expected_name(
         &mut self,
         id: TaskId,
         expected_name: &TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError>;
     fn unarchive_task(
         &mut self,
         id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError>;
 
     /// Lists unarchived tasks that were inactive during the default
@@ -74,16 +74,13 @@ pub trait TrackerApplicationService {
     /// was created and its metadata last changed before that window starts,
     /// and it has no running worklog and no work ending after the window
     /// starts.
-    fn preview_inactive_tasks(
-        &mut self,
-        as_of: DateTime<Utc>,
-    ) -> Result<Vec<Task>, ApplicationError>;
+    fn preview_inactive_tasks(&mut self, as_of: Timestamp) -> Result<Vec<Task>, ApplicationError>;
 
     /// Archives the previewed set only if it is still the complete eligible set.
     fn archive_inactive_tasks(
         &mut self,
         expected_ids: &[TaskId],
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
     ) -> Result<Vec<Task>, ApplicationError>;
 
     fn current_tracking(&self) -> &TrackingState;
@@ -93,12 +90,12 @@ pub trait TrackerApplicationService {
         &mut self,
         task_id: TaskId,
         expected_active: Option<WorklogId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError>;
     fn clear_active_task(
         &mut self,
         expected_active: WorklogId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<ClearActiveTaskOutcome, ApplicationError>;
 
     /// One bounded page of the task's worklog history, continuing strictly
@@ -143,7 +140,7 @@ pub trait TrackerApplicationService {
         id: WorklogId,
         expected: WorklogTimes,
         replacement: WorklogTimes,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Worklog, ApplicationError>;
 
     /// Permanently deletes a completed worklog if its task and timestamps
@@ -164,7 +161,7 @@ impl<R: TrackerRepository> TrackerApplicationService for TrackerApplication<R> {
         id: TaskId,
         expected_name: &TaskName,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         TrackerApplication::rename_task_with_expected_name(
             self,
@@ -179,7 +176,7 @@ impl<R: TrackerRepository> TrackerApplicationService for TrackerApplication<R> {
         &mut self,
         id: TaskId,
         expected_name: &TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         TrackerApplication::archive_task_with_expected_name(self, id, expected_name, occurred_at)
     }
@@ -188,7 +185,7 @@ impl<R: TrackerRepository> TrackerApplicationService for TrackerApplication<R> {
         &mut self,
         task_id: TaskId,
         expected_active: Option<WorklogId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError> {
         TrackerApplication::set_active_task_with_expected_active(
             self,
@@ -208,9 +205,9 @@ impl<R: TrackerRepository> TrackerApplicationService for TrackerApplication<R> {
 
     fn report_totals(
         &mut self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ReportTotals, ApplicationError> {
         TrackerApplication::report_totals(self, start, end, now)
     }
@@ -218,7 +215,7 @@ impl<R: TrackerRepository> TrackerApplicationService for TrackerApplication<R> {
     fn create_task(
         &mut self,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         TrackerApplication::create_task(self, name, occurred_at)
     }
@@ -226,22 +223,19 @@ impl<R: TrackerRepository> TrackerApplicationService for TrackerApplication<R> {
     fn unarchive_task(
         &mut self,
         id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         TrackerApplication::unarchive_task(self, id, occurred_at)
     }
 
-    fn preview_inactive_tasks(
-        &mut self,
-        as_of: DateTime<Utc>,
-    ) -> Result<Vec<Task>, ApplicationError> {
+    fn preview_inactive_tasks(&mut self, as_of: Timestamp) -> Result<Vec<Task>, ApplicationError> {
         TrackerApplication::preview_inactive_tasks(self, as_of)
     }
 
     fn archive_inactive_tasks(
         &mut self,
         expected_ids: &[TaskId],
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
     ) -> Result<Vec<Task>, ApplicationError> {
         TrackerApplication::archive_inactive_tasks(self, expected_ids, as_of)
     }
@@ -253,7 +247,7 @@ impl<R: TrackerRepository> TrackerApplicationService for TrackerApplication<R> {
     fn clear_active_task(
         &mut self,
         expected_active: WorklogId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<ClearActiveTaskOutcome, ApplicationError> {
         TrackerApplication::clear_active_task(self, expected_active, occurred_at)
     }
@@ -294,7 +288,7 @@ impl<R: TrackerRepository> TrackerApplicationService for TrackerApplication<R> {
         id: WorklogId,
         expected: WorklogTimes,
         replacement: WorklogTimes,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Worklog, ApplicationError> {
         TrackerApplication::correct_worklog(self, id, expected, replacement, occurred_at)
     }
@@ -386,7 +380,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         }
     }
 
-    fn set_latest_work_start(&mut self, task_id: TaskId, latest_work_start: Option<DateTime<Utc>>) {
+    fn set_latest_work_start(&mut self, task_id: TaskId, latest_work_start: Option<Timestamp>) {
         if let Some(item) = self.tasks.iter_mut().find(|item| item.task.id() == task_id) {
             item.latest_work_start = latest_work_start;
         }
@@ -395,7 +389,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     fn adopt_active_worklog(
         &mut self,
         active_worklog: Option<Worklog>,
-        active_task_latest_work_start: Option<DateTime<Utc>>,
+        active_task_latest_work_start: Option<Timestamp>,
     ) -> Result<(), ApplicationError> {
         self.tracker = Self::tracker_from_active_worklog(active_worklog)?;
         if let Some(active) = self.tracker.active() {
@@ -567,7 +561,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     /// Records that a worklog started on a task at `at`, keeping the
     /// task catalog's latest-work value equal to the stored `MAX(start)`
     /// without reading the backend again.
-    fn note_work_start(&mut self, task_id: TaskId, at: DateTime<Utc>) {
+    fn note_work_start(&mut self, task_id: TaskId, at: Timestamp) {
         if let Some(item) = self.tasks.iter_mut().find(|item| item.task.id() == task_id) {
             item.latest_work_start = Some(item.latest_work_start.map_or(at, |old| old.max(at)));
         }
