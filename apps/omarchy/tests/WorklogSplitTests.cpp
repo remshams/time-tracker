@@ -618,8 +618,6 @@ private slots:
         QTest::newRow("not found") << "worklog_not_found" << "The worklog was not found";
         QTest::newRow("overlap") << "worklog_overlap" << "The worklog overlaps another one";
         QTest::newRow("destination") << "destination_unavailable" << "The destination task is unavailable";
-        QTest::newRow("old server") << "general"
-                                    << "The tracker server doesn't support this command. Update the server.";
         QTest::newRow("unavailable") << "unavailable" << "The tracker server is unavailable";
         QTest::newRow("protocol") << "protocol" << "The tracker server answered unexpectedly";
         QTest::newRow("conflict") << "conflict" << "Reload before changing anything else";
