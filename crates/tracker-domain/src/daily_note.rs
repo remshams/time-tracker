@@ -194,6 +194,16 @@ mod tests {
         }
     }
 
+    /// A date built from a calendar value shows the same text as chrono:
+    /// four year digits, with a sign before year 0.
+    #[test]
+    fn note_dates_show_four_digit_years_with_a_sign_before_year_zero() {
+        for (year, text) in [(2026, "2026-12-02"), (0, "0000-12-02"), (-1, "-0001-12-02")] {
+            let date = NoteDate::new(NaiveDate::from_ymd_opt(year, 12, 2).unwrap());
+            assert_eq!(date.to_string(), text);
+        }
+    }
+
     #[test]
     fn note_dates_order_by_day() {
         let earlier: NoteDate = "2026-11-30".parse().unwrap();
