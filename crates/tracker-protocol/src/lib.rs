@@ -654,6 +654,148 @@ mod tests {
         );
     }
 
+    /// The instant `seconds` and `nanos` after the epoch, with `nanos` counted forward
+    /// from the start of the second, also before the epoch.
+    fn instant(seconds: i64, nanos: u32) -> DateTime<Utc> {
+        DateTime::from_timestamp(seconds, nanos).unwrap()
+    }
+
+    fn worklog_json(start: &str, end: Option<&str>) -> serde_json::Value {
+        serde_json::json!({ "id": ID, "task_id": ID, "start": start, "end": end })
+    }
+
+    /// Old and new clients and servers read each other's timestamps, so the
+    /// text stays byte for byte the same: RFC 3339 in UTC with `Z`, no
+    /// fraction for whole seconds, otherwise three, six or nine digits, and
+    /// a four-digit year with a sign before year 0.
+    #[test]
+    fn timestamps_keep_their_wire_text() {
+        for (seconds, nanos, text) in [
+            (100, 0, "1970-01-01T00:01:40Z"),
+            (100, 100_000_000, "1970-01-01T00:01:40.100Z"),
+            (100, 120_000, "1970-01-01T00:01:40.000120Z"),
+            (100, 123_456_000, "1970-01-01T00:01:40.123456Z"),
+            (100, 123_456_789, "1970-01-01T00:01:40.123456789Z"),
+            (100, 1, "1970-01-01T00:01:40.000000001Z"),
+            (-1, 999_999_000, "1969-12-31T23:59:59.999999Z"),
+            (1_700_000_000, 0, "2023-11-14T22:13:20Z"),
+            (-62_167_219_200, 0, "0000-01-01T00:00:00Z"),
+            (-62_198_755_200, 0, "-0001-01-01T00:00:00Z"),
+            (253_402_207_200, 999_999_000, "9999-12-30T22:00:00.999999Z"),
+        ] {
+            let at = instant(seconds, nanos);
+            let worklog = WorklogDto {
+                id: ID.to_owned(),
+                task_id: ID.to_owned(),
+                start: at,
+                end: Some(at),
+            };
+            assert_eq!(
+                serde_json::to_string(&worklog).unwrap(),
+                format!(r#"{{"id":"{ID}","task_id":"{ID}","start":"{text}","end":"{text}"}}"#),
+            );
+            let read: WorklogDto = serde_json::from_value(worklog_json(text, Some(text))).unwrap();
+            assert_eq!(read, worklog, "{text}");
+        }
+        let running = WorklogDto {
+            id: ID.to_owned(),
+            task_id: ID.to_owned(),
+            start: instant(100, 0),
+            end: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&running).unwrap(),
+            worklog_json("1970-01-01T00:01:40Z", None)
+        );
+    }
+
+    /// Writers other than this crate may send an offset or another
+    /// separator; each form names the same instant.
+    #[test]
+    fn timestamps_accept_other_rfc3339_spellings() {
+        let expected = instant(1_700_000_000, 0);
+        for text in [
+            "2023-11-14T22:13:20Z",
+            "2023-11-14t22:13:20z",
+            "2023-11-14 22:13:20Z",
+            "2023-11-14T22:13:20+00:00",
+            "2023-11-14T22:13:20-00:00",
+            "2023-11-15T00:13:20+02:00",
+            "2023-11-15T00:13:20+0200",
+            "2023-11-14T17:13:20-05:00",
+            "2023-11-14T22:13:20.000Z",
+            "2023-11-14T22:13:20.000000000Z",
+        ] {
+            let read: WorklogDto = serde_json::from_value(worklog_json(text, None)).unwrap();
+            assert_eq!(read.start, expected, "{text}");
+        }
+        for (text, nanos) in [
+            ("2023-11-14T22:13:20.1Z", 100_000_000),
+            ("2023-11-14T22:13:20.12345Z", 123_450_000),
+            ("2023-11-14T22:13:20.1234567Z", 123_456_700),
+        ] {
+            let read: WorklogDto = serde_json::from_value(worklog_json(text, None)).unwrap();
+            assert_eq!(read.start, instant(1_700_000_000, nanos), "{text}");
+        }
+        for text in [
+            "",
+            "now",
+            "2023-11-14",
+            "2023-11-14T22:13:20",
+            "2023-11-14T22:13Z",
+            "2023-11-14T24:00:00Z",
+            "2023-11-31T22:13:20Z",
+            "2023-11-14T22:13:20+02",
+            "2023-11-14T22:13:20.Z",
+            "2023-11-14T22:13:20Z[UTC]",
+        ] {
+            assert!(
+                serde_json::from_value::<WorklogDto>(worklog_json(text, None)).is_err(),
+                "{text}"
+            );
+        }
+    }
+
+    /// An optional timestamp may be left out, also next to flattened fields.
+    #[test]
+    fn optional_timestamps_may_be_absent() {
+        let task: TaskDto = serde_json::from_value(serde_json::json!({
+            "id": ID,
+            "name": "Review",
+            "archived": false,
+            "created_at": "1970-01-01T00:01:40Z",
+            "updated_at": "1970-01-01T00:01:40Z",
+        }))
+        .unwrap();
+        assert_eq!(task.latest_work_start, None);
+        let split: SplitWorklogRequest = serde_json::from_value(serde_json::json!({
+            "expected_task_id": ID,
+            "expected_start": "1970-01-01T00:01:40Z",
+            "split_at": "1970-01-01T00:02:00Z",
+            "later_worklog_id": ID,
+            "occurred_at": "1970-01-01T00:03:00Z",
+            "request_id": ID,
+        }))
+        .unwrap();
+        assert_eq!(split.expected_end, None);
+        let change: WorklogChangeRequest = serde_json::from_value(serde_json::json!({
+            "action": "correct",
+            "expected_start": "1970-01-01T00:01:40Z",
+            "replacement_start": "1970-01-01T00:01:50Z",
+            "occurred_at": "1970-01-01T00:03:00Z",
+            "request_id": ID,
+        }))
+        .unwrap();
+        assert!(matches!(
+            change,
+            WorklogChangeRequest::Correct {
+                expected_end: None,
+                replacement_end: None,
+                ..
+            }
+        ));
+    }
+
     #[test]
     fn worklog_cursors_accept_valid_ids_with_nonnegative_revisions() {
         for revision in [0, 7] {
