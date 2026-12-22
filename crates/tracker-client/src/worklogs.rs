@@ -1,5 +1,5 @@
 use crate::TrackerBackend;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_application::{
     ApplicationError, GlobalWorklogCursor, GlobalWorklogPage, TaskWorklog, WorklogCursor,
     WorklogPage,
@@ -31,8 +31,8 @@ impl TrackerBackend {
     /// Every worklog that overlaps `[from, to)`, across all tasks, with its task.
     pub(crate) async fn worklogs_in_range(
         &mut self,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
+        from: Timestamp,
+        to: Timestamp,
     ) -> Result<Vec<TaskWorklog>, ApplicationError> {
         match self {
             Self::Local(application) => application.worklogs_in_range(from, to),
@@ -63,10 +63,10 @@ impl TrackerBackend {
     pub async fn split_worklog(
         &mut self,
         reviewed: &Worklog,
-        at: DateTime<Utc>,
+        at: Timestamp,
         later_id: WorklogId,
         movement: Option<WorklogSplitMove>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<(Worklog, Worklog), ApplicationError> {
         match self {
             Self::Local(application) => {
@@ -85,7 +85,7 @@ impl TrackerBackend {
         id: WorklogId,
         expected: WorklogTimes,
         replacement: WorklogTimes,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Worklog, ApplicationError> {
         match self {
             Self::Local(application) => {

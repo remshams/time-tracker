@@ -1,6 +1,6 @@
 use crate::TrackerBackend;
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use tracker_application::ApplicationError;
 use tracker_application::day_overview::{OverviewDay, day_overview, day_overview_range};
 
@@ -10,8 +10,8 @@ impl TrackerBackend {
     /// worklog and picks today.
     pub async fn day_overview(
         &mut self,
-        timezone: Tz,
-        now: DateTime<Utc>,
+        timezone: &TimeZone,
+        now: Timestamp,
     ) -> Result<Vec<OverviewDay>, ApplicationError> {
         let (from, to) = day_overview_range(timezone, now)?;
         let worklogs = self.worklogs_in_range(from, to).await?;

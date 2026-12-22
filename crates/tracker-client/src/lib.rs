@@ -1,6 +1,6 @@
 //! Shared operations for clients that select one local or remote backend.
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use tracker_application::{
     ApplicationError, MoveCandidate, TaskListItem, TaskOrdering, TrackerApplication,
 };
@@ -39,20 +39,20 @@ impl RefreshError {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClientReportRow {
     pub task_id: TaskId,
-    pub duration: TimeDelta,
+    pub duration: SignedDuration,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClientReport {
     pub rows: Vec<ClientReportRow>,
-    pub total: TimeDelta,
-    pub now: DateTime<Utc>,
+    pub total: SignedDuration,
+    pub now: Timestamp,
 }
 
 /// The reviewed inactive candidates, retained for later confirmation.
 pub enum InactivePreview {
     Local {
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: tracker_domain::InactivityPeriod,
         tasks: Vec<Task>,
     },
@@ -63,7 +63,7 @@ pub enum InactivePreview {
 }
 
 impl InactivePreview {
-    pub fn as_of(&self) -> DateTime<Utc> {
+    pub fn as_of(&self) -> Timestamp {
         match self {
             Self::Local { as_of, .. } => *as_of,
             Self::Remote { preview, .. } => preview.as_of(),

@@ -1,12 +1,12 @@
 use crate::{InactivePreview, TrackerBackend};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_application::{ApplicationError, ApplicationFailureCategory};
 use tracker_domain::{InactivityPeriod, Task, TaskId, TaskName};
 
 impl TrackerBackend {
     pub async fn preview_inactive_tasks(
         &mut self,
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<InactivePreview, ApplicationError> {
         match self {
@@ -58,7 +58,7 @@ impl TrackerBackend {
     pub async fn create_task(
         &mut self,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         match self {
             Self::Local(application) => application.create_task(name, occurred_at),
@@ -70,7 +70,7 @@ impl TrackerBackend {
         &mut self,
         id: TaskId,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         match self {
             Self::Local(application) => application.rename_task(id, name, occurred_at),
@@ -81,7 +81,7 @@ impl TrackerBackend {
     pub async fn archive_task(
         &mut self,
         id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         match self {
             Self::Local(application) => application.archive_task(id, occurred_at),
@@ -92,7 +92,7 @@ impl TrackerBackend {
     pub async fn unarchive_task(
         &mut self,
         id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         match self {
             Self::Local(application) => application.unarchive_task(id, occurred_at),
@@ -105,7 +105,7 @@ impl TrackerBackend {
         id: TaskId,
         expected: &TaskName,
         name: TaskName,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         match self {
             Self::Local(application) => {
@@ -123,7 +123,7 @@ impl TrackerBackend {
         &mut self,
         id: TaskId,
         expected: &TaskName,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         match self {
             Self::Local(application) => {
