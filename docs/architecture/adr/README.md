@@ -38,7 +38,7 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0022](0022-consolidate-application-and-repository-contracts.md) | Consolidate application and repository contracts | Accepted |
 | [0023](0023-enforce-reviewed-intent-at-application-boundaries.md) | Enforce reviewed intent at application boundaries | Partially superseded by ADR 0029; all other decisions remain accepted. |
 | [0024](0024-id-only-worklog-cursors-and-positive-durations.md) | ID-only worklog cursors and positive durations | Accepted |
-| [0025](0025-fit-native-ci-within-the-macos-runner-limit.md) | Fit native CI within the macOS runner limit | Partially superseded by ADR 0051; all other decisions remain accepted. |
+| [0025](0025-fit-native-ci-within-the-macos-runner-limit.md) | Fit native CI within the macOS runner limit | Partially superseded by ADR 0051 and ADR 0060; all other decisions remain accepted. |
 | [0026](0026-use-swift-observation-for-native-presentation.md) | Use Swift Observation for native presentation | Partially superseded by ADR 0030, ADR 0032 and ADR 0034; all other decisions remain accepted. |
 | [0027](0027-check-reviewed-task-names-on-the-server.md) | Check reviewed task names on the server | Proposed; partially superseded by ADR 0031. |
 | [0028](0028-ship-a-standalone-server-binary.md) | Ship a standalone server binary | Accepted |
@@ -64,12 +64,13 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0048](0048-let-the-server-refuse-stale-writes.md) | Let the server refuse stale writes instead of a bridge write gate | Accepted |
 | [0049](0049-group-worklogs-into-local-days-in-the-rust-core.md) | Group worklogs into local days in the Rust core | Proposed |
 | [0050](0050-drop-superseded-replies-through-one-helper-per-client.md) | Drop superseded replies through one helper per client | Proposed |
-| [0051](0051-run-platform-ci-jobs-only-for-the-paths-they-read.md) | Run platform CI jobs only for the paths they read | Accepted |
+| [0051](0051-run-platform-ci-jobs-only-for-the-paths-they-read.md) | Run platform CI jobs only for the paths they read | Partially superseded by ADR 0060; all other decisions remain accepted. |
 | [0052](0052-compute-the-whole-day-overview-in-the-rust-core.md) | Compute the whole day overview in the Rust core | Proposed |
 | [0053](0053-record-read-failures-on-the-connection-store.md) | Record read failures on the connection store | Proposed; partially superseded by ADR 0054. |
 | [0054](0054-keep-shared-state-in-one-owning-store.md) | Keep shared state in one owning store | Proposed |
 | [0055](0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md) | Let the presentation gate decide whether a dialog can open | Proposed |
 | [0056](0056-pick-task-colors-from-a-24-entry-hue-wheel.md) | Pick task colors from a 24-entry hue wheel | Proposed |
 | [0057](0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md) | Suggest and read backdated switch times in the Rust core | Proposed |
-| [0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) | Check pushes locally and start CI when a PR is ready | Proposed |
+| [0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) | Check pushes locally and start CI when a PR is ready | Proposed; partially superseded by ADR 0060 |
 | [0059](0059-give-each-task-an-optional-project.md) | Give each task an optional project | Proposed |
+| [0060](0060-run-the-full-native-ui-suite-at-night.md) | Run the full native UI suite at night | Proposed |

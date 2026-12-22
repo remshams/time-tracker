@@ -211,10 +211,11 @@ caches, and seven-day report retention.
 | 2 | CI | Full Rust workspace tests on Linux under coverage, including existing integration and TUI E2E tests, and the configured CRAP threshold of 12 | Every ready PR, push to `main`, and manual run |
 | 3 | CI | Pinned Swift formatting and linting, portable Swift tests, and at least 95% executable line coverage on Linux | Every ready PR, push to `main`, and manual run |
 | 4 | CI, `swift-mutations` job | Focused portable Swift mutation checks for changed production files and mapped tests; reports are uploaded as `swift-pr-mutations` | Every ready pull request only |
-| 5 | CI | Four required native UI E2E groups, full Rust workspace tests and Swift package tests on macOS, native Debug and arm64 Release builds, and scene layout checks | Every manual run, and every ready PR or push to `main` with changes outside the native scope's skip list |
+| 5 | CI | Three native UI smoke tests, full Rust workspace tests and Swift package tests on macOS, native Debug and arm64 Release builds, and scene layout checks | Every manual run, and every ready PR or push to `main` with changes outside the native scope's skip list |
 | 6 | CI | `CI passed` requires every regular job to succeed. It accepts skipped native jobs only when the native scope found no change that affects them | Every ready PR, push to `main`, and manual run |
 | 7 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust and portable Swift mutation suites on Linux; missed, timed-out, and unresolved mutants fail their jobs | Manual only |
-| 8 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories. When a scheduled run doesn't succeed, it opens an issue or comments on the one still open | Monday at 06:23 UTC and manual runs |
+| 8 | [Native UI tests](.github/workflows/native-ui.yml) | The full native UI E2E suite in four groups, each on its own macOS runner | Daily at 03:17 UTC and manual runs |
+| 9 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories. When a scheduled run doesn't succeed, it opens an issue or comments on the one still open | Monday at 06:23 UTC and manual runs |
 
 [Dependabot](.github/dependabot.yml) opens one grouped pull request a month for the
 minor and patch updates of the Cargo dependencies and one for the GitHub Actions.
@@ -241,9 +242,8 @@ Swift 6.4.4 for Linux through the
 which ships Swift 6.4, for the native app. Coverage and mutation tool
 versions follow `AGENTS.md`. The macOS jobs use
 GitHub's `xcode-27` image, which includes macOS 27, Xcode 27.1,
-and the macOS 27 SDK. The `mac` native group also runs the Rust workspace tests,
-so each CI run needs at most four macOS runners. GitHub allows this personal
-account five concurrent macOS jobs.
+and the macOS 27 SDK. Each CI run needs at most one macOS runner, and the nightly native UI tests need
+four. GitHub allows this personal account five concurrent macOS jobs.
 Native UI E2E and layout checks require a desktop session. The [native coverage map](apps/swiftui/e2e-coverage.md) records automated cases and dedicated-Mac acceptance checks.
 
 The `native-scope` job runs `scripts/ci-native-scope.py` against the pull request
@@ -263,8 +263,9 @@ Manual runs, pushes without a previous commit, failed comparisons, and changes
 to the workflow or the scope script run every set. Swift mutations still run only
 on pull requests.
 
-Native jobs have a 63-minute limit. Their UI step has a 40-minute limit, with
-per-test XCTest limits and a process watchdog that fails on prolonged silence.
+The native CI job has a 50-minute limit and its UI step 30 minutes. The nightly
+groups have 63 and 40 minutes. The UI steps have per-test XCTest limits and a
+process watchdog that fails on prolonged silence.
 A failed UI test runs once more before the job fails, and the timing report lists
 every test that passed only on that retry. Pagination benchmarks run without retries.
 Native diagnostics include per-test timings and stack samples from stalled
@@ -290,8 +291,9 @@ To enable these workflows:
    This image is currently in public preview. Its installed software is listed in
    [GitHub's Xcode 27 image manifest](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
 4. Require `CI passed` in the default branch protection rule. The focused Swift
-   mutation job is part of required CI. Full mutation tests and the scheduled
-   dependency audit are separate from that required check.
+   mutation job is part of required CI. Full mutation tests, the scheduled
+   dependency audit and the nightly native UI tests are separate from that required
+   check.
 
 Run full mutation testing through Actions > Mutation tests > Run workflow, then
 select the branch to test. That workflow has no pull-request, push, or scheduled
@@ -309,7 +311,5 @@ git config core.hooksPath .githooks
 The pre-commit hook checks Rust formatting and Swift formatting when staged changes affect the Swift style scope. Install the [Swift style tools](apps/swiftui/README.md#formatting-and-linting) before committing Swift changes.
 
 The pre-push hook runs the checks from `scripts/check.py` that the pushed commit hasn't passed yet. It tests the checkout, so the pushed branch must be checked out without uncommitted changes, unless the commit passed before. Tags, deleted branches and `pr-assets` need no checks.
-
-On a Mac that nobody works on, `git config tracker.uiSmoke true` adds the native UI smoke tests, which take over the screen.
 
 Completed worklogs require an end strictly later than their start after microsecond canonicalization. A stop or switch at the active start fails and keeps the timer running. Schema migration 7 deletes existing zero-duration worklogs. They cover no time, so totals do not change. Back up the database before upgrading if you want to keep those entries. See [ADR 0024](docs/architecture/adr/0024-id-only-worklog-cursors-and-positive-durations.md) for cursor compatibility and migration details. Regenerate saved history cursors and remote preview tokens after upgrading all clients and the server.
