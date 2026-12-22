@@ -386,6 +386,14 @@ mod timezone_tests {
             (chrono_tz::Europe::Paris, None)
         );
         assert_eq!(
+            resolve_timezone(Some("europe/london"), Some("utc")),
+            (
+                chrono_tz::UTC,
+                Some("Could not detect an IANA timezone; using UTC for this session.")
+            ),
+            "names match their letter case"
+        );
+        assert_eq!(
             resolve_timezone(Some("not a timezone"), Some("also invalid")),
             (
                 chrono_tz::UTC,
