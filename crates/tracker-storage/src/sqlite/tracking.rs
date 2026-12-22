@@ -1,6 +1,6 @@
 //! Active tracking persistence and transactional resource reads.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior};
 use tracker_application::{ActiveTrackingRead, TaskListItem};
 use tracker_domain::{Worklog, WorklogId};
@@ -80,8 +80,8 @@ impl SqliteRepository {
     pub fn stop_worklog(
         &self,
         id: WorklogId,
-        expected_start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        expected_start: Timestamp,
+        end: Timestamp,
     ) -> Result<Worklog, StorageError> {
         let mut statement = self.conn.prepare(
             "UPDATE worklogs SET end_us = ?1
@@ -112,8 +112,8 @@ impl SqliteRepository {
     pub fn switch_worklog(
         &self,
         id: WorklogId,
-        expected_start: DateTime<Utc>,
-        stop_at: DateTime<Utc>,
+        expected_start: Timestamp,
+        stop_at: Timestamp,
         next: &Worklog,
     ) -> Result<(), StorageError> {
         let transaction = self.conn.unchecked_transaction()?;

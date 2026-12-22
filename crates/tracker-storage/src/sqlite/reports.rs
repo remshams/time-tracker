@@ -1,6 +1,6 @@
 //! One query for period totals across all tasks.
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use tracker_application::{ReportRead, ReportRow, TaskListReportRead};
@@ -17,9 +17,9 @@ impl SqliteRepository {
     /// Reads task-list display resources and totals in one SQLite transaction.
     pub fn task_list_report_read(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<TaskListReportRead, StorageError> {
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Deferred)?;
         let items = list_task_items_on(&transaction)?;
@@ -36,9 +36,9 @@ impl SqliteRepository {
     /// Reads report rows and active tracking in one SQLite read transaction.
     pub fn report_read(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ReportRead, StorageError> {
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Deferred)?;
         let rows = report_rows_on(&transaction, start, end, now)?;
@@ -52,9 +52,9 @@ impl SqliteRepository {
 /// report intervals belong to worklogs.
 fn report_rows_on(
     conn: &Connection,
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
-    now: DateTime<Utc>,
+    start: Timestamp,
+    end: Timestamp,
+    now: Timestamp,
 ) -> Result<Vec<ReportRow>, StorageError> {
     let start_us = timestamp_to_us(start);
     let end_us = timestamp_to_us(end);
@@ -84,7 +84,7 @@ fn report_row(row: &rusqlite::Row<'_>) -> Result<ReportRow, StorageError> {
     };
     Ok(ReportRow {
         task: task_from_raw(raw_task(row)?)?,
-        duration: TimeDelta::microseconds(duration_us),
+        duration: SignedDuration::from_micros(duration_us),
     })
 }
 

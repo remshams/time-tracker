@@ -1,5 +1,5 @@
 use super::*;
-use chrono::TimeDelta;
+use jiff::SignedDuration;
 
 struct ReportPause {
     paused: AtomicBool,
@@ -83,13 +83,13 @@ fn report_counts_overlap_for_active_and_archived_tasks() {
         .report_totals(at(100), at(300), at(210))
         .unwrap();
 
-    assert_eq!(totals.total, TimeDelta::seconds(40));
+    assert_eq!(totals.total, SignedDuration::from_secs(40));
     assert_eq!(totals.rows.len(), 2);
     assert_eq!(totals.rows[0].task.id(), alpha.id());
     assert!(totals.rows[0].task.is_archived());
-    assert_eq!(totals.rows[0].duration, TimeDelta::seconds(20));
+    assert_eq!(totals.rows[0].duration, SignedDuration::from_secs(20));
     assert_eq!(totals.rows[1].task.id(), beta.id());
-    assert_eq!(totals.rows[1].duration, TimeDelta::seconds(20));
+    assert_eq!(totals.rows[1].duration, SignedDuration::from_secs(20));
 }
 
 #[test]
@@ -110,9 +110,9 @@ fn report_excludes_touching_worklogs() {
         .report_totals(at(100), at(200), at(300))
         .unwrap();
 
-    assert_eq!(totals.total, TimeDelta::seconds(20));
+    assert_eq!(totals.total, SignedDuration::from_secs(20));
     assert_eq!(totals.rows.len(), 1);
-    assert_eq!(totals.rows[0].duration, TimeDelta::seconds(20));
+    assert_eq!(totals.rows[0].duration, SignedDuration::from_secs(20));
 }
 
 #[test]
@@ -136,16 +136,16 @@ fn report_keeps_completed_future_work_but_caps_open_work_at_now() {
         .report_totals(at(300), at(330), at(310))
         .unwrap();
 
-    assert_eq!(totals.total, TimeDelta::seconds(25));
+    assert_eq!(totals.total, SignedDuration::from_secs(25));
     assert_eq!(totals.rows[0].task.id(), completed_task.id());
-    assert_eq!(totals.rows[0].duration, TimeDelta::seconds(20));
+    assert_eq!(totals.rows[0].duration, SignedDuration::from_secs(20));
     assert_eq!(totals.rows[1].task.id(), active_task.id());
-    assert_eq!(totals.rows[1].duration, TimeDelta::seconds(5));
+    assert_eq!(totals.rows[1].duration, SignedDuration::from_secs(5));
 
     let future = application
         .report_totals(at(300), at(330), at(290))
         .unwrap();
-    assert_eq!(future.total, TimeDelta::seconds(20));
+    assert_eq!(future.total, SignedDuration::from_secs(20));
     assert_eq!(future.rows.len(), 1);
     assert_eq!(future.rows[0].task.id(), completed_task.id());
 }
@@ -275,29 +275,29 @@ fn assert_report_read_is_coherent(include_task_list: bool) {
 }
 
 #[test]
-fn report_rejects_a_duration_that_exceeds_signed_microseconds() {
+fn report_rejects_a_combined_duration_that_exceeds_signed_microseconds() {
+    // One task's worklogs can't overlap, so they fit microseconds; sixteen
+    // tasks with a worklog across all instants don't.
     let repository = repo();
-    let task = named_task(1, "long task");
-    repository.create_task(task.clone()).unwrap();
-    repository
-        .insert_worklog(
-            &Worklog::new(
-                worklog_id(1),
-                task.id(),
-                DateTime::from_timestamp_micros(-5_000_000_000_000_000_000).unwrap(),
-                Some(DateTime::from_timestamp_micros(5_000_000_000_000_000_000).unwrap()),
+    for tag in 1..=16 {
+        let task = named_task(tag, "long task");
+        repository.create_task(task.clone()).unwrap();
+        repository
+            .insert_worklog(
+                &Worklog::new(
+                    worklog_id(tag),
+                    task.id(),
+                    Timestamp::MIN,
+                    Some(Timestamp::MAX),
+                )
+                .unwrap(),
             )
-            .unwrap(),
-        )
-        .unwrap();
+            .unwrap();
+    }
     let mut application = TrackerApplication::load(repository).unwrap();
 
     assert!(matches!(
-        application.report_totals(
-            DateTime::from_timestamp_micros(-5_000_000_000_000_000_000).unwrap(),
-            DateTime::from_timestamp_micros(5_000_000_000_000_000_000).unwrap(),
-            DateTime::from_timestamp_micros(5_000_000_000_000_000_000).unwrap(),
-        ),
+        application.report_totals(Timestamp::MIN, Timestamp::MAX, Timestamp::MAX),
         Err(ApplicationError::ReportDurationOverflow)
     ));
 }
@@ -322,7 +322,7 @@ fn report_read_ignores_invalid_metadata_of_tasks_without_report_rows() {
 
     assert_eq!(read.rows.len(), 1);
     assert_eq!(read.rows[0].task.id(), task_id(1));
-    assert_eq!(read.rows[0].duration, TimeDelta::seconds(20));
+    assert_eq!(read.rows[0].duration, SignedDuration::from_secs(20));
     assert!(read.tracking.active_worklog.is_none());
     assert!(read.tracking.active_task_item.is_none());
     assert!(repository.load_task_tracking_resources().is_err());

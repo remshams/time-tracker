@@ -11,7 +11,7 @@
 //! was written by a newer Time Tracker; it is rejected instead of being
 //! opened with a half-understood schema.
 
-use chrono::Utc;
+use jiff::Timestamp;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use crate::{error::StorageError, timestamp_to_us};
@@ -186,7 +186,7 @@ fn apply_baseline(transaction: &Transaction<'_>) -> Result<(), StorageError> {
 /// receives one timestamp captured here, at migration time, so every
 /// migrated row shares it.
 fn apply_task_timestamps(transaction: &Transaction<'_>) -> Result<(), StorageError> {
-    let backfill_us = timestamp_to_us(Utc::now());
+    let backfill_us = timestamp_to_us(Timestamp::now());
     transaction.execute_batch(&format!(
         "ALTER TABLE worklogs RENAME TO worklogs_old;
          ALTER TABLE tasks RENAME TO tasks_old;
@@ -489,9 +489,9 @@ mod tests {
                 )
                 .unwrap();
         }
-        let before_us = timestamp_to_us(Utc::now());
+        let before_us = timestamp_to_us(Timestamp::now());
         migrate(&connection).unwrap();
-        let after_us = timestamp_to_us(Utc::now());
+        let after_us = timestamp_to_us(Timestamp::now());
 
         let stamps: Vec<(i64, i64)> = connection
             .prepare("SELECT created_at_us, updated_at_us FROM tasks")

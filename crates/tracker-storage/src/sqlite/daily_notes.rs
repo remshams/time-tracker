@@ -1,6 +1,6 @@
 //! Daily note reads and reviewed writes.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use rusqlite::{OptionalExtension, Transaction, TransactionBehavior};
 use tracker_application::timestamps::canonical_timestamp;
 use tracker_domain::{DailyNote, DailyNoteText, NoteDate, TaskId};
@@ -38,7 +38,7 @@ fn write_note_text(
     transaction: &Transaction<'_>,
     (task_id, date): &(String, String),
     text: Option<&DailyNoteText>,
-    occurred_at: DateTime<Utc>,
+    occurred_at: Timestamp,
 ) -> Result<(), StorageError> {
     match text {
         Some(text) => transaction.execute(
@@ -91,7 +91,7 @@ impl SqliteRepository {
         date: NoteDate,
         expected: Option<&DailyNoteText>,
         text: Option<&DailyNoteText>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Option<DailyNote>, StorageError> {
         let transaction = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
         if task_by_id_on(&transaction, task_id)?.is_none() {

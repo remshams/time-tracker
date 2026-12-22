@@ -562,10 +562,10 @@ fn stop_switch_and_insert_reject_durations_that_collapse_to_stored_microseconds(
     let repository = repo();
     repository.create_task(named_task(1, "first")).unwrap();
     repository.create_task(named_task(2, "next")).unwrap();
-    let start = DateTime::from_timestamp(100, 123_456_000).unwrap();
+    let start = Timestamp::new(100, 123_456_000).unwrap();
     let active = Worklog::begin(worklog_id(1), task_id(1), start);
     repository.insert_worklog(&active).unwrap();
-    for end in [start, DateTime::from_timestamp(100, 123_456_999).unwrap()] {
+    for end in [start, Timestamp::new(100, 123_456_999).unwrap()] {
         let before = repository.connection().total_changes();
         assert!(matches!(
             repository.stop_worklog(active.id(), start, end),
@@ -588,7 +588,7 @@ fn stop_switch_and_insert_reject_durations_that_collapse_to_stored_microseconds(
         worklog_id(3),
         task_id(2),
         start,
-        Some(DateTime::from_timestamp(100, 123_456_999).unwrap()),
+        Some(Timestamp::new(100, 123_456_999).unwrap()),
     )
     .unwrap();
     assert!(matches!(
@@ -596,7 +596,7 @@ fn stop_switch_and_insert_reject_durations_that_collapse_to_stored_microseconds(
         Err(StorageError::Constraint(_))
     ));
     assert!(repository.list_worklogs(task_id(2)).unwrap().is_empty());
-    let end = DateTime::from_timestamp(100, 123_457_000).unwrap();
+    let end = Timestamp::new(100, 123_457_000).unwrap();
     assert_eq!(
         repository
             .stop_worklog(active.id(), start, end)

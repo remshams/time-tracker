@@ -16,7 +16,7 @@ use std::thread;
 use std::time::Duration;
 
 use crate::{SqliteRepository, StorageError, migrate::LATEST_VERSION};
-use chrono::{DateTime, Utc};
+use jiff::{SignedDuration, Timestamp};
 use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
 use tempfile::TempDir;
 use tracker_application::{
@@ -28,8 +28,8 @@ use tracker_domain::{
     WorklogSplitHalf, WorklogSplitMove, WorklogTimes,
 };
 
-fn at(seconds: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp(seconds, 0).unwrap()
+fn at(seconds: i64) -> Timestamp {
+    Timestamp::from_second(seconds).unwrap()
 }
 
 struct WritePause {
@@ -196,7 +196,7 @@ fn create_v1_database(path: &std::path::Path) {
             rusqlite::params![
                 worklog_id(10).to_string(),
                 task_id(1).to_string(),
-                at(100).timestamp_micros()
+                at(100).as_microsecond()
             ],
         )
         .unwrap();
@@ -206,8 +206,8 @@ fn create_v1_database(path: &std::path::Path) {
             rusqlite::params![
                 worklog_id(11).to_string(),
                 task_id(1).to_string(),
-                at(50).timestamp_micros(),
-                at(75).timestamp_micros()
+                at(50).as_microsecond(),
+                at(75).as_microsecond()
             ],
         )
         .unwrap();
