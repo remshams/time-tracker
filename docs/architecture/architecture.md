@@ -169,7 +169,7 @@ flowchart TD
     server["tracker-server<br>crates/tracker-server<br>HTTP routes, operation lock, receipt replay"]:::module
     remote["tracker-remote<br>crates/tracker-remote<br>HTTP client, validated observations, recovery"]:::module
     storage["tracker-storage<br>crates/tracker-storage<br>SQLite adapter, migrations, transactions"]:::module
-    protocol["tracker-protocol<br>crates/tracker-protocol<br>Protocol 6 requests, reads and receipts"]:::module
+    protocol["tracker-protocol<br>crates/tracker-protocol<br>Protocol 7 requests, reads and receipts"]:::module
     application["tracker-application<br>crates/tracker-application<br>Use cases, repository contract, policies"]:::module
     domain["tracker-domain<br>crates/tracker-domain<br>Tasks, worklogs, tracking rules"]:::module
     client --> remote & storage & protocol & application & domain
