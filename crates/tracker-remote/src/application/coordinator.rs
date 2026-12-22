@@ -1,6 +1,7 @@
 use tracker_application::TaskWorklog;
 use tracker_application::timestamps::canonical_worklog;
 use tracker_domain::{DailyNote, DailyNoteText, NoteDate};
+use tracker_protocol::timestamp::format_with_offset;
 use tracker_protocol::{DailyNotesDto, SaveDailyNoteRequest, WorklogRangeDto};
 
 use super::daily_notes::{daily_note_result, decode_daily_notes};
@@ -605,11 +606,8 @@ impl RemoteApplication {
             .map_err(|error| map_application_error(&error, None))?;
         let mut url = self.session.url("v1/state/worklog-range");
         url.query_pairs_mut()
-            .append_pair(
-                "from",
-                &tracker_protocol::timestamp::format_with_offset(from),
-            )
-            .append_pair("to", &tracker_protocol::timestamp::format_with_offset(to));
+            .append_pair("from", &format_with_offset(from))
+            .append_pair("to", &format_with_offset(to));
         let dto: WorklogRangeDto = self
             .session
             .get(url)
