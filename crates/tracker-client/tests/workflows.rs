@@ -10,7 +10,7 @@ use tracker_application::{
     TrackerApplication,
 };
 use tracker_client::TrackerBackend;
-use tracker_domain::{InactivityPeriod, TaskName, WorklogTimes};
+use tracker_domain::{InactivityPeriod, ProjectName, TaskName, WorklogTimes};
 use tracker_storage::SqliteRepository;
 
 struct Server {
@@ -237,6 +237,56 @@ async fn selected_backends_preserve_task_tracking_history_and_report_workflows()
             backend.tracking_observation().unwrap(),
             tracker_domain::TrackingState::Idle
         ));
+    }
+}
+
+#[tokio::test]
+async fn selected_backends_create_and_rename_projects_and_move_tasks_between_them() {
+    let server = Server::start();
+    let project_name = |value| ProjectName::new(value).unwrap();
+    for mut backend in [local(), TrackerBackend::remote(&server.endpoint).unwrap()] {
+        backend.refresh_task_list().await.unwrap();
+        assert!(backend.projects().is_empty());
+        let created = backend
+            .create_project(project_name("Globex"), at(0))
+            .await
+            .unwrap();
+        assert_eq!(backend.projects(), std::slice::from_ref(&created));
+        let renamed = backend
+            .rename_project(created.id(), created.name(), project_name("Initech"), at(1))
+            .await
+            .unwrap();
+        assert_eq!(
+            (renamed.id(), renamed.name()),
+            (created.id(), &project_name("Initech"))
+        );
+        assert_eq!(backend.projects(), std::slice::from_ref(&renamed));
+        backend
+            .rename_project(
+                created.id(),
+                created.name(),
+                project_name("Umbrella"),
+                at(2),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(backend.projects(), std::slice::from_ref(&renamed));
+
+        let task = backend
+            .create_task_in_project(name("Planning"), Some(created.id()), at(3))
+            .await
+            .unwrap();
+        assert_eq!(task.project_id(), Some(created.id()));
+        let moved = backend
+            .move_task_to_project(task.id(), Some(created.id()), None, at(4))
+            .await
+            .unwrap();
+        assert_eq!((moved.id(), moved.project_id()), (task.id(), None));
+        assert_eq!(backend.task_observation().unwrap()[0].task, moved);
+        backend
+            .move_task_to_project(task.id(), Some(created.id()), None, at(5))
+            .await
+            .unwrap_err();
     }
 }
 
