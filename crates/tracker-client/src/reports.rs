@@ -1,14 +1,14 @@
 use crate::{ClientReport, ClientReportRow, RefreshError, TrackerBackend};
-use chrono::{DateTime, Utc};
+use jiff::{SignedDuration, Timestamp};
 use tracker_application::timestamps::canonical_timestamp;
 use tracker_application::{ApplicationError, ReportRow, ReportTotals};
 
 impl TrackerBackend {
     pub async fn report(
         &mut self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ClientReport, ApplicationError> {
         let now = canonical_timestamp(now);
         match self {
@@ -26,9 +26,9 @@ impl TrackerBackend {
     /// Returns totals with their tasks. Remote rows whose task is not cached read it once.
     pub async fn report_totals(
         &mut self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ReportTotals, ApplicationError> {
         if let Self::Local(application) = self {
             return application.report_totals(start, end, now);
@@ -54,9 +54,9 @@ impl TrackerBackend {
     /// Refreshes the task list together with the totals for one interval.
     pub async fn refresh_task_list_with_totals(
         &mut self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ClientReport, RefreshError> {
         let now = canonical_timestamp(now);
         match self {
@@ -77,7 +77,7 @@ impl TrackerBackend {
     }
 }
 
-fn local_report(totals: ReportTotals, now: DateTime<Utc>) -> ClientReport {
+fn local_report(totals: ReportTotals, now: Timestamp) -> ClientReport {
     ClientReport {
         rows: totals
             .rows
@@ -101,13 +101,13 @@ fn remote_report(report: tracker_protocol::ReportDto) -> Result<ClientReport, Ap
                 task_id: row.task_id.parse().map_err(|_| {
                     ApplicationError::RemoteProtocol("Invalid report task identifier".into())
                 })?,
-                duration: chrono::TimeDelta::microseconds(row.duration_us),
+                duration: SignedDuration::from_micros(row.duration_us),
             })
         })
         .collect::<Result<Vec<_>, ApplicationError>>()?;
     Ok(ClientReport {
         rows,
-        total: chrono::TimeDelta::microseconds(report.total_us),
+        total: SignedDuration::from_micros(report.total_us),
         now: report.now,
     })
 }

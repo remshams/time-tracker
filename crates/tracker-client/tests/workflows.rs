@@ -1,6 +1,7 @@
 use std::{sync::mpsc, thread};
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use tempfile::TempDir;
 use tokio::sync::oneshot;
 use tracker_application::worklog_days::LocalDateOutOfRange;
@@ -76,8 +77,8 @@ fn local() -> TrackerBackend {
     )
 }
 
-fn at(seconds: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp(1_800_000_000 + seconds, 0).unwrap()
+fn at(seconds: i64) -> Timestamp {
+    Timestamp::new(1_800_000_000 + seconds, 0).unwrap()
 }
 fn name(value: &str) -> TaskName {
     TaskName::new(value).unwrap()
@@ -187,11 +188,11 @@ async fn selected_backends_preserve_task_tracking_history_and_report_workflows()
                 .is_empty()
         );
         let report = backend.report(at(0), at(40), at(35)).await.unwrap();
-        assert_eq!(report.total, TimeDelta::seconds(16));
+        assert_eq!(report.total, SignedDuration::from_secs(16));
         assert_eq!(report.now, at(35));
         assert_eq!(report.rows.len(), 1);
         assert_eq!(report.rows[0].task_id, second.id());
-        assert_eq!(report.rows[0].duration, TimeDelta::seconds(16));
+        assert_eq!(report.rows[0].duration, SignedDuration::from_secs(16));
         let totals = backend.report_totals(at(0), at(40), at(35)).await.unwrap();
         assert_eq!(totals.rows[0].task.id(), second.id());
         assert_eq!(totals.rows[0].duration, report.rows[0].duration);
@@ -242,15 +243,18 @@ async fn selected_backends_preserve_task_tracking_history_and_report_workflows()
 #[tokio::test]
 async fn inactivity_confirmation_keeps_the_reviewed_period_and_candidates() {
     let server = Server::start();
-    let now = DateTime::from_timestamp(Utc::now().timestamp(), 0).unwrap();
+    let now = Timestamp::new(Timestamp::now().as_second(), 0).unwrap();
     for mut backend in [local(), TrackerBackend::remote(&server.endpoint).unwrap()] {
         backend.refresh_task_list().await.unwrap();
         let old = backend
-            .create_task(name("Old project"), now - TimeDelta::days(20))
+            .create_task(
+                name("Old project"),
+                now - SignedDuration::from_hours(24 * 20),
+            )
             .await
             .unwrap();
         let recent = backend
-            .create_task(name("Recent project"), now - TimeDelta::days(1))
+            .create_task(name("Recent project"), now - SignedDuration::from_hours(24))
             .await
             .unwrap();
         let period = InactivityPeriod::new(7).unwrap();
@@ -412,7 +416,7 @@ async fn local_guarded_tracking_preserves_a_timer_replaced_by_another_writer() {
 #[tokio::test]
 async fn local_report_results_echo_the_canonical_cutoff() {
     let mut backend = local();
-    let now = at(1) + TimeDelta::nanoseconds(987);
+    let now = at(1) + SignedDuration::from_nanos(987);
     let expected = at(1);
     assert_eq!(
         backend.report(at(0), at(2), now).await.unwrap().now,
@@ -457,7 +461,7 @@ async fn the_day_overview_reads_seven_days_and_keeps_each_whole_worklog() {
             .unwrap();
 
         let days = backend
-            .day_overview(chrono_tz::UTC, at(MIDNIGHT + 7200))
+            .day_overview(&TimeZone::UTC, at(MIDNIGHT + 7200))
             .await
             .unwrap();
 
@@ -495,10 +499,12 @@ async fn a_day_overview_past_the_supported_dates_is_an_application_error() {
     // The remote backend shows that the range check runs before the read: a
     // read from the stopped server would fail as unavailable instead.
     server.stop();
-    let beyond: DateTime<Utc> = "+262142-12-31T23:59:59Z".parse().unwrap();
+    let beyond = Timestamp::MAX;
     for mut backend in [local(), TrackerBackend::remote(&endpoint).unwrap()] {
         assert_eq!(
-            backend.day_overview(chrono_tz::Asia::Tokyo, beyond).await,
+            backend
+                .day_overview(&TimeZone::get("Asia/Tokyo").unwrap(), beyond)
+                .await,
             Err(ApplicationError::LocalDateOutOfRange(LocalDateOutOfRange))
         );
     }
@@ -519,7 +525,7 @@ async fn a_day_overview_from_a_server_without_the_range_read_asks_for_an_update(
     let mut backend = TrackerBackend::remote(&server.endpoint).unwrap();
 
     let error = backend
-        .day_overview(chrono_tz::UTC, at(0))
+        .day_overview(&TimeZone::UTC, at(0))
         .await
         .unwrap_err();
 

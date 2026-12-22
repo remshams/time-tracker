@@ -1,6 +1,6 @@
 //! Daily note operations dispatched to the selected backend.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_application::ApplicationError;
 use tracker_domain::{DailyNote, DailyNoteText, NoteDate, TaskId};
 
@@ -26,7 +26,7 @@ impl TrackerBackend {
         date: NoteDate,
         expected: Option<&DailyNoteText>,
         text: Option<&DailyNoteText>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Option<DailyNote>, ApplicationError> {
         match self {
             Self::Local(application) => {

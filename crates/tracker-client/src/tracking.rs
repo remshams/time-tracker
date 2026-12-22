@@ -1,5 +1,5 @@
 use crate::TrackerBackend;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_application::{ApplicationError, ClearActiveTaskOutcome, SetActiveTaskOutcome};
 use tracker_domain::{TaskId, WorklogId};
 
@@ -7,7 +7,7 @@ impl TrackerBackend {
     pub async fn set_active_task(
         &mut self,
         task_id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError> {
         match self {
             Self::Local(application) => application.set_active_task(task_id, occurred_at),
@@ -18,7 +18,7 @@ impl TrackerBackend {
     pub async fn clear_active_task(
         &mut self,
         expected_active: WorklogId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<ClearActiveTaskOutcome, ApplicationError> {
         match self {
             Self::Local(application) => application.clear_active_task(expected_active, occurred_at),
@@ -34,7 +34,7 @@ impl TrackerBackend {
         &mut self,
         id: TaskId,
         expected: Option<WorklogId>,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError> {
         match self {
             Self::Local(application) => {
@@ -52,7 +52,7 @@ impl TrackerBackend {
     pub async fn start_tracking_if_idle(
         &mut self,
         id: TaskId,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError> {
         self.set_active_task_with_expected_active(id, None, at)
             .await
