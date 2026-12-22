@@ -4,6 +4,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
+use tracker_domain::calendar::read_date;
 use tracker_domain::{NoteDate, TaskId, WorklogId};
 
 #[derive(Debug, Parser)]
@@ -225,10 +226,10 @@ pub struct ReportArgs {
     #[arg(long, value_parser = timestamp, requires = "start", conflicts_with = "to")]
     pub end: Option<Timestamp>,
     /// First inclusive calendar date, YYYY-MM-DD.
-    #[arg(long, requires = "to", value_parser = date)]
+    #[arg(long, requires = "to", value_parser = read_date)]
     pub from: Option<Date>,
     /// Last inclusive calendar date, YYYY-MM-DD.
-    #[arg(long, requires = "from", value_parser = date)]
+    #[arg(long, requires = "from", value_parser = read_date)]
     pub to: Option<Date>,
     /// IANA timezone. Defaults to valid TZ, the system timezone, then UTC.
     #[arg(long, value_parser = timezone)]
@@ -239,13 +240,6 @@ pub struct ReportArgs {
 /// chrono-tz's.
 pub fn timezone(value: &str) -> Result<TimeZone, String> {
     tracker_domain::calendar::time_zone(value).ok_or_else(|| "failed to parse timezone".to_owned())
-}
-
-/// Reads a calendar date such as `2026-10-05` as chrono's
-/// `NaiveDate::from_str` read it, whitespace around the numbers included.
-/// The messages are chrono's.
-pub fn date(value: &str) -> Result<Date, String> {
-    tracker_domain::calendar::read_date(value).map_err(|error| error.to_string())
 }
 
 pub fn timestamp(value: &str) -> Result<Timestamp, String> {
