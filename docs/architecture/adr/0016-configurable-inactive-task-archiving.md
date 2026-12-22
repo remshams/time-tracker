@@ -1,4 +1,4 @@
-# Configurable inactive task archiving
+# 0016: configurable inactive task archiving
 
 ## Status
 
