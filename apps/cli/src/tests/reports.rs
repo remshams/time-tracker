@@ -55,6 +55,14 @@ fn timezone_selection_uses_valid_environment_then_system_then_utc() {
     }
 }
 
+#[test]
+fn timezone_selection_matches_the_letter_case() {
+    assert_eq!(
+        select_timezone(Some("europe/berlin"), Some("utc")),
+        chrono_tz::UTC
+    );
+}
+
 fn report_args(arguments: &[&str]) -> crate::args::ReportArgs {
     let cli = Cli::try_parse_from(
         ["tt-cli", "reports"]
