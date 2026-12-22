@@ -1118,6 +1118,9 @@ async fn resource_reads_distinguish_missing_ids_empty_history_and_invalid_parame
         assert_eq!(status, StatusCode::NOT_FOUND, "{route}: {body}");
         assert_eq!(body["code"], "not_found");
     }
+    let removed = "/v1/state/task-list";
+    let (status, body) = call(&router, Method::GET, removed, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{removed}: {body}");
     let as_of = whole_seconds_text(Timestamp::now());
     let preview_without_days = format!("/v1/tasks/inactive-preview?as_of={as_of}");
     for route in [
