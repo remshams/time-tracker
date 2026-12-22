@@ -1,6 +1,9 @@
 name: Mutation tests
 
 on:
+  schedule:
+    - cron: '17 2 * * *'
+  # Runs the tests for a branch: gh workflow run mutations.yml --ref <branch>
   workflow_dispatch:
 
 permissions:
@@ -16,9 +19,14 @@ defaults:
 
 jobs:
   rust:
-    name: Rust mutation tests
+    name: Rust mutation tests, shard ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # All mutants in one job would take about four hours, and GitHub stops a job after six.
+        shard: [0, 1, 2, 3]
     runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,13 +45,16 @@ jobs:
         run: cargo install --locked --root .build/mutation-tools --version 27.1.0 cargo-mutants
       - name: Add cargo-mutants to PATH
         run: echo "$GITHUB_WORKSPACE/.build/mutation-tools/bin" >> "$GITHUB_PATH"
-      - name: Test all Rust mutants
-        run: cargo mutants --workspace --all-features --jobs 2 --cargo-arg=--locked
+      # Round-robin, because the slow mutants of the terminal UI sit next to each other.
+      - name: Test a quarter of the Rust mutants
+        run: >-
+          cargo mutants --workspace --all-features --jobs 2 --cargo-arg=--locked
+          --shard ${{ matrix.shard }}/4 --sharding round-robin
       - name: Upload Rust mutation results and logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: rust-mutations
+          name: rust-mutations-${{ matrix.shard }}
           path: mutants.out
           retention-days: 7
 
