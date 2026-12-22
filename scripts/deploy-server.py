@@ -340,7 +340,7 @@ def require(condition, message):
 
 
 def verify(base, expected, now=None):
-    state = get_json(base, "/v1/state/task-list")
+    state = get_json(base, "/v1/tasks")
     require(set(state) == {"tasks", "active_worklog"}, "The task-list state has an unexpected shape")
     catalog = sorted([task["id"], task["name"], int(task["archived"]),
                       timestamp_us(task["created_at"]), timestamp_us(task["updated_at"])]
@@ -367,7 +367,6 @@ def verify(base, expected, now=None):
             "The daily overview totals differ from the report route")
     require(overview["total_us"] == sum(row["duration_us"] for row in overview["rows"]),
             "The daily overview total differs from its rows")
-    require(get_json(base, "/v1/tasks")["tasks"] == state["tasks"], "The task route differs from the task list")
     require(get_json(base, "/v1/tracking")["active_worklog"] == active, "The tracking route differs from the task list")
     require(set(get_json(base, "/v1/worklogs")) == {"worklogs", "next_cursor"},
             "The worklog route has an unexpected shape")

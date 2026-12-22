@@ -89,10 +89,9 @@ def served_routes(task_name="Planning", notes=(), earlier=()):
     totals = {"rows": [{"task_id": "task-1", "duration_us": 60}], "total_us": 60}
     return {
         "/v1/health": {"status": "ok", "protocol_version": 3},
-        "/v1/state/task-list": {"tasks": tasks, "active_worklog": active},
         "/v1/state/daily-overview": {"tasks": tasks, "active_worklog": active, **totals},
         "/v1/reports/task-totals": totals,
-        "/v1/tasks": {"tasks": tasks},
+        "/v1/tasks": {"tasks": tasks, "active_worklog": active},
         "/v1/tracking": {"active_worklog": active},
         "/v1/worklogs": {"worklogs": [], "next_cursor": None},
         "/v1/daily-notes/2026-10-16": {"date": "2026-10-16",
@@ -348,7 +347,7 @@ class VerifyTests(unittest.TestCase):
             database = Path(directory) / "tt.db"
             create_database(database)
             routes = served_routes()
-            routes["/v1/state/task-list"] = {**routes["/v1/state/task-list"], "revision": "r1"}
+            routes["/v1/tasks"] = {**routes["/v1/tasks"], "revision": "r1"}
             with fake_server(routes) as base:
                 with self.assertRaisesRegex(DEPLOY.DeployError, "task-list state has an unexpected shape"):
                     DEPLOY.verify(base, DEPLOY.database_state(database), now=NOW)
