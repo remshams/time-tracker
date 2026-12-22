@@ -407,6 +407,46 @@ mod tests {
         assert_eq!(state.from, state.to);
     }
 
+    /// Custom dates read like chrono's `%Y-%m-%d`: a month or day may have
+    /// one digit, a short year counts from year 0, and a year before year 0
+    /// has a sign.
+    #[test]
+    fn custom_dates_accept_short_fields_and_signed_years() {
+        let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
+        for (from, to, expected_from, expected_to) in [
+            ("2026-3-1", "2026-03-2", "2026-03-01", "2026-03-02"),
+            ("26-03-01", "026-03-01", "0026-03-01", "0026-03-01"),
+            ("-0001-03-01", "+2026-03-01", "-0001-03-01", "2026-03-01"),
+        ] {
+            state.mode = ReportMode::Custom {
+                from: from.into(),
+                to: to.into(),
+                focus_to: false,
+            };
+            assert_eq!(state.apply_custom(), Ok(()), "{from} {to}");
+            assert_eq!(state.from.to_string(), expected_from);
+            assert_eq!(state.to.to_string(), expected_to);
+        }
+        for from in [
+            "02026-03-01",
+            "2026-003-01",
+            "2026-03-01 ",
+            "2026/03/01",
+            "",
+        ] {
+            state.mode = ReportMode::Custom {
+                from: from.into(),
+                to: "2026-03-01".into(),
+                focus_to: false,
+            };
+            assert_eq!(
+                state.apply_custom(),
+                Err("From must be YYYY-MM-DD"),
+                "{from:?}"
+            );
+        }
+    }
+
     #[test]
     fn custom_date_keys_edit_the_focused_field_across_month_boundaries() {
         let mut state = ReportState::new(Utc::now(), chrono_tz::UTC);
