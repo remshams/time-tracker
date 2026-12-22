@@ -1,11 +1,16 @@
 use tracker_application::TaskWorklog;
 use tracker_application::timestamps::canonical_worklog;
-use tracker_domain::{DailyNote, DailyNoteText, NoteDate};
+use tracker_domain::{DailyNote, DailyNoteText, NoteDate, Project, ProjectId, ProjectName};
 use tracker_protocol::timestamp::format_with_offset;
-use tracker_protocol::{DailyNotesDto, SaveDailyNoteRequest, WorklogRangeDto};
+use tracker_protocol::{
+    CreateProjectRequest, DailyNotesDto, ProjectChangeRequest, SaveDailyNoteRequest,
+    WorklogRangeDto,
+};
 
 use super::daily_notes::{daily_note_result, decode_daily_notes};
+use super::decoding::TaskListState;
 use super::error::map_write_error;
+use super::projects::ProjectsClient;
 use super::worklog_range::decode_worklog_range;
 use super::{
     ApplicationError, ApplicationFailureCategory, ArchiveInactiveTasksRequest,
@@ -27,6 +32,7 @@ pub struct RemoteApplication {
     tracking: TrackingClient,
     worklogs: WorklogsClient,
     reports: ReportsClient,
+    projects: ProjectsClient,
     pending_create: Option<CreateTaskRequest>,
 }
 
@@ -38,6 +44,7 @@ impl RemoteApplication {
             tracking: TrackingClient::default(),
             worklogs: WorklogsClient,
             reports: ReportsClient::default(),
+            projects: ProjectsClient::default(),
             pending_create: None,
         })
     }
@@ -53,20 +60,28 @@ impl RemoteApplication {
         self.session.check_connection().await
     }
 
-    /// Adopts the task catalog and tracking from one coherent server read.
+    /// Adopts the task catalog, tracking and projects from one coherent
+    /// server read.
     pub async fn refresh_task_list(&mut self) -> Result<(), RemoteError> {
         self.session.ensure_version().await?;
         let dto: TaskListStateDto = self.session.read("v1/tasks").await?;
-        let (items, state) =
+        let state =
             decode_task_list_state(dto).map_err(|error| self.session.record_error(error))?;
-        self.adopt_task_list(items, state);
+        self.adopt_task_list(state);
         self.session.confirmed();
         Ok(())
     }
 
-    fn adopt_task_list(&mut self, items: Vec<TaskListItem>, state: TrackingState) {
-        self.tasks.adopt_catalog(items);
-        self.tracking.adopt(state);
+    fn adopt_task_list(&mut self, state: TaskListState) {
+        self.tasks.adopt_catalog(state.items);
+        self.tracking.adopt(state.tracking);
+        self.projects.adopt(state.projects);
+    }
+
+    /// Every project, archived ones included, ordered by ID, from the last
+    /// read that returned the task list or a worklog range.
+    pub fn projects(&self) -> &[Project] {
+        self.projects.projects()
     }
 
     /// Validates a daily overview before publishing its task list, tracking and totals together.
@@ -80,12 +95,13 @@ impl RemoteApplication {
             .reports
             .fetch_daily_overview(&mut self.session, start, end, now)
             .await?;
-        let (items, state) = decode_task_list_state(TaskListStateDto {
+        let state = decode_task_list_state(TaskListStateDto {
             tasks: dto.tasks,
             active_worklog: dto.active_worklog,
+            projects: dto.projects,
         })
         .map_err(|error| self.session.record_error(error))?;
-        self.adopt_task_list(items, state);
+        self.adopt_task_list(state);
         self.reports.adopt(dto.totals);
         self.session.confirmed();
         Ok(())
@@ -236,13 +252,25 @@ impl RemoteApplication {
         name: TaskName,
         occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
+        self.create_task_in_project(name, None, occurred_at).await
+    }
+
+    /// Creates a task in `project_id`, or in no project for `None`. The
+    /// server refuses a missing or archived project.
+    pub async fn create_task_in_project(
+        &mut self,
+        name: TaskName,
+        project_id: Option<ProjectId>,
+        occurred_at: Timestamp,
+    ) -> Result<Task, ApplicationError> {
         self.session.begin_command();
+        let project_id = project_id.map(|id| id.to_string());
         let pending_create = self.pending_create.clone();
         if let Some(pending) = &pending_create {
             self.refresh_task_list()
                 .await
                 .map_err(|error| map_application_error(&error, None))?;
-            if pending.name != name.as_str() {
+            if pending.name != name.as_str() || pending.project_id != project_id {
                 return Err(ApplicationError::semantic_failure(
                     ApplicationFailureCategory::General,
                     "Recover the pending task creation before creating another task",
@@ -263,6 +291,7 @@ impl RemoteApplication {
             .unwrap_or_else(|| CreateTaskRequest {
                 task_id: TaskId::generate().to_string(),
                 name: name.as_str().to_owned(),
+                project_id,
                 occurred_at: canonical(occurred_at),
                 guard: Self::guard(),
             });
@@ -350,6 +379,74 @@ impl RemoteApplication {
             },
         )
         .await
+    }
+
+    /// Moves the task, and with it all its time, to `project_id`, or out of
+    /// its project for `None`. The server refuses the move when the stored
+    /// project differs from `expected_project_id`.
+    pub async fn move_task_to_project(
+        &mut self,
+        id: TaskId,
+        expected_project_id: Option<ProjectId>,
+        project_id: Option<ProjectId>,
+        occurred_at: Timestamp,
+    ) -> Result<Task, ApplicationError> {
+        self.session.begin_command();
+        self.task_mutation(
+            id,
+            TaskChangeRequest::MoveToProject {
+                expected_project_id: expected_project_id.map(|id| id.to_string()),
+                project_id: project_id.map(|id| id.to_string()),
+                occurred_at: canonical(occurred_at),
+                guard: Self::guard(),
+            },
+        )
+        .await
+    }
+
+    /// Creates a project. The server refuses a name that another project
+    /// has, ignoring case. Creating it again after a lost reply also gets
+    /// that refusal, and the reload that follows shows the project.
+    pub async fn create_project(
+        &mut self,
+        name: ProjectName,
+        occurred_at: Timestamp,
+    ) -> Result<Project, ApplicationError> {
+        self.session.begin_command();
+        let id = ProjectId::generate();
+        let body = CreateProjectRequest {
+            project_id: id.to_string(),
+            name: name.as_str().to_owned(),
+            occurred_at: canonical(occurred_at),
+            guard: Self::guard(),
+        };
+        let result = self
+            .projects
+            .create_project(&mut self.session, id, &body)
+            .await;
+        self.finish_mutation(result).await
+    }
+
+    /// Renames a project while its stored name still equals `expected_name`.
+    pub async fn rename_project(
+        &mut self,
+        id: ProjectId,
+        expected_name: &ProjectName,
+        name: ProjectName,
+        occurred_at: Timestamp,
+    ) -> Result<Project, ApplicationError> {
+        self.session.begin_command();
+        let body = ProjectChangeRequest::Rename {
+            expected_name: expected_name.as_str().to_owned(),
+            name: name.as_str().to_owned(),
+            occurred_at: canonical(occurred_at),
+            guard: Self::guard(),
+        };
+        let result = self
+            .projects
+            .change_project(&mut self.session, id, &body)
+            .await;
+        self.finish_mutation(result).await
     }
 
     async fn task_mutation(
@@ -560,7 +657,7 @@ impl RemoteApplication {
 
     /// Every worklog that overlaps `[from, to)`, across all tasks, with its
     /// task. The bounds are canonicalized to microseconds. The read leaves
-    /// the cached tasks and tracking as they are.
+    /// the cached tasks and tracking as they are and adopts its projects.
     ///
     /// A server without the range read answers with a bare 404, which is
     /// reported as a server that needs an update.
@@ -583,9 +680,10 @@ impl RemoteApplication {
             .get(url)
             .await
             .map_err(|error| map_write_error(&error, None))?;
-        let worklogs = decode_worklog_range(dto, from, to)?;
+        let read = decode_worklog_range(dto, from, to)?;
+        self.projects.adopt(read.projects);
         self.session.confirmed();
-        Ok(worklogs)
+        Ok(read.worklogs)
     }
 
     /// Stores, replaces or deletes the task's note for the day while the

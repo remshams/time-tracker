@@ -4,6 +4,7 @@ mod coordinator;
 mod daily_notes;
 mod decoding;
 mod error;
+mod projects;
 mod reports;
 mod session;
 mod tasks;

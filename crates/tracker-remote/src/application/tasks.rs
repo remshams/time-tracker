@@ -164,6 +164,7 @@ impl TasksClient {
                 |result| {
                     let task = task_result(result, id)?;
                     if task.name().as_str() != body.name
+                        || task.project_id().map(|id| id.to_string()) != body.project_id
                         || task.is_archived()
                         || task.created_at() != body.occurred_at
                         || task.updated_at() != body.occurred_at
@@ -195,6 +196,9 @@ impl TasksClient {
                         TaskChangeRequest::Rename { name, .. } => task.name().as_str() == name,
                         TaskChangeRequest::Archive { .. } => task.is_archived(),
                         TaskChangeRequest::Restore { .. } => !task.is_archived(),
+                        TaskChangeRequest::MoveToProject { project_id, .. } => {
+                            task.project_id().map(|id| id.to_string()) == *project_id
+                        }
                     };
                     if !valid {
                         return Err(protocol_failure("task result contradicts command"));

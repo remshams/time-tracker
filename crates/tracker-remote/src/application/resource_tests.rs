@@ -1,4 +1,4 @@
-use super::decoding::decode_tasks;
+use super::decoding::{decode_task_list_state, decode_tasks, project_result};
 use super::*;
 fn at() -> Timestamp {
     Timestamp::from_second(1_800_000_000).unwrap()
@@ -11,6 +11,7 @@ fn task(id: TaskId) -> TaskDto {
         created_at: at(),
         updated_at: at(),
         latest_work_start: None,
+        project_id: None,
     }
 }
 #[test]
@@ -273,6 +274,118 @@ fn active_task_search_uses_only_the_confirmed_task_cache() {
     expected.sort();
     assert_eq!(found, expected);
     assert!(client.search_active_tasks("zz").is_empty());
+}
+fn project(id: tracker_domain::ProjectId) -> tracker_protocol::ProjectDto {
+    tracker_protocol::ProjectDto {
+        id: id.to_string(),
+        name: "Globex".into(),
+        archived: false,
+        created_at: at(),
+        updated_at: at(),
+    }
+}
+fn task_list(
+    tasks: Vec<TaskDto>,
+    projects: Vec<tracker_protocol::ProjectDto>,
+) -> tracker_protocol::TaskListStateDto {
+    tracker_protocol::TaskListStateDto {
+        tasks,
+        active_worklog: None,
+        projects,
+    }
+}
+#[test]
+fn a_task_list_returns_its_projects_by_id_and_refuses_duplicate_unlisted_or_invalid_ones() {
+    let first = tracker_domain::ProjectId::generate();
+    let second = tracker_domain::ProjectId::generate();
+    let assigned = TaskDto {
+        project_id: Some(second.to_string()),
+        ..task(TaskId::generate())
+    };
+    let state = decode_task_list_state(task_list(
+        vec![assigned.clone()],
+        vec![project(second), project(first)],
+    ))
+    .unwrap();
+    let mut expected = [first, second];
+    expected.sort();
+    assert_eq!(
+        state
+            .projects
+            .iter()
+            .map(tracker_domain::Project::id)
+            .collect::<Vec<_>>(),
+        expected
+    );
+    assert_eq!(state.items[0].task.project_id(), Some(second));
+    for (tasks, projects, message) in [
+        (
+            vec![],
+            vec![project(first), project(first)],
+            "duplicate project",
+        ),
+        (
+            vec![assigned.clone()],
+            vec![project(first)],
+            "task belongs to an unlisted project",
+        ),
+        (
+            vec![TaskDto {
+                project_id: Some("invalid".into()),
+                ..assigned
+            }],
+            vec![project(second)],
+            "invalid task project id",
+        ),
+        (
+            vec![],
+            vec![tracker_protocol::ProjectDto {
+                id: "invalid".into(),
+                ..project(first)
+            }],
+            "invalid project id",
+        ),
+        (
+            vec![],
+            vec![tracker_protocol::ProjectDto {
+                name: "Bad\u{1b}name".into(),
+                ..project(first)
+            }],
+            "invalid project name",
+        ),
+    ] {
+        let Err(RemoteError::Protocol(error)) = decode_task_list_state(task_list(tasks, projects))
+        else {
+            panic!("{message} was accepted");
+        };
+        assert_eq!(error, message);
+    }
+}
+#[test]
+fn a_project_write_returns_only_the_project_it_changed() {
+    let id = tracker_domain::ProjectId::generate();
+    let result = project_result(MutationResultDto::Project(project(id)), id).unwrap();
+    assert_eq!((result.id(), result.name().as_str()), (id, "Globex"));
+    for (result, message) in [
+        (
+            MutationResultDto::Project(project(tracker_domain::ProjectId::generate())),
+            "project result has a different id",
+        ),
+        (
+            MutationResultDto::Task(task(TaskId::generate())),
+            "wrong project result",
+        ),
+        (
+            MutationResultDto::Project(tracker_protocol::ProjectDto {
+                id: "invalid".into(),
+                ..project(id)
+            }),
+            "invalid project id",
+        ),
+    ] {
+        let error = project_result(result, id).unwrap_err();
+        assert!(error.to_string().contains(message), "{error}");
+    }
 }
 
 fn wire(at: jiff::Timestamp) -> serde_json::Value {

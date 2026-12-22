@@ -510,6 +510,7 @@ async fn prewrite_compatibility_failure_does_not_retry_or_recover_resources() {
                             Json(TaskListStateDto {
                                 tasks: vec![],
                                 active_worklog: None,
+                                projects: vec![],
                             })
                         }
                     }),
@@ -1348,6 +1349,7 @@ async fn aggregate_refresh_uses_one_read_and_preserves_confirmed_state_on_missin
                     Json(TaskListStateDto {
                         tasks: vec![],
                         active_worklog: None,
+                        projects: vec![],
                     }),
                 )
             }
@@ -1390,6 +1392,7 @@ async fn coherent_refresh_rejects_missing_or_archived_active_tasks_without_adopt
             created_at: at,
             updated_at: at,
             latest_work_start: None,
+            project_id: None,
         };
         let mut tasks = vec![unrelated.clone()];
         if archived {
@@ -1403,6 +1406,7 @@ async fn coherent_refresh_rejects_missing_or_archived_active_tasks_without_adopt
         let catalog = TaskListStateDto {
             tasks,
             active_worklog: None,
+            projects: vec![],
         };
         let tracking = TrackingDto {
             active_worklog: Some(WorklogDto {
@@ -1418,6 +1422,7 @@ async fn coherent_refresh_rejects_missing_or_archived_active_tasks_without_adopt
                 let state = TaskListStateDto {
                     tasks: catalog.tasks.clone(),
                     active_worklog: tracking.active_worklog.clone(),
+                    projects: vec![],
                 };
                 async move { Json(state) }
             }),
@@ -1524,6 +1529,7 @@ async fn replayed_receipt_returns_original_result_without_overwriting_a_newer_re
                 Json(TaskListStateDto {
                     tasks: current.lock().unwrap().clone(),
                     active_worklog: None,
+                    projects: vec![],
                 })
             }
         })
@@ -1537,6 +1543,7 @@ async fn replayed_receipt_returns_original_result_without_overwriting_a_newer_re
                     created_at: body.occurred_at,
                     updated_at: body.occurred_at,
                     latest_work_start: None,
+                    project_id: None,
                 };
                 *current.lock().unwrap() = vec![TaskDto {
                     name: "Renamed after original command".into(),
@@ -1593,6 +1600,7 @@ async fn possibly_committed_creation_rereads_tasks_and_recovers_the_original_ide
                 Json(TaskListStateDto {
                     tasks: current.lock().unwrap().clone(),
                     active_worklog: None,
+                    projects: vec![],
                 })
                 .into_response()
             }
@@ -1610,6 +1618,7 @@ async fn possibly_committed_creation_rereads_tasks_and_recovers_the_original_ide
                     created_at: body.occurred_at,
                     updated_at: body.occurred_at,
                     latest_work_start: None,
+                    project_id: None,
                 }];
                 fail_recovery.store(true, Ordering::SeqCst);
                 "invalid receipt after commit"
@@ -1737,6 +1746,7 @@ async fn individual_resources_reject_wrong_ids_and_domain_values() {
         created_at: at,
         updated_at: at,
         latest_work_start: None,
+        project_id: None,
     };
     for dto in [
         TaskResourceDto {
@@ -1880,6 +1890,7 @@ async fn uncertain_uncommitted_creation_resends_the_same_request() {
                 Json(TaskListStateDto {
                     tasks: current.lock().unwrap().clone(),
                     active_worklog: None,
+                    projects: vec![],
                 })
             }
         })
@@ -1900,6 +1911,7 @@ async fn uncertain_uncommitted_creation_resends_the_same_request() {
                     created_at: body.occurred_at,
                     updated_at: body.occurred_at,
                     latest_work_start: None,
+                    project_id: None,
                 };
                 *current.lock().unwrap() = vec![task.clone()];
                 Json(MutationDto {
@@ -2030,6 +2042,7 @@ async fn an_uncertain_creation_keeps_its_identity_after_a_refused_resend() {
         let empty_catalog = serde_json::to_vec(&TaskListStateDto {
             tasks: vec![],
             active_worklog: None,
+            projects: vec![],
         })
         .unwrap();
         let (stream, _) = receive(&listener, "GET /v1/health");
@@ -2062,6 +2075,7 @@ async fn an_uncertain_creation_keeps_its_identity_after_a_refused_resend() {
             created_at: body.occurred_at,
             updated_at: body.occurred_at,
             latest_work_start: None,
+            project_id: None,
         };
         respond(
             stream,
@@ -2078,6 +2092,7 @@ async fn an_uncertain_creation_keeps_its_identity_after_a_refused_resend() {
             &serde_json::to_vec(&TaskListStateDto {
                 tasks: vec![task],
                 active_worklog: None,
+                projects: vec![],
             })
             .unwrap(),
         );
@@ -2619,6 +2634,7 @@ fn command_receipt_server(
                 let dto = TaskListStateDto {
                     tasks: aggregate_tasks.clone(),
                     active_worklog: aggregate_active.clone(),
+                    projects: vec![],
                 };
                 async move { Json(dto) }
             })
@@ -2720,6 +2736,7 @@ async fn command_receipts_reject_results_that_contradict_the_command() {
                 created_at: at,
                 updated_at: at,
                 latest_work_start: None,
+                project_id: None,
             };
             let target = TaskDto {
                 id: target_id.to_string(),
@@ -2946,8 +2963,10 @@ async fn raced_worklog_recovery_retains_the_last_coherent_view() {
                                 created_at: at,
                                 updated_at: at,
                                 latest_work_start: None,
+                                project_id: None,
                             }],
                             active_worklog: None,
+                            projects: vec![],
                         }),
                     )
                 }
@@ -3159,6 +3178,7 @@ async fn coherent_task_creation_recovers_the_original_id_after_failed_post_write
                                 Json(TaskListStateDto {
                                     tasks: current.lock().unwrap().clone(),
                                     active_worklog: None,
+                                    projects: vec![],
                                 }),
                             )
                         }
@@ -3177,6 +3197,7 @@ async fn coherent_task_creation_recovers_the_original_id_after_failed_post_write
                             created_at: body.occurred_at,
                             updated_at: body.occurred_at,
                             latest_work_start: None,
+                            project_id: None,
                         };
                         *current.lock().unwrap() = vec![task.clone()];
                         coherent.store(false, Ordering::SeqCst);
@@ -3250,6 +3271,7 @@ async fn definitively_rejected_creation_allows_a_new_task_identity() {
                     Json(TaskListStateDto {
                         tasks: current.lock().unwrap().clone(),
                         active_worklog: None,
+                        projects: vec![],
                     })
                 }
             })
@@ -3279,6 +3301,7 @@ async fn definitively_rejected_creation_allows_a_new_task_identity() {
                         created_at: body.occurred_at,
                         updated_at: body.occurred_at,
                         latest_work_start: None,
+                        project_id: None,
                     };
                     *current.lock().unwrap() = vec![task.clone()];
                     Json(MutationDto {
@@ -3471,6 +3494,7 @@ async fn task_list_totals_refreshes_publish_together_and_keep_confirmed_resource
                             created_at: at,
                             updated_at: at,
                             latest_work_start: Some(at),
+                            project_id: None,
                         }]
                     },
                     active_worklog: (mode >= 2).then(|| WorklogDto {
@@ -3498,6 +3522,7 @@ async fn task_list_totals_refreshes_publish_together_and_keep_confirmed_resource
                         rows: vec![],
                         total_us: if mode == 5 { 1 } else { 0 },
                     },
+                    projects: vec![],
                 })
             }
         }),
@@ -3602,6 +3627,7 @@ async fn coherent_start_without_a_reviewed_timer_rejects_an_unavailable_pair_bef
             created_at: at,
             updated_at: at,
             latest_work_start: None,
+            project_id: None,
         };
         let target = task.id.parse().unwrap();
         let catalog_task = task.clone();
@@ -3629,6 +3655,7 @@ async fn coherent_start_without_a_reviewed_timer_rejects_an_unavailable_pair_bef
                                         start: at,
                                         end: None,
                                     }),
+                                    projects: vec![],
                                 }),
                             )
                         }
@@ -4384,6 +4411,7 @@ async fn a_worklog_range_for_other_bounds_is_a_protocol_failure() {
                 to: at,
                 tasks: vec![],
                 worklogs: vec![],
+                projects: vec![],
             })
         }),
     ));
@@ -4431,6 +4459,7 @@ async fn a_worklog_range_read_after_an_outage_clears_the_failure_and_the_totals_
                             to: at + SignedDuration::from_secs(60),
                             tasks: vec![],
                             worklogs: vec![],
+                            projects: vec![],
                         })
                         .into_response()
                     }

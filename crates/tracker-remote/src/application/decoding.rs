@@ -5,7 +5,8 @@ use super::{
     TaskName, Tracker, TrackingState, Worklog, WorklogDto, WorklogId, WorklogPageDto, canonical,
     protocol_failure,
 };
-use tracker_protocol::{WorklogCursorError, parse_worklog_cursor};
+use tracker_domain::{Project, ProjectName};
+use tracker_protocol::{ProjectDto, WorklogCursorError, parse_worklog_cursor};
 
 /// Returns the parsed candidate IDs in preview order.
 pub(super) fn validate_inactive_preview(
@@ -100,9 +101,76 @@ fn decode_task(dto: TaskDto) -> Result<Task, RemoteError> {
         .map_err(|_| RemoteError::Protocol("invalid task id".into()))?;
     let name =
         TaskName::new(&dto.name).map_err(|_| RemoteError::Protocol("invalid task name".into()))?;
-    // TaskDto has no project yet; #501 adds it.
-    Task::rehydrate(id, name, dto.archived, None, dto.created_at, dto.updated_at)
+    let project_id = dto
+        .project_id
+        .as_deref()
+        .map(str::parse)
+        .transpose()
+        .map_err(|_| RemoteError::Protocol("invalid task project id".into()))?;
+    Task::rehydrate(
+        id,
+        name,
+        dto.archived,
+        project_id,
+        dto.created_at,
+        dto.updated_at,
+    )
+    .map_err(|error| RemoteError::Protocol(error.to_string()))
+}
+
+fn decode_project(dto: ProjectDto) -> Result<Project, RemoteError> {
+    let id = dto
+        .id
+        .parse()
+        .map_err(|_| RemoteError::Protocol("invalid project id".into()))?;
+    let name = ProjectName::new(&dto.name)
+        .map_err(|_| RemoteError::Protocol("invalid project name".into()))?;
+    Project::rehydrate(id, name, dto.archived, dto.created_at, dto.updated_at)
         .map_err(|error| RemoteError::Protocol(error.to_string()))
+}
+
+/// Decodes every project of a read, ordered by ID, and requires each task's
+/// project to be among them.
+pub(super) fn decode_projects<'a>(
+    dtos: Vec<ProjectDto>,
+    tasks: impl IntoIterator<Item = &'a Task>,
+) -> Result<Vec<Project>, RemoteError> {
+    let mut projects = dtos
+        .into_iter()
+        .map(decode_project)
+        .collect::<Result<Vec<_>, _>>()?;
+    projects.sort_by_key(Project::id);
+    if projects.windows(2).any(|pair| pair[0].id() == pair[1].id()) {
+        return Err(RemoteError::Protocol("duplicate project".into()));
+    }
+    let known = |id| projects.binary_search_by_key(&id, Project::id).is_ok();
+    if tasks
+        .into_iter()
+        .filter_map(Task::project_id)
+        .any(|id| !known(id))
+    {
+        return Err(RemoteError::Protocol(
+            "task belongs to an unlisted project".into(),
+        ));
+    }
+    Ok(projects)
+}
+
+pub(super) fn project_result(
+    result: MutationResultDto,
+    expected_id: tracker_domain::ProjectId,
+) -> Result<Project, ApplicationError> {
+    match result {
+        MutationResultDto::Project(dto) => {
+            let project =
+                decode_project(dto).map_err(|error| protocol_failure(&error.to_string()))?;
+            if project.id() != expected_id {
+                return Err(protocol_failure("project result has a different id"));
+            }
+            Ok(project)
+        }
+        _ => Err(protocol_failure("wrong project result")),
+    }
 }
 
 fn decode_worklog(dto: WorklogDto) -> Result<Worklog, RemoteError> {
@@ -311,11 +379,21 @@ pub(super) fn clear_tracking_result(
     }
 }
 
-pub(super) fn decode_task_list_state(
-    dto: TaskListStateDto,
-) -> Result<(Vec<TaskListItem>, TrackingState), RemoteError> {
+/// A task list, its tracking and every project from one server read.
+pub(super) struct TaskListState {
+    pub(super) items: Vec<TaskListItem>,
+    pub(super) tracking: TrackingState,
+    pub(super) projects: Vec<Project>,
+}
+
+pub(super) fn decode_task_list_state(dto: TaskListStateDto) -> Result<TaskListState, RemoteError> {
     let items = decode_tasks(dto.tasks)?;
-    let (active, state) = decode_active(dto.active_worklog)?;
+    let (active, tracking) = decode_active(dto.active_worklog)?;
     validate_active_task(&items, active.as_ref())?;
-    Ok((items, state))
+    let projects = decode_projects(dto.projects, items.iter().map(|item| &item.task))?;
+    Ok(TaskListState {
+        items,
+        tracking,
+        projects,
+    })
 }
