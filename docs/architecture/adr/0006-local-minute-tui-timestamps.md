@@ -2,7 +2,7 @@
 
 ## Status
 
-Partially superseded by [ADR 0060](0060-use-jiff-for-time-and-keep-chronos-text.md), which replaces chrono with jiff: every supported instant has a local minute, so the range marker is gone. All other decisions remain accepted.
+Partially superseded by [ADR 0061](0061-use-jiff-for-time-and-keep-chronos-text.md), which replaces chrono with jiff: every supported instant has a local minute, so the range marker is gone. All other decisions remain accepted.
 
 ## Date
 
