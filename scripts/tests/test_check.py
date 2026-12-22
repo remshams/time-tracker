@@ -238,8 +238,9 @@ class CheckListTests(unittest.TestCase):
                 self.assertIn(f"rustup toolchain install {check.RUST_TOOLCHAIN} ",
                               (SCRIPTS.parent / guide).read_text(encoding="utf-8"))
 
-    def test_only_the_mutation_tests_wait_for_full(self):
-        self.assertEqual([item.name for item in check.checks("base") if item.full], ["Swift mutation tests"])
+    def test_only_the_slow_tests_wait_for_full(self):
+        self.assertEqual([item.name for item in check.checks("base") if item.full],
+                         ["Omarchy E2E tests", "Swift mutation tests"])
 
     def test_every_tool_has_an_install_command_and_every_script_exists(self):
         for item in check.checks("base"):

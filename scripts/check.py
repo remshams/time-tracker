@@ -3,7 +3,7 @@
 
 A check runs when a file it reads changed since the last commit on this branch that passed it, or since the branch left
 main. The pre-push hook runs the same checks, so a push of a commit that passed them starts at once. `--full` adds the
-Swift mutation tests, which can take 20 minutes. Run it before you mark a pull request ready.
+Omarchy E2E tests and the Swift mutation tests, which can take 20 minutes. Run it before you mark a pull request ready.
 """
 
 from __future__ import annotations
@@ -121,7 +121,7 @@ def checks(base: str) -> list[Check]:
         Check("Omarchy tests", omarchy, (("apps/omarchy/bin/test", "--coverage"),), tools=("gcovr",),
               platform="linux"),
         Check("Omarchy release build", omarchy, (("apps/omarchy/bin/build", "release"),), platform="linux"),
-        Check("Omarchy E2E tests", omarchy, (("apps/omarchy/bin/e2e",),), platform="linux"),
+        Check("Omarchy E2E tests", omarchy, (("apps/omarchy/bin/e2e",),), platform="linux", full=True),
         # The installer builds Muter only when the pin changed.
         Check("Swift mutation tests", mutations, (
             (PYTHON, "scripts/install-swift-muter.py"), (PYTHON, "scripts/swift-muter-regressions.py"), select_mutants,
@@ -271,7 +271,7 @@ def run(commit: str, *, full: bool) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--full", action="store_true", help="Also run the Swift mutation tests")
+    parser.add_argument("--full", action="store_true", help="Also run the Omarchy E2E tests and the Swift mutation tests")
     arguments = parser.parse_args()
     try:
         drop_hook_variables()
