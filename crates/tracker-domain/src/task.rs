@@ -269,8 +269,8 @@ mod tests {
         assert_eq!(task.name.as_str(), "Write tests");
         assert!(!task.archived);
         assert_eq!(task.project_id(), None);
-        assert_eq!(task.created_at, at(500));
-        assert_eq!(task.updated_at, at(500));
+        assert_eq!(task.created_at(), at(500));
+        assert_eq!(task.updated_at(), at(500));
     }
 
     fn project(tag: u32) -> ProjectId {
