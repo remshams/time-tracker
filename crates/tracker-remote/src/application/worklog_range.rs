@@ -10,7 +10,6 @@ use tracker_protocol::WorklogRangeDto;
 use tracker_protocol::timestamp::format_with_offset;
 
 use super::decoding::{app_decode_task, app_decode_worklog, decode_projects};
-use super::error::map_write_error;
 use super::{
     ApplicationError, RemoteApplication, canonical, map_application_error, protocol_failure,
 };
@@ -64,9 +63,6 @@ impl RemoteApplication {
     /// Every worklog that overlaps `[from, to)`, across all tasks, with its
     /// task. The bounds are canonicalized to microseconds. The read leaves
     /// the cached tasks and tracking as they are and adopts its projects.
-    ///
-    /// A server without the range read answers with a bare 404, which is
-    /// reported as a server that needs an update.
     pub async fn worklogs_in_range(
         &mut self,
         from: Timestamp,
@@ -85,7 +81,7 @@ impl RemoteApplication {
             .session
             .get(url)
             .await
-            .map_err(|error| map_write_error(&error, None))?;
+            .map_err(|error| map_application_error(&error, None))?;
         let read = decode_worklog_range(dto, from, to)?;
         self.projects.adopt(read.projects);
         self.session.confirmed();

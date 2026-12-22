@@ -37,8 +37,8 @@ async fn report_range_validation_uses_microseconds_before_connecting() {
     assert!(client.tracking_observation().is_none());
 }
 
-/// Old servers read the timestamps in query strings, so the client keeps
-/// their text: RFC 3339 with `+00:00` and the fraction in groups of three digits.
+/// Timestamps in query strings keep chrono's text (ADR 0061): RFC 3339 with
+/// `+00:00` and the fraction in groups of three digits.
 #[tokio::test]
 async fn query_timestamps_keep_their_wire_text() {
     use axum::extract::RawQuery;
@@ -4080,44 +4080,6 @@ async fn remote_split_rejects_invalid_times_before_sending() {
 }
 
 #[tokio::test]
-async fn a_server_without_the_split_route_reports_that_it_needs_an_update() {
-    use tracker_domain::Worklog;
-
-    let server = StubServer::from_router(healthy_router());
-    let mut client = RemoteApplication::connect(&server.endpoint())
-        .await
-        .unwrap();
-    let at = Timestamp::from_second(1_800_000_000).unwrap();
-    let reviewed = Worklog::new(
-        WorklogId::generate(),
-        tracker_domain::TaskId::generate(),
-        at,
-        Some(at + SignedDuration::from_secs(10)),
-    )
-    .unwrap();
-
-    let error = client
-        .split_worklog(
-            &reviewed,
-            at + SignedDuration::from_secs(5),
-            WorklogId::generate(),
-            None,
-            at + SignedDuration::from_secs(20),
-        )
-        .await
-        .unwrap_err();
-
-    assert!(
-        error
-            .failure()
-            .message()
-            .starts_with("The tracker server doesn't support this command. Update the server."),
-        "{}",
-        error.failure().message()
-    );
-}
-
-#[tokio::test]
 async fn a_split_receipt_that_contradicts_the_command_is_a_protocol_failure() {
     use axum::routing::post;
     use tracker_application::ApplicationFailureSource;
@@ -4244,34 +4206,6 @@ async fn daily_notes_round_trip_and_a_stale_save_reports_the_changed_note() {
 }
 
 #[tokio::test]
-async fn a_server_without_daily_notes_asks_for_an_update() {
-    let server = StubServer::from_router(healthy_router());
-    let mut client = RemoteApplication::connect(&server.endpoint())
-        .await
-        .unwrap();
-    let update = "The tracker server doesn't support this command. Update the server.";
-    let at = Timestamp::from_second(1_800_000_000).unwrap();
-
-    let read = client
-        .daily_notes(note_date("2026-12-02"))
-        .await
-        .unwrap_err();
-    let save = client
-        .save_daily_note(
-            tracker_domain::TaskId::generate(),
-            note_date("2026-12-02"),
-            None,
-            Some(&note_text("x")),
-            at,
-        )
-        .await
-        .unwrap_err();
-
-    assert_eq!(read.failure().message(), update);
-    assert_eq!(save.failure().message(), update);
-}
-
-#[tokio::test]
 async fn daily_notes_report_an_unavailable_server() {
     let mut client = RemoteApplication::disconnected("http://127.0.0.1:1/").unwrap();
     let error = client
@@ -4358,25 +4292,6 @@ async fn the_worklog_range_round_trips_with_archived_tasks_and_the_running_workl
         .unwrap();
     assert_eq!(from_the_switch.len(), 1);
     assert!(from_the_switch[0].worklog.is_active());
-}
-
-#[tokio::test]
-async fn a_server_without_the_worklog_range_reports_that_it_needs_an_update() {
-    let server = StubServer::from_router(healthy_router());
-    let mut client = RemoteApplication::connect(&server.endpoint())
-        .await
-        .unwrap();
-    let at = Timestamp::from_second(1_800_000_000).unwrap();
-
-    let error = client
-        .worklogs_in_range(at, at + SignedDuration::from_secs(60))
-        .await
-        .unwrap_err();
-
-    assert_eq!(
-        error.failure().message(),
-        tracker_remote::SERVER_UPDATE_REQUIRED
-    );
 }
 
 #[tokio::test]

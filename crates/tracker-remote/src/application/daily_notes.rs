@@ -5,7 +5,6 @@ use jiff::Timestamp;
 use tracker_domain::{DailyNote, DailyNoteText, NoteDate, TaskId};
 use tracker_protocol::{DailyNotesDto, MutationResultDto, SaveDailyNoteRequest};
 
-use super::error::map_write_error;
 use super::{
     ApplicationError, RemoteApplication, canonical, map_application_error, protocol_failure,
 };
@@ -70,9 +69,6 @@ fn daily_note_result(
 
 impl RemoteApplication {
     /// Every note stored for the day, ordered by task ID.
-    ///
-    /// A server without daily notes answers with a bare 404, which is
-    /// reported as a server that needs an update.
     pub async fn daily_notes(
         &mut self,
         date: NoteDate,
@@ -85,9 +81,7 @@ impl RemoteApplication {
             .session
             .read(&format!("v1/daily-notes/{date}"))
             .await
-            // The write mapping also turns a bare 404 into "update the server",
-            // which is what a server without daily notes answers.
-            .map_err(|error| map_write_error(&error, None))?;
+            .map_err(|error| map_application_error(&error, None))?;
         decode_daily_notes(dto, date)
     }
 
