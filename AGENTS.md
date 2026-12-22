@@ -77,9 +77,9 @@ unchanged while the architecture-docs standard is piloted; don't update it.
 
 ## macOS work on the Mac mini
 
-- The macOS app, its native UI tests and the design snapshots (`apps/swiftui/render-design-snapshots.sh`) build only on macOS with Xcode. CI builds the app and runs every native UI group and the layout check once the PR is ready. Don't run them on the Mac mini as a routine step before that. Run a single group there only to work on its tests or to debug a CI failure.
+- The macOS app, its native UI tests and the design snapshots (`apps/swiftui/render-design-snapshots.sh`) build only on macOS with Xcode. Once the PR is ready, CI builds the app and runs every native UI group and the layout check if the change can affect them. Run a group (`apps/swiftui/check-native-ui.sh --group <group>`, see "Native UI end-to-end tests" in `apps/swiftui/README.md`) or `apps/swiftui/check-native-layout.sh` on the Mac mini only to work on its tests or to debug a CI failure.
 - The Mac mini linked as a T3 environment is an unattended agent runner with Xcode and cargo. All projects on it share one screen and pointer, so UI tests that run at the same time break each other. Its clone sets `git config tracker.uiSmoke true`, so `check.py` and the pre-push hook run the UI smoke tests there. List the linked machines with `t3_environment_links`.
-- For a visible change to the macOS app, have a delegate on the Mac mini capture before and after screenshots, from the design snapshots or from the running app. If the Mac mini isn't reachable, say in the PR description that the screenshots are missing.
+- For a visible change to the macOS app, push the branch and have a delegate on the Mac mini capture before and after screenshots before you mark the PR ready. Use the design snapshots, which leave the screen free, or the running app when they don't show the change. If the Mac mini isn't reachable, say in the PR description that the screenshots are missing.
 - Use the MacBook Air only for installs and light checks. It is the user's own laptop.
 
 ## Install the Omarchy app locally
