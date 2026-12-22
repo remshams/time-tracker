@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn configurable_inactivity_period_flows_through_preview_and_atomic_archive() {
-    let as_of = at(4_000_000) + TimeDelta::nanoseconds(123);
+    let as_of = at(4_000_000) + SignedDuration::from_nanos(123);
     let old = stamped_task(1, "Old planning", 100, 100);
     let newer = stamped_task(2, "Recent planning", 3_000_000, 3_000_000);
     let repository = MemoryRepository::with_tasks(vec![old.clone(), newer.clone()]);

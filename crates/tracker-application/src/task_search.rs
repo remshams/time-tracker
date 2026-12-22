@@ -2,14 +2,14 @@
 
 use std::cmp::Reverse;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_domain::TaskId;
 
 /// Sorts recent activity first, then creation time, then task identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SearchRank {
-    activity_at: Reverse<DateTime<Utc>>,
-    created_at: Reverse<DateTime<Utc>>,
+    activity_at: Reverse<Timestamp>,
+    created_at: Reverse<Timestamp>,
     id: TaskId,
 }
 
@@ -17,16 +17,16 @@ impl SearchRank {
     /// Builds a rank from the later metadata update or work start.
     pub fn from_task_activity(
         id: TaskId,
-        created_at: DateTime<Utc>,
-        updated_at: DateTime<Utc>,
-        latest_work_start: Option<DateTime<Utc>>,
+        created_at: Timestamp,
+        updated_at: Timestamp,
+        latest_work_start: Option<Timestamp>,
     ) -> Self {
         let activity_at = latest_work_start.map_or(updated_at, |worked| worked.max(updated_at));
         Self::new(id, created_at, activity_at)
     }
 
     /// Builds a rank using the caller's latest task activity timestamp.
-    fn new(id: TaskId, created_at: DateTime<Utc>, activity_at: DateTime<Utc>) -> Self {
+    fn new(id: TaskId, created_at: Timestamp, activity_at: Timestamp) -> Self {
         Self {
             activity_at: Reverse(activity_at),
             created_at: Reverse(created_at),
@@ -62,7 +62,7 @@ mod tests {
 
     #[test]
     fn rank_orders_each_tie_breaker_and_stays_equal_for_identical_inputs() {
-        let at = |seconds| DateTime::from_timestamp(seconds, 0).unwrap();
+        let at = |seconds| Timestamp::from_second(seconds).unwrap();
         let id = |number| TaskId::from_uuid(uuid::Uuid::from_u128(number));
         let rank =
             |id_value, created, activity| SearchRank::new(id(id_value), at(created), at(activity));
@@ -74,7 +74,7 @@ mod tests {
 
     #[test]
     fn task_activity_uses_the_latest_update_or_work_start() {
-        let at = |seconds| DateTime::from_timestamp(seconds, 0).unwrap();
+        let at = |seconds| Timestamp::from_second(seconds).unwrap();
         let id = TaskId::from_uuid(uuid::Uuid::from_u128(1));
         for (worked, activity) in [
             (None, 200),

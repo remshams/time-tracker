@@ -1,6 +1,6 @@
 //! Tracking state queries and commands.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_domain::{SwitchedWorklogs, TaskId, TrackingState, WorklogId};
 
 use super::{TrackerApplication, canonical_timestamp};
@@ -17,7 +17,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     pub fn set_active_task(
         &mut self,
         task_id: TaskId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError> {
         self.set_active_task_guarded(task_id, WorklogId::generate(), None, occurred_at)
     }
@@ -27,7 +27,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         &mut self,
         task_id: TaskId,
         expected_active: Option<WorklogId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError> {
         self.set_active_task_guarded(
             task_id,
@@ -42,7 +42,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     pub fn clear_active_task(
         &mut self,
         expected_active: WorklogId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<ClearActiveTaskOutcome, ApplicationError> {
         let occurred_at = canonical_timestamp(occurred_at);
         let cached_active = self.tracker.active().cloned();
@@ -81,7 +81,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         task_id: TaskId,
         worklog_id: WorklogId,
         expected_active: Option<WorklogId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError> {
         self.set_active_task_guarded(task_id, worklog_id, Some(expected_active), occurred_at)
     }
@@ -93,7 +93,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         task_id: TaskId,
         worklog_id: WorklogId,
         expected_active: Option<Option<WorklogId>>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<SetActiveTaskOutcome, ApplicationError> {
         let occurred_at = canonical_timestamp(occurred_at);
         let cached_active = self.tracker.active().cloned();
@@ -136,7 +136,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         &mut self,
         task: &tracker_domain::Task,
         worklog_id: WorklogId,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<(tracker_domain::Tracker, SetActiveTaskOutcome), ApplicationError> {
         let mut candidate = self.tracker.clone();
         let outcome = match candidate.active() {

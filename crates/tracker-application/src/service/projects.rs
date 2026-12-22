@@ -1,6 +1,6 @@
 //! Project queries and commands.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tracker_domain::{Project, ProjectId, ProjectName};
 
 use super::{TrackerApplication, canonical_timestamp};
@@ -19,7 +19,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     pub fn create_project(
         &mut self,
         name: ProjectName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Project, ApplicationError> {
         let project = Project::create(
             ProjectId::generate(),
@@ -40,7 +40,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
         id: ProjectId,
         expected_name: &ProjectName,
         name: ProjectName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Project, ApplicationError> {
         Ok(self.repository.compare_and_rename_project(
             id,

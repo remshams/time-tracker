@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 use tracker_domain::{
     ActiveWorklog, DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Project, ProjectId,
     ProjectName, Task, TaskId, TaskName, TrackingError, TrackingState, Worklog,
@@ -25,10 +25,10 @@ struct Data {
     move_writes: usize,
     split_writes: usize,
     deletion_writes: usize,
-    inactive_preview_request: Option<(DateTime<Utc>, InactivityPeriod)>,
-    inactive_archive_request: Option<(DateTime<Utc>, InactivityPeriod)>,
+    inactive_preview_request: Option<(Timestamp, InactivityPeriod)>,
+    inactive_archive_request: Option<(Timestamp, InactivityPeriod)>,
     history_revisions: Vec<(TaskId, i64)>,
-    daily_notes: Vec<(DailyNote, DateTime<Utc>)>,
+    daily_notes: Vec<(DailyNote, Timestamp)>,
     projects: Vec<Project>,
 }
 
@@ -38,12 +38,12 @@ struct MemoryRepository(Rc<RefCell<Data>>);
 impl MemoryRepository {
     fn inactive_tasks(
         data: &Data,
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<Vec<Task>, RepositoryError> {
         let cutoff = as_of
-            .checked_sub_signed(TimeDelta::days(i64::from(period.days())))
-            .ok_or_else(|| RepositoryError::Constraint {
+            .checked_sub(SignedDuration::from_hours(24 * i64::from(period.days())))
+            .map_err(|_| RepositoryError::Constraint {
                 message: "inactive task cutoff is outside the supported timestamp range".to_owned(),
             })?;
         Ok(data
@@ -245,7 +245,7 @@ impl TrackerRepository for MemoryRepository {
         id: TaskId,
         expected_project_id: Option<ProjectId>,
         project_id: Option<ProjectId>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError> {
         if let Some(error) = self.take_write_failure() {
             return Err(error);
@@ -283,7 +283,7 @@ impl TrackerRepository for MemoryRepository {
         &self,
         id: TaskId,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError> {
         if let Some(error) = self.take_write_failure() {
             return Err(error);
@@ -301,11 +301,7 @@ impl TrackerRepository for MemoryRepository {
         Ok(data.tasks[index].task.clone())
     }
 
-    fn archive_task(
-        &self,
-        id: TaskId,
-        occurred_at: DateTime<Utc>,
-    ) -> Result<Task, RepositoryError> {
+    fn archive_task(&self, id: TaskId, occurred_at: Timestamp) -> Result<Task, RepositoryError> {
         if let Some(error) = self.take_write_failure() {
             return Err(error);
         }
@@ -341,7 +337,7 @@ impl TrackerRepository for MemoryRepository {
         id: TaskId,
         expected_name: &TaskName,
         name: TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError> {
         let data = self.0.borrow();
         let task = data
@@ -361,7 +357,7 @@ impl TrackerRepository for MemoryRepository {
         &self,
         id: TaskId,
         expected_name: &TaskName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Task, RepositoryError> {
         let data = self.0.borrow();
         let task = data
@@ -377,11 +373,7 @@ impl TrackerRepository for MemoryRepository {
     }
 
     /// Restores fixture metadata and can inject a post-commit read failure to exercise recovery.
-    fn unarchive_task(
-        &self,
-        id: TaskId,
-        occurred_at: DateTime<Utc>,
-    ) -> Result<Task, RepositoryError> {
+    fn unarchive_task(&self, id: TaskId, occurred_at: Timestamp) -> Result<Task, RepositoryError> {
         if let Some(error) = self.take_write_failure() {
             return Err(error);
         }
@@ -402,7 +394,7 @@ impl TrackerRepository for MemoryRepository {
 
     fn preview_inactive_tasks_with_period(
         &self,
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<InactiveTaskPreviewRead, RepositoryError> {
         self.read_guard()?;
@@ -417,7 +409,7 @@ impl TrackerRepository for MemoryRepository {
     fn archive_inactive_tasks_with_period(
         &self,
         expected_ids: &[TaskId],
-        as_of: DateTime<Utc>,
+        as_of: Timestamp,
         period: InactivityPeriod,
     ) -> Result<InactiveTaskArchive, RepositoryError> {
         if let Some(error) = self.take_write_failure() {
@@ -445,9 +437,9 @@ impl TrackerRepository for MemoryRepository {
 
     fn task_list_report_read(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<TaskListReportRead, RepositoryError> {
         let data = self.0.borrow();
         let read = self.report_read(start, end, now)?;
@@ -460,9 +452,9 @@ impl TrackerRepository for MemoryRepository {
 
     fn report_read(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ReportRead, RepositoryError> {
         self.read_guard()?;
         let data = self.0.borrow();
@@ -475,10 +467,10 @@ impl TrackerRepository for MemoryRepository {
                 .map(|worklog| {
                     let clipped_start = worklog.start().max(start);
                     let clipped_end = worklog.end().unwrap_or(now).min(end);
-                    (clipped_end - clipped_start).max(chrono::TimeDelta::zero())
+                    (clipped_end - clipped_start).max(SignedDuration::ZERO)
                 })
-                .sum::<chrono::TimeDelta>();
-            if duration > chrono::TimeDelta::zero() {
+                .sum::<SignedDuration>();
+            if duration > SignedDuration::ZERO {
                 rows.push(ReportRow {
                     task: item.task.clone(),
                     duration,
@@ -493,8 +485,8 @@ impl TrackerRepository for MemoryRepository {
 
     fn worklogs_in_range(
         &self,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
+        from: Timestamp,
+        to: Timestamp,
     ) -> Result<Vec<TaskWorklog>, RepositoryError> {
         self.read_guard()?;
         let data = self.0.borrow();
@@ -968,8 +960,8 @@ impl TrackerRepository for MemoryRepository {
     fn stop_worklog(
         &self,
         id: WorklogId,
-        expected_start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        expected_start: Timestamp,
+        end: Timestamp,
     ) -> Result<Worklog, RepositoryError> {
         if let Some(error) = self.take_write_failure() {
             return Err(error);
@@ -1001,8 +993,8 @@ impl TrackerRepository for MemoryRepository {
     fn switch_worklog(
         &self,
         id: WorklogId,
-        expected_start: DateTime<Utc>,
-        stop_at: DateTime<Utc>,
+        expected_start: Timestamp,
+        stop_at: Timestamp,
         next: &Worklog,
     ) -> Result<(), RepositoryError> {
         if let Some(error) = self.take_write_failure() {
@@ -1076,7 +1068,7 @@ impl TrackerRepository for MemoryRepository {
         date: NoteDate,
         expected: Option<&DailyNoteText>,
         text: Option<&DailyNoteText>,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Option<DailyNote>, RepositoryError> {
         if let Some(error) = self.take_write_failure() {
             return Err(error);
@@ -1126,7 +1118,7 @@ impl TrackerRepository for MemoryRepository {
         id: ProjectId,
         expected_name: &ProjectName,
         name: ProjectName,
-        occurred_at: DateTime<Utc>,
+        occurred_at: Timestamp,
     ) -> Result<Project, RepositoryError> {
         let mut data = self.0.borrow_mut();
         let project = data
@@ -1152,12 +1144,12 @@ fn has_same_task_overlap(
         .any(|stored| Some(stored.id()) != excluded && stored.overlaps(candidate))
 }
 
-fn at(seconds: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp(seconds, 0).unwrap()
+fn at(seconds: i64) -> Timestamp {
+    Timestamp::from_second(seconds).unwrap()
 }
 
-fn at_nanos(seconds: i64, nanos: u32) -> DateTime<Utc> {
-    DateTime::from_timestamp(seconds, nanos).unwrap()
+fn at_nanos(seconds: i64, nanos: i32) -> Timestamp {
+    Timestamp::new(seconds, nanos).unwrap()
 }
 
 fn task(tag: u128, name: &str) -> Task {

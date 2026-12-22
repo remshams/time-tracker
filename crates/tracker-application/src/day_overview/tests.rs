@@ -1,14 +1,18 @@
-use chrono::Duration;
-use chrono_tz::Europe::Berlin;
+use jiff::SignedDuration;
+use jiff::tz::TimeZone;
 use tracker_domain::{TaskId, TaskName, Worklog};
 
 use super::*;
 
-fn at(text: &str) -> DateTime<Utc> {
+fn at(text: &str) -> Timestamp {
     text.parse().unwrap()
 }
 
-fn date(text: &str) -> NaiveDate {
+fn berlin() -> TimeZone {
+    TimeZone::get("Europe/Berlin").unwrap()
+}
+
+fn date(text: &str) -> Date {
     text.parse().unwrap()
 }
 
@@ -39,7 +43,7 @@ fn row(tag: u128, task: &Task, start: &str, end: Option<&str>) -> TaskWorklog {
 
 /// The overview in UTC with the clock at noon on Wednesday 18 November 2026.
 fn overview(worklogs: &[TaskWorklog]) -> Vec<OverviewDay> {
-    day_overview(worklogs, chrono_tz::UTC, at("2026-11-18T12:00:00Z")).unwrap()
+    day_overview(worklogs, &TimeZone::UTC, at("2026-11-18T12:00:00Z")).unwrap()
 }
 
 fn today(worklogs: &[TaskWorklog]) -> OverviewDay {
@@ -57,7 +61,7 @@ fn axis(day: &OverviewDay) -> (u32, u32) {
     (day.axis.start_hour, day.axis.end_hour)
 }
 
-fn gap_bounds(day: &OverviewDay) -> Vec<(DateTime<Utc>, DateTime<Utc>, i64)> {
+fn gap_bounds(day: &OverviewDay) -> Vec<(Timestamp, Timestamp, i64)> {
     day.gaps
         .iter()
         .map(|gap| (gap.start, gap.end, gap.seconds))
@@ -73,8 +77,8 @@ fn totals(day: &OverviewDay) -> Vec<(&str, i64)> {
 
 #[test]
 fn the_range_reads_from_the_oldest_midnight_to_the_next_midnight() {
-    // 23:30 UTC on 17 November is already the 18th in Berlin.
-    let range = day_overview_range(Berlin, at("2026-11-17T23:30:00Z")).unwrap();
+    // 23:30 UTC on 17 November is already the 18th in &berlin().
+    let range = day_overview_range(&berlin(), at("2026-11-17T23:30:00Z")).unwrap();
     assert_eq!(
         range,
         (at("2026-11-11T23:00:00Z"), at("2026-11-18T23:00:00Z"))
@@ -83,9 +87,9 @@ fn the_range_reads_from_the_oldest_midnight_to_the_next_midnight() {
 
 #[test]
 fn the_range_follows_daylight_saving_at_both_ends() {
-    // Berlin moved its clocks back on 25 October 2026, so the oldest day
+    // &berlin() moved its clocks back on 25 October 2026, so the oldest day
     // starts an hour later in UTC than the newest.
-    let range = day_overview_range(Berlin, at("2026-10-28T12:00:00Z")).unwrap();
+    let range = day_overview_range(&berlin(), at("2026-10-28T12:00:00Z")).unwrap();
     assert_eq!(
         range,
         (at("2026-10-21T22:00:00Z"), at("2026-10-28T23:00:00Z"))
@@ -95,45 +99,49 @@ fn the_range_follows_daylight_saving_at_both_ends() {
 #[test]
 fn the_range_starts_after_a_date_the_time_zone_skipped() {
     // Samoa skipped 30 December 2011, the oldest date of this overview.
-    let range = day_overview_range(chrono_tz::Pacific::Apia, at("2012-01-04T12:00:00Z")).unwrap();
+    let range = day_overview_range(
+        &TimeZone::get("Pacific/Apia").unwrap(),
+        at("2012-01-04T12:00:00Z"),
+    )
+    .unwrap();
     assert_eq!(range.0, at("2011-12-30T10:00:00Z"));
 }
 
 #[test]
 fn a_range_or_overview_past_the_supported_dates_is_an_error() {
-    let last = at("+262142-12-31T12:00:00Z");
+    // The day after the last supported date doesn't exist.
+    let last = Timestamp::MAX;
+    let tokyo = TimeZone::get("Asia/Tokyo").unwrap();
+    assert_eq!(day_overview_range(&tokyo, last), Err(LocalDateOutOfRange));
+    // The last date exists, but the next midnight is past the last instant.
     assert_eq!(
-        day_overview_range(chrono_tz::UTC, last),
-        Err(LocalDateOutOfRange)
-    );
-    let beyond = at("+262142-12-31T23:59:59Z");
-    assert_eq!(
-        day_overview_range(chrono_tz::Asia::Tokyo, beyond),
-        Err(LocalDateOutOfRange)
-    );
-    assert_eq!(
-        day_overview(&[], chrono_tz::Asia::Tokyo, beyond),
-        Err(LocalDateOutOfRange)
-    );
-    let first = DateTime::<Utc>::MIN_UTC;
-    assert_eq!(
-        day_overview_range(chrono_tz::UTC, first),
+        day_overview_range(&TimeZone::UTC, last),
         Err(LocalDateOutOfRange)
     );
     assert_eq!(
-        day_overview(&[], chrono_tz::UTC, first),
+        day_overview(&[], &tokyo, last).map(|days| days.len()),
+        Ok(7)
+    );
+    let first = Timestamp::MIN;
+    assert_eq!(
+        day_overview_range(&TimeZone::UTC, first),
+        Err(LocalDateOutOfRange)
+    );
+    assert_eq!(
+        day_overview(&[], &TimeZone::UTC, first),
         Err(LocalDateOutOfRange)
     );
 }
 
 #[test]
 fn the_overview_reaches_back_six_days_from_today() {
-    // Six days after the first supported date, the oldest day is that date.
-    let now = DateTime::<Utc>::MIN_UTC + Duration::days(6);
-    let result = day_overview(&[], chrono_tz::UTC, now).unwrap();
-    assert_eq!(result[0].date, NaiveDate::MIN);
+    // The earliest instant is on the second supported date, so five days
+    // later the oldest day is the first supported date.
+    let now = Timestamp::MIN + SignedDuration::from_hours(24 * 5);
+    let result = day_overview(&[], &TimeZone::UTC, now).unwrap();
+    assert_eq!(result[0].date, Date::MIN);
     assert_eq!(
-        day_overview(&[], chrono_tz::UTC, now - Duration::days(1)),
+        day_overview(&[], &TimeZone::UTC, now - SignedDuration::from_hours(24)),
         Err(LocalDateOutOfRange)
     );
 }
@@ -263,12 +271,8 @@ fn only_the_part_inside_the_week_counts() {
 fn a_worklog_from_long_ago_has_segments_only_in_the_week() {
     let alpha = task(1, "alpha");
     // Splitting this worklog at every midnight since its start would make
-    // about 73 million segments.
-    let start = NaiveDate::from_ymd_opt(-200_000, 1, 1)
-        .unwrap()
-        .and_hms_opt(0, 0, 0)
-        .unwrap()
-        .and_utc();
+    // about 4.4 million segments.
+    let start = Timestamp::MIN;
     let worklog = Worklog::new(id(1), alpha.id(), start, Some(at("2026-11-12T01:00:00Z"))).unwrap();
     let result = overview(&[TaskWorklog {
         task: alpha.clone(),
@@ -279,7 +283,7 @@ fn a_worklog_from_long_ago_has_segments_only_in_the_week() {
     assert_eq!(segment.start, at("2026-11-12T00:00:00Z"));
     assert_eq!(
         segment.offset_seconds,
-        (at("2026-11-12T00:00:00Z") - start).num_seconds()
+        at("2026-11-12T00:00:00Z").duration_since(start).as_secs()
     );
     assert!(segment.continues_before && !segment.continues_after);
     assert_eq!(result[0].total_seconds, 3600);
@@ -515,7 +519,7 @@ fn the_axis_rounds_out_the_worklogs_and_covers_at_least_eight_to_eighteen() {
 
 #[test]
 fn a_daylight_saving_day_counts_its_real_length_at_clock_hours() {
-    // Berlin moved its clocks back from 03:00 to 02:00 on 25 October 2026,
+    // &berlin() moved its clocks back from 03:00 to 02:00 on 25 October 2026,
     // so 01:00 to 04:00 on the clock is four hours.
     let alpha = task(1, "alpha");
     let result = day_overview(
@@ -533,7 +537,7 @@ fn a_daylight_saving_day_counts_its_real_length_at_clock_hours() {
                 Some("2026-10-25T05:00:00Z"),
             ),
         ],
-        Berlin,
+        &berlin(),
         at("2026-10-27T12:00:00Z"),
     )
     .unwrap();
@@ -570,7 +574,7 @@ fn a_gap_hour_never_falls_below_its_start() {
                 Some("2026-10-25T01:30:00Z"),
             ),
         ],
-        Berlin,
+        &berlin(),
         at("2026-10-27T12:00:00Z"),
     )
     .unwrap();
@@ -583,7 +587,7 @@ fn a_gap_hour_never_falls_below_its_start() {
 
 #[test]
 fn a_day_without_its_daylight_saving_hour_counts_its_real_length_at_clock_hours() {
-    // Berlin moved its clocks forward from 02:00 to 03:00 on 29 March 2026,
+    // &berlin() moved its clocks forward from 02:00 to 03:00 on 29 March 2026,
     // so 01:00 to 04:00 on the clock is two hours.
     let alpha = task(1, "alpha");
     let result = day_overview(
@@ -601,7 +605,7 @@ fn a_day_without_its_daylight_saving_hour_counts_its_real_length_at_clock_hours(
                 Some("2026-03-29T04:00:00Z"),
             ),
         ],
-        Berlin,
+        &berlin(),
         at("2026-03-31T12:00:00Z"),
     )
     .unwrap();

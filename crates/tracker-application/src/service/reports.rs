@@ -1,6 +1,6 @@
 //! Period report queries.
 
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{SignedDuration, Timestamp};
 
 use super::TrackerApplication;
 use crate::timestamps::canonical_timestamp;
@@ -10,9 +10,9 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     /// Validates microsecond bounds before reading totals and adopting their scoped state.
     pub fn report_totals(
         &mut self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ReportTotals, ApplicationError> {
         let (start, end, now) = (
             canonical_timestamp(start),
@@ -36,9 +36,9 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     /// Clients capture their selected presentation values after this read.
     pub fn task_list_report_totals(
         &mut self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
-        now: DateTime<Utc>,
+        start: Timestamp,
+        end: Timestamp,
+        now: Timestamp,
     ) -> Result<ReportTotals, ApplicationError> {
         let (start, end, now) = (
             canonical_timestamp(start),
@@ -56,7 +56,7 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     }
 }
 
-fn validate_range(start: DateTime<Utc>, end: DateTime<Utc>) -> Result<(), ApplicationError> {
+fn validate_range(start: Timestamp, end: Timestamp) -> Result<(), ApplicationError> {
     if end <= start {
         Err(ApplicationError::InvalidReportRange)
     } else {
@@ -74,10 +74,8 @@ fn report_error(error: RepositoryError) -> ApplicationError {
 fn totals_from_rows(mut rows: Vec<ReportRow>) -> Result<ReportTotals, ApplicationError> {
     let mut total_us = 0_i64;
     for row in &rows {
-        let duration_us = row
-            .duration
-            .num_microseconds()
-            .ok_or(ApplicationError::ReportDurationOverflow)?;
+        let duration_us = i64::try_from(row.duration.as_micros())
+            .map_err(|_| ApplicationError::ReportDurationOverflow)?;
         total_us = total_us
             .checked_add(duration_us)
             .ok_or(ApplicationError::ReportDurationOverflow)?;
@@ -89,6 +87,6 @@ fn totals_from_rows(mut rows: Vec<ReportRow>) -> Result<ReportTotals, Applicatio
     });
     Ok(ReportTotals {
         rows,
-        total: TimeDelta::microseconds(total_us),
+        total: SignedDuration::from_micros(total_us),
     })
 }

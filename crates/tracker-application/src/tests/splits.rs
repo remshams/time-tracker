@@ -5,7 +5,7 @@ use super::*;
 fn latest_work_start(
     application: &TrackerApplication<MemoryRepository>,
     task_id: TaskId,
-) -> Option<DateTime<Utc>> {
+) -> Option<Timestamp> {
     application
         .tasks(TaskOrdering::RecentlyWorked)
         .into_iter()

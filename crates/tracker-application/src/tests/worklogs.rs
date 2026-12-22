@@ -207,7 +207,7 @@ fn worklog_history_pages_are_bounded_ordered_and_continue_after_the_cursor() {
     let starts: Vec<i64> = first
         .worklogs
         .iter()
-        .map(|w| w.start().timestamp())
+        .map(|w| w.start().as_second())
         .collect();
     assert_eq!(
         starts,
@@ -228,7 +228,7 @@ fn worklog_history_pages_are_bounded_ordered_and_continue_after_the_cursor() {
     let rest_starts: Vec<i64> = second
         .worklogs
         .iter()
-        .map(|w| w.start().timestamp())
+        .map(|w| w.start().as_second())
         .collect();
     assert_eq!(rest_starts, [5, 4, 3, 2, 1]);
 
@@ -1090,8 +1090,8 @@ fn correction_rejects_zero_duration_after_microsecond_canonicalization_without_w
         message: "unexpected write".to_owned(),
     };
     repository.fail_next_write(pending_write.clone(), None);
-    let start = DateTime::from_timestamp(150, 123_456_000).unwrap();
-    for end in [start, DateTime::from_timestamp(150, 123_456_999).unwrap()] {
+    let start = Timestamp::new(150, 123_456_000).unwrap();
+    for end in [start, Timestamp::new(150, 123_456_999).unwrap()] {
         assert_eq!(
             application.correct_worklog(
                 original.id(),
@@ -1113,7 +1113,7 @@ fn correction_rejects_zero_duration_after_microsecond_canonicalization_without_w
         );
     }
     repository.0.borrow_mut().fail_next_write = None;
-    let end = DateTime::from_timestamp(150, 123_457_000).unwrap();
+    let end = Timestamp::new(150, 123_457_000).unwrap();
     let corrected = application
         .correct_worklog(
             original.id(),
