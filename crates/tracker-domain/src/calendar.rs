@@ -13,7 +13,7 @@ use jiff::tz::TimeZone;
 
 /// A calendar year as dates show it: `2026`, `0026` or `-0001`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Year(pub i16);
+struct Year(i16);
 
 impl fmt::Display for Year {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
