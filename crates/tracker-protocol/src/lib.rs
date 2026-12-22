@@ -10,7 +10,7 @@ use tracker_application::{
 };
 use tracker_domain::{DailyNote, Task, Worklog, WorklogId, WorklogSplitHalf};
 
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 7;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -53,12 +53,6 @@ impl From<&TaskListItem> for TaskDto {
             ..Self::from(&item.task)
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct TasksDto {
-    pub tasks: Vec<TaskDto>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
