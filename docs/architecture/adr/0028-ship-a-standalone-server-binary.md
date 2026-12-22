@@ -1,4 +1,4 @@
-# ADR 0028: Ship a standalone server binary
+# 0028: ship a standalone server binary
 
 ## Status
 
