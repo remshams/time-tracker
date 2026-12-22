@@ -57,10 +57,6 @@ pub(crate) fn fixture_day_time(hour: i8, minute: i8) -> Timestamp {
         .expect("the fixture timestamp must be valid")
 }
 
-fn timestamp_argument(at: Timestamp) -> String {
-    at.to_string()
-}
-
 fn text(value: &Value, field: &str) -> String {
     value[field]
         .as_str()
@@ -124,7 +120,7 @@ impl Database {
             .arg(&self.path)
             .stdin(Stdio::null());
         if let Some(at) = at {
-            command.arg("--at").arg(timestamp_argument(at));
+            command.arg("--at").arg(at.to_string());
         }
         let output = command.args(arguments).output().expect("tt-cli must run");
         assert!(
@@ -298,8 +294,9 @@ impl Database {
     /// `tt` process is open.
     pub(crate) fn correct_worklog_start(&self, worklog: &StoredWorklog, start: Timestamp) {
         let end = worklog.end.map(|end| start + (end - worklog.start));
-        let format_end =
-            |end: Option<Timestamp>| end.map_or_else(|| "running".to_owned(), timestamp_argument);
+        let format_end = |end: Option<Timestamp>| {
+            end.map_or_else(|| "running".to_owned(), |end| end.to_string())
+        };
         self.run(
             None,
             &[
@@ -307,11 +304,11 @@ impl Database {
                 "correct",
                 &worklog.id,
                 "--expected-start",
-                &timestamp_argument(worklog.start),
+                &worklog.start.to_string(),
                 "--expected-end",
                 &format_end(worklog.end),
                 "--start",
-                &timestamp_argument(start),
+                &start.to_string(),
                 "--end",
                 &format_end(end),
             ],
