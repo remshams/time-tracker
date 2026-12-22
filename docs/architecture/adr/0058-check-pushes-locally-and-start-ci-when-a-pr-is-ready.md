@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Partially supersedes ADR 0014's local Swift mutation scope, ADR 0015's rule to run every regular check for every pull request, and the rule of both not to schedule full mutation runs, for updates of Muter only. All other decisions of both records remain accepted. Partially superseded by [ADR 0060](0060-run-the-full-native-ui-suite-at-night.md) for the local UI smoke tests.
+Proposed. Partially supersedes ADR 0014's local Swift mutation scope, ADR 0015's rule to run every regular check for every pull request, and the rule of both not to schedule full mutation runs, for updates of Muter only. All other decisions of both records remain accepted. Partially superseded by [ADR 0060](0060-run-the-full-native-ui-suite-at-night.md) for the local UI smoke tests, and by [ADR 0062](0062-run-every-mutation-test-at-night.md) for the `tt-desktop` E2E tests in the hook and for manual full mutation runs.
 
 ## Date
 

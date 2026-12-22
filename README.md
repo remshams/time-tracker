@@ -179,7 +179,7 @@ Commit your change, then run the checks it needs:
 
 ```sh
 python3 scripts/check.py          # formatting, lint, tests, coverage and CRAP for what the branch changed
-python3 scripts/check.py --full   # also the Swift mutation tests, before a pull request is marked ready
+python3 scripts/check.py --full   # also the Omarchy E2E and Swift mutation tests, before a pull request is marked ready
 ```
 
 A check runs when a file it reads changed since the last commit on the branch that passed it. The results are in `.git/tracker-checks`, and every worktree of the clone shares them. Checks that need another platform are left to CI. `scripts/check.py` lists each check with its commands, which also run on their own.
@@ -190,7 +190,7 @@ Run mutation checks on the production files affected by the task:
 cargo mutants --workspace --file crates/tracker-domain/src/task.rs
 ```
 
-Repeat `--file` for multiple files, or use `--package <name>` for an affected crate. Add `--test-workspace true` when selected mutants rely on tests in other crates. Include production code exercised by changed tests and widen the scope for shared code or build input changes. Documentation-only changes skip mutation checks. The scope rules in `AGENTS.md` also cover the portable Swift client. Pull requests run the focused Swift mutation check; full Rust and Swift mutation runs remain manual, apart from the weekly task that updates the pinned Muter.
+Repeat `--file` for multiple files, or use `--package <name>` for an affected crate. Add `--test-workspace true` when selected mutants rely on tests in other crates. Include production code exercised by changed tests and widen the scope for shared code or build input changes. Documentation-only changes skip mutation checks. The scope rules in `AGENTS.md` also cover the portable Swift client. Pull requests run the focused Swift mutation check; the full Rust and Swift mutation runs happen every night.
 
 Missed and timed-out mutants fail the check, as do CRAP scores above 12. The pinned tool versions and full rules live in `AGENTS.md`.
 
@@ -213,7 +213,7 @@ caches, and seven-day report retention.
 | 4 | CI, `swift-mutations` job | Focused portable Swift mutation checks for changed production files and mapped tests; reports are uploaded as `swift-pr-mutations` | Every ready pull request only |
 | 5 | CI | Three native UI smoke tests, full Rust workspace tests and Swift package tests on macOS, native Debug and arm64 Release builds, and scene layout checks | Every manual run, and every ready PR or push to `main` with changes outside the native scope's skip list |
 | 6 | CI | `CI passed` requires every regular job to succeed. It accepts skipped native jobs only when the native scope found no change that affects them | Every ready PR, push to `main`, and manual run |
-| 7 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust and portable Swift mutation suites on Linux; missed, timed-out, and unresolved mutants fail their jobs | Manual only |
+| 7 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust mutation suite in four parts and full portable Swift mutation suite, on Linux; missed, timed-out, and unresolved mutants fail their jobs | Daily at 02:17 UTC and manual runs |
 | 8 | [Native UI tests](.github/workflows/native-ui.yml) | The full native UI E2E suite in four groups, each on its own macOS runner | Daily at 03:17 UTC and manual runs |
 | 9 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories. When a scheduled run doesn't succeed, it opens an issue or comments on the one still open | Monday at 06:23 UTC and manual runs |
 
@@ -234,7 +234,7 @@ python3 scripts/swift-mutation-scope.py --base <SHA> --head <SHA> --output .buil
 
 The job mutates complete selected production files and runs the package test suite. Documentation, native UI, Rust, and CI-tooling-only changes produce an explicit empty production scope. Regression checks still run for those changes.
 
-Broad dependency or shared test-support changes, deleted production files, and changed tests without a curated production mapping return `review-required` and keep the gate red. The selector or mapping must define a bounded scope before CI can pass. The `swift-pr-mutations` artifact contains `.build/swift-mutation-scope.json` and `.build/swift-mutations`. Full package runs remain available through the manual workflow.
+Broad dependency or shared test-support changes, deleted production files, and changed tests without a curated production mapping return `review-required` and keep the gate red. The selector or mapping must define a bounded scope before CI can pass. The `swift-pr-mutations` artifact contains `.build/swift-mutation-scope.json` and `.build/swift-mutations`. The nightly workflow tests the full package, and you can start it by hand.
 
 CI pins Rust 1.100.1 in the [shared Rust setup action](.github/actions/setup-rust/action.yml),
 Swift 6.4.4 for Linux through the
@@ -291,13 +291,12 @@ To enable these workflows:
    This image is currently in public preview. Its installed software is listed in
    [GitHub's Xcode 27 image manifest](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
 4. Require `CI passed` in the default branch protection rule. The focused Swift
-   mutation job is part of required CI. Full mutation tests, the scheduled
+   mutation job is part of required CI. The nightly mutation tests, the scheduled
    dependency audit and the nightly native UI tests are separate from that required
    check.
 
-Run full mutation testing through Actions > Mutation tests > Run workflow, then
-select the branch to test. That workflow has no pull-request, push, or scheduled
-trigger. The Swift job in regular CI runs only its selected PR scope. This CI
+Full mutation testing runs every night on `main`. To run it for another branch,
+open Actions > Mutation tests > Run workflow and select the branch. The Swift job in regular CI runs only its selected PR scope. This CI
 policy does not change the local before-handoff checks in `AGENTS.md`.
 
 ## Hooks
@@ -310,6 +309,6 @@ git config core.hooksPath .githooks
 
 The pre-commit hook checks Rust formatting and Swift formatting when staged changes affect the Swift style scope. Install the [Swift style tools](apps/swiftui/README.md#formatting-and-linting) before committing Swift changes.
 
-The pre-push hook runs the checks from `scripts/check.py` that the pushed commit hasn't passed yet. It tests the checkout, so the pushed branch must be checked out without uncommitted changes, unless the commit passed before. Tags, deleted branches and `pr-assets` need no checks.
+The pre-push hook runs the checks from `scripts/check.py` that the pushed commit hasn't passed yet, without the slow ones that `--full` adds. It tests the checkout, so the pushed branch must be checked out without uncommitted changes, unless the commit passed before. Tags, deleted branches and `pr-assets` need no checks.
 
 Completed worklogs require an end strictly later than their start after microsecond canonicalization. A stop or switch at the active start fails and keeps the timer running. Schema migration 7 deletes existing zero-duration worklogs. They cover no time, so totals do not change. Back up the database before upgrading if you want to keep those entries. See [ADR 0024](docs/architecture/adr/0024-id-only-worklog-cursors-and-positive-durations.md) for cursor compatibility and migration details. Regenerate saved history cursors and remote preview tokens after upgrading all clients and the server.

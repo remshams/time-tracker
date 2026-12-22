@@ -703,9 +703,10 @@ also apply to local clients that never reach the server.
 Unit tests sit next to the code. Black-box E2E tests drive the clients and the
 HTTP API through their public interfaces. `scripts/check.py` runs the checks that a
 branch's changes need, with CI's Rust and Swift versions, and the pre-push hook runs
-the ones a pushed commit hasn't passed yet. `check.py --full` adds the focused Swift
-mutation check before a pull request is marked ready
-([ADR 0058](adr/0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md)).
+the ones a pushed commit hasn't passed yet. `check.py --full` adds the `tt-desktop`
+E2E tests and the focused Swift mutation check before a pull request is marked ready
+([ADR 0058](adr/0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md),
+[ADR 0062](adr/0062-run-every-mutation-test-at-night.md)).
 Rust changes run `cargo fmt --all --check`, Clippy with warnings as errors,
 `cargo llvm-cov` for the full test suite with coverage and `cargo crap`. Every
 change runs the Python script tests and the crate graph check. Swift changes also
@@ -715,7 +716,7 @@ with coverage. Changes to `tt-desktop`, the Rust crates or `tt-cli` run
 the feature dependency check and clang-tidy), `apps/omarchy/bin/test --coverage`
 (Qt Test, then the unit tests of the exploratory test tools in
 `apps/omarchy/explore` and a check that they and the E2E suite in
-`apps/omarchy/e2e` don't import each other), the release build and the E2E tests.
+`apps/omarchy/e2e` don't import each other) and the release build.
 A machine leaves the checks it can't run to CI. Mutation checks with cargo-mutants
 and `scripts/swift-mutations.py` cover the files a task changed
 ([ADR 0014](adr/0014-scope-mutation-checks-to-task-changes.md)).
@@ -729,11 +730,12 @@ Linux container
 ([ADR 0015](adr/0015-use-github-hosted-runners-for-ci.md),
 [ADR 0025](adr/0025-fit-native-ci-within-the-macos-runner-limit.md)). The native,
 Swift and Swift mutation jobs run only when a change touches the paths they read
-([ADR 0051](adr/0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)). Full
-Rust and Swift mutation runs are manual, except the weekly one that tests a newer
-version of Muter before its pin is updated. The full native macOS UI suite runs every
-night on GitHub, and by hand for a branch
-([ADR 0060](adr/0060-run-the-full-native-ui-suite-at-night.md)).
+([ADR 0051](adr/0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)). All
+Rust and Swift mutants ([ADR 0062](adr/0062-run-every-mutation-test-at-night.md)) and
+the full native macOS UI suite
+([ADR 0060](adr/0060-run-the-full-native-ui-suite-at-night.md)) run every night on
+GitHub, and by hand for a branch. On a Mac with several projects, the native UI tests
+hold a screen lock that the other projects' UI tests also take.
 
 ## Decisions
 
