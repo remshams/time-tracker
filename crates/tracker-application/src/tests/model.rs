@@ -208,18 +208,12 @@ fn load_exposes_tasks_and_recovered_tracking() {
 }
 
 #[test]
-fn independent_resource_refreshes_update_only_the_requested_cache_and_retain_failed_reads() {
-    let initial = task(1, "initial");
+fn a_tracking_refresh_updates_only_tracking_and_keeps_it_after_a_failed_read() {
     let added = task(2, "added elsewhere");
-    let repository = MemoryRepository::with_tasks(vec![initial.clone()]);
+    let repository = MemoryRepository::with_tasks(vec![added.clone()]);
     let mut application = TrackerApplication::load(repository.clone()).unwrap();
-    repository.create_task(added.clone()).unwrap();
     let active = worklog(10, added.id(), 200);
     repository.insert_worklog(&active).unwrap();
-
-    application.refresh_task_catalog().unwrap();
-    assert_eq!(application.task(added.id()), Some(&added));
-    assert_eq!(application.current_tracking(), &TrackingState::Idle);
 
     repository
         .rename_task(
@@ -237,7 +231,6 @@ fn independent_resource_refreshes_update_only_the_requested_cache_and_retain_fai
     let items = application.tasks(TaskOrdering::default());
     let tracking = application.current_tracking().clone();
     repository.0.borrow_mut().fail_reads = true;
-    assert!(application.refresh_task_catalog().is_err());
     assert!(application.refresh_tracking_resource().is_err());
     assert_eq!(application.tasks(TaskOrdering::default()), items);
     assert_eq!(application.current_tracking(), &tracking);

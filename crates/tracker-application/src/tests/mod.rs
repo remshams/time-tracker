@@ -215,11 +215,6 @@ impl TrackerRepository for MemoryRepository {
             .find(|item| item.task.id() == id))
     }
 
-    fn load_task_catalog(&self) -> Result<Vec<TaskListItem>, RepositoryError> {
-        self.read_guard()?;
-        Ok(Self::task_items(&self.0.borrow()))
-    }
-
     fn create_task(&self, task: Task) -> Result<(), RepositoryError> {
         if let Some(error) = self.take_write_failure() {
             return Err(error);
