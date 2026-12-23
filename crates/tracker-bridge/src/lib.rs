@@ -8,6 +8,7 @@ mod day_overview;
 mod ffi;
 mod inactive;
 mod lifecycle;
+mod projects;
 mod reports;
 mod switch_times;
 mod tasks;
@@ -29,10 +30,14 @@ pub use lifecycle::{
     tt_bridge_check_connection, tt_bridge_close, tt_bridge_open, tt_bridge_open_remote,
     tt_bridge_refresh_resources,
 };
+pub use projects::{
+    tt_bridge_create_project_at, tt_bridge_projects, tt_bridge_rename_project_with_expected_name_at,
+};
 pub use reports::{tt_bridge_refresh_totals, tt_bridge_report_observation};
 pub use switch_times::tt_bridge_switch_times;
 pub use tasks::{
     tt_bridge_archive_task_with_expected_name_at, tt_bridge_create_task_at,
+    tt_bridge_create_task_in_project_at, tt_bridge_move_task_to_project_at,
     tt_bridge_rename_task_with_expected_name_at, tt_bridge_tasks, tt_bridge_unarchive_task_at,
 };
 pub use tracking::{
@@ -96,6 +101,9 @@ mod report_tests;
 
 #[cfg(test)]
 mod creation_tests;
+
+#[cfg(test)]
+mod project_tests;
 
 #[cfg(test)]
 mod rename_tests;
