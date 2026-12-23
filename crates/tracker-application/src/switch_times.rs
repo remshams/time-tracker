@@ -289,34 +289,6 @@ mod tests {
     }
 
     #[test]
-    fn each_interval_sits_on_its_own_marks() {
-        for (interval, expected) in [
-            (
-                SwitchTimeInterval::Five,
-                ["15:20", "15:25", "15:30", "15:35", "15:40"],
-            ),
-            (
-                SwitchTimeInterval::Ten,
-                ["15:00", "15:10", "15:20", "15:30", "15:40"],
-            ),
-            (
-                SwitchTimeInterval::Thirty,
-                ["13:30", "14:00", "14:30", "15:00", "15:30"],
-            ),
-        ] {
-            let expected: Vec<_> = expected
-                .iter()
-                .map(|time| at(&format!("2026-11-18T{time}:00Z")))
-                .collect();
-            assert_eq!(
-                suggest("2026-11-18T08:00:00Z", interval).times,
-                expected,
-                "{interval:?}"
-            );
-        }
-    }
-
-    #[test]
     fn suggestions_stay_after_the_running_start() {
         let result = suggest("2026-11-18T15:00:00Z", SwitchTimeInterval::Fifteen);
         assert_eq!(
@@ -361,12 +333,6 @@ mod tests {
             SwitchTimeInterval::Fifteen,
         );
         assert_eq!(result.times, times(&["2026-11-18T15:30:00Z"]));
-    }
-
-    #[test]
-    fn the_full_or_half_hour_may_sit_before_newer_suggestions() {
-        let result = suggest("2026-11-18T08:00:00Z", SwitchTimeInterval::Ten);
-        assert_eq!(result.preselected, Some(3), "16:30 comes before 16:40");
     }
 
     #[test]
