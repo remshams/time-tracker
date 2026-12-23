@@ -113,4 +113,81 @@ final class SettingsUITests: TrackerUITestCase {
         XCTAssertEqual(element("global-shortcut.quick-track").value as? String, "⌃⌥Space")
         XCTAssertEqual(element("global-shortcut.open-menu").value as? String, "⌃⌥T")
     }
+
+    func testShortcutsStopAtOnceWhenTheKeyboardLayoutLacksTheirKeys() throws {
+        try restoreKeyboardLayoutsAfterTest([.us, .german])
+        try selectKeyboardLayout(.us)
+        launch()
+        openSettings()
+        recordShortcuts(openMenu: "\\", quickTrack: "]")
+        let error = element("global-shortcut.error")
+        XCTAssertFalse(error.exists)
+        assertShortcutsWork(openMenu: "\\", quickTrack: "]")
+
+        // The keys that type \ and ] in the US layout type # and + in the German one.
+        try selectKeyboardLayout(.german)
+        waitUntil("Settings reports both unavailable keys") {
+            guard error.exists else { return false }
+            let message = error.value as? String ?? error.label
+            return ["\\", "]"].allSatisfy { message.contains("The key \($0) is unavailable") }
+        }
+        assertShortcutsDoNothing(openMenu: "#", quickTrack: "+", "before the menu opened in the German layout")
+        statusButton.rightClick()
+        XCTAssertTrue(app.menuItems["Open Time Tracker"].waitForExistence(timeout: timeout))
+        dismissStatusMenu()
+        assertShortcutsDoNothing(openMenu: "#", quickTrack: "+", "after the menu closed in the German layout")
+        XCTAssertTrue(error.exists, "Closing the menu keeps the error.")
+
+        try selectKeyboardLayout(.us)
+        waitUntil("The error disappears in the US layout") { !error.exists }
+        assertShortcutsWork(openMenu: "\\", quickTrack: "]")
+
+        // The same key presses work once recorded in the German layout, so the checks above did press the keys.
+        try selectKeyboardLayout(.german)
+        waitUntil("The error returns in the German layout") { error.exists }
+        recordShortcuts(openMenu: "#", quickTrack: "+")
+        assertShortcutsWork(openMenu: "#", quickTrack: "+")
+    }
+
+    func testShortcutsKeepWorkingWhenTheKeyboardLayoutSwapsTheirKeys() throws {
+        try restoreKeyboardLayoutsAfterTest([.us, .german])
+        try selectKeyboardLayout(.us)
+        launch()
+        openSettings()
+        recordShortcuts(openMenu: "y", quickTrack: "z")
+
+        // Each shortcut now needs the key that the other one had in the US layout.
+        try selectKeyboardLayout(.german)
+        // Nothing on screen tells when the app has moved the shortcuts, so give it a moment.
+        XCTAssertFalse(element("global-shortcut.error").waitForExistence(timeout: 2), "Both keys can be registered.")
+        assertShortcutsWork(openMenu: "y", quickTrack: "z")
+    }
+
+    private func recordShortcuts(openMenu: String, quickTrack: String) {
+        for (identifier, key) in [("open-menu", openMenu), ("quick-track", quickTrack)] {
+            let recorder = element("global-shortcut.\(identifier)")
+            recorder.click()
+            app.typeKey(key, modifierFlags: [.control, .option])
+            waitUntil("\(identifier) records \(key)") { recorder.value as? String == "⌃⌥\(key.uppercased())" }
+        }
+    }
+
+    private func assertShortcutsWork(openMenu: String, quickTrack: String) {
+        app.typeKey(openMenu, modifierFlags: [.control, .option])
+        XCTAssertTrue(app.menuItems["Open Time Tracker"].waitForExistence(timeout: timeout),
+                      "⌃⌥\(openMenu) opens the menu.")
+        dismissStatusMenu()
+        app.typeKey(quickTrack, modifierFlags: [.control, .option])
+        XCTAssertTrue(quickTrackSearch.waitForExistence(timeout: timeout), "⌃⌥\(quickTrack) opens Quick Track.")
+        app.typeKey(quickTrack, modifierFlags: [.control, .option])
+        waitForQuickTrackToClose()
+    }
+
+    private func assertShortcutsDoNothing(openMenu: String, quickTrack: String, _ step: String) {
+        app.typeKey(openMenu, modifierFlags: [.control, .option])
+        XCTAssertFalse(app.menuItems["Open Time Tracker"].waitForExistence(timeout: 2),
+                       "The Open menu key does nothing \(step).")
+        app.typeKey(quickTrack, modifierFlags: [.control, .option])
+        XCTAssertFalse(quickTrackSearch.waitForExistence(timeout: 2), "The Quick Track key does nothing \(step).")
+    }
 }
