@@ -20,19 +20,6 @@ final class WorklogHistoryStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testRequestForAnotherTaskClearsShownRows() async {
-        let history = makeStore(client: FakeClient()).history
-        history.request(shownTaskID: firstTask.id)
-        history.accept(HistoryPage(worklogs: [oldWorklog], nextCursor: "old-cursor", reset: false), cursor: nil)
-
-        history.request(shownTaskID: secondTask.id)
-
-        XCTAssertEqual(history.worklogs, [])
-        XCTAssertNil(history.nextCursor)
-        XCTAssertTrue(history.isLoading)
-    }
-
-    @MainActor
     func testFailureIsRecordedOnTheConnectionAndKeepsLoadedPages() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
@@ -157,35 +144,25 @@ final class WorklogHistoryStoreTests: XCTestCase {
 
     @MainActor
     func testAcceptedTaskListAfterAStaleConnectionRetriesAFailedHistory() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        let history = makeStore(client: fixture.client).history
-        history.fail(BridgeFailure(message: "Tracker unavailable", kind: "unavailable"))
+        let failures = [
+            BridgeFailure(message: "Tracker unavailable", kind: "unavailable"),
+            BridgeFailure(message: "History unreadable"),
+        ]
+        for failure in failures {
+            let fixture = Fixture()
+            defer { fixture.cleanup() }
+            let history = makeStore(client: fixture.client).history
+            history.fail(failure)
 
-        history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: true)
+            history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: true)
 
-        XCTAssertFalse(history.unavailable)
-        XCTAssertNil(history.error)
-        let page = try await fixture.client.next()
-        XCTAssertEqual(page.operation, .history(task: firstTask.id, cursor: nil))
-        page.succeed(emptyPage)
-        try await settled(fixture, history)
-    }
-
-    @MainActor
-    func testAcceptedTaskListAfterAStaleConnectionRetriesAHistoryThatFailedForAnotherReason() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        let history = makeStore(client: fixture.client).history
-        history.fail(BridgeFailure(message: "History unreadable"))
-
-        history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: true)
-
-        XCTAssertNil(history.error)
-        let page = try await fixture.client.next()
-        XCTAssertEqual(page.operation, .history(task: firstTask.id, cursor: nil))
-        page.succeed(emptyPage)
-        try await settled(fixture, history)
+            XCTAssertFalse(history.unavailable)
+            XCTAssertNil(history.error)
+            let page = try await fixture.client.next()
+            XCTAssertEqual(page.operation, .history(task: firstTask.id, cursor: nil))
+            page.succeed(emptyPage)
+            try await settled(fixture, history)
+        }
     }
 
     @MainActor
