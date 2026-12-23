@@ -62,34 +62,29 @@ class DesktopTestCase(unittest.TestCase):
 
 class TrackingTests(DesktopTestCase):
     def test_space_starts_and_stops_the_selected_task(self) -> None:
-        task = self.data.create_task("Write release notes")
+        first = self.data.create_task("Code review")
+        second = self.data.create_task("Bug triage")
         app = self.launch()
-        app.wait_for("button", name="Start Write release notes")
+        app.wait_for("button", name="Start Bug triage")
 
-        app.key("space")
-        app.wait_for("button", contains="Stop Write release notes")
+        # "Bug triage" comes first by name, so "Code review" is one row down.
+        app.key("j", "space")
+        app.wait_for("button", contains="Stop Code review")
         status = self.data.tracking()
         self.assertEqual(status["state"], "running")
-        self.assertEqual(status["active_worklog"]["task_id"], task)
+        self.assertEqual(status["active_worklog"]["task_id"], first)
 
-        app.key("space")
-        app.wait_for("button", name="Start Write release notes")
-        self.assertEqual(self.data.tracking()["state"], "idle")
-        self.assertEqual(len(self.data.worklogs(task)), 1)
-
-    def test_starting_another_task_switches_tracking(self) -> None:
-        first = self.data.create_task("Code review")
-        self.data.create_task("Bug triage")
-        self.data.start(first, at=self.now - timedelta(minutes=30))
-        app = self.launch()
-        app.wait_for("button", contains="Stop Code review")
-
-        # Select the other task, then start it: the running worklog ends at the same instant.
+        # The running task moves to the top. Select the other one and start it while the timer runs.
         app.key("j", "space")
         app.wait_for("button", contains="Stop Bug triage")
-        status = self.data.tracking()
-        self.assertNotEqual(status["active_worklog"]["task_id"], first)
+        self.assertEqual(self.data.tracking()["active_worklog"]["task_id"], second)
         self.assertIsNotNone(self.data.worklogs(first)[0]["end"])
+
+        app.key("space")
+        app.wait_for("button", name="Start Bug triage")
+        self.assertEqual(self.data.tracking()["state"], "idle")
+        self.assertEqual(len(self.data.worklogs(first)), 1)
+        self.assertEqual(len(self.data.worklogs(second)), 1)
 
     def test_keys_work_after_a_context_menu_closes(self) -> None:
         running = self.data.create_task("Code review")
