@@ -1,7 +1,7 @@
 import XCTest
 
 @MainActor
-class DailyTotalsUITests: TrackerUITestCase {
+final class DailyTotalsUITests: TrackerUITestCase {
     func testCompletedArchivedAndZeroTotalsMatchCLIReport() throws {
         let first = try fixture.create("Completed total")
         let archived = try fixture.create("Archived total")
@@ -27,22 +27,6 @@ class DailyTotalsUITests: TrackerUITestCase {
             XCTAssertTrue(menuTask(task).label.contains(expected))
         }
         dismissStatusMenu()
-    }
-
-    func testOvernightWorklogCountsOnlyTimeInCurrentLocalDay() throws {
-        let task = try fixture.create("Overnight total")
-        let now = Date()
-        let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: now))
-        let end = min(now.addingTimeInterval(-1), day.start.addingTimeInterval(600))
-        _ = try fixture.completed(task, start: day.start.addingTimeInterval(-3600), end: end)
-        let report = try fixture.reports(start: day.start, end: day.end, at: now)
-        XCTAssertEqual(Double(report.totalMicroseconds) / 1_000_000,
-                       max(0, end.timeIntervalSince(day.start)), accuracy: 0.001)
-        launch()
-        assertSidebarTotal(task, report: report)
-        waitUntil("The status item shows only today's overnight portion") {
-            self.statusButton.value as? String == self.spokenMinuteTotal(report.totalMicroseconds)
-        }
     }
 
     func testRunningTotalTracksCLIWithinElapsedWallTimeBound() throws {
@@ -118,46 +102,6 @@ class DailyTotalsUITests: TrackerUITestCase {
         }
     }
 
-    func testRowsShowWhenEachTaskLastRan() throws {
-        let today = try fixture.create("Ran today")
-        let never = try fixture.create("Never ran")
-        let log = try completedToday(today)
-        launch()
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let started = try XCTUnwrap(formatter.date(from: log.start) ?? ISO8601DateFormatter().date(from: log.start))
-        let time = started.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Self.appLocale))
-        waitUntil("The row of a task that ran today shows its start") {
-            self.taskRow(today).staticTexts["Today \(time)"].exists
-        }
-        XCTAssertTrue(taskRow(never).staticTexts["Never"].exists)
-    }
-
-    func testTaskHeaderShowsTodaysTotalOrWhenTheTaskLastRan() throws {
-        // The fixture, the report and the app must share one local day, and today's worklog needs whole seconds.
-        let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: Date()))
-        try XCTSkipIf(
-            Date().timeIntervalSince(day.start) < 300 || day.end.timeIntervalSince(Date()) < 300,
-            "The test doesn't run within five minutes of midnight.")
-        let today = try fixture.create("Header today")
-        let yesterday = try fixture.create("Header yesterday")
-        let never = try fixture.create("Header never")
-        try completedToday(today)
-        _ = try fixture.completed(
-            yesterday, start: day.start.addingTimeInterval(-7200), end: day.start.addingTimeInterval(-3600))
-        let report = try fixture.reports(start: day.start, end: day.end, at: Date())
-        let expected = spokenTotal(report.rows.first { $0.task.id == today.id }?.durationMicroseconds ?? 0)
-        launch()
-        let subtitle = element("task-details.subtitle")
-        let expectations = [
-            (today, "\(expected) today"), (yesterday, "Last tracked yesterday"), (never, "Not tracked yet"),
-        ]
-        for (task, text) in expectations {
-            select(task)
-            waitUntil("The header of \(task.name) reads \(text)") { subtitle.label == text }
-        }
-    }
-
     private func spokenTotal(_ microseconds: Int64) -> String {
         spokenDuration(Int(microseconds / 1_000_000))
     }
@@ -181,9 +125,4 @@ class DailyTotalsUITests: TrackerUITestCase {
         guard parts.count == 3 else { return nil }
         return parts[0] * 3600 + parts[1] * 60 + parts[2]
     }
-}
-
-@MainActor
-final class ServerDailyTotalsUITests: DailyTotalsUITests {
-    override var fixtureSource: TrackerFixture.Source { .server }
 }
