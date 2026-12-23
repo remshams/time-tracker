@@ -76,23 +76,31 @@ private struct ProjectList: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(open) { project in
-                        if project.id != open.first?.id { Divider() }
-                        Group {
-                            if management.renamedProject?.id == project.id {
-                                ProjectRenameRow()
-                            } else {
-                                ProjectRow(project: project)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(open) { project in
+                            if project.id != open.first?.id { Divider() }
+                            Group {
+                                if management.renamedProject?.id == project.id {
+                                    ProjectRenameRow()
+                                } else {
+                                    ProjectRow(project: project)
+                                }
                             }
+                            .padding(.vertical, Spacing.xSmall)
+                            .frame(minHeight: DialogSize.row)
+                            .id(project.id)
                         }
-                        .padding(.vertical, Spacing.xSmall)
-                        .frame(minHeight: DialogSize.row)
                     }
+                    // The names line up with the text in the field above.
+                    .padding(.horizontal, Spacing.medium)
                 }
-                // The names line up with the text in the field above.
-                .padding(.horizontal, Spacing.medium)
+                // The error makes the row taller, which can push it out of the list's visible part.
+                .onChange(of: management.renameError) {
+                    guard let project = management.renamedProject else { return }
+                    scroll.scrollTo(project.id)
+                }
             }
         }
     }
