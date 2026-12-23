@@ -11,4 +11,5 @@ thiserror = { workspace = true }
 tracker-domain = { path = "../tracker-domain" }
 
 [dev-dependencies]
+proptest = { workspace = true }
 uuid = { workspace = true }

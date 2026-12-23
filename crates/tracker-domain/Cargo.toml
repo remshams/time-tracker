@@ -9,3 +9,6 @@ publish.workspace = true
 jiff = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

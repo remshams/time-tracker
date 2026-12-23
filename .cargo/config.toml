@@ -1,0 +1,6 @@
+# The property tests check the same inputs in every run, so a test or a mutant never passes once and fails the next time.
+# A variable set in the shell wins, for example `PROPTEST_RNG_SEED=7 PROPTEST_CASES=100000 cargo test` to look further.
+# An input that breaks a rule goes into an example test, not into proptest's regression files (ADR 0066).
+[env]
+PROPTEST_RNG_SEED = "20261223"
+PROPTEST_DISABLE_FAILURE_PERSISTENCE = "1"

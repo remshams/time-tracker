@@ -19,4 +19,5 @@ tracker-domain = { path = "../tracker-domain" }
 uuid = { workspace = true }
 
 [dev-dependencies]
+proptest = { workspace = true }
 tempfile = { workspace = true }

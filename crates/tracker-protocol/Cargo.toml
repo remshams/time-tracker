@@ -11,4 +11,5 @@ tracker-application = { path = "../tracker-application" }
 tracker-domain = { path = "../tracker-domain" }
 
 [dev-dependencies]
+proptest = { workspace = true }
 serde_json.workspace = true
