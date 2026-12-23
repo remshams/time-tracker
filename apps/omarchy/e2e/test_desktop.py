@@ -372,17 +372,6 @@ class WorklogTests(DesktopTestCase):
         app.wait_for("list item", contains="10:20 to 11:00")
         app.wait_gone("list item", contains="10:00 to 11:00")
 
-    def test_d_deletes_the_selected_worklog_after_confirming(self) -> None:
-        app = self.launch()
-        app.wait_for("list item", contains="10:00 to 11:00")
-
-        app.key("l", "d")
-        app.wait_for("heading", name="Delete worklog")
-        app.key("Return")
-
-        app.wait_gone("list item", contains="10:00 to 11:00")
-        self.assertEqual(self.data.worklogs(self.task), [])
-
     def test_deleting_a_worklog_selects_the_one_that_took_its_place(self) -> None:
         self.data.work(self.task, self.start.replace(hour=12), 30)
         app = self.launch()
@@ -396,6 +385,7 @@ class WorklogTests(DesktopTestCase):
 
         app.wait_gone("list item", contains="12:00 to 12:30")
         app.wait_selected("list item", contains="10:00 to 11:00")
+        self.assertEqual([row["id"] for row in self.data.worklogs(self.task)], [self.worklog])
 
 
 class WorklogSelectionTests(DesktopTestCase):
