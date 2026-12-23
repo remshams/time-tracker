@@ -163,6 +163,19 @@ final class SettingsUITests: TrackerUITestCase {
         assertShortcutsWork(openMenu: "y", quickTrack: "z")
     }
 
+    func testRestoringDefaultsWorksWhenQuickTrackHasTheDefaultOfOpenMenu() throws {
+        launch()
+        openSettings()
+        recordShortcuts(openMenu: "y", quickTrack: "t")
+        element("global-shortcut.restore").click()
+        waitUntil("Open menu has its default again") {
+            self.element("global-shortcut.open-menu").value as? String == "⌃⌥T"
+        }
+        XCTAssertEqual(element("global-shortcut.quick-track").value as? String, "⌃⌥Space")
+        XCTAssertFalse(element("global-shortcut.error").exists)
+        assertShortcutsWork(openMenu: "t", quickTrack: " ")
+    }
+
     private func recordShortcuts(openMenu: String, quickTrack: String) {
         for (identifier, key) in [("open-menu", openMenu), ("quick-track", quickTrack)] {
             let recorder = element("global-shortcut.\(identifier)")
