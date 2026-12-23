@@ -43,9 +43,16 @@ impl RemoteSession {
     }
     pub(super) async fn check_connection(&mut self) -> Result<(), RemoteError> {
         let health: HealthDto = self.read("v1/health").await?;
-        if health.protocol_version != tracker_protocol::VERSION || health.status != "ok" {
-            return Err(self.record_error(RemoteError::Protocol(
-                "server protocol version does not match".into(),
+        if health.protocol_version != tracker_protocol::VERSION {
+            return Err(self.record_error(RemoteError::IncompatibleServer(format!(
+                "Server uses protocol {}, this app uses {}",
+                health.protocol_version,
+                tracker_protocol::VERSION
+            ))));
+        }
+        if health.status != "ok" {
+            return Err(self.record_error(RemoteError::IncompatibleServer(
+                "Server reports that it isn't healthy".into(),
             )));
         }
         self.version_checked = true;

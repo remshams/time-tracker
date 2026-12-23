@@ -445,26 +445,43 @@ async fn remote_inactive_archive_applies_the_preview_period_when_the_command_run
 
 #[tokio::test]
 async fn remote_client_rejects_each_invalid_health_field_before_adopting_resources() {
-    for health in [
-        HealthDto {
-            status: "ok".into(),
-            protocol_version: VERSION - 1,
-        },
-        HealthDto {
-            status: "ok".into(),
-            protocol_version: VERSION + 1,
-        },
-        HealthDto {
-            status: "maintenance".into(),
-            protocol_version: VERSION,
-        },
+    for (health, message) in [
+        (
+            HealthDto {
+                status: "ok".into(),
+                protocol_version: VERSION - 1,
+            },
+            format!(
+                "Server uses protocol {}, this app uses {VERSION}",
+                VERSION - 1
+            ),
+        ),
+        (
+            HealthDto {
+                status: "ok".into(),
+                protocol_version: VERSION + 1,
+            },
+            format!(
+                "Server uses protocol {}, this app uses {VERSION}",
+                VERSION + 1
+            ),
+        ),
+        (
+            HealthDto {
+                status: "maintenance".into(),
+                protocol_version: VERSION,
+            },
+            "Server reports that it isn't healthy".to_owned(),
+        ),
     ] {
         let server = StubServer::with_health(health);
         let mut client = RemoteApplication::disconnected(&server.endpoint()).unwrap();
+        let error = client.refresh_task_list().await.unwrap_err();
         assert!(matches!(
-            client.refresh_task_list().await,
-            Err(tracker_remote::RemoteError::Protocol(_))
+            error,
+            tracker_remote::RemoteError::IncompatibleServer(_)
         ));
+        assert_eq!(error.to_string(), message);
         assert_eq!(client.last_failure(), Some(RemoteFailureKind::Protocol));
         assert!(task_items(&client).is_empty());
     }
@@ -531,6 +548,17 @@ async fn prewrite_compatibility_failure_does_not_retry_or_recover_resources() {
         assert!(client.task_observation().is_none());
         assert!(client.tracking_observation().is_none());
         assert!(!error.failure().recovery_failed());
+        assert_eq!(
+            error.failure().message(),
+            if unavailable {
+                "Tracker server is unavailable".to_owned()
+            } else {
+                format!(
+                    "Server uses protocol {}, this app uses {VERSION}",
+                    VERSION + 1
+                )
+            }
+        );
         assert_eq!(
             client.last_failure(),
             Some(if unavailable {
