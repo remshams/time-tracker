@@ -26,6 +26,24 @@ final class RefreshPresentationTests: XCTestCase {
     }
 
     @MainActor
+    func testUnchangedPollNotifiesNoConnectionHistoryOrTrackingReader() async throws {
+        let fixture = Fixture(saved: serverSettings)
+        defer { fixture.cleanup() }
+        let resources = TaskListResources(tasks: [firstTask], active: activeWorklog)
+        try await fixture.start(resources)
+        let connection = ConnectionProbes(fixture.features.connection)
+        let history = HistoryProbes(fixture.features.worklogHistory)
+        let tracking = TrackingProbes(fixture.features.tracking)
+
+        fixture.scheduler.poll?.fire()
+        try await fixture.client.next().succeed(resources)
+        try await fixture.settled()
+        XCTAssertEqual(connection.changed(), [])
+        XCTAssertEqual(history.changed(), [])
+        XCTAssertEqual(tracking.changed(), [])
+    }
+
+    @MainActor
     func testRunningTotalTicksInvalidateOnlyRunningTaskRow() async throws {
         let fixture = Fixture(saved: serverSettings, reports: true)
         defer { fixture.cleanup() }
@@ -37,6 +55,8 @@ final class RefreshPresentationTests: XCTestCase {
                 TaskReportTotal(taskId: secondTask.id, durationMicroseconds: 20_000_000),
             ])
         let totals = TaskTotalProbes(fixture.features.dailyTotals, taskIDs: [firstTask.id, secondTask.id])
+        let content = ObservationProbe { ViewReads.content(fixture.features) }
+        let count = fixture.client.operations.count
         var redraws: [Set<String>] = []
         let display = try XCTUnwrap(fixture.scheduler.display)
         for _ in 0..<3 {
@@ -48,6 +68,10 @@ final class RefreshPresentationTests: XCTestCase {
         XCTAssertEqual(
             redraws, Array(repeating: Set([firstTask.id]), count: 3),
             "A running duration must leave completed task rows unchanged.")
+        XCTAssertFalse(content.consume())
+        XCTAssertEqual(fixture.client.operations.count, count)
+        display.fire()
+        XCTAssertEqual(totals.changed(), [])
     }
 
     @MainActor

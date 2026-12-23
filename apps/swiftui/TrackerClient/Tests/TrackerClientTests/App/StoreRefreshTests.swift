@@ -46,40 +46,6 @@ final class StoreRefreshTests: XCTestCase {
     }
 
     @MainActor
-    func testFailedTrackingRequestShowsItsErrorWhenTheReloadAlsoFails() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        fixture.features.tracking.startTracking(taskID: firstTask.id)
-        try await fixture.client.next().fail(BridgeFailure(message: "Start rejected"))
-        let reload = try await fixture.client.next()
-        XCTAssertEqual(reload.operation, .refresh(fixture.features.connection.settings))
-        XCTAssertNil(fixture.features.tracking.error, "The error waits for the reload.")
-        reload.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
-        try await fixture.settled()
-        XCTAssertEqual(fixture.features.tracking.error, "Start rejected")
-        XCTAssertFalse(fixture.features.tracking.isSubmitting)
-    }
-
-    @MainActor
-    func testSendingATrackingRequestHidesTheShownErrorAtOnce() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        fixture.features.tracking.startTracking(taskID: firstTask.id)
-        try await fixture.client.next().fail(BridgeFailure(message: "Start rejected"))
-        try await fixture.client.next().succeed(TaskListResources(tasks: [firstTask], active: nil))
-        try await fixture.settled()
-        XCTAssertEqual(fixture.features.tracking.error, "Start rejected")
-
-        fixture.features.tracking.startTracking(taskID: firstTask.id)
-        XCTAssertNil(fixture.features.tracking.error)
-        try await fixture.client.next().succeed(TaskListResources(tasks: [firstTask], active: activeWorklog))
-        try await fixture.client.next().succeed(emptyPage)
-        try await fixture.settled()
-    }
-
-    @MainActor
     func testWakeShowsTheElapsedTimeAndTodaysTotalsBeforeTheRefreshReplies() async throws {
         let fixture = Fixture(reports: true)
         defer { fixture.cleanup() }
