@@ -107,6 +107,7 @@
 		745BDF4445457BB07CA3C29C /* WorklogUITestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32D251D129980236EBE71C01 /* WorklogUITestSupport.swift */; };
 		B7C4923B11B8BB1AF3B416C2 /* TrackerUITestAssertions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEC884A44C0C6D93268EC277 /* TrackerUITestAssertions.swift */; };
 		3E5A91C07D2B4F6891A0B3C1 /* KeyboardLayouts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E5A91C07D2B4F6891A0B3C2 /* KeyboardLayouts.swift */; };
+		E8B1D7A2C94F4E06A7351B01 /* ExploratoryDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B1D7A2C94F4E06A7351B02 /* ExploratoryDriver.swift */; };
 		F70000000000000000000001 /* DelayedProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70000000000000000000002 /* DelayedProgress.swift */; };
 		F71000000000000000000001 /* ErrorBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = F71000000000000000000002 /* ErrorBanner.swift */; };
 		000987FB1764E22ABAD0069E /* QuickTrackPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BA625FA8C96FB30D6FA14CA /* QuickTrackPanelController.swift */; };
@@ -244,6 +245,7 @@
 		32D251D129980236EBE71C01 /* WorklogUITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogUITestSupport.swift; sourceTree = "<group>"; };
 		CEC884A44C0C6D93268EC277 /* TrackerUITestAssertions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerUITestAssertions.swift; sourceTree = "<group>"; };
 		3E5A91C07D2B4F6891A0B3C2 /* KeyboardLayouts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLayouts.swift; sourceTree = "<group>"; };
+		E8B1D7A2C94F4E06A7351B02 /* ExploratoryDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploratoryDriver.swift; sourceTree = "<group>"; };
 		F70000000000000000000002 /* DelayedProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DelayedProgress.swift; sourceTree = "<group>"; };
 		F71000000000000000000002 /* ErrorBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorBanner.swift; sourceTree = "<group>"; };
 		0BA625FA8C96FB30D6FA14CA /* QuickTrackPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickTrackPanelController.swift; sourceTree = "<group>"; };
@@ -629,10 +631,19 @@
 			children = (
 				3A5F8D8F5D550EA71A0119A8 /* App */,
 				FB94E50C07B4590A4CEAD993 /* Features */,
+				E8B1D7A2C94F4E06A7351B03 /* Exploration */,
 				7A639EF3252EA9F0F6A19ABE /* Infrastructure */,
 				12D68DF4B26BFDE8281C5F2C /* Support */,
 			);
 			path = Tests/UITests;
+			sourceTree = "<group>";
+		};
+		E8B1D7A2C94F4E06A7351B03 /* Exploration */ = {
+			isa = PBXGroup;
+			children = (
+				E8B1D7A2C94F4E06A7351B02 /* ExploratoryDriver.swift */,
+			);
+			path = Exploration;
 			sourceTree = "<group>";
 		};
 		12D68DF4B26BFDE8281C5F2C /* Support */ = {
@@ -1149,6 +1160,7 @@
 				745BDF4445457BB07CA3C29C /* WorklogUITestSupport.swift in Sources */,
 				B7C4923B11B8BB1AF3B416C2 /* TrackerUITestAssertions.swift in Sources */,
 				3E5A91C07D2B4F6891A0B3C1 /* KeyboardLayouts.swift in Sources */,
+				E8B1D7A2C94F4E06A7351B01 /* ExploratoryDriver.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
