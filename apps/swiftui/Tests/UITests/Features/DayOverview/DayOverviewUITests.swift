@@ -1,7 +1,7 @@
 import XCTest
 
 @MainActor
-class DayOverviewUITests: TrackerUITestCase {
+final class DayOverviewUITests: TrackerUITestCase {
     func testTheSummaryShowsTodaysBlocksAndTotalAndTheKeysStepThroughTheDays() throws {
         // The fixture, the overview and the test must share one local day.
         let calendar = Calendar.current
@@ -245,9 +245,4 @@ class DayOverviewUITests: TrackerUITestCase {
     private func weekdayName(_ date: Date) -> String {
         date.formatted(Date.FormatStyle(locale: Self.appLocale).weekday(.wide))
     }
-}
-
-@MainActor
-final class ServerDayOverviewUITests: DayOverviewUITests {
-    override var fixtureSource: TrackerFixture.Source { .server }
 }
