@@ -353,7 +353,7 @@ fn remote_creation_persists_client_ids_timestamps_and_preserves_tracking() {
 }
 
 #[test]
-fn uncertain_creation_recovers_the_same_id_after_polling_or_retries_the_original_intent() {
+fn an_uncertain_creation_is_reported_and_does_not_block_the_next_one() {
     for committed in [false, true] {
         for failure in [
             "malformed",
@@ -362,83 +362,53 @@ fn uncertain_creation_recovers_the_same_id_after_polling_or_retries_the_original
             "missing-replayed",
         ] {
             let requests = Arc::new(Mutex::new(Vec::<Value>::new()));
-            let task = Arc::new(Mutex::new(None::<Value>));
-            let recovered = Arc::new(Mutex::new(false));
-            let request_state = Arc::clone(&requests);
-            let task_for_get = Arc::clone(&task);
-            let task_for_post = Arc::clone(&task);
-            let recovered_for_post = Arc::clone(&recovered);
-            let aggregate_state = Arc::clone(&task);
+            let tasks = Arc::new(Mutex::new(Vec::<Value>::new()));
+            let received = Arc::clone(&requests);
+            let stored = Arc::clone(&tasks);
             let server = Server::launch(
                 TempDir::new().unwrap(),
                 "127.0.0.1:0".parse().unwrap(),
                 move || {
                     Router::new()
                     .route("/v1/health", get(|| async { Json(json!({"status":"ok","protocol_version":tracker_protocol::VERSION})) }))
-                    .route("/v1/tasks", get(move || {
-                        let state = Arc::clone(&aggregate_state);
-                        async move { Json(json!({"tasks":state.lock().unwrap().clone().into_iter().collect::<Vec<_>>(),"active_worklog":null,"projects":[]})) }
-                    }).post(move |Json(body): Json<Value>| {
-                        let requests = Arc::clone(&request_state);
-                        let task = Arc::clone(&task_for_post);
-                        let recovered = Arc::clone(&recovered_for_post);
-                        async move {
-                            requests.lock().unwrap().push(body.clone());
-                            let healthy = *recovered.lock().unwrap();
-                            let created = json!({"id":body["task_id"],"name":body["name"],"archived":false,"created_at":body["occurred_at"],"updated_at":body["occurred_at"],"latest_work_start":null,"project_id":null});
-                            if committed || healthy { *task.lock().unwrap() = Some(created.clone()); }
-                            let receipt = json!({"request_id":body["request_id"],"replayed":false,"result":{"kind":"task","value":created}});
-                            if healthy {
-                                (StatusCode::OK, Json(receipt.clone()))
-                            } else if failure == "missing-replayed" {
-                                (StatusCode::OK, Json(json!({"request_id":body["request_id"],"result":{"kind":"task","value":created}})))
-                            } else if failure == "wrong-result" {
-                                (StatusCode::OK, Json(json!({"request_id":body["request_id"],"replayed":false,"result":{"kind":"tracking_already_idle"}})))
-                            } else {
-                                (if failure == "server-error" { StatusCode::INTERNAL_SERVER_ERROR } else { StatusCode::OK }, Json(json!({"unexpected":true})))
+                    .route("/v1/tasks", get(move || async move {
+                        Json(json!({"tasks":tasks.lock().unwrap().clone(),"active_worklog":null,"projects":[]}))
+                    }).post(move |Json(body): Json<Value>| async move {
+                        let mut received = received.lock().unwrap();
+                        let first = received.is_empty();
+                        received.push(body.clone());
+                        let created = json!({"id":body["task_id"],"name":body["name"],"archived":false,"created_at":body["occurred_at"],"updated_at":body["occurred_at"],"latest_work_start":null,"project_id":null});
+                        if committed || !first { stored.lock().unwrap().push(created.clone()); }
+                        let mut receipt = json!({"request_id":body["request_id"],"replayed":false,"result":{"kind":"task","value":created}});
+                        let mut status = StatusCode::OK;
+                        if first {
+                            match failure {
+                                "missing-replayed" => { receipt.as_object_mut().unwrap().remove("replayed"); }
+                                "wrong-result" => receipt["result"] = json!({"kind":"tracking_already_idle"}),
+                                _ => receipt = json!({"unexpected":true}),
                             }
+                            if failure == "server-error" { status = StatusCode::INTERNAL_SERVER_ERROR; }
                         }
-                    }))
-                    .route("/v1/tracking", get(|| async { Json(json!({"active_worklog":null})) }))
-                    .route("/v1/tasks/{id}", get(move || {
-                        let task = task_for_get.lock().unwrap().clone().unwrap();
-                        async move { Json(json!({"task":task})) }
+                        (status, Json(receipt))
                     }))
                 },
             );
+            let context = format!("{failure}, committed: {committed}");
             let mut client = Client::open(&server.endpoint());
-            client.task_list(true);
-            let failed = client.create("Recovery project", at());
-            assert_eq!(failed["uncertain"], true, "{failure}: {failed}");
-            let first = requests.lock().unwrap()[0].clone();
-            // Without a write gate, a retry before any reload reaches the server.
-            // It finds the committed task or resends the original intent, so it
-            // never creates a second task.
-            let retried = client.create("Recovery project", at() + SignedDuration::from_secs(30));
-            if committed {
-                assert_eq!(
-                    retried["data"]["task"]["id"], first["task_id"],
-                    "{failure}: {retried}"
-                );
-                assert_eq!(requests.lock().unwrap().len(), 1, "{failure}");
-                continue;
-            }
-            assert_eq!(retried["uncertain"], true, "{failure}: {retried}");
-            client.task_list(true);
-            *recovered.lock().unwrap() = true;
-            let count = requests.lock().unwrap().len();
-            let confirmed = client.create("Recovery project", at() + SignedDuration::from_secs(90));
-            assert!(confirmed.get("error").is_none(), "{failure}: {confirmed}");
-            assert_eq!(confirmed["data"]["task"]["id"], first["task_id"]);
-            let sent = requests.lock().unwrap();
-            assert_eq!(sent.len(), count + 1);
-            // Every attempt, including the retry after recovery, resends the
-            // original intent with the same request ID.
-            for request in sent.iter() {
-                assert_eq!(request["task_id"], first["task_id"]);
-                assert_eq!(request["occurred_at"], first["occurred_at"]);
-                assert_eq!(request["request_id"], first["request_id"]);
-            }
+            let failed = client.create("Uncertain project", at());
+            assert_eq!(failed["uncertain"], true, "{context}: {failed}");
+            let shown = client.task_list(false).0;
+            let shown = shown["data"]["value"].as_array().unwrap();
+            assert_eq!(shown.len(), usize::from(committed), "{context}");
+
+            let created = client.create("Other project", at() + SignedDuration::from_secs(30));
+            assert!(created.get("error").is_none(), "{context}: {created}");
+            let requests = requests.lock().unwrap();
+            // The server error is not resent, so each creation sent one request.
+            assert_eq!(requests.len(), 2, "{context}");
+            assert_eq!(created["data"]["task"]["id"], requests[1]["task_id"]);
+            assert_ne!(requests[0]["task_id"], requests[1]["task_id"]);
+            assert_ne!(requests[0]["request_id"], requests[1]["request_id"]);
         }
     }
 }
