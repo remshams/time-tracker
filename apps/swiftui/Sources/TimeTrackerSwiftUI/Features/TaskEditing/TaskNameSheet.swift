@@ -34,7 +34,7 @@ struct TaskNameSheet<Fields: View>: View {
             } footer: {
                 if let footer { Text(footer) }
             }
-            fields
+            fields.disabled(isSubmitting)
         } status: {
             DelayedProgressIndicator(
                 isBusy: isSubmitting, title: progressTitle,

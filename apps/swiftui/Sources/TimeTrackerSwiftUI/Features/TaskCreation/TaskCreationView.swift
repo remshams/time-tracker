@@ -15,10 +15,8 @@ struct TaskCreationSheet: View {
             cancel: creation.cancel, submit: creation.submit
         ) {
             DialogRow("Project") { TaskCreationProjectPicker() }
-                .disabled(creation.isSubmitting)
             if creation.project == .new {
                 NewProjectNameField()
-                    .disabled(creation.isSubmitting)
             }
         }
     }
