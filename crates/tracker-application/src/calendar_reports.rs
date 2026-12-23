@@ -173,7 +173,7 @@ mod tests {
     fn boundaries_cover_skipped_midnights_ambiguity_and_missing_days() {
         for (timezone, day, expected) in [
             ("America/Sao_Paulo", "2018-11-04", "2018-11-04T03:00:00Z"),
-            ("America/Havana", "2026-11-01", "2026-11-01T04:00:00Z"),
+            ("America/Havana", "2025-11-02", "2025-11-02T04:00:00Z"),
             ("Africa/Monrovia", "1972-01-07", "1972-01-07T00:44:30Z"),
         ] {
             assert_eq!(
