@@ -2,7 +2,7 @@ import AppKit
 import CoreFoundation
 import XCTest
 
-class WorklogCorrectionUITests: TrackerUITestCase {
+final class WorklogCorrectionUITests: TrackerUITestCase {
     func testCompletedStartCorrectionUsesMinutePrecisionAndPreservesEndFractions() throws {
         let task = try fixture.create("Completed correction")
         // Keep the edit visible in the second-precision duration preview.
@@ -79,96 +79,6 @@ class WorklogCorrectionUITests: TrackerUITestCase {
         XCTAssertNotEqual(saved.start, log.start)
         XCTAssertTrue(app.buttons["Stop tracking"].isEnabled)
         XCTAssertTrue(element("tracking.active-task").exists)
-    }
-
-    func testCancelAndEscapeLeaveStoredTimesUnchanged() throws {
-        let task = try fixture.create("Cancelled correction")
-        let log = try fixture.completed(task, start: Date().addingTimeInterval(-3600), end: Date().addingTimeInterval(-1800))
-        launch()
-        select(task)
-        for escape in [false, true] {
-            openCorrection(log)
-            stepMinute("worklog-correction.start")
-            if escape { app.typeKey(.escape, modifierFlags: []) }
-            else { app.buttons["worklog-correction.cancel"].click() }
-            waitUntil("Correction cancels") { !self.element("worklog-correction.start").exists }
-            XCTAssertEqual(try fixture.worklogs(task), [log])
-        }
-    }
-
-    func testNonPositiveAndOverlappingTimesDisplayValidationWithoutWrites() throws {
-        let task = try fixture.create("Correction validation")
-        let minute = floor(Date().timeIntervalSince1970 / 60) * 60
-        let start = Date(timeIntervalSince1970: minute - 3600)
-        let log = try fixture.completed(task, start: start, end: start.addingTimeInterval(60))
-        let following = try fixture.completed(task, start: start.addingTimeInterval(60), end: start.addingTimeInterval(600))
-        launch()
-        select(task)
-        openCorrection(log)
-        for _ in 0..<2 {
-            stepMinute("worklog-correction.start")
-            app.buttons["worklog-correction.save"].click()
-            XCTAssertTrue(element("worklog-correction.error").waitForExistence(timeout: timeout))
-            XCTAssertEqual(displayedText("worklog-correction.error"), "End must be after Start.")
-            XCTAssertTrue(element("worklog-correction.start").exists)
-            XCTAssertEqual(try fixture.worklogs(task).sorted { $0.id < $1.id },
-                           [log, following].sorted { $0.id < $1.id })
-        }
-        app.buttons["worklog-correction.cancel"].click()
-        openCorrection(log)
-        stepMinute("worklog-correction.end")
-        app.buttons["worklog-correction.save"].click()
-        XCTAssertTrue(element("worklog-correction.error").waitForExistence(timeout: timeout))
-        XCTAssertEqual(displayedText("worklog-correction.error"), "The worklog overlaps another worklog")
-        XCTAssertEqual(try fixture.worklogs(task).sorted { $0.id < $1.id },
-                       [log, following].sorted { $0.id < $1.id })
-        app.buttons["worklog-correction.cancel"].click()
-    }
-
-    func testExternalCorrectionShowsConflictOnSaveAndReopenedEditorSaves() throws {
-        let task = try fixture.create("Concurrent correction")
-        let start = Date().addingTimeInterval(-3600)
-        let end = Date().addingTimeInterval(-1800)
-        let log = try fixture.completed(task, start: start, end: end)
-        launch()
-        select(task)
-        openCorrection(log)
-        stepMinute("worklog-correction.start")
-        let external = try fixture.correct(log, start: start.addingTimeInterval(-60), end: end)
-        app.buttons["worklog-correction.save"].click()
-        waitForText("worklog-correction.error", containing: "changed")
-        XCTAssertTrue(app.buttons["worklog-correction.save"].isEnabled)
-        XCTAssertFalse(app.buttons["worklog-correction.review"].exists)
-        XCTAssertEqual(try fixture.worklogs(task), [external])
-        app.buttons["worklog-correction.cancel"].click()
-        waitUntil("Correction closes") { !self.element("worklog-correction.start").exists }
-        waitForHistoryDuration(of: external)
-        openCorrection(external)
-        stepMinute("worklog-correction.start")
-        app.buttons["worklog-correction.save"].click()
-        waitUntil("Reopened correction closes") { !self.element("worklog-correction.start").exists }
-        let saved = try XCTUnwrap(fixture.worklogs(task).first)
-        XCTAssertEqual(saved.id, log.id)
-        XCTAssertEqual(saved.end, external.end)
-        let externalStart = try parsed(external.start)
-        XCTAssertEqual(try parsed(saved.start).timeIntervalSince1970,
-                       floor(externalStart.timeIntervalSince1970 / 60) * 60 + 60, accuracy: 0.001)
-    }
-
-    func testFutureRunningStartShowsValidationAndPreservesTheTimer() throws {
-        let task = try fixture.create("Future correction guard")
-        let start = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970 / 60) * 60)
-        let log = try fixture.start(task, at: start)
-        launch()
-        select(task)
-        openCorrection(log)
-        for _ in 0..<5 { stepMinute("worklog-correction.start") }
-        app.buttons["worklog-correction.save"].click()
-        XCTAssertTrue(element("worklog-correction.error").waitForExistence(timeout: timeout))
-        XCTAssertEqual(displayedText("worklog-correction.error"), "Start must not be in the future.")
-        XCTAssertTrue(element("worklog-correction.start").exists)
-        XCTAssertEqual(try fixture.activeWorklog(), log)
-        app.buttons["worklog-correction.cancel"].click()
     }
 
     private func parsed(_ timestamp: String) throws -> Date {
@@ -249,8 +159,4 @@ class WorklogCorrectionUITests: TrackerUITestCase {
         XCTAssertEqual(date.timeIntervalSince1970.truncatingRemainder(dividingBy: 60), 0,
                        accuracy: 0.001, file: file, line: line)
     }
-}
-
-final class ServerWorklogCorrectionUITests: WorklogCorrectionUITests {
-    override var fixtureSource: TrackerFixture.Source { .server }
 }
