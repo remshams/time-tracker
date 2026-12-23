@@ -349,6 +349,13 @@ fn connection_check_uses_only_health_and_rejects_incompatible_servers() {
             ));
         } else {
             assert_eq!(value["kind"], "protocol");
+            assert_eq!(
+                value["error"],
+                format!(
+                    "Server uses protocol 2, this app uses {}",
+                    tracker_protocol::VERSION
+                )
+            );
             assert_eq!(value["uncertain"], false);
         }
     }
