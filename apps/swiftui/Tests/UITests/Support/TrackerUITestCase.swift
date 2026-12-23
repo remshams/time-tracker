@@ -4,6 +4,8 @@ import XCTest
 
 @MainActor
 class TrackerUITestCase: XCTestCase {
+    /// The locale the app launches with. Tests format expected dates and times in it, not in the runner's locale.
+    static let appLocale = Locale(identifier: "en_US")
     var app: XCUIApplication!
     var fixture: TrackerFixture!
     var fixtureSource: TrackerFixture.Source { .local }
@@ -54,7 +56,8 @@ class TrackerUITestCase: XCTestCase {
         let started = ProcessInfo.processInfo.systemUptime
         defer { recordUIPhase("launch-readiness", since: started) }
         app.launchArguments = ["-tt-ui-testing", "-ApplePersistenceIgnoreState", "YES",
-                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + additionalLaunchArguments
+                               "-AppleLanguages", "(en)", "-AppleLocale", Self.appLocale.identifier]
+            + additionalLaunchArguments
         app.launchEnvironment["TT_UI_TEST_DATABASE_PATH"] = fixture.database.path
         app.launchEnvironment["TT_UI_TEST_DEFAULTS_SUITE"] = fixture.defaultsSuite
         app.launch()
