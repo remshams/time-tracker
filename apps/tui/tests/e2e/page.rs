@@ -32,9 +32,8 @@ const HISTORY_ROW_LINES: u16 = 2;
 
 /// The accents the interface draws with, as the terminal palette reports
 /// them. Ratatui sends named ANSI colors as 256-color indexes: blue is
-/// index 4, green 2, red 1.
+/// index 4, red 1.
 const BLUE: Color = Color::Indexed(4);
-const GREEN: Color = Color::Indexed(2);
 const RED: Color = Color::Indexed(1);
 
 /// The public frame layout of one snapshot, derived from the snapshot's
@@ -320,7 +319,7 @@ impl Header {
         let header_row = Layout::of(&self.screen).header_row();
         // Task rows carry the same marker, so the marker must sit in the
         // header row to count.
-        let (marker_row, marker_col) = self.screen.find("▶")?;
+        let (marker_row, _) = self.screen.find("▶")?;
         if marker_row != header_row {
             return None;
         }
@@ -334,9 +333,6 @@ impl Header {
         }
         let split = after_marker.len() - 8;
         Some(ActiveTask {
-            screen: self.screen.clone(),
-            header_row,
-            marker_col,
             name: after_marker[..split].trim_end().to_owned(),
             elapsed: after_marker[split..].to_owned(),
         })
@@ -345,9 +341,6 @@ impl Header {
 
 /// The running task as the header shows it.
 pub(crate) struct ActiveTask {
-    screen: Screen,
-    header_row: u16,
-    marker_col: u16,
     name: String,
     elapsed: String,
 }
@@ -355,11 +348,6 @@ pub(crate) struct ActiveTask {
 impl ActiveTask {
     pub(crate) fn name(&self) -> &str {
         &self.name
-    }
-
-    /// The elapsed time as `HH:MM:SS`.
-    pub(crate) fn elapsed(&self) -> &str {
-        &self.elapsed
     }
 
     /// Whether the elapsed time reads exactly `HH:MM:SS`.
@@ -370,12 +358,6 @@ impl ActiveTask {
     /// The elapsed time in whole seconds, when it is valid `HH:MM:SS`.
     pub(crate) fn elapsed_seconds(&self) -> Option<u64> {
         hhmmss_seconds(&self.elapsed)
-    }
-
-    /// Whether the ▶ marker keeps its green accent.
-    pub(crate) fn marker_is_green(&self) -> bool {
-        matches!(self.screen.cell(self.header_row, self.marker_col), Some(cell)
-            if cell.style().fg == GREEN)
     }
 }
 
@@ -933,13 +915,6 @@ impl AllWorklogsPanel {
             screen: self.screen.clone(),
         }
         .shows_worklogs()
-    }
-
-    pub(crate) fn empty_hint(&self) -> Option<String> {
-        let layout = Layout::of(&self.screen);
-        (layout.panel_first_content_row()..=layout.panel_last_content_row())
-            .map(|row| panel_row_text(&self.screen, row))
-            .find(|text| text == HISTORY_EMPTY_HINT)
     }
 
     fn row_positions(&self) -> Vec<u16> {

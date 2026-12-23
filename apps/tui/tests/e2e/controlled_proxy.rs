@@ -13,9 +13,7 @@ const REQUEST_LIMIT: Duration = Duration::from_secs(5);
 pub(crate) enum Route {
     TaskList,
     CreateTask,
-    InactivePreview,
     ArchiveInactive,
-    TaskHistory,
 }
 
 impl Route {
@@ -23,11 +21,7 @@ impl Route {
         match self {
             Self::TaskList => method == "GET" && path == "/v1/tasks",
             Self::CreateTask => method == "POST" && path == "/v1/tasks",
-            Self::InactivePreview => {
-                method == "GET" && path.starts_with("/v1/tasks/inactive-preview?")
-            }
             Self::ArchiveInactive => method == "POST" && path == "/v1/tasks/archive-inactive",
-            Self::TaskHistory => method == "GET" && path.starts_with("/v1/worklogs?task_id="),
         }
     }
 }

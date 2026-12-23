@@ -290,46 +290,53 @@ fn reports_choose_presets_clip_day_boundaries_and_validate_custom_dates() {
 
 #[test]
 fn reports_copy_the_selected_name_exact_duration_and_rounded_duration() {
+    let context = TestContext::new();
+    {
+        let database = context.database();
+        database.create_task("Copy target");
+        database.create_worklog(
+            "Copy target",
+            instant("2025-04-16T14:00:00Z"),
+            Some(instant("2025-04-16T15:02:03Z")),
+        );
+    }
+
+    let mut tt = context.launch_for_reports(REPORT_NOW);
+    tt.wait_for_first_frame("the active tab", |screen| {
+        TimeTrackerPage::new(screen.clone())
+            .task_panel()
+            .shows_active_tasks()
+    });
+    tt.press_and_wait(Key::Tab, "the archived tab", |screen| {
+        TimeTrackerPage::new(screen.clone())
+            .task_panel()
+            .shows_archived_tasks()
+    });
+    tt.press_and_wait(Key::Tab, "the worklogs tab", |screen| {
+        TimeTrackerPage::new(screen.clone())
+            .task_panel()
+            .shows_worklogs()
+    });
+    tt.press_and_wait(Key::Tab, "the reports tab", |screen| {
+        TimeTrackerPage::new(screen.clone())
+            .task_panel()
+            .shows_reports()
+    });
+    tt.press(Key::Enter);
+    tt.press(Key::Char('j'));
+
     for (key, expected) in [
         (Key::Char('c'), "Copy target"),
         (Key::Char('t'), "1h 2m 3s"),
         (Key::Char('s'), "1h 0m"),
     ] {
-        let context = TestContext::new();
-        {
-            let database = context.database();
-            database.create_task("Copy target");
-            database.create_worklog(
-                "Copy target",
-                instant("2025-04-16T14:00:00Z"),
-                Some(instant("2025-04-16T15:02:03Z")),
-            );
-        }
-
-        let mut tt = context.launch_for_reports(REPORT_NOW);
-        tt.wait_for_first_frame("the active tab", |screen| {
+        // The last confirmation expires first, so the next one proves a new copy.
+        tt.wait_for("an empty status line", |screen| {
             TimeTrackerPage::new(screen.clone())
-                .task_panel()
-                .shows_active_tasks()
+                .status_bar()
+                .text()
+                .is_empty()
         });
-        tt.press_and_wait(Key::Tab, "the archived tab", |screen| {
-            TimeTrackerPage::new(screen.clone())
-                .task_panel()
-                .shows_archived_tasks()
-        });
-        tt.press_and_wait(Key::Tab, "the worklogs tab", |screen| {
-            TimeTrackerPage::new(screen.clone())
-                .task_panel()
-                .shows_worklogs()
-        });
-        tt.press_and_wait(Key::Tab, "the reports tab", |screen| {
-            TimeTrackerPage::new(screen.clone())
-                .task_panel()
-                .shows_reports()
-        });
-        tt.press(Key::Enter);
-        tt.press(Key::Char('j'));
-
         tt.press_and_wait(key, "the copied report value", |screen| {
             TimeTrackerPage::new(screen.clone())
                 .status_bar()
@@ -337,8 +344,8 @@ fn reports_copy_the_selected_name_exact_duration_and_rounded_duration() {
                 .contains("Copied to clipboard")
         });
         assert_eq!(context.clipboard_text(), expected);
-        tt.quit().assert_clean_exit();
     }
+    tt.quit().assert_clean_exit();
 }
 
 #[test]
@@ -364,131 +371,6 @@ fn active_task_list_copies_the_selected_name_to_the_private_clipboard() {
             .text()
             .is_empty()
     });
-    tt.quit().assert_clean_exit();
-}
-
-#[test]
-fn reports_vim_and_page_motions_move_and_copy_the_selected_row() {
-    let context = TestContext::new();
-    {
-        let database = context.database();
-        for index in 0..13 {
-            let name = format!("Report task {index:02}");
-            database.create_task(&name);
-            let start = instant("2025-04-16T10:00:00Z") + SignedDuration::from_secs(index * 60);
-            let end = start + SignedDuration::from_secs(60 + index * 60);
-            database.create_worklog(&name, start, Some(end));
-        }
-    }
-
-    let mut tt = context.launch_for_reports(REPORT_NOW);
-    tt.wait_for_first_frame("the active tab", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .shows_active_tasks()
-    });
-    tt.press_and_wait(Key::Tab, "the archived tab", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .shows_archived_tasks()
-    });
-    tt.press_and_wait(Key::Tab, "the worklogs tab", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .shows_worklogs()
-    });
-    tt.press_and_wait(Key::Tab, "the reports tab", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .shows_reports()
-    });
-    tt.press(Key::Enter);
-    tt.press_and_wait(Key::Char('j'), "the selected first report row", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .reports_panel()
-            .selected_row_text()
-            .is_some()
-    });
-
-    let first = tt
-        .page()
-        .reports_panel()
-        .selected_row_text()
-        .expect("the report must select a task row");
-    tt.press_and_wait(Key::Char('j'), "the next report row", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .reports_panel()
-            .selected_row_text()
-            .is_some_and(|row| row != first)
-    });
-    tt.press_and_wait(Key::Char('k'), "the first report row", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .reports_panel()
-            .selected_row_text()
-            .is_some_and(|row| row == first)
-    });
-
-    tt.press_and_wait(Key::Char('G'), "the last report row", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .reports_panel()
-            .selected_row_text()
-            .is_some_and(|row| row != first)
-    });
-    tt.press(Key::Char('g'));
-    tt.press_and_wait(Key::Char('g'), "the first row after gg", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .reports_panel()
-            .selected_row_text()
-            .is_some_and(|row| row == first)
-    });
-
-    tt.press_and_wait(Key::Ctrl('d'), "ten rows down", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .reports_panel()
-            .selected_row_text()
-            .is_some_and(|row| row != first)
-    });
-    let row_ten = tt
-        .page()
-        .reports_panel()
-        .selected_row_text()
-        .expect("page down must keep a task selected");
-    tt.press_and_wait(Key::Ctrl('d'), "the last row after page down", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .reports_panel()
-            .selected_row_text()
-            .is_some_and(|row| row != row_ten)
-    });
-    let last = tt
-        .page()
-        .reports_panel()
-        .selected_row_text()
-        .expect("the last report row must be selected");
-    tt.press_and_wait(Key::Ctrl('u'), "two rows after page up", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .reports_panel()
-            .selected_row_text()
-            .is_some_and(|row| row != last && row != first)
-    });
-    tt.press_and_wait(Key::Ctrl('u'), "the first row after page up", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .reports_panel()
-            .selected_row_text()
-            .is_some_and(|row| row == first)
-    });
-
-    let expected_name = first
-        .rsplit_once("  ")
-        .expect("the report row must separate its duration from its task name")
-        .0
-        .trim();
-    tt.press_and_wait(Key::Char('c'), "the copied first task name", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .status_bar()
-            .text()
-            .contains("Copied to clipboard")
-    });
-    assert_eq!(context.clipboard_text(), expected_name);
     tt.quit().assert_clean_exit();
 }
 

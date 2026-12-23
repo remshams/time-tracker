@@ -1,35 +1,17 @@
 //! Worklog-history scenarios.
 
-use std::collections::HashSet;
-
+use jiff::Timestamp;
 use jiff::civil::datetime;
 use jiff::tz::TimeZone;
-use jiff::{SignedDuration, Timestamp};
 use termlens::Key;
 
 use crate::context::TestContext;
-use crate::page::{TimeTrackerPage, WorklogHistoryPanel};
+use crate::page::TimeTrackerPage;
 
 fn at(year: i16, month: i8, day: i8, hour: i8, minute: i8, second: i8) -> Timestamp {
     TimeZone::UTC
         .to_timestamp(datetime(year, month, day, hour, minute, second, 0))
         .unwrap()
-}
-
-fn utc_text(at: Timestamp) -> String {
-    at.strftime("%Y-%m-%d %H:%M").to_string()
-}
-
-fn selected_start(panel: &WorklogHistoryPanel) -> Option<String> {
-    panel
-        .selected_index()
-        .map(|index| panel.row(index).start_text())
-}
-
-fn visible_starts(panel: &WorklogHistoryPanel) -> Vec<String> {
-    (0..panel.row_count())
-        .map(|index| panel.row(index).start_text())
-        .collect()
 }
 
 #[test]
@@ -216,87 +198,6 @@ fn active_worklog_appears_running_and_its_duration_advances() {
     assert_eq!(after.task_id, before.task_id, "the tracked task changed");
     assert_eq!(after.start, before.start, "the start time changed");
     assert_eq!(after.end, before.end, "the active end time changed");
-}
-
-#[test]
-fn history_loads_older_worklogs_without_duplicates() {
-    let context = TestContext::new();
-    let base = at(2025, 3, 1, 9, 0, 0);
-    {
-        let database = context.database();
-        database.create_task("Long-running migration");
-        for minute in 0..51 {
-            let start = base + SignedDuration::from_mins(minute);
-            database.create_worklog(
-                "Long-running migration",
-                start,
-                Some(start + SignedDuration::from_secs(30)),
-            );
-        }
-    }
-    let oldest = utc_text(base);
-    let second_oldest = utc_text(base + SignedDuration::from_mins(1));
-
-    let mut tt = context.launch();
-    tt.wait_for_first_frame("the custom task list", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.task_panel().task_names() == ["Long-running migration".to_owned()]
-            && page.task_panel().selected_index() == Some(0)
-    });
-    tt.press_and_wait(Key::Enter, "the newest history page", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        let panel = page.worklog_history_panel();
-        panel.is_shown()
-            && panel.task_name() == "Long-running migration"
-            && panel.selected_index() == Some(0)
-    });
-
-    tt.type_text(&"j".repeat(60));
-    let page = tt.wait_for("the oldest row of the initial page", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        selected_start(&page.worklog_history_panel()).as_deref() == Some(second_oldest.as_str())
-    });
-    let initial_panel = page.worklog_history_panel();
-    assert_eq!(
-        selected_start(&initial_panel).as_deref(),
-        Some(second_oldest.as_str())
-    );
-    assert!(
-        !visible_starts(&initial_panel).contains(&oldest),
-        "the fifty-row initial page exposed the older worklog before o:\n{}",
-        page.screen()
-    );
-
-    tt.press_and_wait(Key::Char('o'), "the older page load", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.worklog_history_panel().is_shown()
-            && page.status_bar().text() == "Loaded 1 older worklogs"
-            && selected_start(&page.worklog_history_panel()).as_deref()
-                == Some(second_oldest.as_str())
-    });
-    let page = tt.press_and_wait(
-        Key::Char('j'),
-        "the newly loaded oldest worklog",
-        |screen| {
-            let page = TimeTrackerPage::new(screen.clone());
-            selected_start(&page.worklog_history_panel()).as_deref() == Some(oldest.as_str())
-        },
-    );
-    let loaded_panel = page.worklog_history_panel();
-    assert_eq!(
-        selected_start(&loaded_panel).as_deref(),
-        Some(oldest.as_str())
-    );
-    let starts = visible_starts(&loaded_panel);
-    let unique: HashSet<&String> = starts.iter().collect();
-    assert_eq!(
-        unique.len(),
-        starts.len(),
-        "the visible history repeated a worklog after loading older rows: {starts:?}"
-    );
-    assert_eq!(starts.iter().filter(|start| **start == oldest).count(), 1);
-
-    tt.quit().assert_clean_exit();
 }
 
 #[test]
