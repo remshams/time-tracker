@@ -184,6 +184,12 @@ python3 scripts/check.py --full   # also the Omarchy E2E and Swift mutation test
 
 A check runs when a file it reads changed since the last commit on the branch that passed it. The results are in `.git/tracker-checks`, and every worktree of the clone shares them. Checks that need another platform are left to CI. `scripts/check.py` lists each check with its commands, which also run on their own.
 
+Some Rust tests check a rule for many generated inputs with [proptest](https://docs.rs/proptest). They run with every `cargo test` and check the same inputs each time, because `.cargo/config.toml` fixes the seed. To try others:
+
+```sh
+PROPTEST_RNG_SEED=7 PROPTEST_CASES=100000 cargo test --release -p tracker-application
+```
+
 Run mutation checks on the production files affected by the task:
 
 ```sh
