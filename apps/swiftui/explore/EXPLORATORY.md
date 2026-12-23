@@ -105,7 +105,8 @@ Known limits of the tool:
 - `click` goes to the center of the element's frame. It refuses an element that is scrolled out of view or that lies
   under a sheet, menu or dialog. It doesn't notice another app's window in front, and on a wide row the center can hit
   something else than you meant. Use `--at` then, with the numbers after @ in the tree.
-- With Finder in front, clicks and keys take 5 to 10 seconds while the status menu is open, and `type` sends single keys.
+- With Finder in front, each click and key can take 10 seconds, and `type` sends single keys. The tool refuses plain
+  keys when neither Quick Track nor a menu is open there, because Finder would get them.
 - Some things are only in the screenshot: a date picker's date and time, the hour labels, folds without a gap length,
   colors and anything cut off. Check the picker with a screenshot before you save.
 - A screenshot shows the app's windows, menus and status item on gray. When another app is in front, its windows can

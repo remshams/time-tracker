@@ -52,6 +52,9 @@ SHARED = Path.home() / "Library/Caches/tt-explore"
 UNTIL_VARIABLE = "TT_EXPLORE_UNTIL"
 FAULTS = {"hold-before": "holdBefore", "hold-after": "holdAfter", "drop-after": "dropAfter", "fail": "fail",
           "invalid-protocol": "invalidProtocol"}
+# The driver's answers to a command that sends input.
+IN_FRONT = "app in front"
+IN_BACKGROUND = "app in the background"
 # ⌃⌥⇧T and ⌃⌥⇧Space. The installed Time Tracker keeps the defaults, ⌃⌥T and ⌃⌥Space.
 SHORTCUTS = {"openMenu": {"key": "t", "modifiers": 14}, "openQuickTrack": {"key": " ", "modifiers": 14}}
 
@@ -223,7 +226,14 @@ class Session:
         reply = json.loads(answer.read_text())
         if "error" in reply:
             raise CommandError(reply["error"])
+        if reply["result"] in (IN_FRONT, IN_BACKGROUND):
+            (self.root / "front").write_text(reply["result"])
         return reply["result"]
+
+    def in_background(self) -> bool:
+        """Whether another app was in front after the last input."""
+        front = self.root / "front"
+        return front.exists() and front.read_text() == IN_BACKGROUND
 
     # --- Data
 

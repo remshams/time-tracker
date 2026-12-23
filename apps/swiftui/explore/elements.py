@@ -128,6 +128,12 @@ def click_problem(element: Element, elements: list[Element]) -> str | None:
     return None
 
 
+def takes_background_keys(elements: list[Element]) -> bool:
+    """Whether Quick Track or a menu is open. Only these get plain keys while another app is in front."""
+    return any("hidden" not in element.flags and (element.id.startswith("quick-track.") or element.role == "Menu")
+               for element in elements)
+
+
 def lines(elements: list[Element], *, everything: bool, grep: str | None) -> list[str]:
     """The tree as indented text. Without `everything`, it leaves out what isn't shown and nameless containers."""
     printed: set[Element] = set()

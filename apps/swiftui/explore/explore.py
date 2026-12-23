@@ -30,7 +30,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from elements import FLAGS, Element, click_problem, flatten, lines, matching
+from elements import FLAGS, Element, click_problem, flatten, lines, matching, takes_background_keys
 from session import (BUILD, CLI_BINARY, FAULTS, HOLD_SECONDS, PRODUCTS, ROOT, SEEDS, SERVER_BINARY,
                      SESSIONS, CommandError, Session, SessionOver, driver_test_run, require_time_left)
 
@@ -246,14 +246,25 @@ def cmd_scroll(session: Session, args) -> None:
     print(session.drive("scroll", **target(session, args), deltaX=args.dx, deltaY=args.dy))
 
 
+def require_receiver(session: Session) -> None:
+    """Refuses keys that another app would get: Return in Finder renames the selected file."""
+    if session.in_background() and not takes_background_keys(screen(session)):
+        raise CommandError("Another app is in front and neither Quick Track nor a menu is open, so that app would get "
+                           "the keys. Use `front tracker` first.")
+
+
 def cmd_key(session: Session, args) -> None:
     keys = [parse_key(key) for key in args.keys]
     for key in keys:
+        # Global shortcuts, such as the session's own, are meant to work over another app.
+        if not {"ctrl", "alt"} <= set(key["modifiers"]):
+            require_receiver(session)
         front = session.drive("key", **key)
     print(front)
 
 
 def cmd_type(session: Session, args) -> None:
+    require_receiver(session)
     print(session.drive("type", text=args.text))
 
 

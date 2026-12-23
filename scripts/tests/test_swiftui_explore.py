@@ -211,6 +211,29 @@ class KeyTests(unittest.TestCase):
             explore.parse_key("hyper+a")
 
 
+class BackgroundKeyTests(unittest.TestCase):
+    def press(self, shown, *keys, background=True):
+        driver = mock.Mock()
+        driver.in_background.return_value = background
+        with mock.patch.object(explore, "screen", return_value=elements.flatten(node("Window", children=shown))), \
+                contextlib.redirect_stdout(io.StringIO()):
+            explore.cmd_key(driver, argparse.Namespace(keys=list(keys)))
+        return driver.drive.call_count
+
+    def test_plain_keys_never_reach_another_app(self):
+        for shown in ([], [node("Menu", None)]):
+            with self.subTest(shown=shown), self.assertRaises(session.CommandError):
+                self.press(shown, "return")
+
+    def test_quick_track_an_open_menu_and_the_app_in_front_take_plain_keys(self):
+        self.assertEqual(self.press([node("TextField", id="quick-track.search")], "down", "return"), 2)
+        self.assertEqual(self.press([node("Menu")], "down"), 1)
+        self.assertEqual(self.press([], "return", background=False), 1)
+
+    def test_a_global_shortcut_works_over_another_app(self):
+        self.assertEqual(self.press([], "ctrl+alt+shift+space"), 1)
+
+
 class ReplayTests(unittest.TestCase):
     def replay(self, text, results):
         """Runs the file with these results of explore.py: an exit code and what it prints."""
