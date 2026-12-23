@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -56,6 +57,30 @@ class Desktop:
         # Without a pointer device the headless seat can't click.
         build_pointer()
         self.processes.append(subprocess.Popen([str(POINTER_BINARY)], stdout=log, stderr=log))
+        self.plug_keyboard()
+
+    def plug_keyboard(self) -> None:
+        """Adds an idle keyboard. Each key is typed by its own wtype, which adds a keyboard and takes it away
+        again; with the idle one the seat always has a keyboard, as a desktop does. Without it an app that lags
+        behind sees the keyboard leave and return at once, and Qt can leave the window inactive and drop keys."""
+        # About 66 minutes. wtype 0.4 counts the sleep in 32-bit microseconds, so more than 4294967 ms wraps.
+        self.keyboard = subprocess.Popen(["wtype", "-s", "4000000"])
+        self.processes.append(self.keyboard)
+
+    @contextmanager
+    def keyboard_unplugged(self, app: TrackerApp):
+        """Takes the keyboard from the window for the block, as when a person right-clicks a window that
+        doesn't have it."""
+        self.keyboard.terminate()
+        self.keyboard.wait(5)
+        self.processes.remove(self.keyboard)
+        try:
+            app.wait_active(False)
+            yield
+        finally:
+            # The other tests share this desktop, so a failure here must not leave it without a keyboard.
+            self.plug_keyboard()
+        app.wait_active(True)
 
     def stop(self) -> None:
         for process in reversed(self.processes):
@@ -192,6 +217,15 @@ class TrackerApp:
 
     def wait_for(self, role: str | None = None, name: str | None = None, contains: str | None = None) -> Node:
         return wait_for(lambda: self.find(role, name, contains), f"{role} {name or contains!r}")
+
+    def wait_active(self, active: bool) -> None:
+        """Waits until the window has the keyboard, or has lost it."""
+
+        def settled():
+            frame = self.find("frame")
+            return frame is not None and frame.accessible.get_state_set().contains(Atspi.StateType.ACTIVE) == active
+
+        wait_for(settled, "the window to get the keyboard" if active else "the window to lose the keyboard")
 
     def wait_focused(self, name: str) -> Node:
         """Waits until the named text field has the keyboard, so typed text lands in it."""
