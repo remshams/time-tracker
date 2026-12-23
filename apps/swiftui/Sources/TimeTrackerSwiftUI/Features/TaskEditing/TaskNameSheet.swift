@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The dialog that names a task, for creating and renaming one.
-struct TaskNameSheet: View {
+/// The dialog that names a task, for creating and renaming one. `fields` go below the name.
+struct TaskNameSheet<Fields: View>: View {
     let title: String
     let message: String
     let systemImage: String
@@ -15,6 +15,7 @@ struct TaskNameSheet: View {
     let error: String?
     let cancel: () -> Void
     let submit: () -> Void
+    @ViewBuilder let fields: Fields
     @FocusState private var nameFocused: Bool
 
     var body: some View {
@@ -33,6 +34,7 @@ struct TaskNameSheet: View {
             } footer: {
                 if let footer { Text(footer) }
             }
+            fields
         } status: {
             DelayedProgressIndicator(
                 isBusy: isSubmitting, title: progressTitle,
