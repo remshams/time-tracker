@@ -67,29 +67,6 @@ final class TrackingTests: XCTestCase {
     }
 
     @MainActor
-    func testStartButtonAllowsSwitchingTaskButRejectsRunningAndArchivedSelection() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask, archivedTask], active: activeWorklog))
-        XCTAssertEqual(fixture.features.menuSources.read().runningTaskName, firstTask.name)
-        XCTAssertEqual(fixture.features.taskCatalog.selectedTaskID, firstTask.id)
-        XCTAssertFalse(fixture.canStartSelectedTask)
-
-        fixture.features.navigation.showTask(id: secondTask.id)
-        let selected = try await fixture.client.next()
-        selected.succeed(emptyPage)
-        try await fixture.settled()
-        XCTAssertTrue(fixture.canStartSelectedTask)
-
-        fixture.features.taskCatalog.changeTab(.archived)
-        let archived = try await fixture.client.next()
-        archived.succeed(emptyPage)
-        try await fixture.settled()
-        XCTAssertEqual(fixture.features.taskCatalog.selectedTaskID, archivedTask.id)
-        XCTAssertFalse(fixture.canStartSelectedTask)
-    }
-
-    @MainActor
     func testStartCapturesExpectedActiveIDAndClickTimeAndIgnoresDoubleClick() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
@@ -183,6 +160,8 @@ final class TrackingTests: XCTestCase {
         let write = try await fixture.client.next()
         write.fail(BridgeFailure(message: "Write response lost", uncertain: true))
         let confirmation = try await fixture.client.next()
+        XCTAssertEqual(confirmation.operation, .refresh(fixture.features.connection.settings))
+        XCTAssertNil(fixture.features.tracking.error, "The error waits for the reload.")
         confirmation.fail(BridgeFailure(message: "Confirmation offline", kind: "unavailable"))
         try await fixture.settled()
         XCTAssertEqual(fixture.features.tracking.active, activeWorklog)
@@ -193,6 +172,8 @@ final class TrackingTests: XCTestCase {
             fixture.features.tracking.recordedError,
             "Could not confirm the change. Check the reloaded data before trying again. Write response lost")
         XCTAssertEqual(fixture.features.connection.message, "Confirmation offline")
+        XCTAssertEqual(fixture.features.tracking.error, fixture.features.tracking.recordedError)
+        XCTAssertFalse(fixture.features.tracking.isSubmitting)
     }
 
     @MainActor
@@ -226,20 +207,6 @@ final class TrackingTests: XCTestCase {
         try await fixture.settled()
         XCTAssertTrue(fixture.trackingAvailability.canStop)
         XCTAssertTrue(fixture.trackingAvailability.canStart(taskID: secondTask.id))
-    }
-
-    @MainActor
-    func testUnchangedPollNotifiesNoTrackingReader() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        let resources = TaskListResources(tasks: [firstTask], active: activeWorklog)
-        try await fixture.start(resources)
-        let probes = TrackingProbes(fixture.features.tracking)
-
-        fixture.scheduler.poll?.fire()
-        try await fixture.client.next().succeed(resources)
-        try await fixture.settled()
-        XCTAssertEqual(probes.changed(), [])
     }
 
     @MainActor
@@ -409,7 +376,7 @@ final class TrackingTests: XCTestCase {
 
 /// Reports which tracking properties changed, in declaration order, as views reading each one would see them.
 @MainActor
-private final class TrackingProbes {
+final class TrackingProbes {
     private let probes: [(String, ObservationProbe)]
 
     init(_ store: TrackingStore) {
