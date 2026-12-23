@@ -213,8 +213,8 @@ caches, and seven-day report retention.
 | 4 | CI, `swift-mutations` job | Focused portable Swift mutation checks for changed production files; reports are uploaded as `swift-pr-mutations` | Every ready pull request only |
 | 5 | CI | Three native UI smoke tests, full Rust workspace tests and Swift package tests on macOS, native Debug and arm64 Release builds, and scene layout checks | Every manual run, and every ready PR or push to `main` with changes outside the native scope's skip list |
 | 6 | CI | `CI passed` requires every regular job to succeed. It accepts skipped native jobs only when the native scope found no change that affects them | Every ready PR, push to `main`, and manual run |
-| 7 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust mutation suite in four parts and full portable Swift mutation suite, on Linux; missed, timed-out, and unresolved mutants fail their jobs | Daily at 02:17 UTC and manual runs |
-| 8 | [Native UI tests](.github/workflows/native-ui.yml) | The full native UI E2E suite in four groups, each on its own macOS runner | Daily at 03:17 UTC and manual runs |
+| 7 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust mutation suite in four parts and full portable Swift mutation suite, on Linux; missed, timed-out, and unresolved mutants fail their jobs | Daily at 02:17 UTC, unless an earlier run on `main` tested the commit, and manual runs |
+| 8 | [Native UI tests](.github/workflows/native-ui.yml) | The full native UI E2E suite in four groups, each on its own macOS runner | Daily at 03:17 UTC, unless an earlier run on `main` tested the commit, and manual runs |
 | 9 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories. When a scheduled run doesn't succeed, it opens an issue or comments on the one still open | Monday at 06:23 UTC and manual runs |
 
 [Dependabot](.github/dependabot.yml) opens one grouped pull request a month for the
@@ -293,7 +293,7 @@ To enable these workflows:
    dependency audit and the nightly native UI tests are separate from that required
    check.
 
-Full mutation testing runs every night on `main`. To run it for another branch,
+Full mutation testing runs at night when `main` has an untested commit. To run it for another branch,
 open Actions > Mutation tests > Run workflow and select the branch. The Swift job in regular CI runs only its selected PR scope. This CI
 policy does not change the local before-handoff checks in `AGENTS.md`.
 
