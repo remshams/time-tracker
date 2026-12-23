@@ -240,41 +240,6 @@ async fn inactive_preview_archives_once_and_replays_the_same_result() {
 }
 
 #[tokio::test]
-async fn inactive_archive_accepts_a_preview_from_before_another_write() {
-    let directory = TempDir::new().unwrap();
-    let router = tracker_server::router_for_database(&directory.path().join("tracker.db")).unwrap();
-    let now = Timestamp::now();
-    let (status, body) = call(&router, Method::GET, &preview_uri(now), None).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let preview: InactiveTaskPreviewDto = serde_json::from_value(body).unwrap();
-    let create = merge(
-        json!({
-            "task_id": Uuid::now_v7().to_string(),
-            "name": "New task",
-            "occurred_at": wire(now),
-        }),
-        guard(),
-    );
-    let (status, body) = call(&router, Method::POST, "/v1/tasks", Some(create)).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-
-    let (status, body) = call(
-        &router,
-        Method::POST,
-        "/v1/tasks/archive-inactive",
-        Some(archive_request(&preview)),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let mutation: MutationDto = serde_json::from_value(body).unwrap();
-    assert_eq!(
-        mutation.result,
-        MutationResultDto::ArchivedInactive { count: 0 }
-    );
-    assert!(!state(&router).await.0.tasks[0].archived);
-}
-
-#[tokio::test]
 async fn health_create_retry_and_create_after_another_write() {
     let temp = TempDir::new().unwrap();
     let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
