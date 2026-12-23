@@ -459,6 +459,7 @@ final class WorklogCorrectionTests: XCTestCase {
         XCTAssertEqual(
             fixture.worklogCorrection.error,
             "Could not confirm the change. Check the reloaded data before trying again. Response lost")
+        XCTAssertTrue(fixture.worklogCorrection.canSubmit)
         XCTAssertFalse(fixture.features.connection.stale)
         XCTAssertEqual(corrections(fixture), 1)
     }
