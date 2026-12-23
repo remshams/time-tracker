@@ -43,7 +43,7 @@ final class ServerJourneyUITests: TrackerUITestCase {
         app.buttons["worklog-correction.save"].click()
         waitUntil("Correction closes") { !self.element("worklog-correction.start").exists }
         let corrected = try XCTUnwrap(fixture.worklogs(task).first { $0.id == log.id })
-        XCTAssertEqual(try date(corrected.start), base.addingTimeInterval(840))
+        XCTAssertEqual(TrackerFixture.date(corrected.start), base.addingTimeInterval(840))
         XCTAssertEqual(corrected.end, log.end)
         // The sheet closes before the history reloads, and Split opens with the times of the row.
         waitUntil("The row shows the corrected duration") {
@@ -66,11 +66,5 @@ final class ServerJourneyUITests: TrackerUITestCase {
         waitUntil("Deletion sheet closes") { !self.element("worklog-deletion.summary").exists }
         waitUntil("The deleted row disappears") { !self.element("worklog-history.row.\(later.id)").exists }
         XCTAssertEqual(Set(try fixture.worklogs(task).map(\.id)), [tracked.id, earlier.id])
-    }
-
-    private func date(_ timestamp: String) throws -> Date {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return try XCTUnwrap(formatter.date(from: timestamp) ?? ISO8601DateFormatter().date(from: timestamp))
     }
 }
