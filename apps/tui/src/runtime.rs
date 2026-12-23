@@ -23,6 +23,7 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 const BUSY_DELAY: Duration = Duration::from_millis(100);
 pub(crate) const CONNECTING_STATUS: &str = "Connecting to server...";
 const SERVER_UNAVAILABLE_STATUS: &str = "Server unavailable";
+const SERVER_PROTOCOL_STATUS: &str = "Server protocol error";
 /// Starts the status that names why the health check refused the server.
 const INCOMPATIBLE_SERVER_STATUS: &str = "Incompatible server: ";
 const TRACKING_STALE_STATUS: &str = "Tracking saved; refresh failed. Timer may be stale.";
@@ -277,6 +278,7 @@ fn apply_refresh(
                 .contains(&message.as_str()),
                 Status::Error(message) => {
                     message == SERVER_UNAVAILABLE_STATUS
+                        || message == SERVER_PROTOCOL_STATUS
                         || message.starts_with(INCOMPATIBLE_SERVER_STATUS)
                 }
                 Status::Empty => false,
@@ -289,7 +291,7 @@ fn apply_refresh(
         Err(RemoteError::IncompatibleServer(message)) => state
             .shell_mut()
             .error(format!("{INCOMPATIBLE_SERVER_STATUS}{message}")),
-        Err(_) => state.shell_mut().error("Server protocol error"),
+        Err(_) => state.shell_mut().error(SERVER_PROTOCOL_STATUS),
     }
 }
 
@@ -1069,5 +1071,8 @@ mod tests {
             state.shell().status(),
             &Status::Error("Server protocol error".into())
         );
+
+        apply_refresh(&mut state, &remote, Ok(()));
+        assert_eq!(state.shell().status(), &Status::Empty);
     }
 }
