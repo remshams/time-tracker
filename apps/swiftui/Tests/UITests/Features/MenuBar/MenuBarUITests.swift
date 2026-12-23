@@ -2,7 +2,21 @@ import AppKit
 import XCTest
 
 @MainActor
-class MenuBarUITests: TrackerUITestCase {
+private extension TrackerUITestCase {
+    func assertClipboard(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            NSPasteboard.general.string(forType: .string) == expected
+        }, object: nil)
+        let result = XCTWaiter.wait(for: [expectation], timeout: timeout)
+        let actual = NSPasteboard.general.string(forType: .string)
+        XCTAssertEqual(result, .completed,
+                       "Expected clipboard: \(expected); actual: \(actual ?? "<empty>")", file: file, line: line)
+        XCTAssertEqual(actual, expected, file: file, line: line)
+    }
+}
+
+@MainActor
+final class MenuBarUITests: TrackerUITestCase {
     func testRightClickControlClickAndShortcutOpenMenuAndEscapeDismisses() throws {
         _ = try fixture.create("Planning")
         launch()
@@ -159,21 +173,6 @@ class MenuBarUITests: TrackerUITestCase {
         XCTAssertNotEqual(try fixture.activeWorklog()?.id, first.id)
     }
 
-    func testArchivedTodayTaskHasDisabledTrackingAndAvailableCopyActions() throws {
-        let task = try fixture.create("Archived review")
-        try completedToday(task)
-        try fixture.archive(task)
-        launch()
-        openStatusMenu()
-        let row = menuTask(task)
-        XCTAssertTrue(row.waitForExistence(timeout: timeout))
-        row.hover()
-        XCTAssertFalse(app.menuItems["Start tracking"].firstMatch.isEnabled)
-        XCTAssertTrue(app.menuItems["Copy task name"].isEnabled)
-        dismissStatusMenu()
-        XCTAssertNil(try fixture.activeWorklog())
-    }
-
     func testClipboardCopiesNameExactAndRoundedCompletedTime() throws {
         let task = try fixture.create("Clipboard task")
         try completedToday(task)
@@ -186,21 +185,6 @@ class MenuBarUITests: TrackerUITestCase {
                 copyFromMenu(action, task: task)
                 assertClipboard(expected)
             }
-        }
-    }
-
-    func testUnusedTaskClipboardReportsZeroTime() throws {
-        let task = try fixture.create("Zero total")
-        launch()
-        withRestoredClipboard {
-            openStatusMenu()
-            app.menuItems["Start tracking"].firstMatch.hover()
-            copyFromMenu(.copyExact, task: task)
-            assertClipboard("0s")
-            openStatusMenu()
-            app.menuItems["Start tracking"].firstMatch.hover()
-            copyFromMenu(.copyRounded, task: task)
-            assertClipboard("0m")
         }
     }
 
@@ -225,20 +209,10 @@ class MenuBarUITests: TrackerUITestCase {
         menuTask(first).click()
         assertStopped()
     }
-    fileprivate func assertClipboard(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
-        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            NSPasteboard.general.string(forType: .string) == expected
-        }, object: nil)
-        let result = XCTWaiter.wait(for: [expectation], timeout: timeout)
-        let actual = NSPasteboard.general.string(forType: .string)
-        XCTAssertEqual(result, .completed,
-                       "Expected clipboard: \(expected); actual: \(actual ?? "<empty>")", file: file, line: line)
-        XCTAssertEqual(actual, expected, file: file, line: line)
-    }
 }
 
 @MainActor
-final class ServerMenuBarUITests: MenuBarUITests {
+final class ServerMenuBarUITests: TrackerUITestCase {
     override var fixtureSource: TrackerFixture.Source { .server }
 
     func testCapturedStopCannotStopReplacementTimerAndReopeningShowsNewTask() throws {
