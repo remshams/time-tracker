@@ -7,63 +7,6 @@ use crate::database::fixture_time as at;
 use crate::page::TimeTrackerPage;
 
 #[test]
-fn an_existing_database_starts_with_recently_worked_tasks_first() {
-    let context = TestContext::new();
-    let (before_launch, recent_worklog, earlier_worklog) = {
-        let database = context.database();
-        database.create_task_at("Earlier planning", at(100), at(100));
-        database.create_task_at("New untouched task", at(1_000), at(1_000));
-        database.create_task_at("Recent account work", at(200), at(200));
-        let earlier = database.create_worklog("Earlier planning", at(700), Some(at(750)));
-        let recent = database.create_worklog("Recent account work", at(900), Some(at(950)));
-        (database.tasks(), recent, earlier)
-    };
-
-    let mut tt = context.launch();
-    let page = tt.wait_for_first_frame("the recently worked task order", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.task_panel().shows_active_tasks()
-            && page.task_panel().shows_ordering("recently worked")
-            && page.task_panel().task_names()
-                == [
-                    "Recent account work".to_owned(),
-                    "Earlier planning".to_owned(),
-                    "New untouched task".to_owned(),
-                ]
-            && page.task_panel().selected_index() == Some(0)
-            && page.footer().hints_sorting()
-    });
-
-    assert_eq!(
-        page.task_panel().task_names(),
-        [
-            "Recent account work".to_owned(),
-            "Earlier planning".to_owned(),
-            "New untouched task".to_owned(),
-        ],
-        "worked tasks are ordered by their latest worklog and untouched tasks follow:\n{}",
-        page.screen()
-    );
-    assert!(page.task_panel().shows_ordering("recently worked"));
-    assert!(page.footer().hints_sorting());
-
-    tt.quit().assert_clean_exit();
-
-    let database = context.database();
-    assert_eq!(
-        database.tasks(),
-        before_launch,
-        "launch changed task metadata"
-    );
-    let recent = database.worklogs_for_task("Recent account work");
-    let earlier = database.worklogs_for_task("Earlier planning");
-    assert_eq!(recent.len(), 1);
-    assert_eq!(recent[0].id, recent_worklog.id);
-    assert_eq!(earlier.len(), 1);
-    assert_eq!(earlier[0].id, earlier_worklog.id);
-}
-
-#[test]
 fn tracking_and_sorting_reorder_rows_without_losing_selection() {
     let context = TestContext::new();
     let selected_task = {

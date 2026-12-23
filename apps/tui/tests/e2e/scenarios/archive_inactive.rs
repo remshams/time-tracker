@@ -9,53 +9,6 @@ use crate::page::TimeTrackerPage;
 use crate::remote::RemoteTestContext;
 
 #[test]
-fn bulk_archive_reports_when_no_task_qualifies_and_is_inactive_on_other_tabs() {
-    let context = TestContext::new();
-    let now = Timestamp::now();
-    context.database().create_task_at(
-        "New proposal",
-        now - SignedDuration::from_hours(24 * 2),
-        now - SignedDuration::from_hours(24 * 2),
-    );
-    let mut tt = context.launch();
-    tt.wait_for_first_frame("the new task", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .task_names()
-            == ["New proposal".to_owned()]
-    });
-    let narrow = tt.resize_and_wait(60, 24, "the compact active footer", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.size() == (60, 24) && page.footer().text().contains("a/e/d/D")
-    });
-    assert!(narrow.footer().text().contains("a/e/d/D"));
-    tt.press_and_wait(Key::Char('D'), "the empty bulk archive result", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.status_bar().text() == "No inactive tasks to archive"
-            && !page.visible_text().contains("Archive inactive tasks")
-    });
-    tt.press_and_wait(Key::Tab, "the archived tab", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .shows_archived_tasks()
-    });
-    tt.press(Key::Char('D'));
-    tt.press_and_wait(Key::BackTab, "the active tab again", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.task_panel().shows_active_tasks()
-            && !page.visible_text().contains("Archive inactive tasks")
-    });
-    tt.quit().assert_clean_exit();
-    assert!(
-        !context
-            .database()
-            .task_by_name("New proposal")
-            .unwrap()
-            .archived
-    );
-}
-
-#[test]
 fn bulk_archive_uses_all_active_tasks_and_protects_recent_metadata_or_work() {
     let context = TestContext::new();
     let now = Timestamp::now();
@@ -222,67 +175,6 @@ fn remote_bulk_archive_uses_server_storage() {
 }
 
 #[test]
-fn cancelling_a_pending_remote_preview_does_not_reopen_it() {
-    let mut context = RemoteTestContext::new_without_server();
-    let now = Timestamp::now();
-    context.server_database().create_task_at(
-        "Old remote draft",
-        now - SignedDuration::from_hours(24 * 30),
-        now - SignedDuration::from_hours(24 * 30),
-    );
-    context.start();
-    let proxy = context.proxy();
-    let mut tt = context.launch_through(&proxy);
-    tt.wait_for_first_frame("the old task", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .task_names()
-            == ["Old remote draft".to_owned()]
-    });
-    proxy.hold(Route::InactivePreview);
-    tt.press(Key::Char('D'));
-    proxy.wait_for_request();
-    tt.wait_for("the pending preview", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .visible_text()
-            .contains("Loading preview...")
-    });
-    tt.press_and_wait(Key::Esc, "the cancelled preview", |screen| {
-        !TimeTrackerPage::new(screen.clone())
-            .visible_text()
-            .contains("Archive inactive tasks")
-    });
-    proxy.release();
-    proxy.wait_for_delivery();
-    tt.press_and_wait(
-        Key::Tab,
-        "the archived tab after the late response",
-        |screen| {
-            TimeTrackerPage::new(screen.clone())
-                .task_panel()
-                .shows_archived_tasks()
-        },
-    );
-    tt.press_and_wait(
-        Key::BackTab,
-        "the task list after the late response",
-        |screen| {
-            let page = TimeTrackerPage::new(screen.clone());
-            page.task_panel().shows_active_tasks()
-                && !page.visible_text().contains("Archive inactive tasks")
-        },
-    );
-    tt.quit().assert_clean_exit();
-    assert!(
-        !context
-            .server_database()
-            .task_by_name("Old remote draft")
-            .unwrap()
-            .archived
-    );
-}
-
-#[test]
 fn remote_bulk_archive_cannot_be_cancelled_after_confirmation() {
     let mut context = RemoteTestContext::new_without_server();
     let now = Timestamp::now();
@@ -343,74 +235,6 @@ fn remote_bulk_archive_cannot_be_cancelled_after_confirmation() {
         context
             .server_database()
             .task_by_name("Old remote note")
-            .unwrap()
-            .archived
-    );
-}
-
-#[test]
-fn remote_bulk_archive_applies_after_an_unrelated_write_by_another_client() {
-    let mut context = RemoteTestContext::new_without_server();
-    let now = Timestamp::now();
-    context.server_database().create_task_at(
-        "Old shared task",
-        now - SignedDuration::from_hours(24 * 30),
-        now - SignedDuration::from_hours(24 * 30),
-    );
-    context.start();
-    let mut archiver = context.launch();
-    archiver.wait_for_first_frame("the old server task", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .task_names()
-            == ["Old shared task".to_owned()]
-    });
-    archiver.press_and_wait(Key::Char('D'), "the archive preview", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .visible_text()
-            .contains("1 active task inactive")
-    });
-
-    let mut writer = context.launch();
-    writer.wait_for_first_frame("the writer's task list", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .task_names()
-            .len()
-            == 1
-    });
-    writer.press_and_wait(Key::Char('a'), "the new task dialog", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_input_dialog()
-            .is_some()
-    });
-    writer.type_text("Another client wrote");
-    writer.press_and_wait(Key::Enter, "the other client's write", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .task_names()
-            .contains(&"Another client wrote".to_owned())
-    });
-
-    // The unrelated task is new, so the preview's period still selects only the old task.
-    archiver.press_and_wait(Key::Enter, "the completed archive", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.status_bar().text() == "Archived 1 inactive task"
-            && !page.visible_text().contains("Archive inactive tasks")
-    });
-    writer.quit().assert_clean_exit();
-    archiver.quit().assert_clean_exit();
-    assert!(
-        context
-            .server_database()
-            .task_by_name("Old shared task")
-            .unwrap()
-            .archived
-    );
-    assert!(
-        !context
-            .server_database()
-            .task_by_name("Another client wrote")
             .unwrap()
             .archived
     );

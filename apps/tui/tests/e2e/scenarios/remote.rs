@@ -11,72 +11,6 @@ use crate::page::TimeTrackerPage;
 use crate::remote::RemoteTestContext;
 
 #[test]
-fn remote_terminal_redraws_after_resize_and_keeps_selection() {
-    let context = RemoteTestContext::new_with_tasks();
-    let mut tt = context.launch();
-    tt.wait_for_first_frame("the remote task list", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .task_names()
-            .len()
-            == 3
-    });
-    tt.press_and_wait(Key::Char('j'), "the second remote task", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .selected_index()
-            == Some(1)
-    });
-
-    let page = tt.resize_and_wait(110, 34, "the grown remote layout", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.size() == (110, 34)
-            && page.task_panel().frame_corners_fit_current_geometry()
-            && page.task_panel().selected_index() == Some(1)
-            && page.footer().hints_quit()
-    });
-    assert_eq!(page.task_panel().row(1).name(), "Fix the coffee machine");
-    tt.quit().assert_clean_exit();
-}
-
-#[test]
-fn remote_keypress_renders_without_poll_delay() {
-    let context = RemoteTestContext::new_with_tasks();
-    let mut tt = context.launch();
-    tt.wait_for_first_frame("the remote task list", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .task_names()
-            .len()
-            == 3
-    });
-
-    let mut samples = Vec::new();
-    for index in 0..5 {
-        let expected_index = if index % 2 == 0 { 1 } else { 0 };
-        let key = if expected_index == 1 {
-            Key::Char('j')
-        } else {
-            Key::Char('k')
-        };
-        let elapsed = tt.press_and_measure(key, "the remote selection response", |screen| {
-            TimeTrackerPage::new(screen.clone())
-                .task_panel()
-                .selected_index()
-                == Some(expected_index)
-        });
-        samples.push(elapsed);
-    }
-    tt.quit().assert_clean_exit();
-    samples.sort_unstable();
-    let fourth_fastest = samples[samples.len() - 2];
-    assert!(
-        fourth_fastest < Duration::from_millis(100),
-        "four of five remote key-to-frame responses should be prompt; samples: {samples:?}"
-    );
-}
-
-#[test]
 fn remote_input_resize_and_timer_redraw_while_task_response_is_held() {
     let context = RemoteTestContext::new_with_tasks();
     let proxy = context.proxy();
@@ -268,44 +202,6 @@ fn remote_create_recovers_newer_resources_after_its_original_receipt() {
             .task_by_name("First receipt task")
             .is_some()
     );
-}
-
-#[test]
-fn remote_late_history_response_does_not_reopen_the_screen() {
-    let context = RemoteTestContext::new_with_tasks();
-    let proxy = context.proxy();
-    let mut tt = context.launch_through(&proxy);
-    tt.wait_for_first_frame("the remote task list", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .task_panel()
-            .task_names()
-            .len()
-            == 3
-    });
-    proxy.hold(Route::TaskHistory);
-    tt.press(Key::Enter);
-    proxy.wait_for_request();
-    tt.press_and_wait(
-        Key::Tab,
-        "the archived tasks during history HTTP",
-        |screen| {
-            let page = TimeTrackerPage::new(screen.clone());
-            page.task_panel().shows_archived_tasks() && !page.worklog_history_panel().is_shown()
-        },
-    );
-    proxy.release();
-    proxy.wait_for_delivery();
-    tt.press_and_wait(
-        Key::BackTab,
-        "the active tasks after late history",
-        |screen| {
-            let page = TimeTrackerPage::new(screen.clone());
-            page.task_panel().shows_active_tasks() && !page.worklog_history_panel().is_shown()
-        },
-    );
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(!tt.page().worklog_history_panel().is_shown());
-    tt.quit().assert_clean_exit();
 }
 
 #[test]

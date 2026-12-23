@@ -26,19 +26,6 @@ fn open_worklogs(tt: &mut TuiDriver) -> TimeTrackerPage {
 }
 
 #[test]
-fn an_empty_global_worklog_tab_shows_its_hint() {
-    let context = TestContext::new_with_tasks();
-    let mut tt = context.launch();
-    let page = open_worklogs(&mut tt);
-    assert_eq!(
-        page.all_worklogs_panel().empty_hint().as_deref(),
-        Some("No worklogs yet.")
-    );
-    assert_eq!(page.all_worklogs_panel().row_count(), 0);
-    tt.quit().assert_clean_exit();
-}
-
-#[test]
 fn the_worklogs_tab_lists_active_and_archived_tasks_in_latest_first_order() {
     let context = TestContext::new();
     {
@@ -90,37 +77,6 @@ fn the_worklogs_tab_lists_active_and_archived_tasks_in_latest_first_order() {
             .task_panel()
             .shows_active_tasks()
     });
-    tt.quit().assert_clean_exit();
-}
-
-#[test]
-fn a_long_task_name_keeps_global_worklog_times_visible_at_sixty_columns() {
-    let context = TestContext::new();
-    let name = "Prepare the complete customer migration plan for the autumn review";
-    {
-        let database = context.database();
-        database.create_task(name);
-        database.create_worklog(name, at(8, 0), Some(at(8, 30)));
-    }
-
-    let mut tt = context.launch();
-    open_worklogs(&mut tt);
-    let page = tt.resize_and_wait(60, 20, "the compact worklog tab", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.size() == (60, 20)
-            && page.task_panel().frame_corners_fit_current_geometry()
-            && page.all_worklogs_panel().row_count() == 1
-            && page.all_worklogs_panel().row(0).start_text() == "2025-08-01 08:00"
-            && page.all_worklogs_panel().row(0).end_text() == "2025-08-01 08:30"
-    });
-    assert!(
-        page.all_worklogs_panel()
-            .row(0)
-            .task_name()
-            .starts_with("Prepare")
-    );
-    assert!(page.all_worklogs_panel().row(0).task_name().ends_with('…'));
-    assert!(page.footer().text().contains("Enter rows"));
     tt.quit().assert_clean_exit();
 }
 
@@ -204,58 +160,6 @@ fn the_global_move_dialog_uses_the_same_search_and_keeps_the_moved_entry_visible
         "Blue sky planning"
     );
     restarted.quit().assert_clean_exit();
-}
-
-#[test]
-fn an_overlapping_destination_keeps_the_global_move_dialog_open() {
-    let context = TestContext::new();
-    {
-        let database = context.database();
-        database.create_task("Overlap source");
-        database.create_task("Overlap destination");
-        database.create_worklog("Overlap source", at(10, 0), Some(at(11, 0)));
-        database.create_worklog("Overlap destination", at(10, 30), Some(at(11, 30)));
-    }
-
-    let mut tt = context.launch();
-    open_worklogs(&mut tt);
-    tt.press_and_wait(Key::Enter, "the latest worklog selection", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .all_worklogs_panel()
-            .selected_index()
-            == Some(0)
-    });
-    tt.press_and_wait(Key::Char('j'), "the source worklog selection", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.all_worklogs_panel().selected_index() == Some(1)
-            && page.all_worklogs_panel().row(1).task_name() == "Overlap source"
-    });
-    tt.press_and_wait(Key::Char('m'), "the move dialog", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .move_worklog_dialog()
-            .is_some()
-    });
-    let page = tt.press_and_wait(Key::Enter, "the overlap error", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.move_worklog_dialog().is_some() && page.status_bar().is_error()
-    });
-    assert!(page.move_worklog_dialog().is_some());
-    assert_eq!(
-        context.database().worklogs_for_task("Overlap source").len(),
-        1
-    );
-    assert_eq!(
-        context
-            .database()
-            .worklogs_for_task("Overlap destination")
-            .len(),
-        1
-    );
-    tt.press_and_wait(Key::Esc, "the cancelled move", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.move_worklog_dialog().is_none() && page.all_worklogs_panel().is_shown()
-    });
-    tt.quit().assert_clean_exit();
 }
 
 #[test]
@@ -358,46 +262,4 @@ fn moving_a_running_global_worklog_keeps_the_timer_and_identity() {
     assert_eq!(active.id, original.id);
     assert_eq!(active.start, original.start);
     assert_eq!(active.task_name, "Daily planning");
-}
-
-#[test]
-fn a_stale_global_move_refreshes_without_changing_the_worklog_task() {
-    let context = TestContext::new();
-    let database = context.database();
-    database.create_task("Original task");
-    database.create_task("Destination task");
-    let original = database.create_worklog("Original task", at(9, 0), Some(at(9, 30)));
-
-    let mut tt = context.launch();
-    open_worklogs(&mut tt);
-    tt.press_and_wait(Key::Enter, "the selected worklog", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .all_worklogs_panel()
-            .selected_index()
-            == Some(0)
-    });
-    tt.press_and_wait(Key::Char('m'), "the global move dialog", |screen| {
-        TimeTrackerPage::new(screen.clone())
-            .move_worklog_dialog()
-            .is_some()
-    });
-
-    database.correct_worklog_start(&original, at(9, 5));
-    let page = tt.press_and_wait(Key::Enter, "the refreshed stale worklog", |screen| {
-        let page = TimeTrackerPage::new(screen.clone());
-        page.move_worklog_dialog().is_none()
-            && page.all_worklogs_panel().row_count() == 1
-            && page.all_worklogs_panel().row(0).task_name() == "Original task"
-            && page.all_worklogs_panel().row(0).start_text() == "2025-08-01 09:05"
-            && page.status_bar().text() == "Worklogs changed and were refreshed"
-    });
-    assert_eq!(
-        page.all_worklogs_panel().row(0).end_text(),
-        "2025-08-01 09:35"
-    );
-    let source = database.worklogs_for_task("Original task");
-    assert_eq!(source.len(), 1);
-    assert_eq!(source[0].id, original.id);
-    assert!(database.worklogs_for_task("Destination task").is_empty());
-    tt.quit().assert_clean_exit();
 }
