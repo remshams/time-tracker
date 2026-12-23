@@ -46,14 +46,12 @@ if [[ "${1:-}" == --smoke ]]; then
     execution_timeout=1440
     test_selection=(-only-testing:TimeTrackerUITests/SmokeUITests)
 elif [[ "${1:-}" == --group && $# == 2 ]]; then
-    # The longest group takes about 28 minutes; the rest leaves room to retry one test that runs up to its
+    # The longest group takes about 29 minutes; the rest leaves room to retry one test that runs up to its
     # 360-second limit. A silent hang still stops the run after 180 seconds, without a retry.
     execution_timeout=2280
     case "$2" in
-        core) suites=(SmokeUITests TaskCatalogUITests ServerTaskCatalogUITests TaskSelectionScrollUITests TaskCreationUITests ServerTaskCreationUITests TrackingUITests ServerTrackingUITests WorklogHistoryUITests ServerWorklogHistoryUITests DailyTotalsUITests ServerDailyTotalsUITests WorklogMoveUITests ServerWorklogMoveUITests) ;;
-        editing) suites=(TaskRenameUITests ServerTaskRenameUITests TaskArchivingUITests ServerTaskArchivingUITests BulkTaskArchivingUITests BulkTaskArchivingExtendedUITests ServerBulkTaskArchivingUITests WorklogCorrectionUITests ServerWorklogCorrectionUITests WorklogDeletionUITests ServerWorklogDeletionUITests) ;;
-        server) suites=(ConnectionUITests ServerRecoveryUITests SettingsUITests MenuSourceUITests AppearanceUITests OpenDialogUITests WorklogSplitUITests ServerWorklogSplitUITests DayOverviewUITests ServerDayOverviewUITests) ;;
-        mac) suites=(MenuBarUITests ServerMenuBarUITests QuickTrackUITests ServerQuickTrackUITests LifecycleUITests ServerLifecycleUITests) ;;
+        data) suites=(ConnectionUITests ServerRecoveryUITests ServerJourneyUITests TaskCatalogUITests TaskSelectionScrollUITests TaskCreationUITests TaskRenameUITests TaskArchivingUITests BulkTaskArchivingUITests BulkTaskArchivingExtendedUITests ServerBulkTaskArchivingUITests TrackingUITests DailyTotalsUITests DayOverviewUITests WorklogHistoryUITests ServerWorklogHistoryUITests WorklogCorrectionUITests WorklogDeletionUITests WorklogMoveUITests ServerWorklogMoveUITests WorklogSplitUITests) ;;
+        mac) suites=(SmokeUITests MenuBarUITests ServerMenuBarUITests QuickTrackUITests LifecycleUITests ServerLifecycleUITests SettingsUITests MenuSourceUITests AppearanceUITests OpenDialogUITests) ;;
         *) echo "Unknown native UI group: $2" >&2; exit 2 ;;
     esac
     test_selection=()
@@ -66,10 +64,9 @@ elif [[ "${1:-}" == --pagination && $# == 1 ]]; then
     retry_flags=()
     test_selection=(
         -only-testing:TimeTrackerUITests/WorklogHistoryUITests/testHistoryPaginationLoadsMoreThanFiftyWithoutMissingOrDuplicateIDs
-        -only-testing:TimeTrackerUITests/ServerWorklogHistoryUITests/testHistoryPaginationLoadsMoreThanFiftyWithoutMissingOrDuplicateIDs
     )
 elif (( $# != 0 )); then
-    echo 'Usage: check-native-ui.sh [--smoke | --pagination | --group core|editing|server|mac]' >&2
+    echo 'Usage: check-native-ui.sh [--smoke | --pagination | --group data|mac]' >&2
     exit 2
 fi
 python3 scripts/run-native-ui.py --log "$output_dir/native-ui.log" --timeout "$execution_timeout" -- \
