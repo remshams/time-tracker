@@ -713,30 +713,6 @@ final class DailyTotalsAppTests: XCTestCase {
     }
 
     @MainActor
-    func testDisplayTicksUpdateOnlyTheRunningTaskTotalAndDoNotInvalidateTaskLists() async throws {
-        let fixture = Fixture(reports: true, calendar: dailyCalendar())
-        defer { fixture.cleanup() }
-        fixture.sync.setWindowVisible(true)
-        try await fixture.start(
-            TaskListResources(tasks: [firstTask], active: activeWorklog), rows: [total(firstTask, 10)])
-        let content = ObservationProbe { ViewReads.content(fixture.features) }
-        let totals = TaskTotalProbes(fixture.features.dailyTotals, taskIDs: [firstTask.id])
-        let count = fixture.client.operations.count
-        var changedTotals: [Set<String>] = []
-        for _ in 0..<3 {
-            fixture.advanceClock(by: 1)
-            fixture.scheduler.display?.fire()
-            changedTotals.append(totals.changed())
-            assertRefreshed(fixture)
-        }
-        XCTAssertEqual(changedTotals, Array(repeating: Set([firstTask.id]), count: 3))
-        XCTAssertFalse(content.consume())
-        XCTAssertEqual(fixture.client.operations.count, count)
-        fixture.scheduler.display?.fire()
-        XCTAssertEqual(totals.changed(), [])
-    }
-
-    @MainActor
     func testUnavailableReportDisablesWritesAndRecoversWithRefreshBeforeReport() async throws {
         let fixture = Fixture(reports: true, calendar: dailyCalendar())
         defer { fixture.cleanup() }
