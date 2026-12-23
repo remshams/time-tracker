@@ -29,6 +29,8 @@ enum DialogSize {
     static let row: CGFloat = 40
     /// The least width of a footer button, so a short title such as "Save" still reads as a capsule.
     static let buttonMinWidth: CGFloat = 84
+    /// The most a control in a `DialogRow` takes, so its label stays readable next to a long value.
+    static let rowControlMaxWidth: CGFloat = 270
     /// A list of tasks. It keeps its height while it loads or shows a message, so the sheet doesn't resize.
     static let listHeight: CGFloat = 220
 }
@@ -182,6 +184,28 @@ extension View {
                     lineWidth: isFocused ? BorderWidth.focus : BorderWidth.hairline)
             }
             .animation(Motion.standard, value: isFocused)
+    }
+}
+
+/// A label with its control and no box around them. Its text lines up with the text in the dialog's fields.
+struct DialogRow<Control: View>: View {
+    let title: String
+    @ViewBuilder let control: Control
+
+    init(_ title: String, @ViewBuilder control: () -> Control) {
+        self.title = title
+        self.control = control()
+    }
+
+    var body: some View {
+        LabeledContent {
+            control.frame(maxWidth: DialogSize.rowControlMaxWidth, alignment: .trailing)
+        } label: {
+            // The control speaks its own label, so VoiceOver reads this one only once.
+            Text(title).accessibilityHidden(true)
+        }
+        .labeledContentStyle(DialogRowStyle())
+        .padding(.horizontal, Spacing.medium)
     }
 }
 
