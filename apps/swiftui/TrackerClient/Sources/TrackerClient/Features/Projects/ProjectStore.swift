@@ -31,8 +31,8 @@ public final class ProjectStore: ChangeGuardedStore {
         return created
     }
 
-    /// Renames `project`, as the user saw it, and shows the new name even when the next reload fails. The caller reloads
-    /// the task list and shows a failure.
+    /// Renames `project`, as the user saw it, and shows the new name even when the next reload fails. The caller
+    /// reloads the task list and shows a failure.
     func rename(_ project: ProjectItem, to name: String, occurredAt: String) async throws {
         let renamed = try await client.renameProject(
             projectID: project.id, expectedName: project.name, name: name, occurredAt: occurredAt
@@ -51,8 +51,8 @@ public final class ProjectStore: ChangeGuardedStore {
             newProjects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
     }
 
-    /// Why a dialog that saves a new project and then its task failed. After the project was saved, the message says so,
-    /// and adds `unsaved`, such as "the task wasn't moved", unless the task's save is uncertain.
+    /// Why a dialog that saves a new project and then its task failed. After the project was saved, the message says
+    /// so, and adds `unsaved`, such as "the task wasn't moved", unless the task's save is uncertain.
     static func message(for error: Error, createdProject: ProjectItem?, unsaved: String) -> String {
         let reason = writeFailure(error).localizedDescription
         guard let createdProject else { return reason }
