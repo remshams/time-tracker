@@ -22,8 +22,33 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  new-commits:
+    name: Look for new commits
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      tested: ${{ steps.lookup.outputs.tested }}
+    steps:
+      # Compares commits and not dates, because GitHub can start a scheduled run hours late.
+      # A cancelled run tested nothing, so it doesn't count.
+      - name: Check whether an earlier run tested this commit
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tested=$(gh run list --workflow native-ui.yml --branch main --commit "$GITHUB_SHA" --status completed \
+            --json conclusion --jq 'any(.[]; .conclusion == "success" or .conclusion == "failure")')
+          echo "tested=$tested" | tee -a "$GITHUB_OUTPUT"
+
   native-ui:
     name: Native macOS UI tests, ${{ matrix.group }}
+    needs: new-commits
+    # Runs too when the lookup was skipped or failed.
+    if: ${{ !cancelled() && needs.new-commits.outputs.tested != 'true' }}
     strategy:
       fail-fast: false
       matrix:
