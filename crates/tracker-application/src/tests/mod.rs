@@ -1,5 +1,4 @@
 use std::cell::RefCell;
-use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use jiff::{SignedDuration, Timestamp};
@@ -27,7 +26,6 @@ struct Data {
     deletion_writes: usize,
     inactive_preview_request: Option<(Timestamp, InactivityPeriod)>,
     inactive_archive_request: Option<(Timestamp, InactivityPeriod)>,
-    history_revisions: Vec<(TaskId, i64)>,
     daily_notes: Vec<(DailyNote, Timestamp)>,
     projects: Vec<Project>,
 }
@@ -72,19 +70,6 @@ impl MemoryRepository {
             Some(project) if project.takes_tasks() => Ok(()),
             Some(_) => Err(RepositoryError::ProjectArchived { id }),
         }
-    }
-
-    fn global_revision(data: &Data) -> i64 {
-        let mut rows = data.worklogs.iter().collect::<Vec<_>>();
-        rows.sort_by_key(|worklog| worklog.id());
-        let mut digest = std::collections::hash_map::DefaultHasher::new();
-        for worklog in rows {
-            worklog.id().hash(&mut digest);
-            worklog.task_id().hash(&mut digest);
-            worklog.start().hash(&mut digest);
-            worklog.end().hash(&mut digest);
-        }
-        digest.finish() as i64
     }
 
     fn with_tasks(tasks: Vec<Task>) -> Self {
@@ -156,25 +141,6 @@ impl MemoryRepository {
         ActiveTrackingRead {
             active_worklog,
             active_task_item,
-        }
-    }
-
-    fn revision(data: &Data, task_id: TaskId) -> i64 {
-        data.history_revisions
-            .iter()
-            .find(|(id, _)| *id == task_id)
-            .map_or(0, |(_, revision)| *revision)
-    }
-
-    fn bump_revision(data: &mut Data, task_id: TaskId) {
-        if let Some((_, revision)) = data
-            .history_revisions
-            .iter_mut()
-            .find(|(id, _)| *id == task_id)
-        {
-            *revision += 1;
-        } else {
-            data.history_revisions.push((task_id, 1));
         }
     }
 
@@ -511,38 +477,12 @@ impl TrackerRepository for MemoryRepository {
 
     fn global_worklog_page(
         &self,
-        after: Option<&GlobalWorklogCursor>,
+        _after: Option<&GlobalWorklogCursor>,
     ) -> Result<GlobalWorklogPage, RepositoryError> {
         self.read_guard()?;
         let data = self.0.borrow();
-        let revision = Self::global_revision(&data);
-        if after.is_some_and(|cursor| cursor.revision != revision) {
-            return Err(RepositoryError::GlobalWorklogHistoryChanged);
-        }
         let mut worklogs = data.worklogs.clone();
         worklogs.sort_by_key(|worklog| (std::cmp::Reverse(worklog.start()), worklog.id()));
-        let first = match after {
-            None => 0,
-            Some(cursor) => worklogs
-                .iter()
-                .position(|worklog| worklog.id() == cursor.id)
-                .map(|index| index + 1)
-                .ok_or(RepositoryError::GlobalWorklogHistoryChanged)?,
-        };
-        let mut worklogs = worklogs
-            .into_iter()
-            .skip(first)
-            .take(WORKLOG_PAGE_SIZE + 1)
-            .collect::<Vec<_>>();
-        let has_next = worklogs.len() > WORKLOG_PAGE_SIZE;
-        worklogs.truncate(WORKLOG_PAGE_SIZE);
-        let next_cursor = has_next.then(|| {
-            let last = worklogs.last().expect("a full page has a last worklog");
-            GlobalWorklogCursor {
-                id: last.id(),
-                revision,
-            }
-        });
         let task_items = Self::task_items(&data)
             .into_iter()
             .filter(|item| {
@@ -555,7 +495,8 @@ impl TrackerRepository for MemoryRepository {
             worklogs,
             task_items,
             tracking: Some(Self::tracking_read(&data)),
-            next_cursor,
+            // Paging is tested against SQLite, so the fake returns one page.
+            next_cursor: None,
         })
     }
 
@@ -618,8 +559,6 @@ impl TrackerRepository for MemoryRepository {
             return Err(RepositoryError::SameTaskWorklogOverlap { id });
         }
         data.worklogs[index] = moved.clone();
-        Self::bump_revision(&mut data, expected_source_task_id);
-        Self::bump_revision(&mut data, destination_task_id);
         let source_task_latest_work_start = data
             .worklogs
             .iter()
@@ -707,9 +646,6 @@ impl TrackerRepository for MemoryRepository {
         }
         data.worklogs[index] = earlier.clone();
         data.worklogs.push(later.clone());
-        for task_id in [expected_task_id, earlier.task_id(), later.task_id()] {
-            Self::bump_revision(&mut data, task_id);
-        }
         let latest = |task_id: TaskId| {
             data.worklogs
                 .iter()
@@ -748,7 +684,6 @@ impl TrackerRepository for MemoryRepository {
             .position(|worklog| worklog.id() == id)
             .ok_or(RepositoryError::WorklogNotFound { id })?;
         let stored = &data.worklogs[index];
-        let stored_start = stored.start();
         if stored.times() != expected {
             return Err(RepositoryError::WorklogChanged { id });
         }
@@ -768,9 +703,6 @@ impl TrackerRepository for MemoryRepository {
         })?;
         if has_same_task_overlap(&data.worklogs, &corrected, Some(id)) {
             return Err(RepositoryError::SameTaskWorklogOverlap { id });
-        }
-        if corrected.start() != stored_start {
-            Self::bump_revision(&mut data, corrected.task_id());
         }
         data.worklogs[index] = corrected.clone();
         let task_latest_work_start = data
@@ -841,14 +773,10 @@ impl TrackerRepository for MemoryRepository {
     fn worklog_page(
         &self,
         task_id: TaskId,
-        after: Option<&WorklogCursor>,
+        _after: Option<&WorklogCursor>,
     ) -> Result<WorklogPage, RepositoryError> {
         self.read_guard()?;
         let data = self.0.borrow();
-        let revision = Self::revision(&data, task_id);
-        if after.is_some_and(|cursor| cursor.revision != revision) {
-            return Err(RepositoryError::WorklogHistoryChanged { task_id });
-        }
         let active_worklog = data
             .worklogs
             .iter()
@@ -879,33 +807,6 @@ impl TrackerRepository for MemoryRepository {
             .collect::<Vec<_>>();
         // History order: start descending, then identifier ascending.
         worklogs.sort_by_key(|worklog| (std::cmp::Reverse(worklog.start()), worklog.id()));
-        let first = match after {
-            None => 0,
-            Some(cursor) => worklogs
-                .iter()
-                .position(|worklog| worklog.id() == cursor.id)
-                .map(|index| index + 1)
-                .ok_or(RepositoryError::WorklogHistoryChanged { task_id })?,
-        };
-        // One worklog past the page size reveals whether a next page
-        // follows; the extra worklog is dropped again before returning.
-        let overshot = worklogs
-            .into_iter()
-            .skip(first)
-            .take(WORKLOG_PAGE_SIZE + 1)
-            .collect::<Vec<_>>();
-        let has_next = overshot.len() > WORKLOG_PAGE_SIZE;
-        let worklogs = overshot
-            .into_iter()
-            .take(WORKLOG_PAGE_SIZE)
-            .collect::<Vec<_>>();
-        let next_cursor = has_next.then(|| {
-            let last = worklogs.last().expect("a full page has a last worklog");
-            WorklogCursor {
-                id: last.id(),
-                revision,
-            }
-        });
         Ok(WorklogPage {
             worklogs,
             adoption: Some(WorklogPageAdoption {
@@ -913,7 +814,7 @@ impl TrackerRepository for MemoryRepository {
                 active_worklog,
                 active_task_latest_work_start,
             }),
-            next_cursor,
+            next_cursor: None,
         })
     }
 

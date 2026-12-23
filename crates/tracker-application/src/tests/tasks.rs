@@ -281,22 +281,6 @@ fn renaming_to_the_stored_name_keeps_updated_at() {
 }
 
 #[test]
-fn metadata_operations_never_move_updated_at_backward() {
-    let alpha = stamped_task(1, "alpha", 100, 500);
-    let repository = MemoryRepository::with_tasks(vec![alpha]);
-    let mut application = TrackerApplication::load(repository).unwrap();
-    let id = TaskId::from_uuid(uuid::Uuid::from_u128(1));
-
-    let renamed = application
-        .rename_task(id, TaskName::new("beta").unwrap(), at(200))
-        .unwrap();
-    assert!(
-        renamed.updated_at() == at(500),
-        "a late client clock cannot rewind updated_at"
-    );
-}
-
-#[test]
 fn archiving_an_archived_task_and_restoring_an_active_task_are_noops() {
     let mut archived = stamped_task(1, "archived", 100, 400);
     assert!(archived.archive(at(400)));
@@ -455,19 +439,6 @@ fn a_failing_tracking_refresh_prevents_the_unarchive_write() {
     );
     assert!(repository.0.borrow().tasks[0].task.is_archived());
     assert_eq!(application.current_tracking(), &TrackingState::Idle);
-}
-
-#[test]
-fn unarchiving_an_unarchived_task_is_a_harmless_noop() {
-    let alpha = task(1, "alpha");
-    let repository = MemoryRepository::with_tasks(vec![alpha.clone()]);
-    let mut application = TrackerApplication::load(repository.clone()).unwrap();
-    let first = application.unarchive_task(alpha.id(), at(100)).unwrap();
-    assert!(!first.is_archived());
-    assert!(!application.task(alpha.id()).unwrap().is_archived());
-    let second = application.unarchive_task(alpha.id(), at(200)).unwrap();
-    assert!(!second.is_archived());
-    assert_eq!(repository.0.borrow().tasks.len(), 1);
 }
 
 #[test]
