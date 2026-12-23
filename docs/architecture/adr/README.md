@@ -80,3 +80,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0063](0063-raise-the-protocol-version-for-every-api-change.md) | Raise the protocol version for every API change | Proposed |
 | [0064](0064-mutate-only-the-production-files-a-swift-branch-changed.md) | Mutate only the production files a Swift branch changed | Proposed |
 | [0065](0065-check-the-macos-app-on-the-mac-mini.md) | Check the macOS app on the Mac mini | Proposed |
+| [0066](0066-check-rules-for-every-input-with-property-tests.md) | Check rules for every input with property tests | Proposed |
