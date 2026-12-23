@@ -37,6 +37,9 @@ pub(super) fn map_application_error(
             );
         }
     }
+    if let RemoteError::IncompatibleServer(message) = error {
+        return ApplicationError::IncompatibleServer(message.clone());
+    }
     ApplicationError::RemoteProtocol(error.to_string())
 }
 

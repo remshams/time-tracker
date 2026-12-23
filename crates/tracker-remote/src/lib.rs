@@ -17,6 +17,9 @@ pub enum RemoteError {
     Unavailable(String),
     #[error("tracker server returned invalid data: {0}")]
     Protocol(String),
+    /// The health check refused the server. The client writes the message itself, so it is safe to show.
+    #[error("{0}")]
+    IncompatibleServer(String),
     #[error("tracker server returned HTTP {status}")]
     Http { status: StatusCode, body: Vec<u8> },
 }
@@ -29,7 +32,7 @@ impl RemoteError {
             Self::Http { status, .. } => {
                 status.is_server_error() || *status == StatusCode::REQUEST_TIMEOUT
             }
-            Self::InvalidEndpoint(_) | Self::Protocol(_) => false,
+            Self::InvalidEndpoint(_) | Self::Protocol(_) | Self::IncompatibleServer(_) => false,
         }
     }
 }
@@ -61,6 +64,7 @@ mod tests {
             assert!(!http(status).is_unavailable(), "{status}");
         }
         assert!(!RemoteError::Protocol("version mismatch".into()).is_unavailable());
+        assert!(!RemoteError::IncompatibleServer("other version".into()).is_unavailable());
         assert!(!RemoteError::InvalidEndpoint("invalid URL").is_unavailable());
     }
 }
