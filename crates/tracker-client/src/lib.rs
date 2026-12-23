@@ -34,6 +34,9 @@ impl RefreshError {
             Self::Remote(error) if error.is_unavailable() => {
                 ApplicationError::RemoteUnavailable(error.to_string())
             }
+            Self::Remote(RemoteError::IncompatibleServer(message)) => {
+                ApplicationError::IncompatibleServer(message)
+            }
             Self::Remote(error) => ApplicationError::RemoteProtocol(error.to_string()),
         }
     }
