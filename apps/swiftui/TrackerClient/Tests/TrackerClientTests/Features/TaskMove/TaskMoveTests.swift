@@ -47,6 +47,25 @@ final class TaskMoveTests: XCTestCase {
         }
     }
 
+    func testAnArchivedTaskMovesOutOfAnArchivedProject() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let old = ProjectItem(id: "old", name: "Old", archived: true)
+        func archivedTask(in projectID: String) -> TaskItem {
+            TaskItem(id: "t", name: "Review", archived: true, latestStart: nil, projectId: projectID)
+        }
+        try await fixture.start(
+            TaskListResources(tasks: [archivedTask(in: old.id)], projects: [globex, old], active: nil))
+        fixture.features.taskMove.move(archivedTask(in: old.id), to: globex.id)
+        let request = try await fixture.client.next()
+        XCTAssertEqual(
+            request.operation, .moveTask(task: "t", expectedProject: old.id, project: globex.id, at: now))
+        request.saved(task: archivedTask(in: globex.id))
+        try await reload([archivedTask(in: globex.id)], [globex, old], in: fixture)
+        XCTAssertNil(fixture.features.taskMove.moveError)
+        XCTAssertEqual(fixture.features.taskCatalog.tasks, [archivedTask(in: globex.id)])
+    }
+
     func testChoosingTheTasksOwnProjectSendsNothing() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
