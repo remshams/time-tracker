@@ -399,6 +399,10 @@ fn semantic_and_domain_failures_keep_their_categories_after_remote_recovery_fail
     assert_eq!(failure.source(), ApplicationFailureSource::RemoteProtocol);
     assert_eq!(failure.message(), "Tracker server returned invalid data");
     assert!(!failure.recovery_failed());
+    let failure = ApplicationError::IncompatibleServer("Other version".into()).failure();
+    assert_eq!(failure.source(), ApplicationFailureSource::RemoteProtocol);
+    assert_eq!(failure.message(), "Other version");
+    assert!(!failure.recovery_failed());
     let failure = ApplicationError::InvalidReportRange
         .with_recovery_failure(ApplicationError::InvalidReportRange)
         .failure();
