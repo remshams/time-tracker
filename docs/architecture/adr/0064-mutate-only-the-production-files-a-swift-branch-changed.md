@@ -25,5 +25,5 @@ Reading the table from the sources was tried. The names of the types a test ment
 ## Consequences
 
 - A new, moved or deleted Swift file needs no change to a script.
-- A pull request that weakens a test without touching the production file it covers can reach `main`. The nightly run reports the surviving mutant within a day.
+- A pull request that weakens a test without touching the production file it covers can reach `main`. The next nightly run reports the surviving mutant.
 - The rule for Rust doesn't change. `cargo mutants` runs by hand there, and the author picks the files that a changed test exercises.
