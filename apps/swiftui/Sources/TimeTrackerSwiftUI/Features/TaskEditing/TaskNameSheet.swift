@@ -1,12 +1,17 @@
 import SwiftUI
 
-/// The dialog that names a task, for creating and renaming one. `fields` go below the name.
+/// The dialog that names a task or a project. `fields` go below the name.
 struct TaskNameSheet<Fields: View>: View {
     let title: String
     let message: String
     let systemImage: String
     var tint = DialogTint.accent
     var footer: String? = nil
+    var fieldTitle = "Task name"
+    /// Prefixes the accessibility identifiers.
+    var identifier = "task-name"
+    /// Shows the name without letting the user change it.
+    var isNameFixed = false
     @Binding var name: String
     let actionTitle: String
     let progressTitle: String
@@ -21,16 +26,16 @@ struct TaskNameSheet<Fields: View>: View {
     var body: some View {
         DialogSheet(
             title: title, message: message, systemImage: systemImage, tint: tint, error: error,
-            errorIdentifier: "task-name.error", isBusy: isSubmitting
+            errorIdentifier: "\(identifier).error", isBusy: isSubmitting
         ) {
             DialogSection(field: $nameFocused) {
-                TextField("Task name", text: $name, prompt: Text("Task name"))
+                TextField(fieldTitle, text: $name, prompt: Text(fieldTitle))
                     .textFieldStyle(.plain)
                     .font(TextRole.body)
                     .disableAutocorrection(true)
                     .focused($nameFocused)
-                    .accessibilityIdentifier("task-name.input")
-                    .disabled(isSubmitting)
+                    .accessibilityIdentifier("\(identifier).input")
+                    .disabled(isSubmitting || isNameFixed)
             } footer: {
                 if let footer { Text(footer) }
             }
@@ -38,14 +43,14 @@ struct TaskNameSheet<Fields: View>: View {
         } status: {
             DelayedProgressIndicator(
                 isBusy: isSubmitting, title: progressTitle,
-                identifier: "task-name.progress")
+                identifier: "\(identifier).progress")
         } actions: {
             Button("Cancel", action: cancel)
-                .accessibilityIdentifier("task-name.cancel")
+                .accessibilityIdentifier("\(identifier).cancel")
                 .keyboardShortcut(.cancelAction)
                 .disabled(isSubmitting)
             Button(actionTitle, action: submit)
-                .accessibilityIdentifier("task-name.submit")
+                .accessibilityIdentifier("\(identifier).submit")
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
                 .disabled(!canSubmit)
