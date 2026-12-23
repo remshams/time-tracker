@@ -703,26 +703,6 @@ fn task_create_find_list_rename_and_missing_errors() {
 }
 
 #[test]
-fn rename_task_keeps_stored_updated_at_from_moving_backward() {
-    let repository = repo();
-    repository
-        .create_task(stamped_task(1, "one", 100, 500))
-        .unwrap();
-    // A caller with a late client clock, for example one that computed its
-    // timestamp earlier, cannot rewind the stored value.
-    let saved = TrackerRepository::rename_task(
-        &repository,
-        task_id(1),
-        TaskName::new("older clock").unwrap(),
-        at(200),
-    )
-    .unwrap();
-    assert_eq!(saved.name().as_str(), "older clock");
-    assert_eq!(saved.updated_at(), at(500), "the stored value stays");
-    assert_eq!(saved.created_at(), at(100));
-}
-
-#[test]
 fn idempotent_metadata_operations_leave_updated_at_unchanged() {
     let repository = repo();
     repository
@@ -751,6 +731,7 @@ fn idempotent_metadata_operations_leave_updated_at_unchanged() {
     )
     .unwrap();
     assert_eq!(renamed.updated_at(), at(200), "MAX keeps the stored value");
+    assert_eq!(renamed.created_at(), at(100));
 
     // Renaming to the stored name is a no-op for the timestamp, even at a
     // much later occurred_at.
