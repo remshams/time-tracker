@@ -274,6 +274,50 @@ private let scenarios: [Scenario] = [
             features.taskCreation.setNewProjectName("Initech")
             features.taskCreation.submit()
         }),
+    // A task without a project.
+    Scenario(name: "no-project", tasks: fixtureTasks, active: fixtureActive, select: "t3"),
+    Scenario(
+        name: "sheet-project-new", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.taskMove.openNewProject(for: fixtureTask("t1"))
+            features.taskMove.setNewProjectName("Initech")
+        }),
+    Scenario(
+        name: "sheet-project-new-taken", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.taskMove.openNewProject(for: fixtureTask("t1"))
+            features.taskMove.setNewProjectName("Globex")
+            features.taskMove.submit()
+        }),
+    // The fixture client saves the project and rejects the move.
+    Scenario(
+        name: "sheet-project-new-saved", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.taskMove.openNewProject(for: fixtureTask("t1"))
+            features.taskMove.setNewProjectName("Initech")
+            features.taskMove.submit()
+        }),
+    Scenario(
+        name: "sheet-projects", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { $0.projectManagement.open() }),
+    Scenario(
+        name: "sheet-projects-empty", tasks: [], active: nil, select: nil,
+        sheet: { $0.projectManagement.open() }),
+    Scenario(
+        name: "sheet-projects-add-taken", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.projectManagement.open()
+            features.projectManagement.setNewName("Globex")
+            features.projectManagement.add()
+        }),
+    Scenario(
+        name: "sheet-projects-rename-taken", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.projectManagement.open()
+            features.projectManagement.beginRename(fixtureProjects[0])
+            features.projectManagement.setChangedName("Globex")
+            features.projectManagement.saveRename()
+        }, mustFitUITestWindow: true),
     // The context menu renames a task that isn't selected, so the badge takes t4's color, not t1's.
     Scenario(
         name: "sheet-task-rename", tasks: fixtureTasks, active: fixtureActive, select: "t1",
@@ -411,13 +455,20 @@ private struct FixtureClient {
     func createTask(name: String, projectID: String?, occurredAt: String) async throws -> TaskCreationResult {
         throw unreachable()
     }
-    /// Accepts any name but Globex, which another project has, so the snapshots show both errors of the New task dialog.
+    /// Accepts any name but Globex, which another project has, so the snapshots show both errors of the dialogs that
+    /// create a project.
     func createProject(name: String, occurredAt: String) async throws -> ProjectCommandResult {
         if name == "Globex" { throw BridgeFailure(message: "Another project already has this name") }
         let created = ProjectItem(id: "p4", name: name, archived: false)
         projects.items.append(created)
         return ProjectCommandResult(project: created)
     }
+    func renameProject(projectID: String, expectedName: String, name: String, occurredAt: String) async throws
+        -> ProjectCommandResult
+    { throw BridgeFailure(message: "Another project already has this name") }
+    func moveTask(taskID: String, expectedProjectID: String?, projectID: String?, occurredAt: String) async throws
+        -> TaskCommandResult
+    { throw unreachable() }
     func previewInactiveTasks(inactiveDays: Int, asOf: String) async throws -> InactiveTaskPreview {
         let inactive = tasks.filter { !$0.archived && ["t5", "t6", "t7"].contains($0.id) }
         return InactiveTaskPreview(asOf: asOf, inactiveDays: inactiveDays, tasks: inactive)
@@ -547,6 +598,8 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         .environment(features.taskArchiving)
         .environment(features.projects)
         .environment(features.taskCreation)
+        .environment(features.taskMove)
+        .environment(features.projectManagement)
         .environment(features.worklogDeletion)
         .environment(features.worklogMove)
         .environment(features.worklogSplit)
