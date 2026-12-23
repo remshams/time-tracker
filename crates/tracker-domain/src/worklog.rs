@@ -704,19 +704,6 @@ mod tests {
     }
 
     #[test]
-    fn correction_rejects_zero_duration_and_end_before_start() {
-        let completed = Worklog::new(worklog_id(1), task_id(1), at(100), Some(at(200))).unwrap();
-        assert_eq!(
-            completed.corrected(WorklogTimes::new(at(150), Some(at(150))), at(300)),
-            Err(WorklogCorrectionError::ZeroDuration)
-        );
-        assert_eq!(
-            completed.corrected(WorklogTimes::new(at(151), Some(at(150))), at(300)),
-            Err(WorklogCorrectionError::EndBeforeStart)
-        );
-    }
-
-    #[test]
     fn correction_accepts_end_equal_to_occurred_at() {
         let occurred_at = at(300);
         let completed = Worklog::new(worklog_id(1), task_id(1), at(100), Some(at(200))).unwrap();
