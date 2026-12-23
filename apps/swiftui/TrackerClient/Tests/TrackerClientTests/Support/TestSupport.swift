@@ -6,8 +6,11 @@ struct TestTimeout: Error, CustomStringConvertible {
     let description: String
 }
 
+// Conforms in an extension, because the methods in a declaration that names a nonisolated protocol lose the main actor.
+extension FakeClient: TrackerClient, ReportClient {}
+
 @MainActor
-final class FakeClient: TrackerClient, ReportClient {
+final class FakeClient {
     enum Operation: Equatable {
         case open(ConnectionSettings)
         case test(ConnectionSettings)

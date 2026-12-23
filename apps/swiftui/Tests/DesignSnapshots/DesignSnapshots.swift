@@ -324,7 +324,10 @@ private let scenarios: [Scenario] = [
         }, mustFitUITestWindow: true),
 ]
 
-private struct FixtureClient: TrackerClient, ReportClient {
+// Conforms in an extension, because the methods in a declaration that names a nonisolated protocol lose the main actor.
+extension FixtureClient: TrackerClient, ReportClient {}
+
+private struct FixtureClient {
     let tasks: [TaskItem]
     let active: WorklogItem?
     var readsFail = false
