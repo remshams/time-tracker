@@ -213,9 +213,13 @@ caches, and seven-day report retention.
 | 4 | CI, `swift-mutations` job | Focused portable Swift mutation checks for changed production files; reports are uploaded as `swift-pr-mutations` | Every ready pull request only |
 | 5 | CI | Three native UI smoke tests, full Rust workspace tests and Swift package tests on macOS, native Debug and arm64 Release builds, and scene layout checks | Every manual run, and every ready PR or push to `main` with changes outside the native scope's skip list |
 | 6 | CI | `CI passed` requires every regular job to succeed. It accepts skipped native jobs only when the native scope found no change that affects them | Every ready PR, push to `main`, and manual run |
-| 7 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust mutation suite in four parts and full portable Swift mutation suite, on Linux; missed, timed-out, and unresolved mutants fail their jobs | Daily at 02:17 UTC, unless an earlier run on `main` tested the commit, and manual runs |
-| 8 | [Native UI tests](.github/workflows/native-ui.yml) | The full native UI E2E suite in four groups, each on its own macOS runner | Daily at 03:17 UTC, unless an earlier run on `main` tested the commit, and manual runs |
+| 7 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust mutation suite in four parts and full portable Swift mutation suite, on Linux; missed, timed-out, and unresolved mutants fail their jobs | Each night on `main`, unless a run there already tested the commit, and manual runs |
+| 8 | [Native UI tests](.github/workflows/native-ui.yml) | The full native UI E2E suite in four groups, each on its own macOS runner | Each night on `main`, unless a run there already tested the commit, and manual runs |
 | 9 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories. When a scheduled run doesn't succeed, it opens an issue or comments on the one still open | Monday at 06:23 UTC and manual runs |
+
+The T3 Code task "Check the nightly tests" starts workflows 7 and 8 at 05:30 German time, because GitHub starts
+scheduled runs hours late. No nightly tests run while `saiph` or T3 is down
+([ADR 0060](docs/architecture/adr/0060-run-the-full-native-ui-suite-at-night.md)).
 
 [Dependabot](.github/dependabot.yml) opens one grouped pull request a month for the
 minor and patch updates of the Cargo dependencies and one for the GitHub Actions.
