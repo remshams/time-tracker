@@ -956,6 +956,8 @@ mod tests {
         assert_eq!(selected(&app), Some(10));
         app.handle(Command::Reports(ReportCommand::MoveDown));
         assert_eq!(selected(&app), Some(11));
+        app.handle(Command::Reports(ReportCommand::MoveUp));
+        assert_eq!(selected(&app), Some(10));
         app.handle(Command::Reports(ReportCommand::Last));
         assert_eq!(selected(&app), Some(24));
         app.handle(Command::Reports(ReportCommand::MoveDown));
