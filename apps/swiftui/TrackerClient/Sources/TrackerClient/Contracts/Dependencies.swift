@@ -18,8 +18,8 @@ nonisolated public protocol TrackerClient: Sendable {
     /// Fails when the stored name differs from `expectedName`.
     func renameProject(projectID: String, expectedName: String, name: String, occurredAt: String) async throws
         -> ProjectCommandResult
-    /// Moves a task to the project `projectID`, or to none when it is `nil`. Fails when the task's stored project differs
-    /// from `expectedProjectID`, where `nil` expects none.
+    /// Moves a task to the project `projectID`, or to none when it is `nil`. Fails when the task's stored project
+    /// differs from `expectedProjectID`, where `nil` expects none.
     func moveTask(taskID: String, expectedProjectID: String?, projectID: String?, occurredAt: String) async throws
         -> TaskCommandResult
     func previewInactiveTasks(inactiveDays: Int, asOf: String) async throws -> InactiveTaskPreview
