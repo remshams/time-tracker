@@ -156,9 +156,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--upstream", required=True)
+    parser.add_argument("--port", type=int, default=0, help="the port to listen on; 0 takes a free one")
     args = parser.parse_args()
     print("Starting controlled proxy.", flush=True)
-    with LoopbackHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with LoopbackHTTPServer(("127.0.0.1", args.port), Handler) as server:
         server.daemon_threads = True
         server.state = ProxyState(args.directory, args.upstream)
         atomic_json(args.directory / "proxy-endpoint.json", {"endpoint": f"http://127.0.0.1:{server.server_port}"})
