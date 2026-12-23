@@ -3,14 +3,16 @@ use ratatui::layout::{Margin, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, List, ListItem, ListState, Paragraph};
+use tracker_client::InactivePreview;
 use tracker_domain::{InactivityPeriod, Task, TaskId};
 
 use crate::components::tabs::{self, TopTab};
 use crate::components::{dialogs, text};
-use crate::screens::task_list::{
-    InactiveTaskPreview, InputPurpose, TaskListMode, TaskListState, TaskView,
-};
+use crate::screens::task_list::{InputPurpose, TaskListMode, TaskListState, TaskView};
 use crate::styles;
+
+/// How many task names the bulk archive dialog shows.
+const SAMPLE_COUNT: usize = 3;
 
 /// Renders the task list and the modal owned by its current mode.
 pub(crate) fn render(
@@ -71,16 +73,18 @@ pub(crate) fn render(
     }
 }
 
-fn render_inactive_archive_confirmation(
-    frame: &mut Frame,
-    area: Rect,
-    preview: &InactiveTaskPreview,
-) {
-    let count = preview.count();
+fn render_inactive_archive_confirmation(frame: &mut Frame, area: Rect, preview: &InactivePreview) {
+    let count = preview.tasks().len();
     let noun = if count == 1 { "task" } else { "tasks" };
     let days = InactivityPeriod::default().days();
     let count_line = format!("{count} active {noun} inactive for {days} days");
-    let sample_names = preview.sample_names().join(", ");
+    let sample_names = preview
+        .tasks()
+        .iter()
+        .take(SAMPLE_COUNT)
+        .map(|task| task.name().as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
     let sample_line = if sample_names.is_empty() {
         "Sample: none".to_owned()
     } else {
@@ -194,13 +198,11 @@ mod tests {
 
     use jiff::Timestamp;
     use ratatui::style::{Color, Modifier};
-    use tracker_domain::TaskId;
 
     use crate::command::Command;
     use crate::screens::TaskListCommand;
-    use crate::screens::task_list::InactiveTaskPreview;
     use crate::test_support::render::{cell, draw, draw_at, row, rows};
-    use crate::test_support::{app_with, app_with_tasks_and_clock};
+    use crate::test_support::{app_with, app_with_tasks_and_clock, inactive_preview, task};
 
     #[test]
     fn the_seeded_list_renders_with_title_selection_and_help() {
@@ -565,23 +567,28 @@ mod tests {
         assert!(row.contains("Archive \"alpha\"?"), "got {row:?}");
     }
 
-    /// Checks that archive confirmation renders a captured sample name from the opaque preview.
     #[test]
-    fn inactive_archive_preview_samples_render_without_backend_details() {
+    fn the_inactive_archive_preview_shows_up_to_three_task_names() {
         let as_of = Timestamp::from_second(2_000_000_000).unwrap();
-        let preview = InactiveTaskPreview::local(
-            as_of,
-            vec![TaskId::generate()],
-            vec!["Legacy task".to_owned()],
-        );
-        let mut app = app_with(&["alpha"]);
-        app.shell_mut()
-            .task_list_mut()
-            .confirm_inactive_archive(preview);
+        let old = ["One", "Two", "Three", "Four"];
+        for (count, title, sample) in [
+            (1, "1 active task inactive", "Sample: One "),
+            (3, "3 active tasks inactive", "Sample: One, Two, Three "),
+            (4, "4 active tasks inactive", "Sample: One, Two, Three "),
+        ] {
+            let tasks = (1..).zip(&old[..count]).map(|(id, name)| task(id, name));
+            let mut app = app_with(&["alpha"]);
+            app.shell_mut()
+                .task_list_mut()
+                .confirm_inactive_archive(inactive_preview(as_of, tasks.collect()));
 
-        let terminal = draw(&app);
-        let screen = rows(&terminal).join("\n");
-        let sample = "Sample: Legacy task";
-        assert!(screen.contains(sample), "missing {sample:?} in {screen:?}");
+            let screen = rows(&draw(&app)).join("\n");
+            for expected in [title, sample] {
+                assert!(
+                    screen.contains(expected),
+                    "missing {expected:?} in {screen:?}"
+                );
+            }
+        }
     }
 }

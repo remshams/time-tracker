@@ -766,10 +766,8 @@ mod tests {
     /// pending archive work, and stay the same at every width.
     #[test]
     fn footers_describe_search_editing_and_each_bulk_archive_stage_at_every_width() {
-        use crate::screens::task_list::InactiveTaskPreview;
-
         let as_of = jiff::Timestamp::new(0, 0).unwrap();
-        let preview = InactiveTaskPreview::local(as_of, Vec::new(), Vec::new());
+        let preview = crate::test_support::inactive_preview(as_of, Vec::new());
         for (mode, expected) in [
             (
                 TaskListMode::Search,
