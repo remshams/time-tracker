@@ -709,8 +709,10 @@ E2E tests and the focused Swift mutation check before a pull request is marked r
 Rust changes run `cargo fmt --all --check`, Clippy with warnings as errors,
 `cargo llvm-cov` for the full test suite with coverage and `cargo crap`. Every
 change runs the Python script tests, the crate graph check, `scripts/adr.py check`,
-which keeps the numbers of the decision records unique, and `scripts/protocol.py
-check`, which compares the HTTP API with its pinned version. Swift changes also
+which keeps the numbers of the decision records unique, `scripts/protocol.py
+check`, which compares the HTTP API with its pinned version, and
+`scripts/swift-style.py --ui-tests`, which rejects a UI test class that inherits
+another class's tests. Swift changes also
 run `scripts/swift-style.py`, the Swift feature dependency check and the Swift tests
 with coverage. Changes to `tt-desktop`, the Rust crates or `tt-cli` run
 `apps/omarchy/bin/lint` (clang-format, the QML design tokens, the list model check,
@@ -724,7 +726,7 @@ and `scripts/swift-mutations.py` cover the files a task changed
 [ADR 0064](adr/0064-mutate-only-the-production-files-a-swift-branch-changed.md)).
 
 CI starts when a pull request is ready for review. It runs formatting, lint, the
-crate graph check and Python tests, Rust tests with coverage and CRAP, the Swift
+crate graph check, the UI test class check and Python tests, Rust tests with coverage and CRAP, the Swift
 feature dependency check, Swift style, tests and coverage on Linux, a focused Swift
 mutation check on pull requests, and the `tt-desktop` lint, tests, release build and E2E tests in an Arch
 Linux container
@@ -742,7 +744,8 @@ affect the app gets the status without a run.
 All
 Rust and Swift mutants ([ADR 0062](adr/0062-run-every-mutation-test-at-night.md)) and
 the full native macOS UI suite with the Swift package and Rust tests on macOS
-([ADR 0060](adr/0060-run-the-full-native-ui-suite-at-night.md)) run at night on
+([ADR 0060](adr/0060-run-the-full-native-ui-suite-at-night.md),
+[ADR 0067](adr/0067-test-journeys-in-the-native-ui-suite.md)) run at night on
 GitHub, and by hand for a branch. A scheduled T3 Code task on `saiph` starts them when
 `main` has a commit they haven't tested. On a Mac with several projects, the native UI
 tests hold a screen lock that the other projects' UI tests also take.
