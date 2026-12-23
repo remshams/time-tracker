@@ -259,7 +259,7 @@ impl ApplicationRequest {
     /// Whether the client re-reads the task list after this request.
     ///
     /// `RefreshTaskList` is that read, and a remote write already ends with it,
-    /// so neither repeats it.
+    /// so neither repeats it. Local writes and every preview need it.
     pub(crate) fn needs_follow_up_refresh(&self, remote: bool) -> bool {
         matches!(self, Self::PreviewInactiveTasks { .. }) || (self.is_write() && !remote)
     }

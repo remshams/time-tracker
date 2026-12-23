@@ -587,7 +587,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn saved_remote_tracking_reports_stale_state_when_recovery_and_refresh_fail() {
+    async fn saved_remote_tracking_reports_stale_state_when_the_refresh_fails() {
         for failure in [
             RemoteFailureKind::Protocol,
             RemoteFailureKind::Conflict,
@@ -670,6 +670,34 @@ mod tests {
                 worklog_id(10)
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_remote_write_that_was_never_sent_reports_the_server_without_another_request() {
+        let (endpoint, worker, stop) =
+            stoppable_resource_server(vec![(503, "".to_owned()), (503, "".to_owned())]);
+        let (mut state, cached, running) = confirmed_state();
+        state.handle_command(Command::TaskList(TaskListCommand::ToggleTracking));
+        let effect = state.take_effect().unwrap();
+        let (backend, result) = start_request(
+            Backend::Remote(Box::new(
+                RemoteApplication::disconnected(&endpoint).unwrap(),
+            )),
+            effect.request.clone(),
+        )
+        .await;
+        let _ = stop.send(());
+        assert_eq!(worker.join().unwrap(), ["/v1/health"]);
+        let ResultKind::Request(completed) = result else {
+            panic!("tracking completion")
+        };
+        complete_request(&mut state, &backend, effect, *completed);
+        assert_eq!(
+            state.shell().status(),
+            &Status::Error("Server unavailable".into())
+        );
+        assert_eq!(state.catalog().task(cached.id()), Some(&cached));
+        assert_eq!(state.tracking().active_worklog(), Some(&running));
     }
 
     #[tokio::test]
