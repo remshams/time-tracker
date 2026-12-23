@@ -25,15 +25,12 @@ final class GlobalShortcutHandler {
                 return nil
             } catch { return error.localizedDescription }
         }
-        store.reportRegistrationError(registerSavedShortcuts())
+        registerSavedShortcuts()
         layoutChanges = DistributedNotificationCenter.default()
             .publisher(for: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String))
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self else { return }
-                    self.store.reportRegistrationError(self.registerSavedShortcuts())
-                }
+                MainActor.assumeIsolated { self?.registerSavedShortcuts() }
             }
     }
 
@@ -44,20 +41,25 @@ final class GlobalShortcutHandler {
 
     func endMenuTracking() {
         registration.endMenuTracking()
-        // Registering both again reports what still fails, so a working Open menu hotkey doesn't clear Open Quick Track's
-        // error.
-        store.reportRegistrationError(registerSavedShortcuts())
+        registerSavedShortcuts()
     }
 
-    /// Registers the saved global shortcuts, even when one fails, and returns the errors, if any. A shortcut that fails
-    /// has no registered hotkey afterwards.
-    private func registerSavedShortcuts() -> String? {
-        let errors = GlobalShortcutAction.allCases.compactMap { action -> String? in
+    /// Registers both saved global shortcuts for the current keyboard layout and reports the errors, if any. A shortcut
+    /// that fails has no registered hotkey afterwards.
+    private func registerSavedShortcuts() {
+        // After a layout change, Open menu can need the key that Open Quick Track still holds from the previous layout.
+        // The first pass frees it.
+        _ = registrationErrors()
+        let errors = registrationErrors()
+        store.reportRegistrationError(errors.isEmpty ? nil : errors.joined(separator: " "))
+    }
+
+    private func registrationErrors() -> [String] {
+        GlobalShortcutAction.allCases.compactMap { action in
             do {
                 try registration.registerSaved(action, store.shortcuts[action])
                 return nil
             } catch { return error.localizedDescription }
         }
-        return errors.isEmpty ? nil : errors.joined(separator: " ")
     }
 }

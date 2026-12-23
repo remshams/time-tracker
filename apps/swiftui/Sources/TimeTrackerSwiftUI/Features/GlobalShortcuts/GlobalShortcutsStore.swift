@@ -11,7 +11,10 @@ final class GlobalShortcutsStore {
     private(set) var registrationError: String?
     // owned-state-exception: the app runtime sets the macOS registration once; the store holds no state through it.
     @ObservationIgnored var registerShortcut: ((GlobalShortcutAction, GlobalShortcut) -> String?)?
-    var error: String? { validationError ?? registrationError }
+    var error: String? {
+        let errors = [validationError, registrationError].compactMap { $0 }
+        return errors.isEmpty ? nil : errors.joined(separator: " ")
+    }
 
     init(preferences: UserDefaultsGlobalShortcutPreferences) {
         self.preferences = preferences
@@ -32,7 +35,9 @@ final class GlobalShortcutsStore {
             reportValidationError(error)
             return
         }
-        let actions = GlobalShortcutAction.allCases
+        // Open Quick Track goes first, because it can hold the default of Open menu when both are restored. Open menu
+        // can't hold the default of Open Quick Track, which uses Space.
+        let actions: [GlobalShortcutAction] = [.openQuickTrack, .openMenu]
         let changed = actions.filter { candidate[$0] != shortcuts[$0] }
         var registered: [GlobalShortcutAction] = []
         for action in changed {
