@@ -189,12 +189,7 @@ private struct WorklogSplitMoveSection: View {
                 reload: split.searchError != nil && split.canEdit ? { split.retryCandidates() } : nil)
 
             if let searchError = split.searchError {
-                Label(searchError, systemImage: "exclamationmark.triangle.fill")
-                    .accessibilityIdentifier("worklog-split.search-error")
-                    .font(TextRole.detail)
-                    .foregroundStyle(ColorRole.error)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
+                DialogErrorLabel(message: searchError, identifier: "worklog-split.search-error")
                     .dialogInset()
             }
         }
