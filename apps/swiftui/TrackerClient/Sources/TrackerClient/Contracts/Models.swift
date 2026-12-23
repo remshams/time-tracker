@@ -29,14 +29,18 @@ nonisolated public struct ResourceObservation<Value: Decodable & Equatable & Sen
 }
 
 public typealias TaskCatalogObservation = ResourceObservation<[TaskItem]>
+public typealias ProjectListObservation = ResourceObservation<[ProjectItem]>
 public typealias TrackingObservation = ResourceObservation<WorklogItem?>
 
 nonisolated public struct TaskListResources: Equatable, Sendable {
     public let catalog: TaskCatalogObservation
+    /// Every project, archived ones included. They come from the same read as the tasks.
+    public let projects: ProjectListObservation
     public let tracking: TrackingObservation
 
-    public init(catalog: TaskCatalogObservation, tracking: TrackingObservation) {
+    public init(catalog: TaskCatalogObservation, projects: ProjectListObservation, tracking: TrackingObservation) {
         self.catalog = catalog
+        self.projects = projects
         self.tracking = tracking
     }
 }
@@ -80,12 +84,36 @@ nonisolated public struct TaskItem: Decodable, Identifiable, Equatable, Sendable
     public let name: String
     public let archived: Bool
     public let latestStart: String?
+    /// The task's project, or `nil` without one.
+    public let projectId: String?
 
-    public init(id: String, name: String, archived: Bool, latestStart: String?) {
+    public init(id: String, name: String, archived: Bool, latestStart: String?, projectId: String? = nil) {
         self.id = id
         self.name = name
         self.archived = archived
         self.latestStart = latestStart
+        self.projectId = projectId
+    }
+}
+
+/// A project that tasks can belong to. An archived one keeps its tasks but takes no new ones.
+nonisolated public struct ProjectItem: Decodable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let archived: Bool
+
+    public init(id: String, name: String, archived: Bool) {
+        self.id = id
+        self.name = name
+        self.archived = archived
+    }
+}
+
+nonisolated public struct ProjectCommandResult: Decodable, Equatable, Sendable {
+    public let project: ProjectItem
+
+    public init(project: ProjectItem) {
+        self.project = project
     }
 }
 

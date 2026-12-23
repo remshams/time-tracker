@@ -11,11 +11,15 @@ final class ModelsTests: XCTestCase {
 
     func testResourceObservationsDecodeRustFieldsAndFractionalTimestamps() async throws {
         let tasksJSON =
-            #"{"value":[{"id":"task-one","name":"First task","archived":false,"latestStart":"2024-12-31T23:59:30.123456Z"}]}"#
+            #"{"value":[{"id":"task-one","name":"First task","archived":false,"latestStart":"2024-12-31T23:59:30.123456Z","projectId":"project-one"}]}"#
+        let projectsJSON = #"{"value":[{"id":"project-one","name":"Globex","archived":true}]}"#
         let trackingJSON =
             #"{"value":{"id":"worklog-one","taskId":"task-one","start":"2024-12-31T23:59:30.123456Z","end":null}}"#
         let tasks = try JSONDecoder().decode(TaskCatalogObservation.self, from: Data(tasksJSON.utf8))
+        let projects = try JSONDecoder().decode(ProjectListObservation.self, from: Data(projectsJSON.utf8))
         let tracking = try JSONDecoder().decode(TrackingObservation.self, from: Data(trackingJSON.utf8))
+        XCTAssertEqual(tasks.value.first?.projectId, "project-one")
+        XCTAssertEqual(projects.value, [ProjectItem(id: "project-one", name: "Globex", archived: true)])
         XCTAssertEqual(tasks.value.map(\.id), ["task-one"])
         XCTAssertEqual(tasks.value.first?.latestStart, tracking.value?.start)
         XCTAssertEqual(tracking.value?.taskId, "task-one")

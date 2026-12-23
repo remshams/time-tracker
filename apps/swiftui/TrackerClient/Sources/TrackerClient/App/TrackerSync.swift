@@ -15,6 +15,7 @@ public final class TrackerSync {
     private let client: any TrackerClient
     private let scheduler: any TrackerScheduler
     private let catalog: TaskCatalogStore
+    private let projects: ProjectStore
     private let history: WorklogHistoryStore
     private let dayOverview: DayOverviewStore
     private let connection: ConnectionStore
@@ -37,13 +38,14 @@ public final class TrackerSync {
 
     init(
         client: any TrackerClient, scheduler: any TrackerScheduler, catalog: TaskCatalogStore,
-        history: WorklogHistoryStore, dayOverview: DayOverviewStore, connection: ConnectionStore,
-        tracking: TrackingStore, dailyTotals: DailyTotalsStore, menuBar: MenuBarStore,
+        projects: ProjectStore, history: WorklogHistoryStore, dayOverview: DayOverviewStore,
+        connection: ConnectionStore, tracking: TrackingStore, dailyTotals: DailyTotalsStore, menuBar: MenuBarStore,
         automation: TrackingAutomationStore, settings: any ConnectionSettingsRepository, displayClock: DisplayClock
     ) {
         self.client = client
         self.scheduler = scheduler
         self.catalog = catalog
+        self.projects = projects
         self.history = history
         self.dayOverview = dayOverview
         self.connection = connection
@@ -179,6 +181,7 @@ public final class TrackerSync {
         let previousActive = tracking.active
         automation.acceptTaskList(active: resources.tracking.value)
         tracking.acceptTaskList(active: resources.tracking.value)
+        projects.accept(resources.projects.value)
         menuBar.acceptTaskList(resources, settings: connection.settings)
         let historyMayHaveChanged = catalog.acceptTaskList(
             resources.catalog.value, previousActive: previousActive, active: tracking.active)

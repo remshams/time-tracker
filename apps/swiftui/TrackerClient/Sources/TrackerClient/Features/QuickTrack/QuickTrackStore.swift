@@ -301,7 +301,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         Task { [weak self, session] in
             guard let self else { return }
             do {
-                let created = try await client.createTask(name: name, occurredAt: occurredAt).task
+                let created = try await client.createTask(name: name, projectID: nil, occurredAt: occurredAt).task
                 await reloadAfterWrite({})
                 guard sources.availability.canStart(taskID: created.id) else {
                     return keepOpenAfterFailedStart(of: created, in: session)

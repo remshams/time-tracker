@@ -19,6 +19,7 @@ struct TimeTrackerApp: App {
                 .environment(delegate.runtime.features.trackingAutomation)
                 .environment(delegate.runtime.features.taskRename)
                 .environment(delegate.runtime.features.taskArchiving)
+                .environment(delegate.runtime.features.projects)
                 .environment(delegate.runtime.features.taskCreation)
                 .environment(delegate.runtime.features.worklogDeletion)
                 .environment(delegate.runtime.features.worklogMove)

@@ -16,7 +16,8 @@ final class FakeClient {
         case test(ConnectionSettings)
         case connect(ConnectionSettings)
         case refresh(ConnectionSettings)
-        case create(name: String, at: String)
+        case create(name: String, project: String? = nil, at: String)
+        case createProject(name: String, at: String)
         case inactivePreview(days: Int, at: String)
         case archiveInactive(InactiveTaskPreview)
         case archive(task: String, expectedName: String, at: String)
@@ -45,6 +46,7 @@ final class FakeClient {
         case inactivePreview(InactiveTaskPreview)
         case archivedInactive(InactiveTaskArchiveResult)
         case created(TaskCreationResult)
+        case createdProject(ProjectCommandResult)
         case corrected(WorklogCorrectionResult)
         case candidates([WorklogMoveCandidate])
         case found([String])
@@ -104,6 +106,9 @@ final class FakeClient {
         }
         func created(task: TaskItem) {
             complete(.success(.created(TaskCreationResult(task: task))))
+        }
+        func created(project: ProjectItem) {
+            complete(.success(.createdProject(ProjectCommandResult(project: project))))
         }
         func created(taskID: String, resources: TaskListResources) {
             let task =
@@ -285,10 +290,17 @@ final class FakeClient {
     func resumeTracking(taskID: String, occurredAt: String) async throws -> TrackingCommandResult {
         try await trackingReply(.resume(task: taskID, at: occurredAt))
     }
-    func createTask(name: String, occurredAt: String) async throws -> TaskCreationResult {
-        let operation = Operation.create(name: name, at: occurredAt)
+    func createTask(name: String, projectID: String?, occurredAt: String) async throws -> TaskCreationResult {
+        let operation = Operation.create(name: name, project: projectID, at: occurredAt)
         guard case .created(let value) = try await perform(operation) else {
             throw wrongReply("creation", operation: operation)
+        }
+        return value
+    }
+    func createProject(name: String, occurredAt: String) async throws -> ProjectCommandResult {
+        let operation = Operation.createProject(name: name, at: occurredAt)
+        guard case .createdProject(let value) = try await perform(operation) else {
+            throw wrongReply("project creation", operation: operation)
         }
         return value
     }
@@ -685,8 +697,10 @@ final class MemoryTaskOrder: TaskOrderRepository {
 }
 
 extension TaskListResources {
-    init(tasks: [TaskItem], active: WorklogItem?) {
-        self.init(catalog: TaskCatalogObservation(value: tasks), tracking: TrackingObservation(value: active))
+    init(tasks: [TaskItem], projects: [ProjectItem] = [], active: WorklogItem?) {
+        self.init(
+            catalog: TaskCatalogObservation(value: tasks), projects: ProjectListObservation(value: projects),
+            tracking: TrackingObservation(value: active))
     }
 }
 
