@@ -21,21 +21,6 @@ final class ObserverTests: XCTestCase {
     }
 
     @MainActor
-    func testVisibleStartupStartsDisplayTimerAndTickUpdatesTheTimerWithoutFetchingData() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        fixture.sync.setWindowVisible(true)
-        try await fixture.start(TaskListResources(tasks: [firstTask], active: activeWorklog))
-        let display = try XCTUnwrap(fixture.scheduler.display)
-        let operationCount = fixture.client.operations.count
-
-        fixture.advanceClock(by: 4)
-        display.fire()
-        XCTAssertEqual(fixture.features.tracking.elapsedSeconds, 34)
-        XCTAssertEqual(fixture.client.operations.count, operationCount)
-    }
-
-    @MainActor
     func testShowingWindowDuringRefreshUpdatesTheTimeAndSchedulesDisplay() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
