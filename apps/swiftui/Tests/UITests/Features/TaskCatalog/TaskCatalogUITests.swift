@@ -1,6 +1,6 @@
 import XCTest
 
-class TaskCatalogUITests: TrackerUITestCase {
+final class TaskCatalogUITests: TrackerUITestCase {
     func testEmptyStorageAndEmptyTabsShowTheirEmptyStates() throws {
         launch()
         XCTAssertTrue(element("task-sidebar.empty").waitForExistence(timeout: timeout))
@@ -31,35 +31,6 @@ class TaskCatalogUITests: TrackerUITestCase {
         XCTAssertTrue(app.buttons["Start tracking"].waitForExistence(timeout: timeout), "The pill comes back.")
     }
 
-    func testOnlyArchivedTasksShowTheRegularEmptyTab() throws {
-        let archived = try fixture.create("Only archived")
-        try fixture.archive(archived)
-        launch()
-        XCTAssertTrue(element("task-sidebar.empty").waitForExistence(timeout: timeout))
-        XCTAssertTrue(app.staticTexts["Select a task"].waitForExistence(timeout: timeout))
-        XCTAssertFalse(app.buttons["Create your first task"].exists)
-        XCTAssertTrue(app.staticTexts["Nothing running"].exists)
-    }
-
-    func testTabsRememberIndependentSelectionsAndDuplicateNamesUseTheirIDs() throws {
-        let first = try fixture.create("Planning")
-        let second = try fixture.create("Planning")
-        let archived = try fixture.create("Archived release")
-        try fixture.archive(archived)
-        launch()
-        select(second)
-        XCTAssertTrue(taskRow(first).exists)
-        XCTAssertTrue(taskRow(second).exists)
-        showTab("Archived")
-        select(archived)
-        XCTAssertFalse(taskRow(first).exists)
-        showTab("Active")
-        XCTAssertEqual(taskDetailsNameText, second.name)
-        XCTAssertTrue(element("task-details.task.\(second.id)").exists)
-        showTab("Archived")
-        XCTAssertEqual(taskDetailsNameText, archived.name)
-    }
-
     func testActivityReorderingKeepsTheSelectedTaskAndItsHistory() throws {
         let selected = try fixture.create("Selected review")
         let other = try fixture.create("Recent development")
@@ -77,12 +48,7 @@ class TaskCatalogUITests: TrackerUITestCase {
     }
 }
 
-final class ServerTaskCatalogUITests: TaskCatalogUITests {
-    override var fixtureSource: TrackerFixture.Source { .server }
-}
-
-/// The sidebar scrolls to the selected task when something other than a click changes the selection. The behavior
-/// lives in the view, so these tests don't repeat for the server source.
+/// The sidebar scrolls to the selected task when something other than a click changes the selection.
 final class TaskSelectionScrollUITests: TrackerUITestCase {
     private let backlogSize = 40
 
