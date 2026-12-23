@@ -198,7 +198,10 @@ fn start_request(backend: Backend, request: ApplicationRequest) -> Pending {
     Box::pin(async move {
         let mut backend = backend;
         let completed = execute_backend(&mut backend, request).await;
-        if completed.request.needs_follow_up_refresh() {
+        if completed
+            .request
+            .needs_follow_up_refresh(backend.is_remote())
+        {
             let _ = backend.refresh_task_list().await;
         }
         (backend, ResultKind::Request(Box::new(completed)))
@@ -375,7 +378,6 @@ mod tests {
         Failed(RemoteFailureKind),
         Saved,
         Newer,
-        NewerThenFailed,
     }
 
     fn json_request_string<'a>(body: &'a str, field: &str) -> &'a str {
@@ -442,17 +444,17 @@ mod tests {
         }
         match refresh {
             TrackingRefresh::Failed(RemoteFailureKind::Protocol) => {
-                replies.extend([(200, "{}".to_owned()), (200, "{}".to_owned())]);
+                replies.push((200, "{}".to_owned()));
             }
             TrackingRefresh::Failed(RemoteFailureKind::Unavailable) => {
-                replies.extend([(503, "".to_owned()), (503, "".to_owned())]);
+                replies.push((503, "".to_owned()));
             }
             TrackingRefresh::Failed(RemoteFailureKind::Conflict) => {
-                replies.extend([(409, "".to_owned()), (409, "".to_owned())]);
+                replies.push((409, "".to_owned()));
             }
-            TrackingRefresh::Saved | TrackingRefresh::Newer | TrackingRefresh::NewerThenFailed => {
+            TrackingRefresh::Saved | TrackingRefresh::Newer => {
                 let active = match refresh {
-                    TrackingRefresh::Newer | TrackingRefresh::NewerThenFailed => format!(
+                    TrackingRefresh::Newer => format!(
                         r#"{{"id":"{}","task_id":"{}","start":"{}","end":null}}"#,
                         worklog_id(30),
                         alpha.id(),
@@ -462,11 +464,6 @@ mod tests {
                     _ => started,
                 };
                 replies.push((200, aggregate(&active)));
-                if matches!(refresh, TrackingRefresh::NewerThenFailed) {
-                    replies.push((200, "{}".to_owned()));
-                } else {
-                    replies.push((200, aggregate(&active)));
-                }
             }
         }
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -544,7 +541,7 @@ mod tests {
         refresh: TrackingRefresh,
         stopping: bool,
         accepted: bool,
-    ) -> (AppState, Backend, Vec<String>) {
+    ) -> (AppState, Backend) {
         let (endpoint, worker) = tracking_completion_server(refresh, stopping, accepted);
         let mut application = RemoteApplication::disconnected(&endpoint).unwrap();
         application.refresh_task_list().await.unwrap();
@@ -563,10 +560,16 @@ mod tests {
         )
         .await;
         let paths = worker.join().unwrap();
-        // The write follows the initial load without reading tracking or the task first.
+        // The write follows the initial load without reading tracking or the task first,
+        // and one read of the task list follows the write.
         assert_eq!(
-            paths[..3],
-            ["GET /v1/health", "GET /v1/tasks", "PUT /v1/tracking"]
+            paths,
+            [
+                "GET /v1/health",
+                "GET /v1/tasks",
+                "PUT /v1/tracking",
+                "GET /v1/tasks"
+            ]
         );
         let ResultKind::Request(completed) = result else {
             panic!("tracking completion")
@@ -580,7 +583,7 @@ mod tests {
         complete_request(&mut state, &backend, effect, *completed);
         assert!(!state.has_pending_effect());
         assert!(!state.active_request_is_write());
-        (state, backend, paths)
+        (state, backend)
     }
 
     #[tokio::test]
@@ -591,7 +594,7 @@ mod tests {
             RemoteFailureKind::Unavailable,
         ] {
             for stopping in [false, true] {
-                let (state, backend, paths) =
+                let (state, backend) =
                     finish_remote_tracking(TrackingRefresh::Failed(failure), stopping, true).await;
                 let Backend::Remote(remote) = backend else {
                     panic!("remote backend")
@@ -614,49 +617,31 @@ mod tests {
                     "Tracking saved; refresh failed. Timer may be stale."
                 };
                 assert_eq!(state.shell().status(), &Status::Info(expected.to_owned()));
-                assert_eq!(
-                    paths
-                        .iter()
-                        .filter(|path| *path == "PUT /v1/tracking")
-                        .count(),
-                    1
-                );
             }
         }
     }
 
     #[tokio::test]
     async fn saved_tracking_reports_refresh_status_and_preserves_newer_observations() {
-        for refresh in [
-            TrackingRefresh::Saved,
-            TrackingRefresh::Newer,
-            TrackingRefresh::NewerThenFailed,
-        ] {
+        for refresh in [TrackingRefresh::Saved, TrackingRefresh::Newer] {
             for stopping in [false, true] {
-                let (state, backend, _) = finish_remote_tracking(refresh, stopping, true).await;
+                let (state, backend) = finish_remote_tracking(refresh, stopping, true).await;
                 let Backend::Remote(remote) = backend else {
                     panic!("remote backend")
                 };
-                let expected_failure = matches!(refresh, TrackingRefresh::NewerThenFailed)
-                    .then_some(RemoteFailureKind::Protocol);
-                assert_eq!(remote.last_failure(), expected_failure);
+                assert_eq!(remote.last_failure(), None);
                 let expected_active = match remote.current_tracking() {
                     TrackingState::Idle => None,
                     TrackingState::Running { worklog } => Some(worklog),
                 };
                 assert_eq!(state.tracking().active_worklog(), expected_active);
-                let message = if matches!(refresh, TrackingRefresh::NewerThenFailed) {
-                    TRACKING_STALE_STATUS
-                } else if stopping {
+                let message = if stopping {
                     "Stopped \"alpha\""
                 } else {
                     "Switched to \"beta\""
                 };
                 assert_eq!(state.shell().status(), &Status::Info(message.to_owned()));
-                if matches!(
-                    refresh,
-                    TrackingRefresh::Newer | TrackingRefresh::NewerThenFailed
-                ) {
+                if matches!(refresh, TrackingRefresh::Newer) {
                     assert_eq!(
                         state.tracking().active_worklog().unwrap().id(),
                         worklog_id(30)
@@ -669,7 +654,7 @@ mod tests {
     #[tokio::test]
     async fn failed_remote_tracking_keeps_the_rejection_and_unavailable_status() {
         for failure in [RemoteFailureKind::Protocol, RemoteFailureKind::Unavailable] {
-            let (state, _, _) =
+            let (state, _) =
                 finish_remote_tracking(TrackingRefresh::Failed(failure), false, false).await;
             let Status::Error(message) = state.shell().status() else {
                 panic!("failed tracking must remain an error")

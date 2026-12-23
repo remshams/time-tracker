@@ -312,9 +312,10 @@ impl ApplicationRequest {
 
     /// Whether the client re-reads the task list after this request.
     ///
-    /// `RefreshTaskList` is that read, so it is not repeated.
-    pub(crate) fn needs_follow_up_refresh(&self) -> bool {
-        self.needs_task_list() && *self != Self::RefreshTaskList
+    /// `RefreshTaskList` is that read, and a remote write already ends with it,
+    /// so neither repeats it.
+    pub(crate) fn needs_follow_up_refresh(&self, remote: bool) -> bool {
+        matches!(self, Self::PreviewInactiveTasks { .. }) || (self.is_write() && !remote)
     }
 }
 
@@ -728,14 +729,21 @@ mod intent_tests {
     use super::ApplicationRequest as Request;
 
     #[test]
-    fn task_list_requests_other_than_the_refresh_need_a_follow_up_refresh() {
+    fn previews_and_local_writes_need_a_follow_up_refresh() {
         let write = Request::CreateTask {
             name: TaskName::new("New task").unwrap(),
             occurred_at: at(1_800_000_000),
         };
-        assert!(write.needs_follow_up_refresh());
-        assert!(!Request::RefreshTaskList.needs_follow_up_refresh());
-        assert!(!Request::AllWorklogs { after: None }.needs_follow_up_refresh());
+        let preview = Request::PreviewInactiveTasks {
+            as_of: at(1_800_000_000),
+        };
+        assert!(write.needs_follow_up_refresh(false));
+        assert!(!write.needs_follow_up_refresh(true));
+        for remote in [false, true] {
+            assert!(preview.needs_follow_up_refresh(remote));
+            assert!(!Request::RefreshTaskList.needs_follow_up_refresh(remote));
+            assert!(!Request::AllWorklogs { after: None }.needs_follow_up_refresh(remote));
+        }
     }
 
     #[test]

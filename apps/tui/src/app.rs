@@ -126,7 +126,7 @@ impl<S: TrackerApplicationService> App<S> {
                 return;
             };
             let completed = execute_local(&mut self.application, effect.request.clone());
-            if completed.request.needs_follow_up_refresh() {
+            if completed.request.needs_follow_up_refresh(false) {
                 let _ = self.application.refresh_task_list();
             }
             self.state.publish_request_resources(
