@@ -5,8 +5,8 @@ import Observation
 ///
 /// A dialog store claims the gate while its sheet shows, and `TrackingStore` and `TaskMoveStore` claim it while their
 /// error alert shows. Each dialog store's `open` checks `canPresent`, and the views disable the actions that open a
-/// dialog from it, so a dialog doesn't open behind another one. The main menu isn't blocked by a sheet, so the New Task command relies on
-/// this check. The app reveals the tracker window when a sheet opens.
+/// dialog from it, so a dialog doesn't open behind another one. The main menu isn't blocked by a
+/// sheet, so the New Task command relies on this check. The app reveals the tracker window when a sheet opens.
 @Observable
 public final class PresentationGate {
     enum Kind {
