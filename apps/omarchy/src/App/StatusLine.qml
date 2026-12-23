@@ -92,8 +92,9 @@ Rectangle {
             text: {
                 const source = connection.remote ? connection.serverUrl : qsTr("Local database")
                 // The reason tells the user what to fix, for example a wrong port or a stopped server.
+                // It comes first, so a narrow window cuts the server's address instead.
                 if (connection.status === "unavailable")
-                    return connection.statusMessage.length > 0 ? qsTr("%1 unavailable: %2").arg(source).arg(connection.statusMessage) : qsTr("%1 unavailable").arg(source)
+                    return connection.statusMessage.length > 0 ? qsTr("%1 (%2 unavailable)").arg(connection.statusMessage).arg(source) : qsTr("%1 unavailable").arg(source)
                 if (connection.status === "connecting")
                     return qsTr("Connecting to %1").arg(source)
                 return source
