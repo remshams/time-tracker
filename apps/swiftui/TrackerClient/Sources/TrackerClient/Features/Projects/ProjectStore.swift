@@ -1,0 +1,40 @@
+import Foundation
+import Observation
+
+/// Holds every project for the whole app, sorted by name, and creates new ones.
+///
+/// The projects come with each task list, so `TrackerSync` writes them here together with the tasks. Views and the
+/// dialog stores read them. The list is assigned only when it changes, so an unchanged poll redraws nothing.
+@Observable
+public final class ProjectStore: ChangeGuardedStore {
+    /// Every project, archived ones included, because their tasks keep them.
+    public private(set) var projects: [ProjectItem] = []
+    private let client: any TrackerClient
+
+    init(client: any TrackerClient) {
+        self.client = client
+    }
+
+    /// The projects a task can be created in, which leaves out the archived ones.
+    public var openProjects: [ProjectItem] { projects.filter { !$0.archived } }
+
+    /// The project of `task`, or `nil` without one.
+    public func project(of task: TaskItem) -> ProjectItem? {
+        projects.first { $0.id == task.projectId }
+    }
+
+    /// Creates a project and adds it to the list, so it shows even when the next reload fails. The caller reloads the
+    /// task list and shows a failure.
+    func create(name: String, occurredAt: String) async throws -> ProjectItem {
+        let created = try await client.createProject(name: name, occurredAt: occurredAt).project
+        accept(projects.filter { $0.id != created.id } + [created])
+        return created
+    }
+
+    /// Takes in the projects of a loaded task list.
+    func accept(_ newProjects: [ProjectItem]) {
+        set(
+            \.projects,
+            newProjects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
+    }
+}

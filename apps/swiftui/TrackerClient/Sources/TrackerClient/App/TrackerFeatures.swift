@@ -13,6 +13,8 @@ public final class TrackerFeatures {
     /// Views read the task list, its order, tab and each tab's selection here and change the order and tab; the sync
     /// writes the task list too.
     public let taskCatalog: TaskCatalogStore
+    /// Views and the dialog stores read the projects here and create new ones; the sync writes them with the task list.
+    public let projects: ProjectStore
     /// Views read what the detail pane shows here and show the day overview or a task.
     public let navigation: NavigationStore
     /// Views read the shown task's worklog pages and the history panel's state here, retry and load older pages;
@@ -72,6 +74,7 @@ public final class TrackerFeatures {
         // Ticks while the app shows a running worklog's time. The stores and the sync that use it hold it.
         let displayClock = DisplayClock(scheduler: scheduler)
         taskCatalog = TaskCatalogStore(orderRepository: taskOrder)
+        projects = ProjectStore(client: client)
         navigation = NavigationStore(catalog: taskCatalog)
         connection = ConnectionStore(settings: settings.load() ?? .local)
         presentationGate = PresentationGate(connection: connection)
@@ -100,7 +103,7 @@ public final class TrackerFeatures {
             catalog: taskCatalog, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
             menuBar: menuBar, automation: trackingAutomation, availability: trackingAvailability)
         sync = TrackerSync(
-            client: client, scheduler: scheduler, catalog: taskCatalog, history: worklogHistory,
+            client: client, scheduler: scheduler, catalog: taskCatalog, projects: projects, history: worklogHistory,
             dayOverview: dayOverview, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
             menuBar: menuBar, automation: trackingAutomation, settings: settings, displayClock: displayClock)
         // The sync holds the connection store, so these captures are weak too.

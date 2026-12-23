@@ -12,7 +12,9 @@ nonisolated public protocol TrackerClient: Sendable {
     func test(_ settings: ConnectionSettings) async throws
     func connect(_ settings: ConnectionSettings) async throws -> TaskListResources
     func refreshTaskList(settings: ConnectionSettings) async throws -> TaskListResources
-    func createTask(name: String, occurredAt: String) async throws -> TaskCreationResult
+    /// Creates a task in the project `projectID`, or in none when it is `nil`.
+    func createTask(name: String, projectID: String?, occurredAt: String) async throws -> TaskCreationResult
+    func createProject(name: String, occurredAt: String) async throws -> ProjectCommandResult
     func previewInactiveTasks(inactiveDays: Int, asOf: String) async throws -> InactiveTaskPreview
     func archiveInactiveTasks(preview: InactiveTaskPreview) async throws -> InactiveTaskArchiveResult
     func archiveTask(taskID: String, expectedName: String, occurredAt: String) async throws -> TaskCommandResult

@@ -66,7 +66,7 @@ public final class TaskCreationStore {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let created = try await client.createTask(name: name, occurredAt: occurredAt).task
+                let created = try await client.createTask(name: name, projectID: nil, occurredAt: occurredAt).task
                 isPresented = false
                 isSubmitting = false
                 await reloadAfterWrite { self.showTask(created) }

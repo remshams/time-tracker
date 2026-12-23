@@ -88,8 +88,9 @@ nonisolated private final class RustBridge {
 
     private func taskListResources() throws -> TaskListResources {
         let catalog: TaskCatalogObservation = try decode(tt_bridge_tasks(handle))
+        let projects: ProjectListObservation = try decode(tt_bridge_projects(handle))
         let tracking: TrackingObservation = try decode(tt_bridge_tracking(handle))
-        return TaskListResources(catalog: catalog, tracking: tracking)
+        return TaskListResources(catalog: catalog, projects: projects, tracking: tracking)
     }
 
     func refreshTaskListWithTotals(start: String, end: String, now: String) throws -> TaskListTotalsRefresh {
@@ -105,13 +106,27 @@ nonisolated private final class RustBridge {
         return TaskListTotalsRefresh(taskList: taskList, report: report)
     }
 
-    func createTask(name: String, occurredAt: String) throws -> TaskCreationResult {
+    func createTask(name: String, projectID: String?, occurredAt: String) throws -> TaskCreationResult {
         guard !name.utf8.contains(0) else {
             throw BridgeFailure(message: "Task names must not contain control characters.")
         }
         return try name.withCString { name in
+            try withOptionalCString(projectID) { project in
+                try occurredAt.withCString { instant in
+                    try decode(
+                        tt_bridge_create_task_in_project_at(handle, name, project, instant), protocolOnMalformed: true)
+                }
+            }
+        }
+    }
+
+    func createProject(name: String, occurredAt: String) throws -> ProjectCommandResult {
+        guard !name.utf8.contains(0) else {
+            throw BridgeFailure(message: "Project names must not contain control characters.")
+        }
+        return try name.withCString { name in
             try occurredAt.withCString { instant in
-                try decode(tt_bridge_create_task_at(handle, name, instant), protocolOnMalformed: true)
+                try decode(tt_bridge_create_project_at(handle, name, instant), protocolOnMalformed: true)
             }
         }
     }
@@ -376,8 +391,12 @@ actor TrackerWorker: TrackerClient, ReportClient {
         try ensureBridge(settings).refreshTaskList()
     }
 
-    func createTask(name: String, occurredAt: String) throws -> TaskCreationResult {
-        try currentBridge().createTask(name: name, occurredAt: occurredAt)
+    func createTask(name: String, projectID: String?, occurredAt: String) throws -> TaskCreationResult {
+        try currentBridge().createTask(name: name, projectID: projectID, occurredAt: occurredAt)
+    }
+
+    func createProject(name: String, occurredAt: String) throws -> ProjectCommandResult {
+        try currentBridge().createProject(name: name, occurredAt: occurredAt)
     }
 
     func renameTask(taskID: String, expectedName: String, name: String, occurredAt: String) throws

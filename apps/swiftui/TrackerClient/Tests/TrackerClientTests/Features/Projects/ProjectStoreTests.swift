@@ -1,0 +1,76 @@
+import Foundation
+import XCTest
+@testable import TrackerClient
+
+@MainActor
+final class ProjectStoreTests: XCTestCase {
+    private let globex = ProjectItem(id: "globex", name: "Globex", archived: false)
+    private let acme = ProjectItem(id: "acme", name: "acme", archived: false)
+    private let initech = ProjectItem(id: "initech", name: "Initech", archived: true)
+
+    func testProjectsLoadWithTheTaskListSortedByNameAndArchivedOnesTakeNoTasks() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let assigned = TaskItem(id: "a", name: "Assigned", archived: false, latestStart: nil, projectId: globex.id)
+        let kept = TaskItem(id: "k", name: "Kept", archived: false, latestStart: nil, projectId: initech.id)
+        let free = TaskItem(id: "f", name: "Free", archived: false, latestStart: nil)
+        XCTAssertEqual(fixture.features.projects.projects, [])
+        try await fixture.start(
+            TaskListResources(tasks: [assigned, kept, free], projects: [initech, globex, acme], active: nil))
+        let projects = fixture.features.projects
+        XCTAssertEqual(projects.projects, [acme, globex, initech])
+        XCTAssertEqual(projects.openProjects, [acme, globex])
+        XCTAssertEqual(projects.project(of: assigned), globex)
+        XCTAssertEqual(projects.project(of: kept), initech, "An archived project keeps its tasks.")
+        XCTAssertNil(projects.project(of: free))
+    }
+
+    func testAReloadReplacesTheProjectsAndAnUnchangedOneNotifiesNoReader() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [], projects: [globex, acme], active: nil))
+        let projects = fixture.features.projects
+        let probe = ObservationProbe { _ = projects.projects }
+        for (reply, changes) in [([acme, globex], false), ([globex], true)] {
+            fixture.sync.refresh()
+            let reload = try await fixture.client.next()
+            try await fixture.update("the reloaded projects") {
+                reload.succeed(TaskListResources(tasks: [], projects: reply, active: nil))
+            }
+            XCTAssertEqual(projects.projects, reply)
+            XCTAssertEqual(probe.consume(), changes)
+        }
+    }
+
+    func testACreatedProjectJoinsTheListWithoutAReload() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [], projects: [globex], active: nil))
+        let projects = fixture.features.projects
+        let creating = Task { try await projects.create(name: " acme ", occurredAt: "now") }
+        let request = try await fixture.client.next()
+        XCTAssertEqual(request.operation, .createProject(name: " acme ", at: "now"))
+        request.created(project: acme)
+        let created = try await fixture.taskValue(creating)
+        XCTAssertEqual(created, acme)
+        XCTAssertEqual(projects.projects, [acme, globex])
+    }
+
+    func testARefusedProjectLeavesTheListAlone() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [], projects: [globex], active: nil))
+        let projects = fixture.features.projects
+        let creating = Task { () -> String? in
+            do {
+                _ = try await projects.create(name: "globex", occurredAt: "now")
+                return nil
+            } catch { return error.localizedDescription }
+        }
+        let request = try await fixture.client.next()
+        request.fail(BridgeFailure(message: "Another project already has this name"))
+        let message = try await fixture.taskValue(creating)
+        XCTAssertEqual(message, "Another project already has this name")
+        XCTAssertEqual(projects.projects, [globex])
+    }
+}

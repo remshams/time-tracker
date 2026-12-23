@@ -131,6 +131,7 @@ uses = [
     "Features/MenuBar",
     "Features/Navigation",
     "Features/Presentation",
+    "Features/Projects",
     "Features/QuickTrack",
     "Features/TaskArchiving",
     "Features/TaskCatalog",
@@ -180,6 +181,9 @@ uses = ["Features/TaskCatalog"]
 
 [targets.TrackerClient.nodes."Features/Presentation"]
 uses = ["Features/Connection"]
+
+[targets.TrackerClient.nodes."Features/Projects"]
+uses = []
 
 [targets.TrackerClient.nodes."Features/QuickTrack"]
 uses = [
