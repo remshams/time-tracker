@@ -34,9 +34,10 @@ def terminate_group(process: subprocess.Popen) -> None:
 
 
 def stop_group(process: subprocess.Popen) -> None:
+    # macOS answers with PermissionError when only zombies are left in the group.
     try:
         os.killpg(process.pid, signal.SIGTERM)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         process.wait()
         return
     try:
@@ -45,7 +46,7 @@ def stop_group(process: subprocess.Popen) -> None:
         pass
     try:
         os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         pass
     process.wait()
 

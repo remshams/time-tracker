@@ -95,6 +95,11 @@ class MuterToolProcessTests(unittest.TestCase):
         self.assertEqual(kill.call_args_list,
                          [mock.call(123, signal.SIGTERM), mock.call(123, signal.SIGKILL)])
 
+    def test_a_group_of_zombies_on_macos_does_not_fail_the_tool(self):
+        with mock.patch.object(TOOLS.os, "killpg", side_effect=PermissionError):
+            result = TOOLS.run_tool([sys.executable, "-c", "print('done')"])
+        self.assertEqual((result.returncode, result.stdout), (0, "done\n"))
+
     def test_missing_executable_fails_without_cleanup_of_unstarted_process(self):
         with mock.patch.object(TOOLS.os, "killpg") as kill:
             with self.assertRaises(FileNotFoundError):
