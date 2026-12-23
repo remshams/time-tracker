@@ -19,6 +19,7 @@
 #include "Shared/TaskColor.h"
 #include "Shared/Theme.h"
 #include "TestRegistry.h"
+#include "ViewSupport.h"
 #include "WorklogFixture.h"
 
 using namespace TestSupport;
@@ -27,16 +28,9 @@ namespace {
 
 // The delegate item whose `rowKey` is `key`, searched through the visual tree.
 QQuickItem *rowItem(QQuickItem *item, const QString &key) {
-    if (item->property("rowKey").toString() == key && item->property("startLabel").isValid()) {
-        return item;
-    }
-    const QList<QQuickItem *> children = item->childItems();
-    for (QQuickItem *child : children) {
-        if (QQuickItem *found = rowItem(child, key)) {
-            return found;
-        }
-    }
-    return nullptr;
+    return ViewSupport::findItem(item, [&key](const QQuickItem *candidate) {
+        return candidate->property("rowKey").toString() == key && candidate->property("startLabel").isValid();
+    });
 }
 
 QObject *menuOf(QQuickItem *row) {
