@@ -3,27 +3,6 @@ import XCTest
 
 final class HistoryTests: XCTestCase {
     @MainActor
-    func testChangingTheTabOrTaskLoadsTheHistory() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask, archivedTask], active: activeWorklog))
-
-        fixture.features.navigation.showTask(id: secondTask.id)
-        XCTAssertEqual(fixture.features.taskCatalog.selectedTaskID, secondTask.id)
-        let selected = try await fixture.client.next()
-        XCTAssertEqual(selected.operation, .history(task: secondTask.id, cursor: nil))
-        selected.succeed(emptyPage)
-        try await fixture.settled()
-
-        fixture.features.taskCatalog.changeTab(.archived)
-        XCTAssertEqual(fixture.features.taskCatalog.tab, .archived)
-        let changed = try await fixture.client.next()
-        XCTAssertEqual(changed.operation, .history(task: archivedTask.id, cursor: nil))
-        changed.succeed(emptyPage)
-        try await fixture.settled()
-    }
-
-    @MainActor
     func testTheHistoryPausesWhileTheOverviewShowsAndLoadsOnceWhenTheTaskShowsAgain() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
@@ -67,7 +46,9 @@ final class HistoryTests: XCTestCase {
         let worklogHistory = fixture.features.worklogHistory
 
         fixture.features.navigation.showTask(id: secondTask.id)
+        XCTAssertEqual(catalog.selectedTaskID, secondTask.id)
         let history = try await fixture.client.next()
+        XCTAssertEqual(history.operation, .history(task: secondTask.id, cursor: nil))
         XCTAssertTrue(worklogHistory.isLoading)
         XCTAssertTrue(lists.consume())
         history.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: "older", reset: false))
@@ -82,7 +63,9 @@ final class HistoryTests: XCTestCase {
         XCTAssertEqual(catalog.visibleTasks, [archivedTask])
         XCTAssertEqual(catalog.selectedTask, archivedTask)
         XCTAssertTrue(lists.consume())
-        try await fixture.client.next().succeed(emptyPage)
+        let changed = try await fixture.client.next()
+        XCTAssertEqual(changed.operation, .history(task: archivedTask.id, cursor: nil))
+        changed.succeed(emptyPage)
         try await fixture.settled()
         catalog.changeTab(.active)
         XCTAssertEqual(catalog.selectedTask, secondTask)
@@ -350,6 +333,8 @@ final class HistoryTests: XCTestCase {
         XCTAssertFalse(fixture.canStartSelectedTask)
         refresh.succeed(resources)
         let retry = try await fixture.client.next()
+        XCTAssertTrue(fixture.features.worklogHistory.isLoading)
+        XCTAssertEqual(retry.operation, .history(task: firstTask.id, cursor: nil))
         retry.succeed(emptyPage)
         try await fixture.settled()
         XCTAssertFalse(fixture.features.connection.stale)
@@ -578,31 +563,6 @@ final class HistoryTests: XCTestCase {
     }
 
     @MainActor
-    func testUnavailableHistoryMarksResourcesStaleAndRefreshRetriesHistory() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        let resources = TaskListResources(tasks: [firstTask], active: nil)
-        try await fixture.start(resources)
-        fixture.features.worklogHistory.reload()
-        let history = try await fixture.client.next()
-        history.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
-        try await fixture.settled()
-        XCTAssertTrue(fixture.features.connection.stale)
-        XCTAssertFalse(fixture.canStartSelectedTask)
-        fixture.sync.refresh()
-        let refresh = try await fixture.client.next()
-        refresh.succeed(resources)
-        let retry = try await fixture.client.next()
-        XCTAssertTrue(fixture.features.worklogHistory.isLoading)
-        XCTAssertEqual(retry.operation, .history(task: firstTask.id, cursor: nil))
-        retry.succeed(emptyPage)
-        try await fixture.settled()
-        XCTAssertFalse(fixture.features.connection.stale)
-        XCTAssertFalse(fixture.features.worklogHistory.unavailable)
-        XCTAssertTrue(fixture.canStartSelectedTask)
-    }
-
-    @MainActor
     func testPageForAnotherTaskNeverReachesTheHistoryReaders() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
@@ -618,20 +578,6 @@ final class HistoryTests: XCTestCase {
         try await fixture.settled()
         XCTAssertEqual(probes.changed(), ["isLoading"])
         XCTAssertEqual(fixture.features.worklogHistory.worklogs, [])
-    }
-
-    @MainActor
-    func testUnchangedPollNotifiesNoHistoryReader() async throws {
-        let fixture = Fixture(saved: serverSettings)
-        defer { fixture.cleanup() }
-        let resources = TaskListResources(tasks: [firstTask], active: nil)
-        try await fixture.start(resources)
-        let probes = HistoryProbes(fixture.features.worklogHistory)
-
-        fixture.scheduler.poll?.fire()
-        try await fixture.client.next().succeed(resources)
-        try await fixture.settled()
-        XCTAssertEqual(probes.changed(), [])
     }
 
     @MainActor
@@ -688,7 +634,7 @@ final class HistoryTests: XCTestCase {
 
 /// Reports which history properties changed, in declaration order, as views reading each one would see them.
 @MainActor
-private final class HistoryProbes {
+final class HistoryProbes {
     private let probes: [(String, ObservationProbe)]
 
     init(_ store: WorklogHistoryStore) {
