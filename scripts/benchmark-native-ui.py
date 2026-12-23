@@ -13,10 +13,7 @@ import time
 
 
 METHOD = "testHistoryPaginationLoadsMoreThanFiftyWithoutMissingOrDuplicateIDs"
-TESTS = {
-    f"TimeTrackerUITests.{suite} {METHOD}"
-    for suite in ("WorklogHistoryUITests", "ServerWorklogHistoryUITests")
-}
+TESTS = {f"TimeTrackerUITests.WorklogHistoryUITests {METHOD}"}
 PHASES = {"fixture-setup", "launch-readiness", "traversal", "assertions", "teardown"}
 
 
@@ -58,11 +55,11 @@ def validate_timing_report(path):
             errors.append("Each timing report test must have a string name.")
             continue
         names.append(test["name"])
-    if len(tests) != 2 or set(names) != TESTS or len(names) != len(TESTS):
-        errors.append("Both pagination cases must execute exactly once.")
+    if len(tests) != 1 or set(names) != TESTS:
+        errors.append("The pagination case must execute exactly once.")
     completed_tests = report.get("completed_tests")
-    if isinstance(completed_tests, bool) or not isinstance(completed_tests, int) or completed_tests != 2:
-        errors.append("Timing report must contain exactly two completed tests.")
+    if isinstance(completed_tests, bool) or not isinstance(completed_tests, int) or completed_tests != 1:
+        errors.append("Timing report must contain exactly one completed test.")
 
     unfinished = report.get("unfinished_tests")
     if not isinstance(unfinished, list) or any(not isinstance(name, str) for name in unfinished):

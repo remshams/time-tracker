@@ -47,10 +47,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # With the job above, four groups use all five macOS jobs that GitHub runs at once for this account.
-        group: [core, editing, server, mac]
+        # Two groups of about equal length. With the job above, a run uses three of the five macOS jobs that
+        # GitHub runs at once for this account.
+        group: [data, mac]
     runs-on: xcode-27
-    # The UI tests alone take 27-29 minutes, plus room for one retry; a Rust dependency change adds a cold Rust build.
+    # The UI tests alone take about 29 minutes, plus room for one retry; a Rust dependency change adds a cold Rust build.
     timeout-minutes: 63
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer

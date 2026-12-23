@@ -13,10 +13,7 @@ from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / "benchmark-native-ui.py"
 METHOD = "testHistoryPaginationLoadsMoreThanFiftyWithoutMissingOrDuplicateIDs"
-TEST_NAMES = [
-    f"TimeTrackerUITests.{suite} {METHOD}"
-    for suite in ("WorklogHistoryUITests", "ServerWorklogHistoryUITests")
-]
+TEST_NAMES = [f"TimeTrackerUITests.WorklogHistoryUITests {METHOD}"]
 PHASES = ["fixture-setup", "launch-readiness", "traversal", "assertions", "teardown"]
 
 
@@ -31,7 +28,7 @@ class NativeUIBenchmarkTests(unittest.TestCase):
 
     def valid_report(self):
         return {
-            "completed_tests": 2,
+            "completed_tests": 1,
             "tests": [{"name": name, "result": "passed", "seconds": 1.0} for name in TEST_NAMES],
             "unfinished_tests": [],
             "phase_events": [
@@ -56,13 +53,13 @@ class NativeUIBenchmarkTests(unittest.TestCase):
         wrong_names["tests"][0]["name"] = "Other.test"
         cases.append(wrong_names)
         duplicate_names = self.valid_report()
-        duplicate_names["tests"][1]["name"] = TEST_NAMES[0]
+        duplicate_names["tests"].append(dict(duplicate_names["tests"][0]))
         cases.append(duplicate_names)
         failed = self.valid_report()
         failed["tests"][0]["result"] = "failed"
         cases.append(failed)
         unfinished = self.valid_report()
-        unfinished["unfinished_tests"] = [TEST_NAMES[1]]
+        unfinished["unfinished_tests"] = [TEST_NAMES[0]]
         cases.append(unfinished)
         missing_phase = self.valid_report()
         missing_phase["phase_events"] = [
@@ -133,11 +130,10 @@ Path(os.environ['ORDER_FILE']).open('a').write(sys.argv[2] + '\\n')
 if os.environ.get('MISSING_REPORT_LABEL') != sys.argv[2]:
     names = [
         'TimeTrackerUITests.WorklogHistoryUITests testHistoryPaginationLoadsMoreThanFiftyWithoutMissingOrDuplicateIDs',
-        'TimeTrackerUITests.ServerWorklogHistoryUITests testHistoryPaginationLoadsMoreThanFiftyWithoutMissingOrDuplicateIDs',
     ]
     phases = ['fixture-setup', 'launch-readiness', 'traversal', 'assertions', 'teardown']
     report = {
-        'completed_tests': 2,
+        'completed_tests': 1,
         'tests': [{'name': name, 'result': 'passed', 'seconds': 1.0} for name in names],
         'unfinished_tests': [],
         'phase_events': [{'test': name, 'phase': phase, 'seconds': 0.1}
