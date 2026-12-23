@@ -132,7 +132,7 @@ def turn(wait: float, report, shared: Path = SHARED, lock=NATIVE_UI.screen_lock,
 
 def commands() -> dict[int, str]:
     """The command line of every process, by process ID."""
-    output = subprocess.run(["ps", "-Axww", "-o", "pid=,command="], capture_output=True, text=True, check=True).stdout
+    output = subprocess.run(["ps", "-axww", "-o", "pid=,command="], capture_output=True, text=True, check=True).stdout
     rows = (line.strip().split(None, 1) for line in output.splitlines())
     return {int(row[0]): row[1] for row in rows if len(row) == 2}
 
