@@ -50,4 +50,13 @@ public final class ProjectStore: ChangeGuardedStore {
             \.projects,
             newProjects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
     }
+
+    /// Why a dialog that saves a new project and then its task failed. After the project was saved, the message says so,
+    /// and adds `unsaved`, such as "the task wasn't moved", unless the task's save is uncertain.
+    static func message(for error: Error, createdProject: ProjectItem?, unsaved: String) -> String {
+        let reason = writeFailure(error).localizedDescription
+        guard let createdProject else { return reason }
+        let uncertain = (error as? BridgeFailure)?.uncertain == true
+        return "The project \"\(createdProject.name)\" was created\(uncertain ? "" : ", but \(unsaved)"). \(reason)"
+    }
 }
