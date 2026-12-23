@@ -338,10 +338,14 @@ async fn incompatible_server_protocol_is_reported_without_adopting_state() {
         .await
         .unwrap_err()
         .into_application_error();
-    assert!(matches!(
-        error,
-        tracker_application::ApplicationError::RemoteProtocol(_)
-    ));
+    assert_eq!(
+        error.failure().message(),
+        format!(
+            "Server uses protocol {}, this app uses {}",
+            tracker_protocol::VERSION + 1,
+            tracker_protocol::VERSION
+        )
+    );
     assert!(backend.is_remote());
     assert!(backend.task_observation().is_none());
     assert!(backend.tracking_observation().is_none());
