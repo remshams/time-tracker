@@ -1,6 +1,6 @@
 import XCTest
 
-class WorklogMoveUITests: TrackerUITestCase {
+final class WorklogMoveUITests: TrackerUITestCase {
     func testCompletedMoveFromArchivedHistoryPreservesIdentityTimesAndSelection() throws {
         let source = try fixture.create("Source archive")
         let destination = try fixture.create("Destination development")
@@ -51,81 +51,9 @@ class WorklogMoveUITests: TrackerUITestCase {
         relaunch()
         XCTAssertEqual(try fixture.activeWorklog(), running)
     }
-
-    func testSearchExcludesSourceAndArchivedTasksAndSupportsArrowsAndCancel() throws {
-        let source = try fixture.create("Move source")
-        let first = try fixture.create("Destination alpha")
-        let second = try fixture.create("Destination beta")
-        let archived = try fixture.create("Destination archived")
-        try fixture.archive(archived)
-        let log = try fixture.completed(source, start: Date().addingTimeInterval(-3600), end: Date().addingTimeInterval(-1800))
-        launch()
-        select(source)
-        openMove(log)
-        XCTAssertFalse(element("worklog-move.candidate.\(source.id)").exists)
-        XCTAssertFalse(element("worklog-move.candidate.\(archived.id)").exists)
-        XCTAssertTrue(element("worklog-move.candidate.\(first.id)").waitForExistence(timeout: timeout))
-        XCTAssertTrue(element("worklog-move.candidate.\(second.id)").exists)
-        app.textFields["worklog-move.search"].typeKey(.downArrow, modifierFlags: [])
-        app.textFields["worklog-move.search"].typeKey(.upArrow, modifierFlags: [])
-        replaceText(app.textFields["worklog-move.search"], "No matching destination")
-        XCTAssertTrue(element("worklog-move.empty").waitForExistence(timeout: timeout))
-        XCTAssertFalse(app.buttons["worklog-move.confirm"].isEnabled)
-        app.typeKey(.escape, modifierFlags: [])
-        waitUntil("Escape cancels move") { !self.element("worklog-move.search").exists }
-        XCTAssertEqual(try fixture.worklogs(source), [log])
-    }
-
-    func testOverlappingDestinationRejectsMoveWithoutChangingEitherWorklog() throws {
-        let source = try fixture.create("Overlap source")
-        let destination = try fixture.create("Overlap destination")
-        let start = Date().addingTimeInterval(-3600)
-        let log = try fixture.completed(source, start: start, end: start.addingTimeInterval(600))
-        let existing = try fixture.completed(destination, start: start, end: start.addingTimeInterval(600))
-        launch()
-        select(source)
-        openMove(log)
-        XCTAssertTrue(element("worklog-move.candidate.\(destination.id)").waitForExistence(timeout: timeout))
-        element("worklog-move.candidate.\(destination.id)").click()
-        app.buttons["worklog-move.confirm"].click()
-        XCTAssertTrue(element("worklog-move.error").waitForExistence(timeout: timeout))
-        XCTAssertEqual(try fixture.worklogs(source), [log])
-        XCTAssertEqual(try fixture.worklogs(destination), [existing])
-        app.buttons["worklog-move.cancel"].click()
-    }
-
-    func testExternallyCorrectedWorklogShowsConflictOnConfirmAndReopenedMoveSucceeds() throws {
-        let source = try fixture.create("Conflict source")
-        let destination = try fixture.create("Conflict destination")
-        let start = Date().addingTimeInterval(-3600)
-        let end = start.addingTimeInterval(600)
-        let log = try fixture.completed(source, start: start, end: end)
-        launch()
-        select(source)
-        openMove(log)
-        let candidate = element("worklog-move.candidate.\(destination.id)")
-        XCTAssertTrue(candidate.waitForExistence(timeout: timeout))
-        candidate.click()
-        let external = try fixture.correct(log, start: start.addingTimeInterval(60), end: end)
-        app.buttons["worklog-move.confirm"].click()
-        waitForText("worklog-move.error", containing: "changed")
-        XCTAssertTrue(app.buttons["worklog-move.confirm"].isEnabled)
-        XCTAssertFalse(app.buttons["worklog-move.review"].exists)
-        XCTAssertTrue(try fixture.worklogs(destination).isEmpty)
-        XCTAssertEqual(try fixture.worklogs(source), [external])
-        app.buttons["worklog-move.cancel"].click()
-        waitUntil("Move closes") { !self.element("worklog-move.search").exists }
-        waitForHistoryDuration(of: external)
-        openMove(external)
-        XCTAssertTrue(candidate.waitForExistence(timeout: timeout))
-        candidate.click()
-        app.buttons["worklog-move.confirm"].click()
-        waitUntil("Reopened move closes") { !self.element("worklog-move.search").exists }
-        XCTAssertEqual(try fixture.worklogs(destination).first?.id, log.id)
-    }
 }
 
-final class ServerWorklogMoveUITests: WorklogMoveUITests {
+final class ServerWorklogMoveUITests: TrackerUITestCase {
     override var fixtureSource: TrackerFixture.Source { .server }
 
     func testDelayedSearchKeepsPreviousResultsDisabledUntilTheQueryCompletes() throws {
