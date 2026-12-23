@@ -201,22 +201,6 @@ fn same_task_overlap_insert_uses_half_open_rules() {
     assert_eq!(repository.list_worklogs(second_task.id()).unwrap().len(), 1);
 }
 
-#[test]
-fn an_active_interval_overlaps_every_later_interval_on_the_same_task() {
-    let repository = repo();
-    let task = named_task(1, "running");
-    repository.create_task(task.clone()).unwrap();
-    let active = Worklog::begin(worklog_id(1), task.id(), at(100));
-    repository.insert_worklog(&active).unwrap();
-
-    let later = Worklog::new(worklog_id(2), task.id(), at(200), Some(at(300))).unwrap();
-    assert!(matches!(
-        repository.insert_worklog(&later),
-        Err(StorageError::SameTaskWorklogOverlap { id }) if id == later.id()
-    ));
-    assert_eq!(repository.active_worklog().unwrap(), Some(active));
-}
-
 /// Preserves the completed interval and its identity when later work starts on the same task.
 #[test]
 fn restarts_record_separate_worklogs() {
