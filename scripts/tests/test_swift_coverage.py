@@ -21,7 +21,8 @@ class SwiftCoverageTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.package = Path(self.temporary.name)
+        # The script reports resolved paths, and macOS keeps temporary folders behind a symlink.
+        self.package = Path(self.temporary.name).resolve()
         self.sources = self.package / "Sources/TrackerClient"
         self.sources.mkdir(parents=True)
         self.first = self.sources / "Session.swift"
@@ -95,7 +96,8 @@ class SwiftCoverageTests(unittest.TestCase):
                 coverage.require_protocol_only(tree)
 
     def test_compile_inventory_rejects_uncompiled_or_wrong_scope_sources(self) -> None:
-        source_list = self.package / "sources"
+        # Not "sources", which is the Sources folder on a case-insensitive file system.
+        source_list = self.package / "compiled-sources"
         source_list.write_text(f"{self.first}\n{self.second}\n", encoding="utf-8")
         coverage.require_compiled_sources(source_list, [self.first, self.second])
         for text in (f"{self.first}\n", f"{self.first}\n{self.second}\n{self.package / 'Tests/Test.swift'}\n"):
