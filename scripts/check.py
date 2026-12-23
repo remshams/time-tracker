@@ -105,9 +105,8 @@ def checks(base: str) -> list[Check]:
         Check("Rust lint", rust, (
             ("cargo", "clippy", "--workspace", "--all-targets", "--all-features", "--locked", "--", "-D", "warnings"),
             (PYTHON, "scripts/server-dependencies.py"))),
-        # CI runs them on Linux only, and some of them don't work on macOS yet.
         Check("Python tests", anything,
-              ((PYTHON, "-m", "unittest", "discover", "-s", "scripts/tests", "-p", "test_*.py"),), platform="linux"),
+              ((PYTHON, "-m", "unittest", "discover", "-s", "scripts/tests", "-p", "test_*.py"),)),
         Check("Rust tests, coverage and CRAP", rust, (
             ("cargo", "llvm-cov", "--workspace", "--all-features", "--locked", "--lcov", "--output-path", "lcov.info"),
             ("cargo", "crap", "--workspace", "--lcov", "lcov.info")), tools=("cargo-llvm-cov", "cargo-crap")),

@@ -24,6 +24,9 @@ class NativeUIRunnerTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.directory = Path(self.temporary.name)
+        # The runner takes the Mac's screen lock in the home folder. With the real one, the tests would wait for another
+        # project's UI tests.
+        self.enterContext(mock.patch.dict(os.environ, HOME=str(self.directory)))
         spec = importlib.util.spec_from_file_location("native_ui_runner", SCRIPT)
         self.runner = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.runner)
