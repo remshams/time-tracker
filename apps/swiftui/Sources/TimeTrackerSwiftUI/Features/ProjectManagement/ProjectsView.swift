@@ -53,7 +53,7 @@ private struct NewProjectField: View {
             }
         } footer: {
             if let error = management.addError {
-                ProjectErrorLabel(message: error, identifier: "projects.add-error")
+                DialogErrorLabel(message: error, identifier: "projects.add-error")
             }
         }
         .onAppear { isFocused = true }
@@ -156,23 +156,9 @@ private struct ProjectRenameRow: View {
                     .accessibilityIdentifier("projects.save-rename")
             }
             if let error = management.renameError {
-                ProjectErrorLabel(message: error, identifier: "projects.rename-error")
+                DialogErrorLabel(message: error, identifier: "projects.rename-error")
             }
         }
         .onAppear { isFocused = true }
-    }
-}
-
-private struct ProjectErrorLabel: View {
-    let message: String
-    let identifier: String
-
-    var body: some View {
-        Label(message, systemImage: "exclamationmark.triangle.fill")
-            .font(TextRole.detail)
-            .foregroundStyle(ColorRole.error)
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-            .accessibilityIdentifier(identifier)
     }
 }
