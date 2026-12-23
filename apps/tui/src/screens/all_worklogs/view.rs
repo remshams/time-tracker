@@ -94,7 +94,7 @@ mod tests {
 
     use crate::command::Command;
     use crate::screens::{AllWorklogsCommand, TaskListCommand};
-    use crate::test_support::render::{draw, row};
+    use crate::test_support::render::{draw, draw_at, row};
     use crate::test_support::{TestService, app_in_timezone, at, task};
 
     #[test]
@@ -183,5 +183,30 @@ mod tests {
         let terminal = draw(&app);
         assert!(row(&terminal, 2).contains(&"N".repeat(name_width)));
         assert!(!row(&terminal, 2).contains('…'));
+    }
+
+    #[test]
+    fn a_long_task_name_keeps_the_times_visible_at_sixty_columns() {
+        let source = task(
+            1,
+            "Prepare the complete customer migration plan for the autumn review",
+        );
+        let mut service = TestService::with_tasks(vec![source.clone()]);
+        service.authoritative_worklogs =
+            vec![Worklog::new(WorklogId::generate(), source.id(), at(10), Some(at(15))).unwrap()];
+        let mut app = app_in_timezone(service, TimeZone::UTC);
+        app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
+        let start = app.app_view().local_time(at(10));
+        let end = app.app_view().local_time(at(15));
+
+        let terminal = draw_at(&app, 60, 20);
+        let entry = row(&terminal, 2);
+        assert!(entry.contains("Prepare"), "got {entry:?}");
+        assert!(
+            entry.contains(&format!("… · {start} → {end}")),
+            "got {entry:?}"
+        );
+        assert!(entry.ends_with('│'), "got {entry:?}");
+        assert!(row(&terminal, 19).contains("Enter rows"));
     }
 }

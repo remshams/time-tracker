@@ -48,6 +48,7 @@ fn archiving_the_active_task_keeps_the_timer() {
     app.handle(Command::TaskList(TaskListCommand::Confirm));
     assert_eq!(app.app_view().active_task_id(), active);
     assert_eq!(app.app_view().tasks().len(), 1);
+    assert_eq!(app.app_view().task_list().mode(), &TaskListMode::Normal);
     assert_eq!(
         app.app_view().status(),
         &Status::Error("The active task cannot be archived".to_owned())

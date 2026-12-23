@@ -844,5 +844,13 @@ mod navigation_tests {
         assert_eq!(app.shell().task_list().selection(), Some(ids[2]));
         app.handle(Command::TaskList(TaskListCommand::PageDown));
         assert_eq!(app.shell().task_list().selection(), Some(ids[12]));
+        for _ in 0..3 {
+            app.handle(Command::TaskList(TaskListCommand::PageDown));
+        }
+        assert_eq!(app.shell().task_list().selection(), Some(ids[24]));
+        for _ in 0..3 {
+            app.handle(Command::TaskList(TaskListCommand::PageUp));
+        }
+        assert_eq!(app.shell().task_list().selection(), Some(ids[0]));
     }
 }

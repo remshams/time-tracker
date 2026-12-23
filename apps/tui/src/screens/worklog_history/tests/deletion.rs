@@ -246,6 +246,7 @@ fn deletion_cancel_and_ordinary_failure_keep_the_original_worklog() {
     service.worklog_pages = vec![Ok(page(vec![target.clone()], None))];
     service.authoritative_worklogs = vec![target.clone()];
     service.deletion_error = Some(ApplicationError::storage_failure("private backend detail"));
+    let spy = service.spy();
     let mut app = App::load(service);
     app.handle(Command::TaskList(TaskListCommand::OpenHistory));
     app.handle(Command::WorklogHistory(WorklogHistoryCommand::OpenDeletion));
@@ -253,6 +254,7 @@ fn deletion_cancel_and_ordinary_failure_keep_the_original_worklog() {
     assert_eq!(app.app_view().deletion(), Some(&target));
     assert_eq!(text(app.app_view().status()), "Storage error");
     assert!(!text(app.app_view().status()).contains("private backend detail"));
+    let calls = spy.deletion_calls().len();
     app.handle(Command::WorklogHistory(WorklogHistoryCommand::Cancel));
     assert!(
         matches!(app.app_view().screen_state(), ScreenState::WorklogHistory(state) if matches!(state.mode(), WorklogHistoryMode::Normal))
@@ -261,6 +263,8 @@ fn deletion_cancel_and_ordinary_failure_keep_the_original_worklog() {
         app.app_view().status(),
         &Status::Info("Deletion cancelled".to_owned())
     );
+    assert_eq!(spy.deletion_calls().len(), calls, "cancel deletes nothing");
+    assert_eq!(app.app_view().history().unwrap().worklogs(), vec![target]);
 }
 #[test]
 fn deletion_recovery_failure_keeps_the_original_worklog_without_refreshing_history() {

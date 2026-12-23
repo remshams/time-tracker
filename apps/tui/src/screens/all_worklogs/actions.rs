@@ -1040,4 +1040,62 @@ mod tests {
         assert_eq!(app.shell().all_worklogs().unwrap().worklogs().len(), 50);
         assert!(app.shell().all_worklogs().unwrap().next_cursor().is_some());
     }
+
+    #[test]
+    fn an_overlapping_destination_keeps_the_move_dialog_open_with_the_error() {
+        let source = task(1, "source");
+        let destination = task(2, "destination");
+        let entry = worklog(source.id(), 10);
+        let mut service = TestService::with_tasks(vec![source, destination]);
+        service.authoritative_worklogs = vec![entry.clone()];
+        let spy = service.spy();
+        spy.set_move_error(tracker_application::ApplicationError::worklog_overlap(
+            entry.id(),
+        ));
+        let mut app = app_in_timezone(service, TimeZone::UTC);
+        app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
+        app.handle(Command::AllWorklogs(C::FocusRows));
+        app.handle(Command::AllWorklogs(C::OpenMove));
+
+        app.handle(Command::AllWorklogs(C::ConfirmMove));
+
+        let state = app.shell().all_worklogs().unwrap();
+        assert!(state.move_draft.is_some());
+        assert_eq!(state.worklogs(), std::slice::from_ref(&entry));
+        assert_eq!(
+            app.app_view().status(),
+            &crate::app::Status::Error("The worklog overlaps another worklog".to_owned())
+        );
+        app.handle(Command::AllWorklogs(C::CancelMove));
+        assert!(app.shell().all_worklogs().unwrap().move_draft.is_none());
+    }
+
+    #[test]
+    fn a_stale_move_closes_the_dialog_and_reports_the_conflict() {
+        let source = task(1, "source");
+        let destination = task(2, "destination");
+        let entry = worklog(source.id(), 10);
+        let mut service = TestService::with_tasks(vec![source, destination]);
+        service.authoritative_worklogs = vec![entry.clone()];
+        let spy = service.spy();
+        spy.set_move_error(tracker_application::ApplicationError::worklog_changed(
+            entry.id(),
+        ));
+        let mut app = app_in_timezone(service, TimeZone::UTC);
+        app.handle(Command::TaskList(TaskListCommand::ShowAllWorklogs));
+        app.handle(Command::AllWorklogs(C::FocusRows));
+        app.handle(Command::AllWorklogs(C::OpenMove));
+        let reads = spy.global_worklog_reads();
+
+        app.handle(Command::AllWorklogs(C::ConfirmMove));
+
+        let state = app.shell().all_worklogs().unwrap();
+        assert!(state.move_draft.is_none());
+        assert_eq!(state.worklogs(), std::slice::from_ref(&entry));
+        assert_eq!(spy.global_worklog_reads(), reads + 1);
+        assert_eq!(
+            crate::test_support::text(app.app_view().status()),
+            "Worklogs changed and were refreshed"
+        );
+    }
 }

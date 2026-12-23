@@ -968,6 +968,11 @@ mod tests {
         assert_eq!(selected(&app), Some(0));
         app.handle(Command::Reports(ReportCommand::PageUp));
         assert_eq!(selected(&app), Some(0));
+        let prefix = |app: &App<TestService>| app.shell().report().unwrap().g_prefix;
+        app.handle(Command::Reports(ReportCommand::GPrefix));
+        assert!(prefix(&app), "the first g waits for the second one");
+        app.handle(Command::Reports(ReportCommand::MoveDown));
+        assert!(!prefix(&app), "another command ends the prefix");
         app.shell_mut().report_mut().unwrap().clear_totals();
         app.handle(Command::Reports(ReportCommand::MoveDown));
         assert_eq!(selected(&app), None);

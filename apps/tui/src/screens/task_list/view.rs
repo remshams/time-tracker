@@ -197,8 +197,12 @@ mod tests {
     use std::time::Duration;
 
     use jiff::Timestamp;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
     use ratatui::style::{Color, Modifier};
+    use tracker_domain::TrackingState;
 
+    use crate::app::AppState;
     use crate::command::Command;
     use crate::screens::TaskListCommand;
     use crate::test_support::render::{cell, draw, draw_at, row, rows};
@@ -590,5 +594,41 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_search_without_matches_says_so_until_the_filter_is_removed() {
+        let mut app = app_with(&["Plan release", "Review patch"]);
+        app.handle(Command::TaskList(TaskListCommand::OpenSearch));
+        app.handle(Command::TaskList(TaskListCommand::InsertSearch('z')));
+        let screen = rows(&draw(&app)).join("\n");
+        assert!(screen.contains("No matching tasks."), "got {screen}");
+        assert!(!screen.contains("Plan release"), "got {screen}");
+
+        app.handle(Command::TaskList(TaskListCommand::CancelSearch));
+        let screen = rows(&draw(&app)).join("\n");
+        assert!(screen.contains("Plan release"), "got {screen}");
+        assert!(screen.contains("Review patch"), "got {screen}");
+
+        app.handle(Command::TaskList(TaskListCommand::OpenSearch));
+        app.handle(Command::TaskList(TaskListCommand::InsertSearch('p')));
+        app.handle(Command::TaskList(TaskListCommand::InsertSearch('r')));
+        app.handle(Command::TaskList(TaskListCommand::CommitSearch));
+        assert!(!rows(&draw(&app)).join("\n").contains("Review patch"));
+        app.handle(Command::TaskList(TaskListCommand::ClearSearch));
+        assert!(rows(&draw(&app)).join("\n").contains("Review patch"));
+    }
+
+    #[test]
+    fn a_pending_inactive_preview_shows_that_it_is_loading() {
+        let mut state = AppState::load_task_list(Vec::new(), TrackingState::Idle);
+        state.handle_task_list_command(TaskListCommand::OpenInactiveArchivePreview);
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        terminal
+            .draw(|frame| crate::ui::render(frame, state.app_view()))
+            .unwrap();
+        let screen = rows(&terminal).join("\n");
+        assert!(screen.contains("Archive inactive tasks"), "got {screen}");
+        assert!(screen.contains("Loading preview..."), "got {screen}");
     }
 }

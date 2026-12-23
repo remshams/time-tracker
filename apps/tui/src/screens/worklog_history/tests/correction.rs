@@ -512,3 +512,18 @@ fn correcting_active_start_reanchors_header_and_running_row_without_negatives() 
 
     assert!(app.app_view().elapsed().unwrap() >= Duration::from_secs(59));
 }
+
+#[test]
+fn an_overlapping_correction_reports_the_overlap() {
+    let task_id = TaskId::from_uuid(uuid::Uuid::from_u128(1));
+    let worklog = history_worklog(10, task_id, 100);
+    let (mut app, spy) = correction_app_with_spy(worklog.clone(), vec![worklog.clone()]);
+    spy.set_correction_error(ApplicationError::worklog_overlap(worklog.id()));
+
+    app.handle(Command::WorklogHistory(WorklogHistoryCommand::Confirm));
+
+    assert_eq!(
+        app.app_view().status(),
+        &Status::Error("The corrected time overlaps another worklog".to_owned())
+    );
+}

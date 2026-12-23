@@ -272,4 +272,24 @@ mod tests {
         let resolved = catalog.reload(vec![first, second], TaskView::Active, Some(selected));
         assert_eq!(resolved, Some(expected));
     }
+
+    #[test]
+    fn archived_search_shows_only_archived_matches_in_activity_order() {
+        let archived = |name, updated_at, worked_at| {
+            let mut item = item(name, updated_at, worked_at);
+            item.task.archive(at(updated_at));
+            item
+        };
+        let catalog = TaskCatalog::new(vec![
+            archived("Build proposal", 800, None),
+            archived("Brief planning", 100, Some(900)),
+            item("Bright project", 200, Some(1_000)),
+        ]);
+        let names = catalog
+            .visible_tasks(TaskView::Archived, Some("bP"))
+            .iter()
+            .map(|task| task.name().as_str().to_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["Brief planning", "Build proposal"]);
+    }
 }
