@@ -86,8 +86,11 @@ final class TrackerFixture {
         return created
     }
 
-    func create(_ name: String, at date: Date = Date()) throws -> FixtureTask {
-        try command(["tasks", "create", name], at: date)
+    func create(_ name: String, in project: FixtureProject? = nil, at date: Date = Date()) throws -> FixtureTask {
+        try command(["tasks", "create", name] + (project.map { ["--project", $0.id] } ?? []), at: date)
+    }
+    func createProject(_ name: String) throws -> FixtureProject {
+        try command(["projects", "create", name])
     }
     func rename(_ task: FixtureTask, to name: String, at date: Date = Date()) throws -> FixtureTask {
         try command(["tasks", "rename", task.id, name], at: date)
