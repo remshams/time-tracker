@@ -686,6 +686,14 @@ fn incompatible_health_protocol_is_reported_before_loading_resources() {
     let mut client = Client::open(&server.endpoint());
     let failure = client.refresh();
     assert_eq!(failure["kind"], "protocol", "{failure}");
+    assert_eq!(
+        failure["error"],
+        format!(
+            "Server uses protocol {}, this app uses {}",
+            tracker_protocol::VERSION + 1,
+            tracker_protocol::VERSION
+        )
+    );
     assert_eq!(failure["uncertain"], false);
     assert!(client.cached().is_null());
 }
