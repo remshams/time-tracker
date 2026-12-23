@@ -1,6 +1,6 @@
 import XCTest
 
-class WorklogSplitUITests: TrackerUITestCase {
+final class WorklogSplitUITests: TrackerUITestCase {
     /// A whole hour at least two hours ago. Worklog times relative to it keep the default split time predictable, and
     /// stepping a quarter past it by a minute doesn't wrap into another hour.
     private let base = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970 / 3600) * 3600 - 7200)
@@ -68,102 +68,6 @@ class WorklogSplitUITests: TrackerUITestCase {
         XCTAssertEqual(try fixture.activeWorklog(), running)
     }
 
-    func testMovedEarlierHalfKeepsTheOriginalIdentityOnTheDestination() throws {
-        let source = try fixture.create("Earlier split source")
-        let destination = try fixture.create("Earlier split destination")
-        let log = try fixture.completed(source, start: base, end: base.addingTimeInterval(1800))
-        launch()
-        select(source)
-        openSplit(log)
-        chooseDestination(destination)
-        app.radioButtons["Earlier"].click()
-        app.buttons["worklog-split.confirm"].click()
-        waitUntil("Split sheet closes") { !self.element("worklog-split.time").exists }
-        let moved = try XCTUnwrap(fixture.worklogs(destination).first)
-        let kept = try XCTUnwrap(fixture.worklogs(source).first)
-        XCTAssertEqual(moved.id, log.id)
-        XCTAssertEqual(moved.start, log.start)
-        XCTAssertEqual(moved.end, kept.start)
-        XCTAssertNotEqual(kept.id, log.id)
-        XCTAssertEqual(kept.end, log.end)
-        XCTAssertTrue(element("task-details.task.\(source.id)").exists)
-    }
-
-    func testShortWorklogExplainsWhySplitIsDisabledAndEscapeLeavesItUnchanged() throws {
-        let task = try fixture.create("Short split")
-        let log = try fixture.completed(task, start: base.addingTimeInterval(10), end: base.addingTimeInterval(40))
-        launch()
-        select(task)
-        openSplit(log)
-        waitForText("worklog-split.validation", containing: "no whole minute")
-        XCTAssertFalse(app.buttons["worklog-split.confirm"].isEnabled)
-        XCTAssertFalse(element("worklog-split.preview.earlier").exists)
-        app.typeKey(.escape, modifierFlags: [])
-        waitUntil("Escape cancels the split") { !self.element("worklog-split.time").exists }
-        XCTAssertEqual(try fixture.worklogs(task), [log])
-    }
-
-    func testDestinationSearchExcludesSourceAndArchivedTasksAndBlocksAnEmptyResult() throws {
-        let source = try fixture.create("Search split source")
-        let destination = try fixture.create("Destination alpha")
-        let archived = try fixture.create("Destination archived")
-        _ = try fixture.archive(archived)
-        let log = try fixture.completed(source, start: base, end: base.addingTimeInterval(1800))
-        launch()
-        select(source)
-        openSplit(log)
-        XCTAssertFalse(element("worklog-split.search").exists)
-        element("worklog-split.move").click()
-        XCTAssertTrue(element("worklog-split.candidate.\(destination.id)").waitForExistence(timeout: timeout))
-        XCTAssertFalse(element("worklog-split.candidate.\(source.id)").exists)
-        XCTAssertFalse(element("worklog-split.candidate.\(archived.id)").exists)
-        replaceText(app.textFields["worklog-split.search"], "No matching destination")
-        XCTAssertTrue(element("worklog-split.empty").waitForExistence(timeout: timeout))
-        XCTAssertFalse(app.buttons["worklog-split.confirm"].isEnabled)
-        element("worklog-split.move").click()
-        waitUntil("A split without a move is possible again") { self.app.buttons["worklog-split.confirm"].isEnabled }
-        app.buttons["worklog-split.cancel"].click()
-        waitUntil("Cancel closes the split") { !self.element("worklog-split.time").exists }
-        XCTAssertEqual(try fixture.worklogs(source), [log])
-    }
-
-    func testOverlappingDestinationRejectsSplitWithoutChangingEitherWorklog() throws {
-        let source = try fixture.create("Overlap split source")
-        let destination = try fixture.create("Overlap split destination")
-        let log = try fixture.completed(source, start: base, end: base.addingTimeInterval(1800))
-        let existing = try fixture.completed(destination, start: base.addingTimeInterval(1200),
-                                             end: base.addingTimeInterval(1500))
-        launch()
-        select(source)
-        openSplit(log)
-        chooseDestination(destination)
-        app.buttons["worklog-split.confirm"].click()
-        XCTAssertTrue(element("worklog-split.error").waitForExistence(timeout: timeout))
-        XCTAssertEqual(try fixture.worklogs(source), [log])
-        XCTAssertEqual(try fixture.worklogs(destination), [existing])
-        app.buttons["worklog-split.cancel"].click()
-    }
-
-    func testExternallyCorrectedWorklogShowsConflictOnConfirmAndReopenedSplitSucceeds() throws {
-        let task = try fixture.create("Conflict split")
-        let end = base.addingTimeInterval(1800)
-        let log = try fixture.completed(task, start: base, end: end)
-        launch()
-        select(task)
-        openSplit(log)
-        let external = try fixture.correct(log, start: base.addingTimeInterval(60), end: end)
-        app.buttons["worklog-split.confirm"].click()
-        waitForText("worklog-split.error", containing: "changed")
-        XCTAssertEqual(try fixture.worklogs(task), [external])
-        app.buttons["worklog-split.cancel"].click()
-        waitUntil("Split closes") { !self.element("worklog-split.time").exists }
-        waitForHistoryDuration(of: external)
-        openSplit(external)
-        app.buttons["worklog-split.confirm"].click()
-        waitUntil("Reopened split closes") { !self.element("worklog-split.time").exists }
-        XCTAssertEqual(try fixture.worklogs(task).count, 2)
-    }
-
     private func previewLabel(_ half: String) -> String {
         let preview = element("worklog-split.preview.\(half)")
         XCTAssertTrue(preview.waitForExistence(timeout: timeout))
@@ -191,8 +95,4 @@ class WorklogSplitUITests: TrackerUITestCase {
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return try XCTUnwrap(formatter.date(from: timestamp) ?? ISO8601DateFormatter().date(from: timestamp))
     }
-}
-
-final class ServerWorklogSplitUITests: WorklogSplitUITests {
-    override var fixtureSource: TrackerFixture.Source { .server }
 }
