@@ -8,25 +8,15 @@
 
 #include "Shared/Theme.h"
 #include "TestRegistry.h"
+#include "ViewSupport.h"
+
+using ViewSupport::buttonNamed;
 
 namespace {
 
 // The smallest window the app allows (Tokens.size.minimumWindowWidth and minimumWindowHeight).
 constexpr int minimumWidth = 640;
 constexpr int minimumHeight = 420;
-
-QQuickItem *buttonNamed(QQuickItem *item, const QString &text) {
-    if (item->inherits("QQuickAbstractButton") && item->property("text").toString() == text) {
-        return item;
-    }
-    const QList<QQuickItem *> children = item->childItems();
-    for (QQuickItem *child : children) {
-        if (QQuickItem *found = buttonNamed(child, text)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
 
 bool insideWindow(const QQuickItem *item) {
     const QRectF rect = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
