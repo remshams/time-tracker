@@ -195,7 +195,12 @@ fn number(text: &str, digits: std::ops::RangeInclusive<usize>) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    use jiff::SignedDuration;
+    use proptest::prelude::*;
+    use tracker_domain::calendar::format_date;
+
     use super::*;
+    use crate::test_support::local_instants;
 
     fn at(text: &str) -> Timestamp {
         text.parse().unwrap()
@@ -494,6 +499,49 @@ mod tests {
                 Err(LocalTimeError::Unreadable),
                 "{date} {time}"
             );
+        }
+    }
+
+    proptest! {
+        /// A dialog fills its fields with the local minute of the stored time,
+        /// so saving them unchanged must not move the worklog, not even in an
+        /// hour that occurs twice.
+        #[test]
+        fn the_local_minute_of_an_instant_reads_back_to_it((timezone, at) in local_instants()) {
+            let local = timezone.to_datetime(at);
+            let read = local_minute(
+                &timezone,
+                &format_date(local.date()),
+                &format!("{:02}:{:02}", local.hour(), local.minute()),
+                at,
+            );
+            let past_minute = SignedDuration::from_secs(local.second().into())
+                + SignedDuration::from_nanos(local.subsec_nanosecond().into());
+            prop_assert_eq!(read, Ok(at - past_minute));
+        }
+
+        #[test]
+        fn the_preview_accepts_exactly_the_times_in_order_up_to_now(
+            start in 0..100_i64,
+            end in prop::option::of(0..100_i64),
+            now in 0..100_i64,
+        ) {
+            let instant = |second| Timestamp::from_second(second).unwrap();
+            // A correction keeps whether the worklog is completed.
+            let original = WorklogTimes::new(instant(0), end.map(|_| instant(1)));
+            let result = preview_worklog_correction(
+                original,
+                Some(CorrectionInstant::At(instant(start))),
+                end.map(|end| CorrectionInstant::At(instant(end))),
+                &TimeZone::UTC,
+                instant(now),
+            );
+            let in_order = match end {
+                Some(end) => start < end && end <= now,
+                None => start <= now,
+            };
+            prop_assert_eq!(result.problem.is_none(), in_order);
+            prop_assert_eq!(result.duration_seconds, Some(end.unwrap_or(now) - start));
         }
     }
 }

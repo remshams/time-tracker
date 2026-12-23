@@ -230,8 +230,10 @@ fn number(text: &str, digits: std::ops::RangeInclusive<usize>) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
 
     use super::*;
+    use crate::test_support::local_instants;
 
     fn berlin() -> TimeZone {
         TimeZone::get("Europe/Berlin").unwrap()
@@ -532,5 +534,79 @@ mod tests {
             read_switch_time("2:30", start, at("2026-10-25T01:10:00Z"), &berlin()),
             Ok(at("2026-10-25T00:30:00Z"))
         );
+    }
+
+    /// The newest [`SUGGESTION_LIMIT`] whole minutes after `start` and not
+    /// after `now` whose local minute is a multiple of `interval`, oldest
+    /// first, found by looking at every minute.
+    fn newest_minutes_on(
+        interval: i8,
+        start: Timestamp,
+        now: Timestamp,
+        timezone: &TimeZone,
+    ) -> Vec<Timestamp> {
+        let on_a_mark: Vec<_> = (start.as_second() / 60..=now.as_second() / 60)
+            .map(|minute| Timestamp::from_second(minute * 60).unwrap())
+            .filter(|time| canonical_timestamp(start) < *time && *time <= now)
+            .filter(|time| timezone.to_datetime(*time).minute() % interval == 0)
+            .collect();
+        on_a_mark[on_a_mark.len().saturating_sub(SUGGESTION_LIMIT)..].to_vec()
+    }
+
+    proptest! {
+        #[test]
+        fn suggestions_are_the_newest_minutes_on_a_mark(
+            (timezone, now) in local_instants(),
+            seconds in 0..20_000_i64,
+            interval in prop::sample::select(vec![
+                SwitchTimeInterval::Five,
+                SwitchTimeInterval::Ten,
+                SwitchTimeInterval::Fifteen,
+                SwitchTimeInterval::Thirty,
+            ]),
+        ) {
+            let start = now - SignedDuration::from_secs(seconds);
+            let mut expected = newest_minutes_on(interval.minutes() as i8, start, now, &timezone);
+            if expected.is_empty() {
+                expected = newest_minutes_on(5, start, now, &timezone);
+            }
+            let result = suggest_switch_times(start, now, &timezone, interval);
+            prop_assert_eq!(&result.times, &expected);
+            prop_assert_eq!(result.preselected.is_some(), !expected.is_empty());
+            if let Some(index) = result.preselected {
+                let half_hour = |time: &Timestamp| timezone.to_datetime(*time).minute() % 30 == 0;
+                prop_assert!(!expected[index + 1..].iter().any(half_hour));
+                prop_assert!(half_hour(&expected[index]) || !expected.iter().any(half_hour));
+            }
+        }
+
+        #[test]
+        fn a_typed_time_is_after_the_start_and_not_after_now(
+            (timezone, now) in local_instants(),
+            seconds in 0..100_000_i64,
+            text in "-?[0-9]{1,4}([:.][0-9]{2})?m?",
+        ) {
+            let start = now - SignedDuration::from_secs(seconds);
+            if let Ok(time) = read_switch_time(&text, start, now, &timezone) {
+                prop_assert!(canonical_timestamp(start) < time && time <= now);
+            }
+        }
+
+        #[test]
+        fn every_minute_that_passed_today_can_be_typed(
+            (timezone, now) in local_instants(),
+            minutes in 0..600_i64,
+        ) {
+            let passed = timezone.to_datetime(now - SignedDuration::from_mins(minutes));
+            // A clock time is always today. `prop_assume!` would abort long runs
+            // here, because it allows only 1,024 rejected inputs.
+            if passed.date() == timezone.to_datetime(now).date() {
+                let start = now - SignedDuration::from_hours(48);
+                let text = format!("{}:{:02}", passed.hour(), passed.minute());
+                let read = read_switch_time(&text, start, now, &timezone).unwrap();
+                let expected = passed.date().at(passed.hour(), passed.minute(), 0, 0);
+                prop_assert_eq!(timezone.to_datetime(read), expected);
+            }
+        }
     }
 }

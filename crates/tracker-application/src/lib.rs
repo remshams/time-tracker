@@ -30,4 +30,6 @@ pub use service::{TrackerApplication, TrackerApplicationService};
 pub use service::{move_candidates_for_tasks, search_active_tasks_in};
 
 #[cfg(test)]
+mod test_support;
+#[cfg(test)]
 mod tests;
