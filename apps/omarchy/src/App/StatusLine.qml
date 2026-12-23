@@ -28,64 +28,75 @@ Rectangle {
         anchors.rightMargin: Tokens.spacing.large
         spacing: Tokens.spacing.large
 
-        KeyHint {
-            // Space does nothing without a task or on an archived one.
-            visible: root.taskSelected && !catalog.selectedArchived
-            keys: "space"
-            action: tracking.running && tracking.runningTaskId === catalog.selectedTaskId ? qsTr("stop") : qsTr("start")
-            active: tracking.available
-        }
-        KeyHint {
-            visible: !root.historyFocused
-            keys: "n"
-            action: qsTr("new")
-        }
-        KeyHint {
-            visible: !root.historyFocused && root.taskSelected
-            keys: "e"
-            action: qsTr("rename")
-        }
-        KeyHint {
-            visible: !root.historyFocused && root.taskSelected
-            keys: "a"
-            action: catalog.selectedArchived ? qsTr("unarchive") : qsTr("archive")
-        }
-        KeyHint {
-            visible: !root.historyFocused
-            keys: "/"
-            action: qsTr("filter")
-        }
-        KeyHint {
-            visible: root.historyFocused && root.worklogSelected
-            keys: "t"
-            action: qsTr("edit times")
-        }
-        KeyHint {
-            visible: root.historyFocused && root.worklogSelected
-            keys: "m"
-            action: qsTr("move")
-        }
-        KeyHint {
-            visible: root.historyFocused && root.worklogSelected
-            keys: "x"
-            action: qsTr("split")
-        }
-        KeyHint {
-            visible: root.historyFocused && root.worklogSelected
-            keys: "d"
-            action: qsTr("delete")
-            // A running worklog can't be deleted.
-            active: !root.worklogRunning
-        }
-        KeyHint {
-            keys: "?"
-            action: qsTr("all keys")
-        }
         Item {
+            // Gives way in a narrow window, so that the data source and a failure stay readable. The ? key lists all keys.
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+
+            RowLayout {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                spacing: Tokens.spacing.large
+
+                KeyHint {
+                    // Space does nothing without a task or on an archived one.
+                    visible: root.taskSelected && !catalog.selectedArchived
+                    keys: "space"
+                    action: tracking.running && tracking.runningTaskId === catalog.selectedTaskId ? qsTr("stop") : qsTr("start")
+                    active: tracking.available
+                }
+                KeyHint {
+                    visible: !root.historyFocused
+                    keys: "n"
+                    action: qsTr("new")
+                }
+                KeyHint {
+                    visible: !root.historyFocused && root.taskSelected
+                    keys: "e"
+                    action: qsTr("rename")
+                }
+                KeyHint {
+                    visible: !root.historyFocused && root.taskSelected
+                    keys: "a"
+                    action: catalog.selectedArchived ? qsTr("unarchive") : qsTr("archive")
+                }
+                KeyHint {
+                    visible: !root.historyFocused
+                    keys: "/"
+                    action: qsTr("filter")
+                }
+                KeyHint {
+                    visible: root.historyFocused && root.worklogSelected
+                    keys: "t"
+                    action: qsTr("edit times")
+                }
+                KeyHint {
+                    visible: root.historyFocused && root.worklogSelected
+                    keys: "m"
+                    action: qsTr("move")
+                }
+                KeyHint {
+                    visible: root.historyFocused && root.worklogSelected
+                    keys: "x"
+                    action: qsTr("split")
+                }
+                KeyHint {
+                    visible: root.historyFocused && root.worklogSelected
+                    keys: "d"
+                    action: qsTr("delete")
+                    // A running worklog can't be deleted.
+                    active: !root.worklogRunning
+                }
+                KeyHint {
+                    keys: "?"
+                    action: qsTr("all keys")
+                }
+            }
         }
         Txt {
-            // A long failure reason elides instead of pushing the key hints away.
+            // A long failure reason elides instead of pushing all key hints away.
             Layout.maximumWidth: root.width * 0.5
             font.pixelSize: Tokens.text.caption
             color: connection.status === "unavailable" ? theme.danger : theme.textFaint
