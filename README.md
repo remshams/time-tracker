@@ -199,9 +199,10 @@ Missed and timed-out mutants fail the check, as do CRAP scores above 12. The pin
 GitHub Actions runs every regular check for every pull request that is ready for review,
 push to `main`, and manual CI run. A draft runs no checks. Marking it ready starts them, and until then the
 required `CI passed` check stays missing. A PR turned back into a draft keeps the result of its last ready run
-until its next push, and GitHub doesn't merge a draft. The only changed-file filter skips the native macOS jobs when a
-change cannot affect them. Portable checks use GitHub-hosted Ubuntu 24.04 runners;
-macOS runners cover platform compatibility and the native app. The workflows use read-only repository permissions, except
+until its next push, and GitHub doesn't merge a draft. The only changed-file filter skips the Swift jobs when a
+change cannot affect them. CI uses GitHub-hosted Ubuntu 24.04 runners. Only the nightly native UI tests and the
+manual benchmark use macOS runners. A Mac outside GitHub checks the macOS app before a merge, see
+[Checks of the macOS app](#checks-of-the-macos-app). The workflows use read-only repository permissions, except
 the audit's reporting job, which can only write issues. They also use pinned action revisions, dependency and build
 caches, and seven-day report retention.
 
@@ -211,13 +212,12 @@ caches, and seven-day report retention.
 | 2 | CI | Full Rust workspace tests on Linux under coverage, including existing integration and TUI E2E tests, and the configured CRAP threshold of 12 | Every ready PR, push to `main`, and manual run |
 | 3 | CI | Pinned Swift formatting and linting, portable Swift tests, and at least 95% executable line coverage on Linux | Every ready PR, push to `main`, and manual run |
 | 4 | CI, `swift-mutations` job | Focused portable Swift mutation checks for changed production files; reports are uploaded as `swift-pr-mutations` | Every ready pull request only |
-| 5 | CI | Three native UI smoke tests, full Rust workspace tests and Swift package tests on macOS, native Debug and arm64 Release builds, and scene layout checks | Every manual run, and every ready PR or push to `main` with changes outside the native scope's skip list |
-| 6 | CI | `CI passed` requires every regular job to succeed. It accepts skipped native jobs only when the native scope found no change that affects them | Every ready PR, push to `main`, and manual run |
-| 7 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust mutation suite in four parts and full portable Swift mutation suite, on Linux; missed, timed-out, and unresolved mutants fail their jobs | Each night on `main`, unless a run there already tested the commit, and manual runs |
-| 8 | [Native UI tests](.github/workflows/native-ui.yml) | The full native UI E2E suite in four groups, each on its own macOS runner | Each night on `main`, unless a run there already tested the commit, and manual runs |
-| 9 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories. When a scheduled run doesn't succeed, it opens an issue or comments on the one still open | Monday at 06:23 UTC and manual runs |
+| 5 | CI | `CI passed` requires every regular job to succeed. It accepts skipped Swift jobs only when the scope found no change that affects them | Every ready PR, push to `main`, and manual run |
+| 6 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust mutation suite in four parts and full portable Swift mutation suite, on Linux; missed, timed-out, and unresolved mutants fail their jobs | Each night on `main`, unless a run there already tested the commit, and manual runs |
+| 7 | [Native UI tests](.github/workflows/native-ui.yml) | The full native UI E2E suite in four groups, and the full Rust workspace tests and Swift package tests on macOS, each on its own macOS runner | Each night on `main`, unless a run there already tested the commit, and manual runs |
+| 8 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories. When a scheduled run doesn't succeed, it opens an issue or comments on the one still open | Monday at 06:23 UTC and manual runs |
 
-The T3 Code task "Check the nightly tests" starts workflows 7 and 8 at 05:30 German time, because GitHub starts
+The T3 Code task "Check the nightly tests" starts workflows 6 and 7 at 05:30 German time, because GitHub starts
 scheduled runs hours late. No nightly tests run while `saiph` or T3 is down
 ([ADR 0060](docs/architecture/adr/0060-run-the-full-native-ui-suite-at-night.md)).
 
@@ -242,18 +242,19 @@ CI pins Rust 1.100.1 in the [shared Rust setup action](.github/actions/setup-rus
 Swift 6.4.4 for Linux through the
 [swiftly setup action](.github/actions/setup-swift/action.yml), and Xcode 27.1,
 which ships Swift 6.4, for the native app. Coverage and mutation tool
-versions follow `AGENTS.md`. The macOS jobs use
+versions follow `AGENTS.md`. The workflows' macOS jobs use
 GitHub's `xcode-27` image, which includes macOS 27, Xcode 27.1,
-and the macOS 27 SDK. Each CI run needs at most one macOS runner, and the nightly native UI tests need
-four. GitHub allows this personal account five concurrent macOS jobs.
+and the macOS 27 SDK. The nightly native UI tests need five macOS runners, and GitHub allows this
+personal account five concurrent macOS jobs.
 Native UI E2E and layout checks require a desktop session. The [native coverage map](apps/swiftui/e2e-coverage.md) records automated cases and dedicated-Mac acceptance checks.
 
 The `native-scope` job runs `scripts/ci-native-scope.py` against the pull request
-or push diff and decides which of three job sets the change needs. Each set lists
-the paths it reads; a change outside them skips the jobs. Markdown files never count.
+or push diff and decides which Swift jobs the change needs. `scripts/mac-checks.py`
+asks the same script about the macOS app. Each set lists
+the paths it reads; a change outside them skips it. Markdown files never count.
 
-- Native macOS jobs: `apps/swiftui/`, `crates/`, `apps/cli/`, `apps/server/`, the
-  Cargo manifests, and the CI files these jobs run. Rust test files (`tests/`,
+- Checks of the macOS app: `apps/swiftui/`, `crates/`, `apps/cli/`, `apps/server/`, the
+  Cargo manifests, and the scripts these checks run. Rust test files (`tests/`,
   `tests.rs`, `*_tests.rs`) and the portable Swift package tests are left out,
   because Linux CI runs them and the app never compiles them.
 - Swift on Linux: `apps/swiftui/TrackerClient/`, Swift files under
@@ -261,12 +262,11 @@ the paths it reads; a change outside them skips the jobs. Markdown files never c
   tooling.
 - Swift mutations: `apps/swiftui/TrackerClient/` and the Muter tooling.
 
-Manual runs, pushes without a previous commit, failed comparisons, and changes
-to the workflow or the scope script run every set. Swift mutations still run only
+A change to the scope script runs every set, and so does a failed comparison. Manual
+runs, pushes without a previous commit, and changes to `ci.yml` run both Swift sets. Swift mutations still run only
 on pull requests.
 
-The native CI job has a 50-minute limit and its UI step 30 minutes. The nightly
-groups have 63 and 40 minutes. The UI steps have per-test XCTest limits and a
+The nightly UI groups have a 63-minute limit and their UI steps 40 minutes. The UI steps have per-test XCTest limits and a
 process watchdog that fails on prolonged silence.
 A failed UI test runs once more before the job fails, and the timing report lists
 every test that passed only on that retry. Pagination benchmarks run without retries.
@@ -274,8 +274,24 @@ Native diagnostics include per-test timings and stack samples from stalled
 processes. These limits keep an unresponsive accessibility query from consuming
 an hour of CI.
 
-The Release build checks for an Apple Silicon slice and no Intel slice, without
-publishing or requiring an Apple Developer account.
+### Checks of the macOS app
+
+`main` also requires the commit status `Mac checks`. `scripts/mac-checks.py` sets it for the
+checked-out commit, which has to be pushed already:
+
+```sh
+python3 scripts/mac-checks.py
+```
+
+It builds the Debug app with all UI tests and the Release app, runs three UI smoke tests and the
+scene layout checks, and reports the result to GitHub with `gh`. It needs a Mac with Xcode and a
+desktop session, except when the change can't affect the macOS app. Then it sets the status at once
+on any machine. A new commit needs a new status.
+[ADR 0065](docs/architecture/adr/0065-check-the-macos-app-on-the-mac-mini.md) explains why GitHub
+doesn't run these checks.
+
+The Release build must have an Apple Silicon slice and no Intel slice. It publishes nothing and
+needs no Apple Developer account.
 
 To enable these workflows:
 
@@ -289,13 +305,13 @@ To enable these workflows:
    the default branch before GitHub offers their Run workflow button. A push to
    `main` or a pull request also starts CI automatically. If the default branch
    will keep a different name, update the CI push branch filter.
-3. Confirm the native build and layout checks pass on the `xcode-27` image.
+3. Confirm the nightly native UI tests pass on the `xcode-27` image.
    This image is currently in public preview. Its installed software is listed in
    [GitHub's Xcode 27 image manifest](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
-4. Require `CI passed` in the default branch protection rule. The focused Swift
+4. Require `CI passed` and `Mac checks` in the default branch protection rule. The focused Swift
    mutation job is part of required CI. The nightly mutation tests, the scheduled
-   dependency audit and the nightly native UI tests are separate from that required
-   check.
+   dependency audit and the nightly native UI tests are separate from these required
+   checks.
 
 Full mutation testing runs at night when `main` has an untested commit. To run it for another branch,
 open Actions > Mutation tests > Run workflow and select the branch. The Swift job in regular CI runs only its selected PR scope. This CI
