@@ -174,6 +174,28 @@ final class TaskCreationProjectTests: XCTestCase {
             })
     }
 
+    func testAnUnconfirmedProjectCreatesNoTaskAndShowsWhenTheReloadFindsIt() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await openDialog(fixture)
+        fixture.taskCreation.setProject(.new)
+        fixture.taskCreation.setNewProjectName("Initech")
+        fixture.taskCreation.submit()
+        let project = try await fixture.client.next()
+        try await fail(
+            project, BridgeFailure(message: "Response lost", kind: "unavailable", uncertain: true),
+            projects: [globex, initech], in: fixture)
+        XCTAssertEqual(
+            fixture.taskCreation.error,
+            "Could not confirm the change. Check the reloaded data before trying again. Response lost")
+        XCTAssertEqual(fixture.taskCreation.project, .new)
+        XCTAssertEqual(fixture.features.projects.openProjects, [globex, initech])
+        XCTAssertFalse(
+            fixture.client.operations.contains {
+                if case .create = $0 { return true }; return false
+            })
+    }
+
     func testAClosedDialogIgnoresTheProjectField() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
