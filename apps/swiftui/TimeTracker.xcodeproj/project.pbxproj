@@ -54,6 +54,9 @@
 		7E768477586D21659FFEC5F7 /* TrackerClient in Frameworks */ = {isa = PBXBuildFile; productRef = C8DF62E0CBC32AE617C1EA99 /* TrackerClient */; };
 		D2317EF3D3102BB20A00689F /* TaskCreationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E20F8E9711E94B95EA2CFCD6 /* TaskCreationView.swift */; };
 		571C4049FF3FE8699EB2B9C6 /* TaskNameSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2E5632984C1A5E1F29AED39 /* TaskNameSheet.swift */; };
+		48AF2B87BAA7FE7081DE8DE6 /* ProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 086F725A4B640C7171571163 /* ProjectsView.swift */; };
+		97BC545C540EE643E62C7BD8 /* NewProjectView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3ECD3B1B89ACEA89662C26 /* NewProjectView.swift */; };
+		FD3AAA7392F1B32F3D294CA2 /* TaskProjectMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5AA1F72C841760C722DC2FF /* TaskProjectMenu.swift */; };
 		42154AF4C0A191DE0462478B /* TaskRenameView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88F132EDD634FB7ABFF70386 /* TaskRenameView.swift */; };
 		DA6345968B4AABC0241FA4C2 /* TaskContextMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8778858BF38637F9573E8E50 /* TaskContextMenu.swift */; };
 		946B5A05378AD9FA09B4E342 /* EmptyTasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F84EC8BE0183FD9E1DC76705 /* EmptyTasksView.swift */; };
@@ -92,6 +95,8 @@
 		5C4EFE11A9CF4AF354A6776B /* TaskArchivingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D2FE2FBE45F42BC5D38743B /* TaskArchivingUITests.swift */; };
 		F9C836A311DA86100234842F /* TaskCatalogUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 626D1C643A9CDAE1B3D9C066 /* TaskCatalogUITests.swift */; };
 		2FAE5B85FA19EC01B7B276E0 /* TaskCreationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D03AA58F259A6A3BB8DF094C /* TaskCreationUITests.swift */; };
+		BF26A6A6DAAF570B4295C39F /* ProjectManagementUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5D595AB69A267092205A479 /* ProjectManagementUITests.swift */; };
+		1168F1D62BB7C567587C88B3 /* TaskMoveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80B4F1725DD828A2C8401CBF /* TaskMoveUITests.swift */; };
 		B5D91294A34BBCF61B7188A4 /* TaskRenameUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9361842AD1597A35ED31A31 /* TaskRenameUITests.swift */; };
 		D32431DAACBBF0CD037BF140 /* TrackingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B290E9E55AE61FB6EDE13B6 /* TrackingUITests.swift */; };
 		EE59833B62521F3AC3B2331A /* WorklogCorrectionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 159FCA19B14C578400C291DC /* WorklogCorrectionUITests.swift */; };
@@ -192,6 +197,9 @@
 		E49A000000000000000000A1 /* RustWorklogRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RustWorklogRules.swift; sourceTree = "<group>"; };
 		E20F8E9711E94B95EA2CFCD6 /* TaskCreationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskCreationView.swift; sourceTree = "<group>"; };
 		A2E5632984C1A5E1F29AED39 /* TaskNameSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskNameSheet.swift; sourceTree = "<group>"; };
+		086F725A4B640C7171571163 /* ProjectsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsView.swift; sourceTree = "<group>"; };
+		AF3ECD3B1B89ACEA89662C26 /* NewProjectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewProjectView.swift; sourceTree = "<group>"; };
+		D5AA1F72C841760C722DC2FF /* TaskProjectMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskProjectMenu.swift; sourceTree = "<group>"; };
 		88F132EDD634FB7ABFF70386 /* TaskRenameView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskRenameView.swift; sourceTree = "<group>"; };
 		8778858BF38637F9573E8E50 /* TaskContextMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskContextMenu.swift; sourceTree = "<group>"; };
 		F84EC8BE0183FD9E1DC76705 /* EmptyTasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmptyTasksView.swift; sourceTree = "<group>"; };
@@ -231,6 +239,8 @@
 		0D2FE2FBE45F42BC5D38743B /* TaskArchivingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskArchivingUITests.swift; sourceTree = "<group>"; };
 		626D1C643A9CDAE1B3D9C066 /* TaskCatalogUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskCatalogUITests.swift; sourceTree = "<group>"; };
 		D03AA58F259A6A3BB8DF094C /* TaskCreationUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskCreationUITests.swift; sourceTree = "<group>"; };
+		F5D595AB69A267092205A479 /* ProjectManagementUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectManagementUITests.swift; sourceTree = "<group>"; };
+		80B4F1725DD828A2C8401CBF /* TaskMoveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskMoveUITests.swift; sourceTree = "<group>"; };
 		F9361842AD1597A35ED31A31 /* TaskRenameUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskRenameUITests.swift; sourceTree = "<group>"; };
 		9B290E9E55AE61FB6EDE13B6 /* TrackingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingUITests.swift; sourceTree = "<group>"; };
 		159FCA19B14C578400C291DC /* WorklogCorrectionUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogCorrectionUITests.swift; sourceTree = "<group>"; };
@@ -432,6 +442,8 @@
 				402A9F1B1FD9A87989A87012 /* DailyTotals */,
 				7B61613478C091D18A157689 /* TaskCreation */,
 				7896A35DF77F32F16827239B /* TaskEditing */,
+				BE4D9B64CE3A03D89BC64072 /* ProjectManagement */,
+				B6F0A84F4E82784AD2E4E26A /* TaskMove */,
 				95106349D1A9FA32ACFC23AF /* TaskRename */,
 				96323D4C37A17D8DDEDEE31F /* TaskArchiving */,
 				BD73674A963DDEAA117CE005 /* BulkTaskArchiving */,
@@ -584,6 +596,23 @@
 			path = TaskEditing;
 			sourceTree = "<group>";
 		};
+		BE4D9B64CE3A03D89BC64072 /* ProjectManagement */ = {
+			isa = PBXGroup;
+			children = (
+				086F725A4B640C7171571163 /* ProjectsView.swift */,
+			);
+			path = ProjectManagement;
+			sourceTree = "<group>";
+		};
+		B6F0A84F4E82784AD2E4E26A /* TaskMove */ = {
+			isa = PBXGroup;
+			children = (
+				AF3ECD3B1B89ACEA89662C26 /* NewProjectView.swift */,
+				D5AA1F72C841760C722DC2FF /* TaskProjectMenu.swift */,
+			);
+			path = TaskMove;
+			sourceTree = "<group>";
+		};
 		95106349D1A9FA32ACFC23AF /* TaskRename */ = {
 			isa = PBXGroup;
 			children = (
@@ -690,6 +719,8 @@
 				27A64A30778F73F98C035F4B /* TaskArchiving */,
 				3506463A98D8FCB0C6FD7A90 /* TaskCatalog */,
 				1868107A146B15F2EB3F6A85 /* TaskCreation */,
+				D1A12845C85FF77B472A3217 /* ProjectManagement */,
+				A739965FB2906E0DC1A4F6C0 /* TaskMove */,
 				14EF98127689B46304F81590 /* TaskRename */,
 				63FA8BB8CCB9C6F22D3CAD2A /* Tracking */,
 				F6AF1148E71820FCA4542967 /* WorklogHistory */,
@@ -750,6 +781,22 @@
 				9B290E9E55AE61FB6EDE13B6 /* TrackingUITests.swift */,
 			);
 			path = Tracking;
+			sourceTree = "<group>";
+		};
+		D1A12845C85FF77B472A3217 /* ProjectManagement */ = {
+			isa = PBXGroup;
+			children = (
+				F5D595AB69A267092205A479 /* ProjectManagementUITests.swift */,
+			);
+			path = ProjectManagement;
+			sourceTree = "<group>";
+		};
+		A739965FB2906E0DC1A4F6C0 /* TaskMove */ = {
+			isa = PBXGroup;
+			children = (
+				80B4F1725DD828A2C8401CBF /* TaskMoveUITests.swift */,
+			);
+			path = TaskMove;
 			sourceTree = "<group>";
 		};
 		14EF98127689B46304F81590 /* TaskRename */ = {
@@ -1079,6 +1126,9 @@
 				571C4049FF3FE8699EB2B9C6 /* TaskNameSheet.swift in Sources */,
 				F70000000000000000000001 /* DelayedProgress.swift in Sources */,
 				F71000000000000000000001 /* ErrorBanner.swift in Sources */,
+				48AF2B87BAA7FE7081DE8DE6 /* ProjectsView.swift in Sources */,
+				97BC545C540EE643E62C7BD8 /* NewProjectView.swift in Sources */,
+				FD3AAA7392F1B32F3D294CA2 /* TaskProjectMenu.swift in Sources */,
 				42154AF4C0A191DE0462478B /* TaskRenameView.swift in Sources */,
 				2507B5FE7BE977C63473174B /* TaskArchivingView.swift in Sources */,
 				BD73674A963DDEAA117CE004 /* BulkTaskArchivingView.swift in Sources */,
@@ -1142,6 +1192,8 @@
 				5C4EFE11A9CF4AF354A6776B /* TaskArchivingUITests.swift in Sources */,
 				F9C836A311DA86100234842F /* TaskCatalogUITests.swift in Sources */,
 				2FAE5B85FA19EC01B7B276E0 /* TaskCreationUITests.swift in Sources */,
+				BF26A6A6DAAF570B4295C39F /* ProjectManagementUITests.swift in Sources */,
+				1168F1D62BB7C567587C88B3 /* TaskMoveUITests.swift in Sources */,
 				B5D91294A34BBCF61B7188A4 /* TaskRenameUITests.swift in Sources */,
 				D32431DAACBBF0CD037BF140 /* TrackingUITests.swift in Sources */,
 				EE59833B62521F3AC3B2331A /* WorklogCorrectionUITests.swift in Sources */,
