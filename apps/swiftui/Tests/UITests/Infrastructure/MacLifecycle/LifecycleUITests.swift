@@ -74,6 +74,47 @@ final class LifecycleUITests: TrackerUITestCase {
         XCTAssertTrue(taskRow(hidden).waitForExistence(timeout: timeout))
         XCTAssertEqual(try fixture.activeWorklog(), original)
     }
+
+    func testOpenedAndReopenedWindowFocusesTheTaskListAndNotAHeaderButton() throws {
+        let latest = try fixture.create("Latest task")
+        let older = try fixture.create("Older task")
+        // The sidebar lists the task with the latest worklog first, and the app selects it.
+        _ = try fixture.completed(latest, start: Date().addingTimeInterval(-120), end: Date().addingTimeInterval(-60))
+        // Only with keyboard navigation can a button take the focus of a reopened window.
+        try enableButtonKeyboardNavigation()
+        launch()
+        assertArrowKey(.downArrow, movesTheSelectionFrom: latest, to: older)
+        trackerWindow.buttons[XCUIIdentifierCloseWindow].click()
+        waitUntil("Closing the window removes the visible UI") { !self.trackerWindow.exists }
+        try reopenFromDock()
+        assertArrowKey(.upArrow, movesTheSelectionFrom: older, to: latest)
+        // A keyboard user still reaches the button, which then shows the focus ring.
+        let edit = app.buttons["Edit task name"]
+        for _ in 0..<12 {
+            if hasKeyboardFocus(edit) { break }
+            app.typeKey(.tab, modifierFlags: [])
+        }
+        XCTAssertTrue(hasKeyboardFocus(edit), "Tab reaches the header's button.")
+    }
+
+    private func assertArrowKey(_ key: XCUIKeyboardKey, movesTheSelectionFrom selected: FixtureTask,
+                                to next: FixtureTask, file: StaticString = #filePath, line: UInt = #line) {
+        waitUntil("The window shows the selected task", file: file, line: line) {
+            self.element("task-details.task.\(selected.id)").exists
+        }
+        app.typeKey(key, modifierFlags: [])
+        waitUntil("The task list has focus, so the arrow key moves the selection", file: file, line: line) {
+            self.element("task-details.task.\(next.id)").exists
+        }
+    }
+
+    /// Opens the app's bundle again, which sends the running app the same reopen event as a click on its Dock icon.
+    /// The Dock itself can show the icon of an installed copy too.
+    private func reopenFromDock() throws {
+        let bundle = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("TimeTracker.app")
+        XCTAssertTrue(NSWorkspace.shared.open(bundle))
+        XCTAssertTrue(trackerWindow.waitForExistence(timeout: timeout))
+    }
 }
 
 @MainActor
