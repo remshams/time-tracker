@@ -14,10 +14,14 @@
 #include "Shared/Theme.h"
 #include "TestRegistry.h"
 #include "TestSupport.h"
+#include "ViewSupport.h"
 
 using namespace TestSupport;
 
 namespace {
+
+// The smallest window width the app allows (Tokens.size.minimumWindowWidth).
+constexpr int minimumWidth = 640;
 
 TaskItem task(const QString &id, const QString &name, bool archived = false) {
     TaskItem item;
@@ -127,6 +131,24 @@ private slots:
         StatusLineView view({task(QStringLiteral("a"), QStringLiteral("Alpha"), true)});
         QVERIFY(view.statusLine);
         QCOMPARE(view.hints(), (QStringList{"new", "filter", "all keys"}));
+    }
+
+    void aFailureReasonComesFirstAndStaysInsideTheSmallestWindow() {
+        const QString message = QStringLiteral("Server uses protocol 6, this app uses 7");
+        // A selected task shows the most key hints.
+        StatusLineView view({task(QStringLiteral("a"), QStringLiteral("Alpha"))});
+        QVERIFY(view.statusLine);
+        view.window.resize(minimumWidth, 100);
+        view.statusLine->setWidth(minimumWidth);
+        view.connection.markUnavailable(message);
+
+        const QQuickItem *reason = ViewSupport::findItem(view.statusLine, [&message](const QQuickItem *item) {
+            return item->property("text").toString().startsWith(message);
+        });
+        QVERIFY(reason);
+        // The reason gets half of the window, and the key hints give way to it.
+        QTRY_COMPARE(reason->width(), minimumWidth / 2.0);
+        QTRY_VERIFY(reason->mapRectToScene(QRectF(0, 0, reason->width(), reason->height())).right() <= minimumWidth);
     }
 };
 
