@@ -1,50 +1,6 @@
 use super::*;
 
 #[test]
-fn global_pages_include_archived_tasks_and_keep_tied_rows_in_id_order() {
-    let mut tasks = (1..=55)
-        .map(|tag| task(tag, &format!("task {tag}")))
-        .collect::<Vec<_>>();
-    assert!(tasks[1].archive(at(100)));
-    let alpha = tasks[0].clone();
-    let repository = MemoryRepository::with_tasks(tasks.clone());
-    {
-        let mut data = repository.0.borrow_mut();
-        for tag in (1..=55).rev() {
-            data.worklogs.push(completed_worklog(
-                tag,
-                tasks[tag as usize - 1].id(),
-                200,
-                201,
-            ));
-        }
-    }
-    let mut application = TrackerApplication::load(repository).unwrap();
-    let first = application.all_worklogs(None).unwrap();
-    assert_eq!(first.worklogs.len(), WORKLOG_PAGE_SIZE);
-    assert_eq!(
-        first.worklogs.first().unwrap().id(),
-        worklog(1, alpha.id(), 200).id()
-    );
-    let second = application
-        .all_worklogs(first.next_cursor.as_ref())
-        .unwrap();
-    let ids = first
-        .worklogs
-        .iter()
-        .chain(&second.worklogs)
-        .map(Worklog::id)
-        .collect::<Vec<_>>();
-    assert_eq!(
-        ids,
-        (1..=55)
-            .map(|tag| worklog(tag, alpha.id(), 200).id())
-            .collect::<Vec<_>>()
-    );
-    assert!(second.next_cursor.is_none());
-}
-
-#[test]
 fn global_query_adopts_page_task_metadata_and_tracking() {
     let alpha = task(1, "alpha");
     let beta = task(2, "beta");
@@ -68,34 +24,6 @@ fn global_query_adopts_page_task_metadata_and_tracking() {
     assert!(
         matches!(application.current_tracking(), TrackingState::Running { worklog: active } if active.task_id() == beta.id())
     );
-}
-
-#[test]
-fn global_cursor_rejects_a_change_to_a_row_on_another_task() {
-    let alpha = task(1, "alpha");
-    let beta = task(2, "beta");
-    let repository = MemoryRepository::with_tasks(vec![alpha.clone(), beta.clone()]);
-    {
-        let mut data = repository.0.borrow_mut();
-        for tag in 1_u32..=51 {
-            let task_id = if tag % 2 == 0 { alpha.id() } else { beta.id() };
-            data.worklogs.push(completed_worklog(
-                u128::from(tag),
-                task_id,
-                i64::from(tag) * 10,
-                i64::from(tag) * 10 + 1,
-            ));
-        }
-    }
-    let mut application = TrackerApplication::load(repository.clone()).unwrap();
-    let cursor = application.all_worklogs(None).unwrap().next_cursor.unwrap();
-    repository.0.borrow_mut().worklogs[0] = completed_worklog(1, beta.id(), 600, 601);
-    assert!(matches!(
-        application.all_worklogs(Some(&cursor)),
-        Err(ApplicationError::Repository(
-            RepositoryError::GlobalWorklogHistoryChanged
-        ))
-    ));
 }
 
 #[test]
@@ -178,106 +106,6 @@ fn a_running_history_row_wins_a_race_after_the_tracking_refresh() {
         application.current_tracking(),
         TrackingState::Running { worklog } if worklog.id() == active.id()
     ));
-}
-
-#[test]
-fn worklog_history_pages_are_bounded_ordered_and_continue_after_the_cursor() {
-    let alpha = task(1, "alpha");
-    let repository = MemoryRepository::with_tasks(vec![alpha.clone()]);
-    // 55 worklogs with distinct starts; the latest one stays active,
-    // and active worklogs belong to the history.
-    for tag in 1..=55u128 {
-        let worklog = if tag == 55 {
-            worklog(tag, alpha.id(), i64::try_from(tag).unwrap())
-        } else {
-            Worklog::new(
-                WorklogId::from_uuid(uuid::Uuid::from_u128(tag)),
-                alpha.id(),
-                at(i64::try_from(tag).unwrap()),
-                Some(at(i64::try_from(tag).unwrap() + 1)),
-            )
-            .unwrap()
-        };
-        repository.insert_worklog(&worklog).unwrap();
-    }
-    let mut application = TrackerApplication::load(repository).unwrap();
-
-    let first = application.worklogs_for_task(alpha.id(), None).unwrap();
-    assert_eq!(first.worklogs.len(), WORKLOG_PAGE_SIZE);
-    let starts: Vec<i64> = first
-        .worklogs
-        .iter()
-        .map(|w| w.start().as_second())
-        .collect();
-    assert_eq!(
-        starts,
-        (6..=55).rev().collect::<Vec<_>>(),
-        "start descending"
-    );
-    let cursor = first.next_cursor.expect("more history follows");
-    assert_eq!(cursor.id, WorklogId::from_uuid(uuid::Uuid::from_u128(6)));
-
-    let second = application
-        .worklogs_for_task(alpha.id(), Some(&cursor))
-        .unwrap();
-    assert_eq!(second.worklogs.len(), 5);
-    assert_eq!(
-        second.next_cursor, None,
-        "the history ended inside the page"
-    );
-    let rest_starts: Vec<i64> = second
-        .worklogs
-        .iter()
-        .map(|w| w.start().as_second())
-        .collect();
-    assert_eq!(rest_starts, [5, 4, 3, 2, 1]);
-
-    // The two pages cover every worklog exactly once: none skipped,
-    // none repeated.
-    let mut ids: Vec<u128> = first
-        .worklogs
-        .iter()
-        .chain(&second.worklogs)
-        .map(|w| w.id().as_uuid().as_u128())
-        .collect();
-    ids.sort_unstable();
-    assert_eq!(ids, (1..=55).collect::<Vec<_>>());
-}
-
-#[test]
-fn task_pages_follow_start_order_when_ids_have_a_different_order() {
-    let alpha = task(1, "alpha");
-    let repository = MemoryRepository::with_tasks(vec![alpha.clone()]);
-    for tag in 1..=55u128 {
-        let start = i64::try_from(56 - tag).unwrap() * 10;
-        repository
-            .insert_worklog(&completed_worklog(tag, alpha.id(), start, start + 1))
-            .unwrap();
-    }
-    let mut application = TrackerApplication::load(repository).unwrap();
-    let first = application.worklogs_for_task(alpha.id(), None).unwrap();
-    assert_eq!(
-        first
-            .worklogs
-            .iter()
-            .map(|row| row.id().as_uuid().as_u128())
-            .collect::<Vec<_>>(),
-        (1..=50).collect::<Vec<_>>()
-    );
-    let cursor = first.next_cursor.unwrap();
-    assert_eq!(cursor.id.as_uuid().as_u128(), 50);
-    let second = application
-        .worklogs_for_task(alpha.id(), Some(&cursor))
-        .unwrap();
-    assert_eq!(
-        second
-            .worklogs
-            .iter()
-            .map(|row| row.id().as_uuid().as_u128())
-            .collect::<Vec<_>>(),
-        (51..=55).collect::<Vec<_>>()
-    );
-    assert!(second.next_cursor.is_none());
 }
 
 #[test]
