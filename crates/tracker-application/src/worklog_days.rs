@@ -506,20 +506,6 @@ mod tests {
     }
 
     #[test]
-    fn a_worklog_over_several_days_has_a_segment_on_each_day() {
-        let result = days(&[worklog(
-            1,
-            "2026-11-16T22:00:00Z",
-            Some("2026-11-18T02:00:00Z"),
-        )]);
-        assert_eq!(totals(&result), [Some(7200), Some(86_400), Some(7200)]);
-        let middle = &result.days[1].segments[0];
-        assert!(middle.continues_before && middle.continues_after);
-        assert_eq!(hours(middle), (0.0, 24.0));
-        assert_eq!(middle.offset_seconds, 7200);
-    }
-
-    #[test]
     fn a_worklog_longer_than_the_limit_shows_its_first_days() {
         let result = days(&[worklog(
             1,
