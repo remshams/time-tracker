@@ -6,9 +6,11 @@ struct ProjectsSheet: View {
     @Environment(ProjectManagementStore.self) private var management
 
     var body: some View {
+        // Escape in a text field dismisses the sheet before it reaches the rename's Cancel button, so a rename blocks
+        // the dismissal.
         DialogSheet(
             title: "Projects", message: "Each task can belong to one project.", systemImage: "folder",
-            width: DialogSize.wideWidth, isBusy: management.isSubmitting
+            width: DialogSize.wideWidth, isBusy: management.isSubmitting || management.renamedProject != nil
         ) {
             NewProjectField()
             ProjectList()
@@ -18,7 +20,7 @@ struct ProjectsSheet: View {
                 isBusy: management.isSubmitting, title: "Saving project...", identifier: "projects.progress")
         } actions: {
             Button("Done") { management.cancel() }
-                // Escape first leaves a rename, whose Cancel button takes the key.
+                // During a rename its Cancel button takes Escape.
                 .keyboardShortcut(management.renamedProject == nil ? .cancelAction : nil)
                 .disabled(management.isSubmitting)
                 .accessibilityIdentifier("projects.done")
