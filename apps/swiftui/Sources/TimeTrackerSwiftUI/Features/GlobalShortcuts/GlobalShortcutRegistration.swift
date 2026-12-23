@@ -39,7 +39,17 @@ final class GlobalShortcutRegistration {
         if let handler { RemoveEventHandler(handler) }
     }
 
-    /// Registers one global shortcut. The other global shortcut stays registered.
+    /// Registers a saved shortcut for the current keyboard layout. If that fails, nothing stays registered for the
+    /// action, because the previous hotkey belongs to the key the shortcut had in an earlier layout.
+    func registerSaved(_ action: GlobalShortcutAction, _ shortcut: GlobalShortcut) throws {
+        do { try register(action, shortcut) } catch {
+            if let hotKey = slots.removeValue(forKey: action)?.hotKey { UnregisterEventHotKey(hotKey) }
+            throw error
+        }
+    }
+
+    /// Registers one global shortcut. If that fails, the action's previous shortcut stays registered. The other global
+    /// shortcut always stays registered.
     func register(_ action: GlobalShortcutAction, _ shortcut: GlobalShortcut) throws {
         let slot = slots[action] ?? Slot()
         guard !shortcut.modifiers.intersection([.command, .control, .option]).isEmpty else {
@@ -85,7 +95,7 @@ final class GlobalShortcutRegistration {
     }
 
     func beginMenuTracking(dismiss: @escaping @MainActor () -> Void) {
-        guard dismissTrackedMenu == nil, menuSlot.shortcut != nil, menuSlot.keyCode != nil else { return }
+        guard dismissTrackedMenu == nil else { return }
         // Menu tracking consumes keys before AppKit dispatch and suspends Carbon hotkey delivery.
         // Only the Open menu shortcut matters while the menu is open. Quick Track does nothing then.
         if let hotKey = menuSlot.hotKey { UnregisterEventHotKey(hotKey) }
@@ -112,15 +122,8 @@ final class GlobalShortcutRegistration {
         }
     }
 
-    func endMenuTracking() throws -> Bool {
-        let wasTracking = dismissTrackedMenu != nil
-        stopMenuTracking()
-        guard wasTracking, let shortcut = menuSlot.shortcut else { return false }
-        try register(.openMenu, shortcut)
-        return true
-    }
-
-    private func stopMenuTracking() {
+    /// Leaves Open menu unregistered. The caller registers the saved shortcuts again.
+    func endMenuTracking() {
         if let menuEventMonitor { NSEvent.removeMonitor(menuEventMonitor) }
         menuEventMonitor = nil
         if let menuRunLoopObserver {
