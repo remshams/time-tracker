@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -190,6 +191,19 @@ class NativeUIRunnerTests(unittest.TestCase):
         self.assertIn("Could not finish native UI diagnostics", output.getvalue())
         report = json.loads((self.directory / "native-ui-timings.json").read_text())
         self.assertEqual(report["exit_status"], 124)
+
+    def test_every_ui_test_class_is_in_exactly_one_nightly_group(self):
+        root = SCRIPT.parents[1]
+        spec = importlib.util.spec_from_file_location("swift_style", root / "scripts/swift-style.py")
+        style = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(style)
+        _, tested = style.ui_test_types(root)
+        shell = (root / "apps/swiftui/check-native-ui.sh").read_text(encoding="utf-8")
+        groups = dict(re.findall(r"^\s+(\w+)\) suites=\(([^)]*)\) ;;$", shell, re.MULTILINE))
+        workflow = (root / ".github/workflows/native-ui.yml").read_text(encoding="utf-8")
+        matrix = re.search(r"^\s+group: \[([^\]]*)\]$", workflow, re.MULTILINE)[1]
+        self.assertEqual(sorted(groups), sorted(matrix.split(", ")), "The nightly run starts every group.")
+        self.assertEqual(sorted(suite for suites in groups.values() for suite in suites.split()), sorted(tested))
 
     def test_shell_runner_preserves_group_selection_and_xcode_failure_with_execution_limits(self):
         repository = self.directory / "repository"
