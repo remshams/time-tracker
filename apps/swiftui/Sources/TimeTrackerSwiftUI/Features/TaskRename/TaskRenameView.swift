@@ -13,6 +13,7 @@ struct TaskRenameSheet: View {
             ), actionTitle: "Save",
             progressTitle: "Saving task...", isSubmitting: rename.isSubmitting,
             canSubmit: rename.canSubmit, error: rename.error,
-            cancel: rename.cancel, submit: rename.submit)
+            cancel: rename.cancel, submit: rename.submit
+        ) {}
     }
 }
