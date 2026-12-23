@@ -13,7 +13,8 @@ public final class TrackerFeatures {
     /// Views read the task list, its order, tab and each tab's selection here and change the order and tab; the sync
     /// writes the task list too.
     public let taskCatalog: TaskCatalogStore
-    /// Views and the dialog stores read the projects here, and the dialog stores create and rename them; the sync writes them with the task list.
+    /// Views and the dialog stores read the projects here, and the dialog stores create and rename them; the sync
+    /// writes them with the task list.
     public let projects: ProjectStore
     /// Views read what the detail pane shows here and show the day overview or a task.
     public let navigation: NavigationStore
@@ -62,8 +63,8 @@ public final class TrackerFeatures {
     public let worklogCorrection: WorklogCorrectionStore
     /// The worklog split dialog.
     public let worklogSplit: WorklogSplitStore
-    /// Views and the dialog stores read whether a dialog can open here. The dialog stores and the tracking and move errors claim
-    /// it while their sheet or alert shows, and the app reveals the tracker window from it.
+    /// Views and the dialog stores read whether a dialog can open here. The dialog stores and the tracking and move
+    /// errors claim it while their sheet or alert shows, and the app reveals the tracker window from it.
     public let presentationGate: PresentationGate
 
     public init(
