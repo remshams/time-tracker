@@ -126,7 +126,7 @@ class DailyTotalsUITests: TrackerUITestCase {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let started = try XCTUnwrap(formatter.date(from: log.start) ?? ISO8601DateFormatter().date(from: log.start))
-        let time = started.formatted(date: .omitted, time: .shortened)
+        let time = started.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Self.appLocale))
         waitUntil("The row of a task that ran today shows its start") {
             self.taskRow(today).staticTexts["Today \(time)"].exists
         }
