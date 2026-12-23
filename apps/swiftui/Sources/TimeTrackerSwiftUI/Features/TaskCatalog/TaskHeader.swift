@@ -1,11 +1,12 @@
 import SwiftUI
 import TrackerClient
 
-/// The selected task's name on one line, today's total or when it last ran, the auto-pause status, and the Rename and
+/// The selected task's name on one line, its project, today's total or when it last ran, the auto-pause status, and the Rename and
 /// Archive buttons at the trailing edge. Running and idle tasks share one layout.
 struct TaskHeader: View {
     let task: TaskItem
     @Environment(TrackingAutomationStore.self) private var automation
+    @Environment(ProjectStore.self) private var projects
 
     var body: some View {
         HStack(alignment: .top, spacing: Spacing.large) {
@@ -18,7 +19,18 @@ struct TaskHeader: View {
                     .textSelection(.enabled)
                     .help(task.name)
                     .accessibilityIdentifier("task-details.name")
-                TaskHeaderSubtitleText(task: task)
+                HStack(spacing: Spacing.small) {
+                    if let project = projects.project(of: task) {
+                        Text(project.name)
+                            .font(TextRole.detailEmphasis)
+                            .lineLimit(1)
+                            .help(project.name)
+                            .accessibilityLabel("Project \(project.name)")
+                            .accessibilityIdentifier("task-details.project")
+                    }
+                    // A long project name gives way to the time.
+                    TaskHeaderSubtitleText(task: task).layoutPriority(1)
+                }
                 if let status = automation.statusText {
                     Text(status)
                         .font(TextRole.caption)
