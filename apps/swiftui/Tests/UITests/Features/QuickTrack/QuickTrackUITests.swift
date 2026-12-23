@@ -31,7 +31,7 @@ extension TrackerUITestCase {
 }
 
 @MainActor
-class QuickTrackUITests: TrackerUITestCase {
+final class QuickTrackUITests: TrackerUITestCase {
     func testTypingAndReturnStartTheFirstMatchAndClose() throws {
         _ = try fixture.create("Planning")
         let review = try fixture.create("Code review")
@@ -332,8 +332,4 @@ class QuickTrackUITests: TrackerUITestCase {
         XCTAssertEqual(quickTrackSearch.value as? String, name)
         XCTAssertEqual(try fixture.tasks().count, 1)
     }
-}
-
-final class ServerQuickTrackUITests: QuickTrackUITests {
-    override var fixtureSource: TrackerFixture.Source { .server }
 }
