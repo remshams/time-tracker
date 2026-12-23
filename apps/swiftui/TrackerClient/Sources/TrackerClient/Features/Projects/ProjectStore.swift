@@ -27,12 +27,16 @@ public final class ProjectStore: ChangeGuardedStore {
     /// task list and shows a failure.
     func create(name: String, occurredAt: String) async throws -> ProjectItem {
         let created = try await client.createProject(name: name, occurredAt: occurredAt).project
-        accept(projects + [created])
+        setSorted(projects + [created])
         return created
     }
 
     /// Takes in the projects of a loaded task list.
-    func accept(_ newProjects: [ProjectItem]) {
+    func acceptTaskList(projects: [ProjectItem]) {
+        setSorted(projects)
+    }
+
+    private func setSorted(_ newProjects: [ProjectItem]) {
         set(
             \.projects,
             newProjects.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })

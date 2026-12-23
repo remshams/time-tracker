@@ -181,7 +181,7 @@ public final class TrackerSync {
         let previousActive = tracking.active
         automation.acceptTaskList(active: resources.tracking.value)
         tracking.acceptTaskList(active: resources.tracking.value)
-        projects.accept(resources.projects.value)
+        projects.acceptTaskList(projects: resources.projects.value)
         menuBar.acceptTaskList(resources, settings: connection.settings)
         let historyMayHaveChanged = catalog.acceptTaskList(
             resources.catalog.value, previousActive: previousActive, active: tracking.active)
