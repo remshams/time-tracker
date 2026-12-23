@@ -7,6 +7,7 @@ struct TrackerSidebar: View {
     let availability: TrackingAvailability
     @Environment(TaskCatalogStore.self) private var catalog
     @Environment(NavigationStore.self) private var navigation
+    @FocusState private var isListFocused: Bool
 
     private var tabBinding: Binding<TaskTab> {
         Binding(get: { catalog.tab }, set: { catalog.changeTab($0) })
@@ -44,6 +45,12 @@ struct TrackerSidebar: View {
                     }
                 }
                 .listStyle(.sidebar)
+                .focused($isListFocused)
+                // The list takes focus when the window opens or reopens. Otherwise macOS focuses the first control of a
+                // reopened window, and with keyboard navigation on that button shows a focus ring. macOS picks that
+                // control after `onAppear`, so the list takes focus after the current update. It ignores
+                // `defaultFocus`.
+                .onAppear { Task { isListFocused = true } }
                 .accessibilityIdentifier("task-sidebar.list")
                 .contextMenu {
                     TaskContextMenu(task: nil)
