@@ -214,10 +214,12 @@ fn create_v1_database(path: &std::path::Path) {
 }
 
 fn create_v2_database(path: &std::path::Path, intervals: &[(u32, i64, Option<i64>)]) {
-    let connection = rusqlite::Connection::open(path).unwrap();
+    let mut connection = rusqlite::Connection::open(path).unwrap();
     connection.execute_batch(V2_SCHEMA).unwrap();
     connection.pragma_update(None, "user_version", 2).unwrap();
-    connection
+    // One transaction, so a large history doesn't pay one commit for every row.
+    let transaction = connection.transaction().unwrap();
+    transaction
         .execute(
             "INSERT INTO tasks (id, name, archived, created_at_us, updated_at_us)
              VALUES (?1, 'preserved', 0, 1234567, 2345678)",
@@ -225,7 +227,7 @@ fn create_v2_database(path: &std::path::Path, intervals: &[(u32, i64, Option<i64
         )
         .unwrap();
     for &(tag, start_us, end_us) in intervals {
-        connection
+        transaction
             .execute(
                 "INSERT INTO worklogs (id, task_id, start_us, end_us)
                  VALUES (?1, ?2, ?3, ?4)",
@@ -238,6 +240,7 @@ fn create_v2_database(path: &std::path::Path, intervals: &[(u32, i64, Option<i64
             )
             .unwrap();
     }
+    transaction.commit().unwrap();
 }
 
 /// Drops what the migrations after version 7 added.
