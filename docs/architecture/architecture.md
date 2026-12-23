@@ -72,9 +72,8 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   none of its own and counts for its task's project. Names are unique ignoring
   case, also among archived projects, and projects are archived, never deleted.
   An archived project keeps its tasks but takes no new ones. Moving a task
-  moves all its time. The core and `tt-server` can create and rename projects,
-  create a task in a project and move it, but no client can assign or show
-  projects yet. Owner:
+  moves all its time. Of the clients, only `tt-cli` can list, create and
+  rename projects, create a task in one and move a task. Owner:
   [project model](../../crates/tracker-domain/src/project.rs)
   ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)).
 - **Daily note**: what was worked on for one task on one local calendar date,
