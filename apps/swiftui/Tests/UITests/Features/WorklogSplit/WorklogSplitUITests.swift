@@ -21,7 +21,7 @@ final class WorklogSplitUITests: TrackerUITestCase {
         XCTAssertEqual(earlier.start, log.start)
         XCTAssertEqual(earlier.end, later.start)
         XCTAssertEqual(later.end, log.end)
-        XCTAssertEqual(try parsed(later.start), base.addingTimeInterval(900))
+        XCTAssertEqual(TrackerFixture.date(later.start), base.addingTimeInterval(900))
         XCTAssertEqual(later.taskID, task.id)
         relaunch()
         select(task)
@@ -41,7 +41,7 @@ final class WorklogSplitUITests: TrackerUITestCase {
         app.buttons["worklog-split.confirm"].click()
         waitUntil("Split sheet closes") { !self.element("worklog-split.time").exists }
         let (_, later) = try halves(of: log, in: fixture.worklogs(task))
-        XCTAssertEqual(try parsed(later.start), base.addingTimeInterval(960))
+        XCTAssertEqual(TrackerFixture.date(later.start), base.addingTimeInterval(960))
     }
 
     func testRunningSplitMovesTheLaterHalfAndKeepsTrackingOnTheDestination() throws {
@@ -88,11 +88,5 @@ final class WorklogSplitUITests: TrackerUITestCase {
         let earlier = try XCTUnwrap(worklogs.first { $0.id == log.id })
         let later = try XCTUnwrap(worklogs.first { $0.id != log.id })
         return (earlier, later)
-    }
-
-    private func parsed(_ timestamp: String) throws -> Date {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return try XCTUnwrap(formatter.date(from: timestamp) ?? ISO8601DateFormatter().date(from: timestamp))
     }
 }
