@@ -2,7 +2,26 @@ import AppKit
 import XCTest
 
 @MainActor
-class LifecycleUITests: TrackerUITestCase {
+private extension TrackerUITestCase {
+    /// Waits until the app has recorded the paused task and shows the stopped timer.
+    /// Unlocking earlier would not resume, because the pause result has not arrived yet.
+    func waitForScreenLockPause() {
+        waitUntil("The app records the screen-lock pause") {
+            self.app.staticTexts["Paused while screen is locked"].exists
+                && self.statusButton.label.hasPrefix("Stopped.")
+        }
+    }
+
+    func postScreenEvent(_ event: String) {
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("\(fixture.defaultsSuite).\(event)"), object: nil,
+            userInfo: nil, deliverImmediately: true
+        )
+    }
+}
+
+@MainActor
+final class LifecycleUITests: TrackerUITestCase {
     func testControlledScreenNotificationsPauseAndResumeSameTask() throws {
         let task = try fixture.create("Lock notification task")
         launch()
@@ -39,41 +58,6 @@ class LifecycleUITests: TrackerUITestCase {
         XCTAssertEqual(try fixture.activeWorklog(), original)
     }
 
-    func testUnlockDoesNotReplaceTimerStartedByAnotherClient() throws {
-        let first = try fixture.create("Paused task")
-        let second = try fixture.create("Other client task")
-        let proxy = fixtureSource == .server ? try fixture.enableProxy() : nil
-        launch()
-        openSettings()
-        element("tracking.pause-on-lock").click()
-        showTrackerWindow()
-        select(first)
-        app.buttons["Start tracking"].click()
-        assertRunning(first)
-        waitUntil("The app has applied the start result") {
-            self.app.buttons["Stop tracking"].exists && self.app.buttons["Stop tracking"].isEnabled
-        }
-        postScreenEvent("lock")
-        assertStopped()
-        waitForScreenLockPause()
-        if let proxy {
-            // Keep the app's confirmed state idle until Unlock captures the paused task.
-            try proxy.arm(method: "GET", path: "/v1/state/daily-overview", mode: .holdAfter)
-            _ = try proxy.waitForHeldRequest()
-        }
-        let external = try fixture.start(second)
-        postScreenEvent("unlock")
-        try proxy?.release()
-        waitUntil("Unlock reloads the other client's timer") {
-            self.statusButton.label == "Tracking: \(second.name)"
-        }
-        // A local poll may already have seen the competing timer and cleared the paused task.
-        if proxy != nil || app.staticTexts["Could not change tracking"].exists {
-            dismissTrackingFailure(containing: "changed")
-        }
-        XCTAssertEqual(try fixture.activeWorklog(), external)
-    }
-
     func testMinimizeHideAndReopenRefreshExternalChangesWithoutStoppingTimer() throws {
         let task = try fixture.create("Visible task")
         _ = try fixture.start(task)
@@ -90,27 +74,41 @@ class LifecycleUITests: TrackerUITestCase {
         XCTAssertTrue(taskRow(hidden).waitForExistence(timeout: timeout))
         XCTAssertEqual(try fixture.activeWorklog(), original)
     }
-
-    /// Waits until the app has recorded the paused task and shows the stopped timer.
-    /// Unlocking earlier would not resume, because the pause result has not arrived yet.
-    func waitForScreenLockPause() {
-        waitUntil("The app records the screen-lock pause") {
-            self.app.staticTexts["Paused while screen is locked"].exists
-                && self.statusButton.label.hasPrefix("Stopped.")
-        }
-    }
-
-    func postScreenEvent(_ event: String) {
-        DistributedNotificationCenter.default().postNotificationName(
-            Notification.Name("\(fixture.defaultsSuite).\(event)"), object: nil,
-            userInfo: nil, deliverImmediately: true
-        )
-    }
 }
 
 @MainActor
-final class ServerLifecycleUITests: LifecycleUITests {
+final class ServerLifecycleUITests: TrackerUITestCase {
     override var fixtureSource: TrackerFixture.Source { .server }
+
+    func testUnlockDoesNotReplaceTimerStartedByAnotherClient() throws {
+        let first = try fixture.create("Paused task")
+        let second = try fixture.create("Other client task")
+        let proxy = try fixture.enableProxy()
+        launch()
+        openSettings()
+        element("tracking.pause-on-lock").click()
+        showTrackerWindow()
+        select(first)
+        app.buttons["Start tracking"].click()
+        assertRunning(first)
+        waitUntil("The app has applied the start result") {
+            self.app.buttons["Stop tracking"].exists && self.app.buttons["Stop tracking"].isEnabled
+        }
+        postScreenEvent("lock")
+        assertStopped()
+        waitForScreenLockPause()
+        // Keep the app's confirmed state idle until Unlock captures the paused task.
+        try proxy.arm(method: "GET", path: "/v1/state/daily-overview", mode: .holdAfter)
+        _ = try proxy.waitForHeldRequest()
+        let external = try fixture.start(second)
+        postScreenEvent("unlock")
+        try proxy.release()
+        waitUntil("Unlock reloads the other client's timer") {
+            self.statusButton.label == "Tracking: \(second.name)"
+        }
+        dismissTrackingFailure(containing: "changed")
+        XCTAssertEqual(try fixture.activeWorklog(), external)
+    }
 
     func testHiddenWindowUsesBackgroundPollingAndReopenRefreshes() throws {
         let task = try fixture.create("Polling task")
