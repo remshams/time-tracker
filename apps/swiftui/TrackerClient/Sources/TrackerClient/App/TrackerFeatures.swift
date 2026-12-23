@@ -133,7 +133,7 @@ public final class TrackerFeatures {
             client: client, clock: clock, catalog: taskCatalog, tracking: tracking,
             gate: presentationGate, reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         taskCreation = TaskCreationStore(
-            client: client, clock: clock, gate: presentationGate,
+            client: client, clock: clock, projects: projects, gate: presentationGate,
             showTask: navigation.show(_:), reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         worklogDeletion = WorklogDeletionStore(
             client: client, catalog: taskCatalog, gate: presentationGate,
