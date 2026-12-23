@@ -18,21 +18,27 @@ The suite does find bugs that no other test sees, so it should keep running, but
 
 The Mac mini ran the UI smoke tests before each push. All projects on it share one screen, so they got in the way of other projects' UI tests.
 
+GitHub starts this repository's scheduled runs hours late. The mutation tests of 23 December 2026 started 6.4 hours after their scheduled time, and all 11 weekly dependency audits started 6.9 to 19.9 hours late. [GitHub's documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) says that it can delay scheduled runs under high load and drop some of them.
+
 ## Decision
 
-- `.github/workflows/native-ui.yml` runs the full suite every night at 03:17 UTC and by hand for any branch. It keeps the four groups, each on its own GitHub-hosted runner. Some tests skip themselves in the first 85 minutes of the day, and the runners use UTC, so the run starts after that. A scheduled run skips the tests when an earlier run on `main` already passed or failed on the same commit.
+- `.github/workflows/native-ui.yml` runs the full suite on `main` at night, and for any branch by hand. It keeps the four groups, each on its own GitHub-hosted runner.
 - CI runs one native macOS job. It keeps the Swift package tests, the Rust workspace tests, the Debug and Release builds and the layout check, and runs the three smoke tests. Building them compiles the whole UI test target, so a change that breaks another UI test's build still fails the pull request. The job stops after 50 minutes.
 - `scripts/check.py` and the pre-push hook run no macOS UI tests.
-- A scheduled T3 task reads the nightly result each morning, reruns failed groups once and opens an issue for what fails again. It lives in T3 and not in this repository, because it has to tell a flaky test from a broken app.
+- The scheduled T3 Code task "Check the nightly tests" on `saiph` starts the workflow on `main` each night, but only when no run there has passed or failed on the current commit. The workflow has no `schedule` trigger.
+- The task starts at 05:30 German time, which is 04:30 UTC in winter and 03:30 UTC in summer. Some tests skip themselves in the first 85 minutes of the day, and the runners use UTC, so the start must stay after 01:25 UTC.
+- The same task reads the result, reruns failed groups once and opens an issue for what fails again. It lives in T3 and not in this repository, because it has to tell a flaky test from a broken app.
 
-Three alternatives were rejected. Running the suite only for changes to the macOS app leaves the wait where most of it is. Running it at night on the Mac mini would take its screen for about 105 minutes, while GitHub gives each group a clean desktop. Dropping CI in favor of local checks would lose the clean machines and the merge gate.
+Four alternatives were rejected. Keeping GitHub's schedule next to the T3 task would help only while the task is down. Otherwise the task has started the tests hours before GitHub does. That isn't worth a second trigger and a job that skips tested commits. Running the suite only for changes to the macOS app leaves the wait where most of it is. Running it at night on the Mac mini would take its screen for about 105 minutes, while GitHub gives each group a clean desktop. Dropping CI in favor of local checks would lose the clean machines and the merge gate.
 
 ## Consequences
 
 A pull request needs one macOS runner instead of four, and should finish in about 15 minutes at the median. That number is a projection from earlier runs.
 
-A change can break a macOS workflow and reach `main`. The nightly run finds it within a day, and the cause is then one of that day's commits. Before merging a large change to the app, someone has to start the workflow for its branch.
+A change can break a macOS workflow and reach `main`. The next nightly run finds it, and the cause is then one of the commits since the last run. Before merging a large change to the app, someone has to start the workflow for its branch.
 
 The nightly run doesn't repeat a commit it already tested, so a flaky or environment-caused failure that the first run missed isn't noticed until the next commit.
 
-No required check depends on the nightly run. A broken suite blocks nothing, so it stays useful only while someone acts on its issues. If the T3 task stops, GitHub's email about the failed run is the only notice.
+No required check depends on the nightly run. A broken suite blocks nothing, so it stays useful only while someone acts on its issues.
+
+No tests run while `saiph` or T3 is down. The next run covers the commits of the missed nights. If the T3 task stops, no run starts, so GitHub sends no email about a failure either, and nothing in this repository says that the task stopped.

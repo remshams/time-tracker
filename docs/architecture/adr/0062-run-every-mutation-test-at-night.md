@@ -16,12 +16,14 @@ Focused mutation checks look only at the files a task selects. The full Rust run
 
 A full Rust run takes about two hours on the Linux dev machine, and by projection about four in one GitHub job. GitHub stops a job after six hours. The full Swift run took 43 minutes there.
 
+GitHub started the scheduled run of 23 December 2026 6.4 hours late. [ADR 0060](0060-run-the-full-native-ui-suite-at-night.md#context) has the numbers for the other scheduled runs.
+
 ## Decision
 
 - The pre-push hook leaves out the `tt-desktop` E2E tests. `check.py --full` runs them, before a pull request is marked ready.
-- `mutations.yml` tests every Rust and Swift mutant on `main` each night at 02:17 UTC, and by hand for any branch. Four jobs share the Rust mutants round-robin, because the slow ones of the terminal UI sit next to each other. A scheduled run skips the tests when an earlier run on `main` already passed or failed on the same commit.
+- `mutations.yml` tests every Rust and Swift mutant on `main` at night, and for any branch by hand. Four jobs share the Rust mutants round-robin, because the slow ones of the terminal UI sit next to each other.
 - The focused mutation checks before a pull request is ready stay as they are.
-- The scheduled T3 task that reads the nightly native UI result ([ADR 0060](0060-run-the-full-native-ui-suite-at-night.md)) also reads this one. When GitHub delivers no result, it runs the missing tests on the machines at home.
+- The scheduled T3 Code task that starts the nightly native UI tests and reads their result ([ADR 0060](0060-run-the-full-native-ui-suite-at-night.md#decision)) does the same for this workflow. It starts the workflow on `main` only when no run there has passed or failed on the current commit. The workflow has no `schedule` trigger. When GitHub delivers no result, the task runs the missing tests on the machines at home.
 - The native UI tests on a Mac take a screen lock at a path that belongs to no project, because Merrylights' UI tests need the same screen.
 
 Running the nightly tests at home was rejected. It would be faster, but speed matters little at night, and the T3 task would have to coordinate two places.
@@ -29,7 +31,8 @@ Running the nightly tests at home was rejected. It would be faster, but speed ma
 ## Consequences
 
 - A push of a `tt-desktop` change is about 40 seconds shorter, and an E2E failure can reach a draft pull request. It can't reach `main`, because CI requires these tests.
-- A missed mutant outside a task's scope turns up within a day. No required check depends on the nightly run, so it is useful only while someone acts on its issues.
+- A missed mutant outside a task's scope turns up in the next nightly run. No required check depends on the nightly run, so it is useful only while someone acts on its issues.
 - The nightly run doesn't repeat a commit it already tested, so a flaky or environment-caused failure that the first run missed isn't noticed until the next commit.
+- No tests run while `saiph` or T3 is down. The next run covers the commits of the missed nights. Nothing in this repository says that the T3 task stopped.
 - The Rust jobs have a limit of three hours. When one comes close, use more parts.
 - The screen lock works only for projects that take it.
