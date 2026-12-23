@@ -25,8 +25,8 @@ final class WorklogCorrectionUITests: TrackerUITestCase {
         XCTAssertNotEqual(saved.start, log.start)
         XCTAssertEqual(saved.end, log.end)
         assertMinutePrecision(saved.start)
-        let originalDate = try parsed(log.start)
-        XCTAssertEqual(try parsed(saved.start).timeIntervalSince1970,
+        let originalDate = try XCTUnwrap(TrackerFixture.date(log.start))
+        XCTAssertEqual(try XCTUnwrap(TrackerFixture.date(saved.start)).timeIntervalSince1970,
                        floor(originalDate.timeIntervalSince1970 / 60) * 60 + 60, accuracy: 0.001)
         relaunch()
         select(task)
@@ -57,8 +57,8 @@ final class WorklogCorrectionUITests: TrackerUITestCase {
         XCTAssertNotEqual(saved.end, log.end)
         let savedEnd = try XCTUnwrap(saved.end)
         assertMinutePrecision(savedEnd)
-        let originalEnd = try parsed(try XCTUnwrap(log.end))
-        XCTAssertEqual(try parsed(savedEnd).timeIntervalSince1970,
+        let originalEnd = try XCTUnwrap(TrackerFixture.date(try XCTUnwrap(log.end)))
+        XCTAssertEqual(try XCTUnwrap(TrackerFixture.date(savedEnd)).timeIntervalSince1970,
                        floor(originalEnd.timeIntervalSince1970 / 60) * 60 - 60, accuracy: 0.001)
     }
 
@@ -79,12 +79,6 @@ final class WorklogCorrectionUITests: TrackerUITestCase {
         XCTAssertNotEqual(saved.start, log.start)
         XCTAssertTrue(app.buttons["Stop tracking"].isEnabled)
         XCTAssertTrue(element("tracking.active-task").exists)
-    }
-
-    private func parsed(_ timestamp: String) throws -> Date {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return try XCTUnwrap(formatter.date(from: timestamp) ?? ISO8601DateFormatter().date(from: timestamp))
     }
 
     private func enableButtonKeyboardNavigation() throws {
@@ -152,10 +146,7 @@ final class WorklogCorrectionUITests: TrackerUITestCase {
     }
 
     private func assertMinutePrecision(_ timestamp: String, file: StaticString = #filePath, line: UInt = #line) {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let parsed = formatter.date(from: timestamp) ?? ISO8601DateFormatter().date(from: timestamp)
-        guard let date = parsed else { XCTFail("Invalid saved timestamp \(timestamp)", file: file, line: line); return }
+        guard let date = TrackerFixture.date(timestamp) else { XCTFail("Invalid saved timestamp \(timestamp)", file: file, line: line); return }
         XCTAssertEqual(date.timeIntervalSince1970.truncatingRemainder(dividingBy: 60), 0,
                        accuracy: 0.001, file: file, line: line)
     }
