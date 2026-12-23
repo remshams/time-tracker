@@ -38,7 +38,7 @@ python3 scripts/install-macos-app.py # macOS: build and install the native app i
 
 ### Command line interface
 
-`tt-cli` provides task management, tracking, worklog history and editing, and reports without opening a terminal interface. It uses the same local database and application rules as the TUI, or the same remote server through `--server URL`. See the [CLI reference](docs/cli.md) for commands, JSON output, and guarded writes.
+`tt-cli` provides task and project management, tracking, worklog history and editing, and reports without opening a terminal interface. It uses the same local database and application rules as the TUI, or the same remote server through `--server URL`. See the [CLI reference](docs/cli.md) for commands, JSON output, and guarded writes.
 
 ### Remote mode
 
@@ -141,7 +141,7 @@ Start with the [architecture document](docs/architecture/architecture.md) for th
 
 The workspace has eleven Rust packages:
 
-- `apps/cli`: the `tt-cli` binary. Command parsing and handlers are grouped by tasks, tracking, worklogs, and reports. It uses the existing application services and remote client; it does not access raw SQL or set up a terminal.
+- `apps/cli`: the `tt-cli` binary. Command parsing and handlers are grouped by tasks, projects, tracking, worklogs, and reports. It uses the existing application services and remote client; it does not access raw SQL or set up a terminal.
 
 - `crates/tracker-domain`: tasks, encapsulated worklogs, tracking state, identifiers, and timestamp-correction invariants. `Task` owns its identity, and `Worklog` owns reusable same-task half-open overlap semantics. The crate has no application, terminal, database, or network code.
 - `crates/tracker-application`: backend-neutral repository ports and synchronous use cases. Its source is split into `error`, `model`, `repository`, and task, tracking, and worklog service modules. The `calendar_reports` and `task_search` modules share report boundaries, fuzzy matching, and search ordering across clients. Presentation code uses semantic failure categories, failure origin, and recovery status rather than matching repository failures. Commands return the exact domain value when there is no alternative outcome.
