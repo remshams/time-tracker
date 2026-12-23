@@ -251,6 +251,65 @@ class SwiftStyleTests(unittest.TestCase):
     def test_owned_state_check_passes_on_the_app_and_the_package(self):
         self.assertEqual(STYLE.owned_state_violations(STYLE.ROOT), [])
 
+    def test_ui_test_check_rejects_a_class_that_inherits_tests(self):
+        base = ("class XUITests: TrackerUITestCase {\n    override var source: Source { .local }\n"
+                "    func testRename() {\n    }\n}\n")
+        for rerun in ("final class ServerXUITests: XUITests {}\n",
+                      "class MiddleUITests: XUITests {\n}\nfinal class ServerXUITests: MiddleUITests {\n}\n"):
+            with self.subTest(rerun=rerun):
+                violations = self.rerun_violations({"X.swift": base, "Y.swift": rerun})
+                self.assertIn("ServerXUITests inherits the tests of XUITests",
+                              [violation.split(": ", 1)[1] for violation in violations])
+
+    def test_ui_test_check_counts_tests_in_extensions(self):
+        files = {"A.swift": "class AUITests: TrackerUITestCase {}\nextension AUITests {\n    func testA() {}\n}\n",
+                 "B.swift": "final class BUITests: AUITests {}\n"}
+        self.assertEqual(self.rerun_violations(files),
+                         [f"{STYLE.UI_TEST_SCOPE}/B.swift:1: BUITests inherits the tests of AUITests"])
+
+    def test_ui_test_check_reads_a_base_class_on_a_later_line(self):
+        files = {"A.swift": "class AUITests: TrackerUITestCase {\n    func testA() {}\n}\n",
+                 "B.swift": "final class BUITests:\n    AUITests\n{\n}\nfinal class CUITests\n    : AUITests {}\n"}
+        self.assertEqual(self.rerun_violations(files),
+                         [f"{STYLE.UI_TEST_SCOPE}/B.swift:1: BUITests inherits the tests of AUITests",
+                          f"{STYLE.UI_TEST_SCOPE}/B.swift:5: CUITests inherits the tests of AUITests"])
+
+    def test_ui_test_check_ignores_methods_that_return_a_value(self):
+        files = {"A.swift": "class AUITests: TrackerUITestCase {\n    func testID() -> String {\n    }\n"
+                            "    func testName() async throws -> String {\n    }\n}\n",
+                 "B.swift": "final class BUITests: AUITests {}\n"}
+        self.assertEqual(self.rerun_violations(files), [])
+        for test in ("func testA() async throws {}", "func testA() -> Void {}", "func testA() throws -> Void {}"):
+            with self.subTest(test=test):
+                files["A.swift"] = f"class AUITests: TrackerUITestCase {{\n    {test}\n}}\n"
+                self.assertEqual(len(self.rerun_violations(files)), 1)
+
+    def test_ui_test_check_allows_shared_setup_and_helpers(self):
+        source = ("class TrackerUITestCase: XCTestCase {\n    class func setUp() {}\n"
+                  "    func openTracker() {}\n    // func testCommented() {}\n}\n"
+                  "private extension TrackerUITestCase {\n    func testingHelper(_ value: Int) {}\n}\n"
+                  "final class XUITests: TrackerUITestCase {\n    func testX() {}\n}\n"
+                  "final class YUITests: TrackerUITestCase {\n    func testY() {}\n}\n")
+        self.assertEqual(self.rerun_violations({"X.swift": source}), [])
+
+    def test_ui_test_check_passes_on_the_app_and_needs_no_swift_tools(self):
+        with patch.object(STYLE, "tool", side_effect=AssertionError("No Swift tool is needed")), \
+                patch.object(STYLE.sys, "argv", ["swift-style.py", "--ui-tests"]):
+            self.assertEqual(STYLE.main(), 0)
+            with patch.object(STYLE, "ui_test_rerun_violations", return_value=["X.swift:1: B inherits"]), \
+                    patch.object(STYLE.sys, "stderr", new_callable=io.StringIO) as stderr:
+                self.assertEqual(STYLE.main(), 1)
+            self.assertIn("X.swift:1: B inherits", stderr.getvalue())
+
+    def rerun_violations(self, files):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for path, content in files.items():
+                file = root / STYLE.UI_TEST_SCOPE / path
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(content, encoding="utf-8")
+            return STYLE.ui_test_rerun_violations(root)
+
     def owned_state_violations(self, files):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
