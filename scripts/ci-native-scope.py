@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Decide which platform-specific CI jobs a change needs: native macOS, Swift on Linux, and Swift mutations."""
+"""Decide which platform-specific checks a change needs: the macOS app, Swift on Linux, and Swift mutations.
+
+CI asks for the two Swift jobs. scripts/mac-checks.py runs the checks of the macOS app on a Mac.
+"""
 
 from __future__ import annotations
 
@@ -10,14 +13,16 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# Each check lists the paths its jobs build, test, or run. Any other path skips those jobs.
+# Each check lists the paths it builds, tests, or runs. Any other path skips it.
 SHARED_CI_FILES = {".github/workflows/ci.yml", "scripts/ci-native-scope.py"}
 # The macOS app links every crate through tracker-bridge, and its UI tests launch tt-cli and tt-server.
 NATIVE_DIRECTORIES = ("apps/swiftui/", "apps/cli/", "apps/server/", "crates/", ".github/actions/setup-rust/")
-NATIVE_FILES = SHARED_CI_FILES | {
+NATIVE_FILES = {
     "Cargo.lock",
     "Cargo.toml",
     ".cargo/config.toml",
+    "scripts/ci-native-scope.py",
+    "scripts/mac-checks.py",
     "scripts/run-native-ui.py",
     "scripts/swift_muter_tools.py",
 }
@@ -73,12 +78,14 @@ def affects_swift_mutations(path: str) -> bool:
     return path.startswith(SWIFT_MUTATION_DIRECTORIES) or path in SWIFT_MUTATION_FILES
 
 
-# Output name, the name in log messages, and the paths that require the check.
+# The name of the check, its name in log messages, and the paths that require the check.
 CHECKS = {
     "native": ("native", affects_native),
     "swift": ("Swift", affects_swift),
     "swift_mutations": ("Swift mutation", affects_swift_mutations),
 }
+# ci.yml reads these as outputs. scripts/mac-checks.py asks for the native check.
+CI_CHECKS = ("swift", "swift_mutations")
 NO_BASE = {"", "0" * 40}
 
 
@@ -122,7 +129,8 @@ def main() -> int:
     parser.add_argument("--github-output", type=Path, required=True, help="File that receives one output per check")
     arguments = parser.parse_args()
     with arguments.github_output.open("a", encoding="utf-8") as output:
-        for check, (label, _) in CHECKS.items():
+        for check in CI_CHECKS:
+            label = CHECKS[check][0]
             required, reason = check_scope(ROOT, check, arguments.event, arguments.base, arguments.head)
             output.write(f"{check}={'true' if required else 'false'}\n")
             print(f"{label.capitalize()} checks {'required' if required else 'skipped'}: {reason}")

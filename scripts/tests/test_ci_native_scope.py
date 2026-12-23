@@ -1,4 +1,4 @@
-"""Check which committed changes require the native macOS and Swift package CI jobs."""
+"""Check which committed changes require the checks of the macOS app and the Swift package CI jobs."""
 
 from __future__ import annotations
 
@@ -55,6 +55,7 @@ class NativeScopeTests(unittest.TestCase):
         self.write("scripts/tests/test_example.py", "pass\n")
         self.write("scripts/deploy-server.py", "pass\n")
         self.write(".github/workflows/mutations.yml", "name: Mutation tests\n")
+        self.write(".github/workflows/ci.yml", "name: CI\n")
         self.write(".github/actions/setup-muter/action.yml", "name: Set up Muter\n")
         self.write(".coderabbit.yaml", "reviews: {}\n")
         self.write(".swiftlint.yml", "opt_in_rules: []\n")
@@ -64,7 +65,7 @@ class NativeScopeTests(unittest.TestCase):
         for event in ("pull_request", "push"):
             native, reason = self.scope(event)
             self.assertFalse(native, reason)
-            self.assertEqual(reason, "none of the 11 changed files affect native checks")
+            self.assertEqual(reason, "none of the 12 changed files affect native checks")
 
     def test_linux_app_and_unlisted_paths_skip_every_platform_check(self):
         self.write("apps/omarchy/src/main.cpp", "int main() {}\n")
@@ -131,9 +132,9 @@ class NativeScopeTests(unittest.TestCase):
             "apps/swiftui/App.swift", "apps/swiftui/Tests/UITests/Features/TrackingUITests.swift",
             "apps/swiftui/TrackerClient/Sources/TrackerClient/Store.swift", "apps/swiftui/build-rust.sh",
             "crates/tracker-domain/src/lib.rs", "Cargo.lock", "Cargo.toml", "apps/server/src/main.rs",
-            "apps/server/Cargo.toml", "apps/cli/src/main.rs", ".github/workflows/ci.yml",
-            ".github/actions/setup-rust/action.yml", "scripts/run-native-ui.py", "scripts/swift_muter_tools.py",
-            "scripts/ci-native-scope.py", ".cargo/config.toml"))
+            "apps/server/Cargo.toml", "apps/cli/src/main.rs", ".github/actions/setup-rust/action.yml",
+            "scripts/run-native-ui.py", "scripts/swift_muter_tools.py", "scripts/ci-native-scope.py",
+            "scripts/mac-checks.py", ".cargo/config.toml"))
 
     def test_listed_paths_require_swift_checks(self):
         self.assert_each_change_requires("swift", (
@@ -233,13 +234,11 @@ class NativeScopeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             messages.append(result.stdout)
         self.assertEqual(output.read_text(), "previous=value\n"
-                         "native=false\nswift=false\nswift_mutations=false\n"
-                         "native=true\nswift=true\nswift_mutations=true\n")
+                         "swift=false\nswift_mutations=false\n"
+                         "swift=true\nswift_mutations=true\n")
         self.assertEqual(messages, [
-            "Native checks skipped: none of the 1 changed files affect native checks\n"
             "Swift checks skipped: none of the 1 changed files affect Swift checks\n"
             "Swift mutation checks skipped: none of the 1 changed files affect Swift mutation checks\n",
-            "Native checks required: workflow_dispatch runs every check\n"
             "Swift checks required: workflow_dispatch runs every check\n"
             "Swift mutation checks required: workflow_dispatch runs every check\n",
         ])
