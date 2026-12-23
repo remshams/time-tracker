@@ -21,6 +21,8 @@ struct TimeTrackerApp: App {
                 .environment(delegate.runtime.features.taskArchiving)
                 .environment(delegate.runtime.features.projects)
                 .environment(delegate.runtime.features.taskCreation)
+                .environment(delegate.runtime.features.taskMove)
+                .environment(delegate.runtime.features.projectManagement)
                 .environment(delegate.runtime.features.worklogDeletion)
                 .environment(delegate.runtime.features.worklogMove)
                 .environment(delegate.runtime.features.worklogSplit)

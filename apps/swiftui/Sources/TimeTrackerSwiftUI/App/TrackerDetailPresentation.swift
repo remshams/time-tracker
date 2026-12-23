@@ -6,6 +6,8 @@ struct TrackerDetailPresentation: View {
     @Environment(TrackingStore.self) private var tracking
     @Environment(TaskCreationStore.self) private var taskCreation
     @Environment(TaskRenameStore.self) private var taskRename
+    @Environment(TaskMoveStore.self) private var taskMove
+    @Environment(ProjectManagementStore.self) private var projectManagement
     @Environment(WorklogCorrectionStore.self) private var worklogCorrection
     @Environment(WorklogMoveStore.self) private var worklogMove
     @Environment(WorklogSplitStore.self) private var worklogSplit
@@ -18,6 +20,14 @@ struct TrackerDetailPresentation: View {
             get: { tracking.error != nil },
             set: {
                 if !$0 { tracking.dismissError() }
+            })
+    }
+
+    private var moveFailurePresented: Binding<Bool> {
+        Binding(
+            get: { taskMove.moveError != nil },
+            set: {
+                if !$0 { taskMove.dismissMoveError() }
             })
     }
 
@@ -35,6 +45,18 @@ struct TrackerDetailPresentation: View {
                     cancel: taskRename.cancel
                 ) {
                     TaskRenameSheet()
+                }
+                EditorSheet(
+                    isPresented: { taskMove.isPresented },
+                    cancel: taskMove.cancel
+                ) {
+                    NewProjectSheet()
+                }
+                EditorSheet(
+                    isPresented: { projectManagement.isPresented },
+                    cancel: projectManagement.cancel
+                ) {
+                    ProjectsSheet()
                 }
                 EditorSheet(
                     isPresented: { worklogCorrection.isPresented },
@@ -77,6 +99,11 @@ struct TrackerDetailPresentation: View {
                 Button("OK", role: .cancel) { tracking.dismissError() }
             } message: {
                 Text(tracking.error ?? "Please try again.")
+            }
+            .alert("Could not move the task", isPresented: moveFailurePresented) {
+                Button("OK", role: .cancel) { taskMove.dismissMoveError() }
+            } message: {
+                Text(taskMove.moveError ?? "Please try again.")
             }
     }
 }

@@ -3,6 +3,7 @@ import TrackerClient
 
 struct TrackerSidebarToolbar: View {
     @Environment(TaskCreationStore.self) private var creation
+    @Environment(ProjectManagementStore.self) private var projectManagement
     @Environment(BulkTaskArchivingStore.self) private var bulkArchiving
     @Environment(PresentationGate.self) private var gate
 
@@ -14,6 +15,15 @@ struct TrackerSidebarToolbar: View {
         }
         .disabled(!gate.canPresent)
         .help("New task")
+
+        Button {
+            projectManagement.open()
+        } label: {
+            Label("Projects", systemImage: "folder")
+        }
+        .disabled(!gate.canPresent)
+        .help("Projects")
+        .accessibilityIdentifier("projects.open")
 
         Button {
             bulkArchiving.open()
