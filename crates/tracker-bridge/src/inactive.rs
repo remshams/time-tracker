@@ -16,11 +16,11 @@ use crate::*;
 
 /// Maps captured candidates into bridge task values without exposing confirmation guards.
 fn preview_tasks(preview: &InactivePreview) -> Vec<TaskJson> {
-    match preview {
-        InactivePreview::Local { tasks, .. } | InactivePreview::Remote { tasks, .. } => {
-            tasks.iter().map(|task| task_json(task, None)).collect()
-        }
-    }
+    preview
+        .tasks()
+        .iter()
+        .map(|task| task_json(task, None))
+        .collect()
 }
 
 /// Previews inactive tasks and retains their confirmation context in this bridge.
