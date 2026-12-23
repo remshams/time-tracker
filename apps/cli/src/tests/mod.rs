@@ -11,6 +11,7 @@ mod errors;
 mod notes;
 mod parser;
 mod process;
+mod projects;
 mod remote;
 mod reports;
 mod tasks;

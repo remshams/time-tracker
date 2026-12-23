@@ -5,6 +5,7 @@ mod backend;
 mod error;
 mod notes;
 mod process;
+mod projects;
 mod reports;
 mod tasks;
 mod timezone;
@@ -25,6 +26,7 @@ pub async fn run(cli: Cli) -> Result<Value, CliError> {
     let mut backend = backend::Backend::open(identity, cli.db, cli.server).await?;
     match request {
         Request::Tasks(request) => tasks::execute(&mut backend, request, now).await,
+        Request::Projects(request) => projects::execute(&mut backend, request, now).await,
         Request::Tracking(command) => tracking::execute(&mut backend, command, now).await,
         Request::Worklogs(request) => worklogs::execute(&mut backend, request, now).await,
         Request::Reports(range) => reports::execute(&mut backend, range, now).await,
@@ -68,6 +70,8 @@ pub(crate) fn read_json<T: serde::de::DeserializeOwned>(input: &str) -> Result<T
 /// A command that passed validation and is ready to run against the backend.
 enum Request {
     Tasks(tasks::Request),
+    /// A project command whose name was already checked.
+    Projects(projects::Request),
     Tracking(args::Tracking),
     Worklogs(worklogs::Request),
     /// A report whose interval and timezone were already resolved.
@@ -82,6 +86,7 @@ fn validate(command: args::Command, identity: &str, now: Timestamp) -> Result<Re
         args::Command::Tasks { command } => {
             Request::Tasks(tasks::validate(command, identity, now)?)
         }
+        args::Command::Projects { command } => Request::Projects(projects::validate(command)?),
         args::Command::Worklogs { command } => {
             Request::Worklogs(worklogs::validate(command, identity, now)?)
         }
