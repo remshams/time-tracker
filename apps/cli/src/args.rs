@@ -105,7 +105,7 @@ pub enum Tasks {
     },
     Create {
         name: String,
-        /// Create the task in this project instead of in none.
+        /// Create the task in this project. Without it, the task has no project.
         #[arg(long)]
         project: Option<ProjectId>,
     },
