@@ -150,7 +150,7 @@ final class BulkTaskArchivingTests: XCTestCase {
         XCTAssertTrue(fixture.bulkTaskArchiving.tasks.isEmpty)
         XCTAssertTrue(fixture.bulkTaskArchiving.isLoading)
         XCTAssertFalse(fixture.bulkTaskArchiving.canSubmit)
-        try await loadPreview(fixture, latest, tasks: [firstTask])
+        let preview = try await loadPreview(fixture, latest, tasks: [firstTask])
         XCTAssertEqual(fixture.bulkTaskArchiving.tasks, [firstTask])
         XCTAssertFalse(fixture.bulkTaskArchiving.isLoading)
         XCTAssertTrue(fixture.bulkTaskArchiving.canSubmit)
@@ -158,6 +158,10 @@ final class BulkTaskArchivingTests: XCTestCase {
         XCTAssertEqual(fixture.bulkTaskArchiving.tasks, [firstTask])
         XCTAssertEqual(fixture.bulkTaskArchiving.daysText, "30")
         XCTAssertTrue(fixture.bulkTaskArchiving.canSubmit)
+        fixture.bulkTaskArchiving.submit()
+        let submission = try await fixture.client.next()
+        XCTAssertEqual(submission.operation, .archiveInactive(preview))
+        try await archivedInactive(fixture, submission, count: 1, resources: emptyTaskListResources)
     }
 
     @MainActor
@@ -456,6 +460,8 @@ final class BulkTaskArchivingTests: XCTestCase {
         XCTAssertTrue(fixture.trackingAvailability.canStop)
         fixture.taskArchiving.openArchive(task: secondTask)
         XCTAssertFalse(fixture.taskArchiving.isPresented)
+        fixture.taskCreation.open()
+        XCTAssertFalse(fixture.taskCreation.isPresented)
         XCTAssertTrue(fixture.bulkTaskArchiving.isPresented)
 
         let testing = Task { try await testConnectionSettings(.local, client: fixture.client) }
