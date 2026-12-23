@@ -21,6 +21,7 @@ struct TaskContextMenu: View {
             }
             Button("Edit name") { rename.open(task: task) }
                 .disabled(!gate.canPresent)
+            TaskProjectSubmenu(task: task)
 
             Divider()
             if task.archived {
