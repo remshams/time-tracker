@@ -101,6 +101,7 @@ def checks(base: str) -> list[Check]:
         Check("Crate graph", anything, ((PYTHON, "scripts/crate-dependencies.py"),)),
         Check("ADR numbers", anything, ((PYTHON, "scripts/adr.py", "check"),)),
         Check("Protocol version", anything, ((PYTHON, "scripts/protocol.py", "check"),)),
+        Check("UI test classes", anything, ((PYTHON, "scripts/swift-style.py", "--ui-tests"),)),
         Check("Workflow lint", workflows, (("arbitre",),), tools=("arbitre",)),
         Check("Rust lint", rust, (
             ("cargo", "clippy", "--workspace", "--all-targets", "--all-features", "--locked", "--", "-D", "warnings"),
