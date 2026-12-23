@@ -110,7 +110,8 @@ public final class TaskCreationStore {
                     project = .existing(createdProject.id)
                     newProjectName = ""
                 }
-                self.error = Self.message(for: error, createdProject: createdProject)
+                self.error = ProjectStore.message(
+                    for: error, createdProject: createdProject, unsaved: "the task wasn't")
                 isSubmitting = false
                 await reloadAfterWrite({})
             }
@@ -120,15 +121,5 @@ public final class TaskCreationStore {
     private var selectedProjectID: String? {
         guard case .existing(let id) = project else { return nil }
         return id
-    }
-
-    /// Why Create failed. After the project was saved, the message says so, and that the task wasn't unless its save
-    /// is uncertain.
-    private static func message(for error: Error, createdProject: ProjectItem?) -> String {
-        let reason = writeFailure(error).localizedDescription
-        guard let createdProject else { return reason }
-        let uncertain = (error as? BridgeFailure)?.uncertain == true
-        return
-            "The project \"\(createdProject.name)\" was created\(uncertain ? "" : ", but the task wasn't"). \(reason)"
     }
 }
