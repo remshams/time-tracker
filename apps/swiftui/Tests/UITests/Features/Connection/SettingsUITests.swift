@@ -115,7 +115,7 @@ final class SettingsUITests: TrackerUITestCase {
     }
 
     func testShortcutsStopAtOnceWhenTheKeyboardLayoutLacksTheirKeys() throws {
-        try restoreKeyboardLayoutsAfterTest([.us, .german])
+        try restoreKeyboardLayoutsAfterTest()
         try selectKeyboardLayout(.us)
         launch()
         openSettings()
@@ -150,7 +150,7 @@ final class SettingsUITests: TrackerUITestCase {
     }
 
     func testShortcutsKeepWorkingWhenTheKeyboardLayoutSwapsTheirKeys() throws {
-        try restoreKeyboardLayoutsAfterTest([.us, .german])
+        try restoreKeyboardLayoutsAfterTest()
         try selectKeyboardLayout(.us)
         launch()
         openSettings()
