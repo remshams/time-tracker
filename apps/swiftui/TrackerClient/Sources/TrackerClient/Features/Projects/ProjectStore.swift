@@ -27,7 +27,7 @@ public final class ProjectStore: ChangeGuardedStore {
     /// task list and shows a failure.
     func create(name: String, occurredAt: String) async throws -> ProjectItem {
         let created = try await client.createProject(name: name, occurredAt: occurredAt).project
-        accept(projects.filter { $0.id != created.id } + [created])
+        accept(projects + [created])
         return created
     }
 
