@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use tracker_application::task_search::{SearchRank, fuzzy_match};
 use tracker_application::{TaskListItem, TaskOrdering};
 use tracker_client::TrackerBackend;
-use tracker_domain::{TaskId, TaskName};
+use tracker_domain::{ProjectId, TaskId, TaskName};
 use tracker_protocol::TaskDto;
 use tracker_remote::InactiveTaskPreview;
 
@@ -51,7 +51,7 @@ pub(crate) enum PreviewToken {
 pub(crate) enum Request {
     /// A bulk archive whose preview token was already read and matched to the backend.
     ArchiveInactive(PreviewToken),
-    /// A create, rename, archive, or restore of one task.
+    /// A create, rename, archive, restore, or project move of one task.
     Change(TaskChange),
     /// A task read or inactive-task preview.
     Read(Tasks),
@@ -60,10 +60,21 @@ pub(crate) enum Request {
 /// A single-task change. Names were already trimmed and checked.
 #[derive(Debug)]
 pub(crate) enum TaskChange {
-    Create(TaskName),
-    Rename { task_id: TaskId, name: TaskName },
+    Create {
+        name: TaskName,
+        project_id: Option<ProjectId>,
+    },
+    Rename {
+        task_id: TaskId,
+        name: TaskName,
+    },
     Archive(TaskId),
     Restore(TaskId),
+    /// Moves the task to a project, or out of its project for `None`.
+    SetProject {
+        task_id: TaskId,
+        project_id: Option<ProjectId>,
+    },
 }
 
 pub(crate) fn validate(
@@ -75,13 +86,24 @@ pub(crate) fn validate(
         Tasks::ArchiveInactive { preview, .. } => {
             Request::ArchiveInactive(archive_request(&preview, identity, now)?)
         }
-        Tasks::Create { name } => Request::Change(TaskChange::Create(task_name(&name)?)),
+        Tasks::Create { name, project } => Request::Change(TaskChange::Create {
+            name: task_name(&name)?,
+            project_id: project,
+        }),
         Tasks::Rename { task_id, name } => Request::Change(TaskChange::Rename {
             task_id,
             name: task_name(&name)?,
         }),
         Tasks::Archive { task_id } => Request::Change(TaskChange::Archive(task_id)),
         Tasks::Restore { task_id } => Request::Change(TaskChange::Restore(task_id)),
+        Tasks::SetProject {
+            task_id,
+            project_id,
+            ..
+        } => Request::Change(TaskChange::SetProject {
+            task_id,
+            project_id,
+        }),
         command => Request::Read(command),
     })
 }
@@ -212,10 +234,21 @@ async fn change_task(
     now: Timestamp,
 ) -> Result<Value, CliError> {
     let task = match change {
-        TaskChange::Create(name) => backend.create_task(name, now).await,
+        TaskChange::Create { name, project_id } => {
+            backend.create_task_in_project(name, project_id, now).await
+        }
         TaskChange::Rename { task_id, name } => backend.rename_task(task_id, name, now).await,
         TaskChange::Archive(task_id) => backend.archive_task(task_id, now).await,
         TaskChange::Restore(task_id) => backend.unarchive_task(task_id, now).await,
+        TaskChange::SetProject {
+            task_id,
+            project_id,
+        } => {
+            let current = backend.read_task(task_id).await?.task.project_id();
+            backend
+                .move_task_to_project(task_id, current, project_id, now)
+                .await
+        }
     }?;
     crate::json(TaskDto::from(&task))
 }

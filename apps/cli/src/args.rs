@@ -5,7 +5,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use tracker_domain::calendar::read_date;
-use tracker_domain::{NoteDate, TaskId, WorklogId};
+use tracker_domain::{NoteDate, ProjectId, TaskId, WorklogId};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -33,6 +33,11 @@ pub enum Command {
     Tasks {
         #[command(subcommand)]
         command: Tasks,
+    },
+    /// List, create and rename projects, which group tasks.
+    Projects {
+        #[command(subcommand)]
+        command: Projects,
     },
     /// Inspect tracking or set the desired tracking state.
     Tracking {
@@ -100,6 +105,9 @@ pub enum Tasks {
     },
     Create {
         name: String,
+        /// Create the task in this project instead of in none.
+        #[arg(long)]
+        project: Option<ProjectId>,
     },
     Rename {
         task_id: TaskId,
@@ -110,6 +118,15 @@ pub enum Tasks {
     },
     Restore {
         task_id: TaskId,
+    },
+    /// Move a task, and with it all its time, to a project or out of its project.
+    SetProject {
+        task_id: TaskId,
+        #[arg(required_unless_present = "none", conflicts_with = "none")]
+        project_id: Option<ProjectId>,
+        /// Leave the task without a project.
+        #[arg(long)]
+        none: bool,
     },
     /// Preview tasks inactive for more than 14 days. Keep the returned token.
     PreviewInactive,
@@ -122,6 +139,16 @@ pub enum Tasks {
         #[arg(long, required = true)]
         yes: bool,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Projects {
+    /// List every project, including archived ones.
+    List,
+    /// Create a project. Its name must be unique, ignoring case.
+    Create { name: String },
+    /// Rename a project. The new name must be unique, ignoring case.
+    Rename { project_id: ProjectId, name: String },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]

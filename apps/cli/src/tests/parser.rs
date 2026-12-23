@@ -2,6 +2,8 @@ use clap::Parser;
 
 use crate::args::{Cli, Command, Tasks, end_timestamp, timestamp};
 
+const ID: &str = "00000000-0000-7000-8000-000000000001";
+
 #[test]
 fn commands_parse_with_global_options_before_or_after_subcommands() {
     for arguments in [
@@ -43,6 +45,10 @@ fn malformed_arguments_and_missing_guards_are_rejected() {
         ],
         vec!["tt-cli", "tasks", "list", "--state", "unknown"],
         vec!["tt-cli", "tasks", "get", "bad-id"],
+        vec!["tt-cli", "tasks", "create", "Review", "--project", "Globex"],
+        vec!["tt-cli", "tasks", "set-project", ID],
+        vec!["tt-cli", "tasks", "set-project", ID, ID, "--none"],
+        vec!["tt-cli", "projects", "rename", "Globex", "Globex Inc"],
         vec!["tt-cli", "tracking", "stop"],
         vec!["tt-cli", "tasks", "archive-inactive", "--preview", "{}"],
         vec!["tt-cli", "reports", "--start", "2026-01-01T00:00:00Z"],
@@ -141,7 +147,7 @@ fn help_is_a_successful_parse_display_with_all_command_groups() {
     let error = Cli::try_parse_from(["tt-cli", "--help"]).unwrap_err();
     assert!(!error.use_stderr());
     for word in [
-        "tasks", "tracking", "worklogs", "reports", "--db", "--server",
+        "tasks", "projects", "tracking", "worklogs", "reports", "--db", "--server",
     ] {
         assert!(error.to_string().contains(word));
     }

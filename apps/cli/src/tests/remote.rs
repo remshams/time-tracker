@@ -10,7 +10,7 @@ use tokio::sync::oneshot;
 
 use crate::{Cli, run};
 
-struct Server {
+pub(super) struct Server {
     _directory: tempfile::TempDir,
     endpoint: String,
     stop: Option<oneshot::Sender<()>>,
@@ -18,7 +18,7 @@ struct Server {
 }
 
 impl Server {
-    fn start() -> Self {
+    pub(super) fn start() -> Self {
         let directory = tempfile::tempdir().unwrap();
         let database = directory.path().join("server.db");
         let (address_tx, address_rx) = mpsc::channel();
@@ -46,7 +46,7 @@ impl Server {
         }
     }
 
-    fn command(&self, at: &str, arguments: &[&str]) -> Result<Value, crate::CliError> {
+    pub(super) fn command(&self, at: &str, arguments: &[&str]) -> Result<Value, crate::CliError> {
         let cli = Cli::try_parse_from(
             ["tt-cli", "--server", self.endpoint.as_str(), "--at", at]
                 .into_iter()

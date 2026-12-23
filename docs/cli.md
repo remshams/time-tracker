@@ -1,6 +1,6 @@
 # Command line interface
 
-`tt-cli` exposes the TUI's task, timer, worklog, and report operations to scripts and external agents. Each invocation executes one command and exits. It never opens an interactive terminal or asks for input.
+`tt-cli` exposes the TUI's task, timer, worklog, and report operations, and projects, to scripts and external agents. Each invocation executes one command and exits. It never opens an interactive terminal or asks for input.
 
 Build or install it with:
 
@@ -35,7 +35,7 @@ Command failures print one JSON object to stderr and leave stdout empty. Help an
 | 4 | Storage or output failure |
 | 5 | Remote endpoint, connection, or protocol failure |
 
-Errors include `code`, `message`, and `recovery_failed`. Codes include `invalid_input`, `operation_failed`, `storage`, `remote`, `worklog_not_found`, `worklog_changed`, `worklog_history_changed`, `worklog_overlap`, `active_worklog`, `active_task`, `inactive_candidates_changed`, and `daily_note_changed`. If recovery also fails, the original conflict code remains available and `recovery_failed` becomes true. The exit status then reflects the storage or remote failure.
+Errors include `code`, `message`, and `recovery_failed`. Codes include `invalid_input`, `operation_failed`, `storage`, `remote`, `worklog_not_found`, `worklog_changed`, `worklog_history_changed`, `worklog_overlap`, `active_worklog`, `active_task`, `inactive_candidates_changed`, `daily_note_changed`, `task_changed`, and `project_changed`. A server reports the cases behind the last two as `operation_failed`. If recovery also fails, the original conflict code remains available and `recovery_failed` becomes true. The exit status then reflects the storage or remote failure.
 
 Identifiers are UUID strings. Timestamps are RFC3339 instants with explicit UTC offsets, such as `2026-10-04T09:00:00Z` or `2026-10-04T11:00:00+02:00`. Storage preserves microsecond precision. Keep the returned timestamp values when constructing concurrency guards. Bare local timestamps are rejected.
 
@@ -46,21 +46,37 @@ The global `--at TIME` option supplies the command's operation time instead of t
 ```text
 tt-cli tasks list [--state active|archived|all] [--sort worked|updated|created] [--search QUERY]
 tt-cli tasks get TASK_ID
-tt-cli tasks create NAME
+tt-cli tasks create NAME [--project PROJECT_ID]
 tt-cli tasks rename TASK_ID NAME
 tt-cli tasks archive TASK_ID
 tt-cli tasks restore TASK_ID
+tt-cli tasks set-project TASK_ID PROJECT_ID
+tt-cli tasks set-project TASK_ID --none
 tt-cli tasks preview-inactive
 tt-cli tasks archive-inactive --preview JSON_OR_FILE --yes
 ```
 
 Listing defaults to active tasks ordered by most recently worked. Search uses the TUI's case-insensitive subsequence matching, so `bre` matches `Build release`. Search results use recent activity order, regardless of `--sort`. Mutations select tasks by identifier, so duplicate names are safe. `rename` and `archive` send no expected name and act on the task's current state in local and server mode, so another client's rename in between does not cause a conflict.
 
+Each returned task has a `project_id`, which is null for a task without a project. `create --project` puts the new task in a project. `set-project` moves an existing task to a project, or out of its project with `--none`. The task's whole tracked time moves with it, including earlier time. Running and archived tasks can move too. An unknown or archived project fails with `operation_failed` and exit status 3, and nothing changes. See [Projects](#projects) for the IDs.
+
 `preview-inactive` returns a token for tasks with no work in the preceding 14 days whose creation and metadata update are also older than 14 days. A running timer protects its task. Local and server mode return the same shape: `count`, `tasks` with each candidate in the format `tasks create` returns, and the `preview` token. Pass the returned token unchanged to `archive-inactive --preview`, either as a JSON argument or as `@PATH` to a file containing the token. The token belongs to its selected backend and retains the preview time. Local tokens also retain the candidate IDs. `--yes` explicitly confirms the bulk archive. A malformed token fails with `invalid_input` and exit status 2 before the CLI opens the database or contacts the server. A remote token fails this way when its preview time is not microsecond-canonical, its count differs from its candidate IDs, a candidate ID is invalid or repeated, or its period is not 14 days. Server mode doesn't send a remote token's candidate IDs, so changing one valid ID to another goes undetected. A remote token that still contains `revision` comes from an older version and fails the same way, so generate a new preview.
 
 Archiving rechecks eligibility in one transaction at the token's original preview time, as the TUI does. Waiting to confirm does not move the eligibility window. Running timers and recorded positive-duration work starting at or after the preview time prevent affected tasks from qualifying. Local mode requires the candidate set to match the preview, and confirmation cannot precede the preview time. Server mode archives the tasks that match the token's preview time and period when the command runs. It reports the actual archived count, which can differ from the preview if another window or machine changed tasks or worklogs in between. This trade-off is accepted. If confirmation fails, generate a new preview. Remote previews expire when their preview time is more than 15 minutes from the server clock. Restoring a task preserves its ID and worklogs.
 
 Remote clients and servers must run the same protocol version under `/v1`. Update every client and the server together, then regenerate saved remote preview tokens. Saved history cursors remain valid. Health checks reject incompatible versions before loading resources.
+
+## Projects
+
+```text
+tt-cli projects list
+tt-cli projects create NAME
+tt-cli projects rename PROJECT_ID NAME
+```
+
+A project groups tasks. `list` returns every project as `projects`, ordered by ID and including archived ones. `create` and `rename` return the project in the same format: `id`, `name`, `archived`, `created_at` and `updated_at`. Commands take project IDs, not names.
+
+No two projects can have the same name when case is ignored, and archived projects count too. A taken name fails with `operation_failed` and exit status 3. `rename` and `tasks set-project` first read the project's current name or the task's current project and send it as the expected value, like `tracking start` does with the timer.
 
 ## Tracking
 
