@@ -42,7 +42,8 @@ class ProjectManagementUITests: TrackerUITestCase {
         app.buttons["projects.open"].click()
         let rename = element("projects.rename.\(last.id)")
         XCTAssertTrue(rename.waitForExistence(timeout: timeout))
-        // XCTest scrolls to the button before it clicks.
+        app.sheets.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -400)
+        waitUntil("The last project is scrolled into view") { rename.isHittable }
         rename.click()
         replaceText(app.textFields["projects.changed-name"], "Project 1")
         app.typeKey(.return, modifierFlags: [])
