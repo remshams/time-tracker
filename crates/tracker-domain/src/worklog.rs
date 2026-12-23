@@ -408,6 +408,8 @@ impl ActiveWorklog {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     fn worklog_id(tag: u32) -> WorklogId {
@@ -497,42 +499,12 @@ mod tests {
     }
 
     #[test]
-    fn overlapping_same_task_intervals_are_detected_in_both_directions() {
-        let first = Worklog::new(worklog_id(1), task_id(1), at(100), Some(at(200))).unwrap();
-        let second = Worklog::new(worklog_id(2), task_id(1), at(150), Some(at(250))).unwrap();
-
-        assert!(first.overlaps(&second));
-        assert!(second.overlaps(&first));
-    }
-
-    #[test]
-    fn touching_same_task_intervals_do_not_overlap() {
-        let first = Worklog::new(worklog_id(1), task_id(1), at(100), Some(at(200))).unwrap();
-        let second = Worklog::new(worklog_id(2), task_id(1), at(200), Some(at(300))).unwrap();
-
-        assert!(!first.overlaps(&second));
-        assert!(!second.overlaps(&first));
-    }
-
-    #[test]
     fn worklogs_for_different_tasks_do_not_overlap() {
         let first = Worklog::new(worklog_id(1), task_id(1), at(100), Some(at(200))).unwrap();
         let second = Worklog::begin(worklog_id(2), task_id(2), at(150));
 
         assert!(!first.overlaps(&second));
         assert!(!second.overlaps(&first));
-    }
-
-    #[test]
-    fn active_same_task_intervals_extend_indefinitely() {
-        let active = Worklog::begin(worklog_id(1), task_id(1), at(100));
-        let later = Worklog::new(worklog_id(2), task_id(1), at(10_000), Some(at(10_001))).unwrap();
-        let earlier = Worklog::new(worklog_id(3), task_id(1), at(50), Some(at(100))).unwrap();
-
-        assert!(active.overlaps(&later));
-        assert!(later.overlaps(&active));
-        assert!(!active.overlaps(&earlier));
-        assert!(!earlier.overlaps(&active));
     }
 
     #[test]
@@ -815,5 +787,52 @@ mod tests {
         assert_eq!(worklog.task_id(), task_id(2));
         assert_eq!(worklog.start(), at(100));
         assert_eq!(worklog.end(), None);
+    }
+
+    /// A worklog of task 1 within the first 40 seconds, so that two of them
+    /// often touch or overlap. One in five is active.
+    fn short_worklogs(tag: u32) -> impl Strategy<Value = Worklog> {
+        (0..20_i64, prop::option::weighted(0.8, 1..20_i64)).prop_map(move |(start, seconds)| {
+            let end = seconds.map(|seconds| at(start + seconds));
+            Worklog::new(worklog_id(tag), task_id(1), at(start), end).unwrap()
+        })
+    }
+
+    /// Whether the worklog covers the second that starts at `second`.
+    fn covers(worklog: &Worklog, second: i64) -> bool {
+        worklog.start() <= at(second) && worklog.end().is_none_or(|end| at(second) < end)
+    }
+
+    proptest! {
+        #[test]
+        fn worklogs_overlap_exactly_when_they_share_a_second(
+            first in short_worklogs(1),
+            second in short_worklogs(2),
+        ) {
+            let shared = (0..40).any(|time| covers(&first, time) && covers(&second, time));
+            prop_assert_eq!(first.overlaps(&second), shared);
+            prop_assert_eq!(second.overlaps(&first), shared);
+        }
+
+        #[test]
+        fn split_halves_cover_the_worklog_without_an_overlap(
+            worklog in short_worklogs(1),
+            split in 0..40_i64,
+            occurred_at in 0..40_i64,
+        ) {
+            let halves = worklog.split_at(at(split), worklog_id(2), at(occurred_at), None);
+            let inside = worklog.start() < at(split) && covers(&worklog, split);
+            let passed = !worklog.is_active() || split < occurred_at;
+            prop_assert_eq!(halves.is_ok(), inside && passed);
+            if let Ok((earlier, later)) = halves {
+                prop_assert!(!earlier.overlaps(&later));
+                for time in 0..40 {
+                    prop_assert_eq!(
+                        covers(&earlier, time) || covers(&later, time),
+                        covers(&worklog, time)
+                    );
+                }
+            }
+        }
     }
 }
