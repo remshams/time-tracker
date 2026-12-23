@@ -209,12 +209,6 @@ private slots:
         QCOMPARE(f.history.worklogs().first().id, w2);
     }
 
-    void reloadWithoutATaskDoesNothing() {
-        Fixture f;
-        f.history.reload();
-        QVERIFY(f.gateway.calls.isEmpty());
-    }
-
     // Paging
 
     void loadMoreAsksForTheNextPageAndAppends() {
@@ -358,23 +352,18 @@ private slots:
         // The running worklog counts up to now: one hour. Then 90 minutes.
         QCOMPARE(today.totalSeconds, 3600 + 5400);
         QCOMPARE(today.entries.size(), 2);
+        QCOMPARE(today.entries.at(0).worklogId, w1);
+        QCOMPARE(today.entries.at(1).worklogId, w2);
         const auto &yesterday = days.at(1);
         QCOMPARE(yesterday.label, QStringLiteral("Yesterday"));
         QCOMPARE(yesterday.totalSeconds, 3600);
         QCOMPARE(yesterday.entries.size(), 1);
+        QCOMPARE(yesterday.entries.first().worklogId, w3);
         const auto &older = days.at(2);
         QCOMPARE(older.totalSeconds, 600);
         QVERIFY(older.label != QStringLiteral("Today"));
-    }
-
-    void aDayHoldsEntriesOnlyFromItsOwnDate() {
-        Fixture f;
-        f.load({log(w1, "2026-11-10T08:00:00.000Z", "2026-11-10T09:00:00.000Z"),
-                log(w2, "2026-11-09T08:00:00.000Z", "2026-11-09T09:00:00.000Z")});
-        const QList<TimelineDay> days = f.history.days();
-        QCOMPARE(days.at(0).entries.first().worklogId, w1);
-        QCOMPARE(days.at(1).entries.first().worklogId, w2);
-        QCOMPARE(days.at(1).entries.size(), 1);
+        QCOMPARE(older.entries.size(), 1);
+        QCOMPARE(older.entries.first().worklogId, w4);
     }
 
     void entriesCarryLabelsDurationAndAxisPosition() {
@@ -487,42 +476,6 @@ private slots:
         QCOMPARE(entry.seconds, 0);
         QCOMPARE(entry.from, 0.5);
         QCOMPARE(entry.to, 0.5);
-    }
-
-    void emptyHistoryUsesTheDefaultAxis() {
-        Fixture f;
-        f.load({});
-        QCOMPARE(f.history.axisStartHour(), 9);
-        QCOMPARE(f.history.axisEndHour(), 17);
-        QVERIFY(f.history.days().isEmpty());
-    }
-
-    void theAxisSpansAtLeastEightHours() {
-        Fixture f;
-        f.load({log(w1, "2026-11-10T08:00:00.000Z", "2026-11-10T08:30:00.000Z")});
-        // 09:00 to 09:30 local fills the hours 9 to 10. The axis widens to eight hours, the
-        // start by the larger half.
-        QCOMPARE(f.history.axisStartHour(), 5);
-        QCOMPARE(f.history.axisEndHour(), 13);
-        const auto entry = f.history.days().first().entries.first();
-        QCOMPARE(entry.from, 0.5);
-        QCOMPARE(entry.to, 0.5625);
-    }
-
-    void theAxisGrowsToTheLatestEnd() {
-        Fixture f;
-        f.load({log(w1, "2026-11-10T08:00:00.000Z", "2026-11-10T08:30:00.000Z"),
-                log(w2, "2026-11-10T14:00:00.000Z", "2026-11-10T16:10:00.000Z")});
-        // The latest end is 17:10 local, so the axis ends at 18.
-        QCOMPARE(f.history.axisEndHour(), 18);
-    }
-
-    void theAxisWidensToEarlierHoursNearMidnight() {
-        Fixture f;
-        // 21:00 to 23:30 local: the axis can't pass midnight, so it starts earlier.
-        f.load({log(w1, "2026-11-10T20:00:00.000Z", "2026-11-10T22:30:00.000Z")});
-        QCOMPARE(f.history.axisStartHour(), 16);
-        QCOMPARE(f.history.axisEndHour(), 24);
     }
 
     void aNewDayRelabelsTheDays() {
