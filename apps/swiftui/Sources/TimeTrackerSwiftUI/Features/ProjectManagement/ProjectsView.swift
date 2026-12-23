@@ -82,16 +82,19 @@ private struct ProjectList: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(open) { project in
-                            if project.id != open.first?.id { Divider() }
-                            Group {
-                                if management.renamedProject?.id == project.id {
-                                    ProjectRenameRow()
-                                } else {
-                                    ProjectRow(project: project)
+                            // The divider is part of the row, so the row's ID stands for one view to scroll to.
+                            VStack(spacing: 0) {
+                                if project.id != open.first?.id { Divider() }
+                                Group {
+                                    if management.renamedProject?.id == project.id {
+                                        ProjectRenameRow()
+                                    } else {
+                                        ProjectRow(project: project)
+                                    }
                                 }
+                                .padding(.vertical, Spacing.xSmall)
+                                .frame(minHeight: DialogSize.row)
                             }
-                            .padding(.vertical, Spacing.xSmall)
-                            .frame(minHeight: DialogSize.row)
                             .id(project.id)
                         }
                     }
