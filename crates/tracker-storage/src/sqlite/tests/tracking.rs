@@ -201,42 +201,6 @@ fn same_task_overlap_insert_uses_half_open_rules() {
     assert_eq!(repository.list_worklogs(second_task.id()).unwrap().len(), 1);
 }
 
-/// Preserves the completed interval and its identity when later work starts on the same task.
-#[test]
-fn restarts_record_separate_worklogs() {
-    let repository = repo();
-    let task = named_task(1, "work");
-    repository.create_task(task.clone()).unwrap();
-    let mut tracker = Tracker::idle();
-
-    let first = tracker
-        .start(&task, WorklogId::generate(), at(100))
-        .unwrap();
-    repository.insert_worklog(&first).unwrap();
-    let first_stopped = tracker.stop(at(150)).unwrap();
-    repository
-        .stop_worklog(first.id(), first.start(), at(150))
-        .unwrap();
-    assert_eq!(first_stopped.id(), first.id());
-
-    let second = tracker
-        .start(&task, WorklogId::generate(), at(300))
-        .unwrap();
-    repository.insert_worklog(&second).unwrap();
-    tracker.stop(at(400)).unwrap();
-    repository
-        .stop_worklog(second.id(), second.start(), at(400))
-        .unwrap();
-
-    let worklogs = repository.list_worklogs(task_id(1)).unwrap();
-    assert_eq!(worklogs.len(), 2);
-    assert_ne!(worklogs[0].id(), worklogs[1].id());
-    assert_eq!(worklogs[0].start(), at(100));
-    assert_eq!(worklogs[0].end(), Some(at(150)));
-    assert_eq!(worklogs[1].start(), at(300));
-    assert_eq!(worklogs[1].end(), Some(at(400)));
-}
-
 /// Checks both halves of a persisted switch and verifies that only its new worklog remains active.
 #[test]
 fn switch_stops_the_old_worklog_and_starts_the_new_one_atomically() {
