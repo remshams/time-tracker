@@ -40,7 +40,7 @@ enum DialogSize {
 /// edge and large capsule buttons at the trailing edge.
 ///
 /// The caller keeps the identifiers, keyboard shortcuts and disabled states on the controls it passes in. `isBusy`
-/// stops a swipe or Escape from dismissing the sheet while a request runs.
+/// stops a swipe or Escape from dismissing the sheet, while a request runs or a field in it is being edited in place.
 struct DialogSheet<Content: View, Status: View, Actions: View>: View {
     let title: String
     let message: String
