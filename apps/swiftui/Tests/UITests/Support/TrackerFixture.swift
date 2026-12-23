@@ -114,11 +114,6 @@ final class TrackerFixture {
         }
         return saved
     }
-    func correct(_ worklog: FixtureWorklog, start: Date, end: Date?) throws -> FixtureWorklog {
-        try command(["worklogs", "correct", worklog.id, "--expected-start", worklog.start,
-                     "--expected-end", worklog.end ?? "running", "--start", Self.timestamp(start),
-                     "--end", end.map(Self.timestamp) ?? "running"])
-    }
     func tasks() throws -> [FixtureTask] {
         let result: TaskList = try command(["tasks", "list", "--state", "all"])
         return result.tasks.map(\.task)
@@ -184,6 +179,12 @@ final class TrackerFixture {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         return formatter.string(from: date)
+    }
+    /// Reads a stored timestamp. A whole second, such as a switch on a half hour, has no fractional part.
+    static func date(_ timestamp: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: timestamp) ?? ISO8601DateFormatter().date(from: timestamp)
     }
     static func availablePort() throws -> UInt16 {
         let descriptor = socket(AF_INET, SOCK_STREAM, 0)
