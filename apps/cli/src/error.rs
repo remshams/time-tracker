@@ -36,6 +36,7 @@ impl CliError {
             RemoteError::InvalidEndpoint(message) => message.to_owned(),
             RemoteError::Unavailable(_) => "Tracker server is unavailable".to_owned(),
             RemoteError::Protocol(_) => "Tracker server returned invalid data".to_owned(),
+            RemoteError::IncompatibleServer(message) => message,
             RemoteError::Http { status, .. } => format!("Tracker server returned HTTP {status}"),
         };
         Self {
