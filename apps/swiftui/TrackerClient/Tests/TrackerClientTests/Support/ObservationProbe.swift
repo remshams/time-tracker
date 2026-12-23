@@ -93,6 +93,8 @@ enum ViewReads {
         let store = features.taskCreation
         _ = store.isPresented
         _ = store.name
+        _ = store.project
+        _ = store.newProjectName
         _ = store.isSubmitting
         _ = store.error
     }

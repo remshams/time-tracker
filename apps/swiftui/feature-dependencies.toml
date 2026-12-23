@@ -206,7 +206,7 @@ uses = []
 uses = ["Features/DailyTotals", "Features/TaskCatalog", "Features/Tracking"]
 
 [targets.TrackerClient.nodes."Features/TaskCreation"]
-uses = ["Features/Presentation", "Features/TaskEditing"]
+uses = ["Features/Presentation", "Features/Projects", "Features/TaskEditing"]
 
 [targets.TrackerClient.nodes."Features/TaskEditing"]
 uses = []
