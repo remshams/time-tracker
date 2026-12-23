@@ -127,6 +127,14 @@ unchanged while the architecture-docs standard is piloted; don't update it.
 
 - Select the scope from the entire task's changes, including committed and uncommitted changes, rather than only the latest edit.
 - For Rust production changes, run `cargo mutants --workspace --file <path>` for each changed source file, or repeat `--file` in one command. Use repository-relative paths. Keep unit and integration tests enabled; add `--test-workspace true` when selected mutants rely on tests in other crates.
+- On Linux, give each `cargo mutants` run two folders that you create first, one on the disk for its build copies and one in `/tmp` for the test files:
+
+  ```sh
+  TMPDIR=<new folder on disk> cargo mutants --workspace --file <path> \
+    -C --config -C "env.TMPDIR.value='<new folder in /tmp>'" \
+    -C --config -C "env.TMPDIR.force=true"
+  ```
+
 - For test-only Rust changes, mutate the production files exercised by the changed tests. If that mapping is unclear, use `cargo mutants --package <name>` for each affected crate. For shared code, dependency, feature, or build configuration changes, expand the scope to affected crates; use `cargo mutants --workspace` when the impact cannot be bounded.
 - For portable Swift changes, `python3 scripts/check.py --full` runs the Muter regression checks and mutates the production files the branch changed. The nightly run covers changes to tests, test support and `Package.swift` alone ([ADR 0064](docs/architecture/adr/0064-mutate-only-the-production-files-a-swift-branch-changed.md)). `python3 scripts/swift-mutations.py --files <path> ...` stays available for a quicker look at single files.
 - Skip mutation checks for documentation-only changes and other changes that cannot affect production behavior, tests, or build inputs. Report the selected scope or reason for skipping at handoff.
