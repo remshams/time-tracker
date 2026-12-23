@@ -23,6 +23,8 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 const BUSY_DELAY: Duration = Duration::from_millis(100);
 pub(crate) const CONNECTING_STATUS: &str = "Connecting to server...";
 const SERVER_UNAVAILABLE_STATUS: &str = "Server unavailable";
+/// Starts the status that names why the health check refused the server.
+const INCOMPATIBLE_SERVER_STATUS: &str = "Incompatible server: ";
 const TRACKING_STALE_STATUS: &str = "Tracking saved; refresh failed. Timer may be stale.";
 const TRACKING_UNAVAILABLE_STATUS: &str =
     "Tracking saved; refresh failed. Server unavailable. Timer may be stale.";
@@ -273,7 +275,10 @@ fn apply_refresh(
                     TRACKING_UNAVAILABLE_STATUS,
                 ]
                 .contains(&message.as_str()),
-                Status::Error(message) => message == SERVER_UNAVAILABLE_STATUS,
+                Status::Error(message) => {
+                    message == SERVER_UNAVAILABLE_STATUS
+                        || message.starts_with(INCOMPATIBLE_SERVER_STATUS)
+                }
                 Status::Empty => false,
             };
             if connection_status {
@@ -281,6 +286,9 @@ fn apply_refresh(
             }
         }
         Err(error) if error.is_unavailable() => state.shell_mut().error(SERVER_UNAVAILABLE_STATUS),
+        Err(RemoteError::IncompatibleServer(message)) => state
+            .shell_mut()
+            .error(format!("{INCOMPATIBLE_SERVER_STATUS}{message}")),
         Err(_) => state.shell_mut().error("Server protocol error"),
     }
 }
@@ -1042,7 +1050,20 @@ mod tests {
         apply_refresh(
             &mut state,
             &remote,
-            Err(RemoteError::Protocol("bad version".into())),
+            Err(RemoteError::IncompatibleServer("other version".into())),
+        );
+        assert_eq!(
+            state.shell().status(),
+            &Status::Error("Incompatible server: other version".into())
+        );
+
+        apply_refresh(&mut state, &remote, Ok(()));
+        assert_eq!(state.shell().status(), &Status::Empty);
+
+        apply_refresh(
+            &mut state,
+            &remote,
+            Err(RemoteError::Protocol("invalid task".into())),
         );
         assert_eq!(
             state.shell().status(),
