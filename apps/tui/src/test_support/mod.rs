@@ -857,6 +857,17 @@ pub(crate) fn task(tag: u128, name: &str) -> Task {
     )
 }
 
+pub(crate) fn inactive_preview(
+    as_of: Timestamp,
+    tasks: Vec<Task>,
+) -> tracker_client::InactivePreview {
+    tracker_client::InactivePreview::Local {
+        as_of,
+        period: tracker_domain::InactivityPeriod::default(),
+        tasks,
+    }
+}
+
 pub(crate) fn archived_task(tag: u128, name: &str) -> Task {
     let mut task = task(tag, name);
     assert!(task.archive(at(100)));

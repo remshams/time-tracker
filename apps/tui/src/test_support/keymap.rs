@@ -15,7 +15,7 @@ use crate::screens::{
     AllWorklogsState, CorrectionDraft, InputState, MoveDraft, TaskListState, TaskView,
     WorklogHistoryMode, WorklogHistoryState, map_key,
 };
-use crate::test_support::at;
+use crate::test_support::{at, inactive_preview, task};
 
 pub(crate) fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
@@ -52,18 +52,10 @@ pub(crate) fn confirm() -> TaskListMode {
     }
 }
 
-fn inactive_preview() -> crate::screens::task_list::InactiveTaskPreview {
-    crate::screens::task_list::InactiveTaskPreview::local(
-        at(0),
-        vec![TaskId::generate()],
-        vec!["old task".to_owned()],
-    )
-}
-
 /// Builds a pending archive fixture for keymap and footer assertions.
 pub(crate) fn archiving_mode() -> TaskListMode {
     TaskListMode::ArchivingInactiveTasks {
-        preview: inactive_preview(),
+        preview: inactive_preview(at(0), vec![task(1, "old task")]),
     }
 }
 
@@ -242,7 +234,7 @@ pub(crate) fn valid_input_states() -> Vec<TestInputState> {
         )),
         TestInputState::TaskList(task_list_state(
             TaskListMode::ConfirmInactiveArchive {
-                preview: inactive_preview(),
+                preview: inactive_preview(at(0), vec![task(1, "old task")]),
             },
             TaskView::Active,
         )),

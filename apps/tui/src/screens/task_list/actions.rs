@@ -354,7 +354,7 @@ impl AppState {
                     return;
                 }
                 match result {
-                    Ok(preview) if preview.count() == 0 => {
+                    Ok(preview) if preview.tasks().is_empty() => {
                         app.shell_mut().task_list_mut().close_mode();
                         app.shell_mut().info("No inactive tasks to archive");
                     }
@@ -628,8 +628,8 @@ mod navigation_tests {
     use crate::app::{AppEffect, AppState, MAX_PENDING_EFFECTS};
     use crate::application_request::{ApplicationOutcome, ApplicationRequest, CompletedRequest};
     use crate::command::Command;
-    use crate::screens::task_list::{InactiveTaskPreview, TaskListCommand, TaskListMode, TaskView};
-    use crate::test_support::{TestService, app_in_timezone, task};
+    use crate::screens::task_list::{TaskListCommand, TaskListMode, TaskView};
+    use crate::test_support::{TestService, app_in_timezone, inactive_preview, task};
     use jiff::Timestamp;
     use jiff::tz::TimeZone;
     use tracker_application::TaskListItem;
@@ -660,11 +660,7 @@ mod navigation_tests {
         else {
             panic!("preview request should show its loading mode");
         };
-        let preview = InactiveTaskPreview::local(
-            *as_of,
-            vec![task(1, "old task").id()],
-            vec!["old task".to_owned()],
-        );
+        let preview = inactive_preview(*as_of, vec![task(1, "old task")]);
 
         state.handle_task_list_command(TaskListCommand::Cancel);
         let request = effect.request.clone();
@@ -688,10 +684,9 @@ mod navigation_tests {
         state
             .shell_mut()
             .task_list_mut()
-            .confirm_inactive_archive(InactiveTaskPreview::local(
+            .confirm_inactive_archive(inactive_preview(
                 Timestamp::now(),
-                vec![task(1, "old task").id()],
-                vec!["old task".to_owned()],
+                vec![task(1, "old task")],
             ));
         state.handle_task_list_command(TaskListCommand::Confirm);
         let effect = state.take_effect().expect("bulk archive request");
@@ -723,11 +718,7 @@ mod navigation_tests {
         state
             .shell_mut()
             .task_list_mut()
-            .confirm_inactive_archive(InactiveTaskPreview::local(
-                Timestamp::now(),
-                vec![old.id()],
-                vec!["old task".to_owned()],
-            ));
+            .confirm_inactive_archive(inactive_preview(Timestamp::now(), vec![old.clone()]));
         state.handle_task_list_command(TaskListCommand::Confirm);
         let effect = state.take_effect().expect("bulk archive request");
         let request = effect.request.clone();

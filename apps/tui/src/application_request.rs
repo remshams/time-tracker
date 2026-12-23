@@ -7,64 +7,10 @@ use tracker_application::{
     ApplicationError, ClearActiveTaskOutcome, GlobalWorklogCursor, GlobalWorklogPage, ReportTotals,
     SetActiveTaskOutcome, WorklogCursor, WorklogPage,
 };
-use tracker_client::TrackerBackend;
+use tracker_client::{InactivePreview, TrackerBackend};
 use tracker_domain::{Task, TaskId, TaskName, TrackingState, Worklog, WorklogId, WorklogTimes};
-use tracker_remote::InactiveTaskPreview as RemoteInactiveTaskPreview;
 
 use crate::screens::reports::{ReportPresentation, ReportPresentationRow};
-/// The values displayed while confirming a bulk archive.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InactiveTaskPreview {
-    confirmation: InactiveArchiveConfirmation,
-    sample_names: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum InactiveArchiveConfirmation {
-    Local {
-        as_of: Timestamp,
-        candidate_ids: Vec<TaskId>,
-    },
-    Remote(RemoteInactiveTaskPreview),
-}
-
-impl InactiveTaskPreview {
-    /// Retains the exact candidate identities and cutoff reviewed before a local archive.
-    pub(crate) fn local(
-        as_of: Timestamp,
-        candidate_ids: Vec<TaskId>,
-        sample_names: Vec<String>,
-    ) -> Self {
-        Self {
-            confirmation: InactiveArchiveConfirmation::Local {
-                as_of,
-                candidate_ids,
-            },
-            sample_names,
-        }
-    }
-
-    /// Retains the remote confirmation context while exposing only display samples to screens.
-    fn remote(preview: RemoteInactiveTaskPreview, sample_names: Vec<String>) -> Self {
-        Self {
-            confirmation: InactiveArchiveConfirmation::Remote(preview),
-            sample_names,
-        }
-    }
-
-    /// Returns the number of candidates captured by the original preview.
-    pub(crate) fn count(&self) -> usize {
-        match &self.confirmation {
-            InactiveArchiveConfirmation::Local { candidate_ids, .. } => candidate_ids.len(),
-            InactiveArchiveConfirmation::Remote(preview) => preview.count(),
-        }
-    }
-
-    /// Returns the task names captured for the confirmation dialog.
-    pub(crate) fn sample_names(&self) -> &[String] {
-        &self.sample_names
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ApplicationRequest {
@@ -88,7 +34,7 @@ pub(crate) enum ApplicationRequest {
         as_of: Timestamp,
     },
     ArchiveInactiveTasks {
-        preview: InactiveTaskPreview,
+        preview: InactivePreview,
     },
     UnarchiveTask {
         id: TaskId,
@@ -219,7 +165,7 @@ enum WriteIntent<'a> {
     RenameTask(&'a TaskId, &'a TaskName, &'a TaskName),
     ArchiveTask(&'a TaskId, &'a TaskName),
     UnarchiveTask(&'a TaskId),
-    ArchiveInactiveTasks(&'a InactiveTaskPreview),
+    ArchiveInactiveTasks(&'a InactivePreview),
     SetActiveTask(&'a TaskId, &'a Option<WorklogId>),
     ClearActiveTask(&'a WorklogId),
     MoveWorklog(&'a WorklogId, &'a TaskId, &'a WorklogTimes, &'a TaskId),
@@ -231,7 +177,7 @@ enum WriteIntent<'a> {
 pub(crate) enum ApplicationOutcome {
     TaskListRefresh(Result<(), ApplicationError>),
     Task(Result<Task, ApplicationError>),
-    InactiveTaskPreview(Result<InactiveTaskPreview, ApplicationError>),
+    InactiveTaskPreview(Result<InactivePreview, ApplicationError>),
     ArchivedInactiveTasks(Result<usize, ApplicationError>),
     SetActiveTask(Result<SetActiveTaskOutcome, ApplicationError>),
     ClearActiveTask(Result<ClearActiveTaskOutcome, ApplicationError>),
@@ -599,31 +545,18 @@ fn execute_local_task<S: TrackerApplicationService>(
         )),
         ApplicationRequest::PreviewInactiveTasks { as_of } => {
             ApplicationOutcome::InactiveTaskPreview(application.preview_inactive_tasks(*as_of).map(
-                |tasks| {
-                    let sample_names = tasks
-                        .iter()
-                        .take(3)
-                        .map(|task| task.name().to_string())
-                        .collect();
-                    InactiveTaskPreview::local(
-                        *as_of,
-                        tasks.iter().map(Task::id).collect(),
-                        sample_names,
-                    )
+                |tasks| InactivePreview::Local {
+                    as_of: *as_of,
+                    period: tracker_domain::InactivityPeriod::default(),
+                    tasks,
                 },
             ))
         }
         ApplicationRequest::ArchiveInactiveTasks { preview } => {
-            let InactiveArchiveConfirmation::Local {
-                as_of,
-                candidate_ids,
-            } = &preview.confirmation
-            else {
-                unreachable!("local bulk archive uses a local preview")
-            };
+            let candidate_ids: Vec<_> = preview.tasks().iter().map(Task::id).collect();
             ApplicationOutcome::ArchivedInactiveTasks(
                 application
-                    .archive_inactive_tasks(candidate_ids, *as_of)
+                    .archive_inactive_tasks(&candidate_ids, preview.as_of())
                     .map(|tasks| tasks.len()),
             )
         }
@@ -663,52 +596,16 @@ async fn execute_backend_task(
                 .await,
         ),
         ApplicationRequest::PreviewInactiveTasks { as_of } => {
-            let result = application
-                .preview_inactive_tasks(*as_of, tracker_domain::InactivityPeriod::default())
-                .await
-                .map(|preview| match preview {
-                    tracker_client::InactivePreview::Local { as_of, tasks, .. } => {
-                        InactiveTaskPreview::local(
-                            as_of,
-                            tasks.iter().map(Task::id).collect(),
-                            tasks
-                                .iter()
-                                .take(3)
-                                .map(|task| task.name().to_string())
-                                .collect(),
-                        )
-                    }
-                    tracker_client::InactivePreview::Remote { preview, tasks } => {
-                        InactiveTaskPreview::remote(
-                            preview,
-                            tasks
-                                .into_iter()
-                                .take(5)
-                                .map(|task| task.name().to_string())
-                                .collect(),
-                        )
-                    }
-                });
-            ApplicationOutcome::InactiveTaskPreview(result)
+            ApplicationOutcome::InactiveTaskPreview(
+                application
+                    .preview_inactive_tasks(*as_of, tracker_domain::InactivityPeriod::default())
+                    .await,
+            )
         }
         ApplicationRequest::ArchiveInactiveTasks { preview } => {
-            let result = match (application, &preview.confirmation) {
-                (
-                    TrackerBackend::Local(application),
-                    InactiveArchiveConfirmation::Local {
-                        as_of,
-                        candidate_ids,
-                    },
-                ) => application
-                    .archive_inactive_tasks(candidate_ids, *as_of)
-                    .map(|tasks| tasks.len()),
-                (
-                    TrackerBackend::Remote(application),
-                    InactiveArchiveConfirmation::Remote(preview),
-                ) => application.archive_inactive_tasks(preview).await,
-                _ => unreachable!("bulk archive preview belongs to the selected backend"),
-            };
-            ApplicationOutcome::ArchivedInactiveTasks(result)
+            ApplicationOutcome::ArchivedInactiveTasks(
+                application.archive_inactive_tasks(preview.clone()).await,
+            )
         }
         ApplicationRequest::UnarchiveTask { id, occurred_at } => {
             ApplicationOutcome::Task(application.unarchive_task(*id, *occurred_at).await)
@@ -723,8 +620,7 @@ mod intent_tests {
     use tracker_application::TrackerApplicationService;
     use tracker_domain::{TaskId, TaskName, WorklogId, WorklogTimes};
 
-    use crate::screens::task_list::InactiveTaskPreview;
-    use crate::test_support::at;
+    use crate::test_support::{at, inactive_preview, task};
 
     use super::ApplicationRequest as Request;
 
@@ -749,7 +645,7 @@ mod intent_tests {
     #[test]
     fn local_bulk_archive_uses_the_preview_and_updates_the_task_list() {
         use super::{ApplicationOutcome, execute_local};
-        use crate::test_support::{TestService, at, task};
+        use crate::test_support::TestService;
 
         let old_task = task(1, "Old task");
         let recent_task = task(2, "Recently tracked task");
@@ -760,8 +656,7 @@ mod intent_tests {
         let ApplicationOutcome::InactiveTaskPreview(Ok(preview)) = preview.outcome else {
             panic!("local preview should succeed");
         };
-        assert_eq!(preview.count(), 1);
-        assert_eq!(preview.sample_names(), &["Old task"]);
+        assert_eq!(preview.tasks(), std::slice::from_ref(&old_task));
 
         let completed = execute_local(&mut service, Request::ArchiveInactiveTasks { preview });
         assert!(matches!(
@@ -1124,18 +1019,13 @@ mod intent_tests {
     #[test]
     fn bulk_archive_write_intent_matches_only_the_same_captured_preview() {
         let as_of = at(1_800_000_000);
-        let task = TaskId::generate();
-        let preview = InactiveTaskPreview::local(as_of, vec![task], vec!["old task".to_owned()]);
+        let preview = inactive_preview(as_of, vec![task(1, "old task")]);
         let same = Request::ArchiveInactiveTasks {
             preview: preview.clone(),
         };
         let repeated = Request::ArchiveInactiveTasks { preview };
         let distinct = Request::ArchiveInactiveTasks {
-            preview: InactiveTaskPreview::local(
-                as_of,
-                vec![TaskId::generate()],
-                vec!["other task".to_owned()],
-            ),
+            preview: inactive_preview(as_of, vec![task(2, "other task")]),
         };
 
         assert!(same.same_write_intent(&repeated));
