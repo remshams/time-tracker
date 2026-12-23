@@ -50,7 +50,7 @@ final class ProjectStoreTests: XCTestCase {
         let creating = Task { try await projects.create(name: " acme ", occurredAt: "now") }
         let request = try await fixture.client.next()
         XCTAssertEqual(request.operation, .createProject(name: " acme ", at: "now"))
-        request.created(project: acme)
+        request.saved(project: acme)
         let created = try await fixture.taskValue(creating)
         XCTAssertEqual(created, acme)
         XCTAssertEqual(projects.projects, [acme, globex])

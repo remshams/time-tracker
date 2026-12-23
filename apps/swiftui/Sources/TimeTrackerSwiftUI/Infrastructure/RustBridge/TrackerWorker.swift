@@ -115,6 +115,41 @@ nonisolated private final class RustBridge {
         }
     }
 
+    func renameProject(projectID: String, expectedName: String, name: String, occurredAt: String) throws
+        -> ProjectCommandResult
+    {
+        guard !name.utf8.contains(0), !expectedName.utf8.contains(0) else {
+            throw BridgeFailure(message: "Project names must not contain control characters.")
+        }
+        return try projectID.withCString { project in
+            try expectedName.withCString { expected in
+                try name.withCString { name in
+                    try occurredAt.withCString { instant in
+                        try decode(
+                            tt_bridge_rename_project_with_expected_name_at(handle, project, expected, name, instant),
+                            protocolOnMalformed: true)
+                    }
+                }
+            }
+        }
+    }
+
+    func moveTask(taskID: String, expectedProjectID: String?, projectID: String?, occurredAt: String) throws
+        -> TaskCommandResult
+    {
+        try taskID.withCString { task in
+            try withOptionalCString(expectedProjectID) { expected in
+                try withOptionalCString(projectID) { project in
+                    try occurredAt.withCString { instant in
+                        try decode(
+                            tt_bridge_move_task_to_project_at(handle, task, expected, project, instant),
+                            protocolOnMalformed: true)
+                    }
+                }
+            }
+        }
+    }
+
     func renameTask(taskID: String, expectedName: String, name: String, occurredAt: String) throws -> TaskCommandResult
     {
         guard !name.utf8.contains(0), !expectedName.utf8.contains(0) else {
@@ -381,6 +416,20 @@ actor TrackerWorker: TrackerClient, ReportClient {
 
     func createProject(name: String, occurredAt: String) throws -> ProjectCommandResult {
         try currentBridge().createProject(name: name, occurredAt: occurredAt)
+    }
+
+    func renameProject(projectID: String, expectedName: String, name: String, occurredAt: String) throws
+        -> ProjectCommandResult
+    {
+        try currentBridge().renameProject(
+            projectID: projectID, expectedName: expectedName, name: name, occurredAt: occurredAt)
+    }
+
+    func moveTask(taskID: String, expectedProjectID: String?, projectID: String?, occurredAt: String) throws
+        -> TaskCommandResult
+    {
+        try currentBridge().moveTask(
+            taskID: taskID, expectedProjectID: expectedProjectID, projectID: projectID, occurredAt: occurredAt)
     }
 
     func renameTask(taskID: String, expectedName: String, name: String, occurredAt: String) throws
