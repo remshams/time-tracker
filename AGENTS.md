@@ -41,6 +41,7 @@ Each rule here has a check that fails when the rule is broken. Rules that need j
 | Property tests in the Rust crates check the same inputs in every run, so a mutant gives the same result twice ([ADR 0066](docs/architecture/adr/0066-check-rules-for-every-input-with-property-tests.md)). | `.cargo/config.toml` fixes the seed for every `cargo` command started inside the repository. Nothing stops a test from setting its own; review catches that. |
 | A pushed branch passed the checks that its changes need. | `.githooks/pre-push` in a clone that set `core.hooksPath`. CI checks it again once the PR is ready. Nothing stops `--no-verify`. |
 | A change that can affect the macOS app passed its checks on a Mac before the merge ([ADR 0065](docs/architecture/adr/0065-check-the-macos-app-on-the-mac-mini.md)). | Branch protection on `main` requires the commit status `Mac checks`, which `scripts/mac-checks.py` sets. Nothing notices a status that somebody set without a run. |
+| E2E and UI tests cover user journeys and platform behavior, a single rule, validation or message belongs in a unit test, and a UI test class doesn't repeat another class's tests against a server ([ADR 0067](docs/architecture/adr/0067-test-journeys-in-the-native-ui-suite.md)). | Partly: `scripts/swift-style.py`, run by `scripts/check.py` and CI, rejects a UI test class that inherits from another UI test class with tests. The rest is caught by review. |
 | Spacing, type and opacity values come from design tokens ([ADR 0040](docs/architecture/adr/0040-use-design-tokens-for-spacing-type-and-color-in-the-macos-app.md), [ADR 0043](docs/architecture/adr/0043-use-design-tokens-for-spacing-type-and-opacity-in-the-omarchy-app.md)). | `scripts/swift-style.py` for the macOS app's views; `scripts/omarchy-qml-style.py`, run by `apps/omarchy/bin/lint`, for tt-desktop's QML. |
 
 When the operator corrects an agent, fix the mistake and add the rule to this table. If the rule was already written down and nothing enforced it, add the enforcement in the same change, at the highest level that works: a type the compiler checks, then a test, then a lint script.
@@ -95,8 +96,8 @@ unchanged while the architecture-docs standard is piloted; don't update it.
 
 ## End-to-end tests
 
-- Keep E2E tests unchanged when a task does not change requirements or externally observable behavior.
-- If changed requirements or behavior warrant E2E updates, update or add those tests without asking for permission. At handoff, summarize which E2E tests were updated or added and why.
+- E2E and UI tests cover user journeys and platform behavior. A single rule, validation or message belongs in a unit test. A UI test class doesn't repeat another class's tests against a server ([ADR 0067](docs/architecture/adr/0067-test-journeys-in-the-native-ui-suite.md)).
+- If changed requirements or behavior warrant E2E updates, update or add E2E tests without asking for permission. At handoff, summarize which E2E tests were updated or added and why.
 - Write E2E tests as black-box tests. Drive the application only through its public interface (CLI, HTTP API, or UI) and assert only on externally observable results such as output, exit codes, responses, persisted files, or rendered UI.
 - Do not import internal modules, call internal functions, mock internal components, or inspect internal state from E2E tests. Set up preconditions through the public interface where possible. Test harness code that starts real external dependencies (servers, databases, proxies) is fine.
 
