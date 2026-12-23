@@ -68,7 +68,7 @@ final class TaskCreationProjectTests: XCTestCase {
         fixture.taskCreation.setNewProjectName("Changed")
         XCTAssertEqual(fixture.taskCreation.project, .new, "The dialog doesn't change while it saves.")
         XCTAssertEqual(fixture.taskCreation.newProjectName, "Initech")
-        project.created(project: initech)
+        project.saved(project: initech)
         let creation = try await fixture.client.next()
         XCTAssertEqual(creation.operation, .create(name: "Planning", project: initech.id, at: now))
         XCTAssertTrue(fixture.taskCreation.isSubmitting)
@@ -94,7 +94,7 @@ final class TaskCreationProjectTests: XCTestCase {
         fixture.taskCreation.setNewProjectName("Initech")
         fixture.taskCreation.submit()
         let project = try await fixture.client.next()
-        project.created(project: initech)
+        project.saved(project: initech)
         let creation = try await fixture.client.next()
         creation.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
         let reload = try await fixture.client.next()
@@ -130,7 +130,7 @@ final class TaskCreationProjectTests: XCTestCase {
         fixture.taskCreation.setNewProjectName("Initech")
         fixture.taskCreation.submit()
         let project = try await fixture.client.next()
-        project.created(project: initech)
+        project.saved(project: initech)
         let creation = try await fixture.client.next()
         try await fail(
             creation, BridgeFailure(message: "Response lost", kind: "unavailable", uncertain: true),

@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// Holds every project for the whole app, sorted by name, and creates new ones.
+/// Holds every project for the whole app, sorted by name, and creates and renames them.
 ///
 /// The projects come with each task list, so `TrackerSync` writes them here together with the tasks. Views and the
 /// dialog stores read them. The list is assigned only when it changes, so an unchanged poll redraws nothing.
@@ -15,7 +15,7 @@ public final class ProjectStore: ChangeGuardedStore {
         self.client = client
     }
 
-    /// The projects a task can be created in, which leaves out the archived ones.
+    /// The projects that take tasks, which leaves out the archived ones.
     public var openProjects: [ProjectItem] { projects.filter { !$0.archived } }
 
     /// The project of `task`, or `nil` without one.
@@ -29,6 +29,15 @@ public final class ProjectStore: ChangeGuardedStore {
         let created = try await client.createProject(name: name, occurredAt: occurredAt).project
         setSorted(projects + [created])
         return created
+    }
+
+    /// Renames `project`, as the user saw it, and shows the new name even when the next reload fails. The caller reloads
+    /// the task list and shows a failure.
+    func rename(_ project: ProjectItem, to name: String, occurredAt: String) async throws {
+        let renamed = try await client.renameProject(
+            projectID: project.id, expectedName: project.name, name: name, occurredAt: occurredAt
+        ).project
+        setSorted(projects.map { $0.id == renamed.id ? renamed : $0 })
     }
 
     /// Takes in the projects of a loaded task list.

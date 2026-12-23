@@ -18,6 +18,8 @@ final class FakeClient {
         case refresh(ConnectionSettings)
         case create(name: String, project: String? = nil, at: String)
         case createProject(name: String, at: String)
+        case renameProject(project: String, expectedName: String, name: String, at: String)
+        case moveTask(task: String, expectedProject: String?, project: String?, at: String)
         case inactivePreview(days: Int, at: String)
         case archiveInactive(InactiveTaskPreview)
         case archive(task: String, expectedName: String, at: String)
@@ -46,7 +48,7 @@ final class FakeClient {
         case inactivePreview(InactiveTaskPreview)
         case archivedInactive(InactiveTaskArchiveResult)
         case created(TaskCreationResult)
-        case createdProject(ProjectCommandResult)
+        case project(ProjectCommandResult)
         case corrected(WorklogCorrectionResult)
         case candidates([WorklogMoveCandidate])
         case found([String])
@@ -107,8 +109,11 @@ final class FakeClient {
         func created(task: TaskItem) {
             complete(.success(.created(TaskCreationResult(task: task))))
         }
-        func created(project: ProjectItem) {
-            complete(.success(.createdProject(ProjectCommandResult(project: project))))
+        func saved(project: ProjectItem) {
+            complete(.success(.project(ProjectCommandResult(project: project))))
+        }
+        func saved(task: TaskItem) {
+            complete(.success(.task(TaskCommandResult(task: task))))
         }
         func created(taskID: String, resources: TaskListResources) {
             let task =
@@ -299,10 +304,26 @@ final class FakeClient {
     }
     func createProject(name: String, occurredAt: String) async throws -> ProjectCommandResult {
         let operation = Operation.createProject(name: name, at: occurredAt)
-        guard case .createdProject(let value) = try await perform(operation) else {
+        guard case .project(let value) = try await perform(operation) else {
             throw wrongReply("project creation", operation: operation)
         }
         return value
+    }
+    func renameProject(projectID: String, expectedName: String, name: String, occurredAt: String) async throws
+        -> ProjectCommandResult
+    {
+        let operation = Operation.renameProject(
+            project: projectID, expectedName: expectedName, name: name, at: occurredAt)
+        guard case .project(let value) = try await perform(operation) else {
+            throw wrongReply("project rename", operation: operation)
+        }
+        return value
+    }
+    func moveTask(taskID: String, expectedProjectID: String?, projectID: String?, occurredAt: String) async throws
+        -> TaskCommandResult
+    {
+        try await taskReply(
+            .moveTask(task: taskID, expectedProject: expectedProjectID, project: projectID, at: occurredAt))
     }
     func previewInactiveTasks(inactiveDays: Int, asOf: String) async throws -> InactiveTaskPreview {
         let operation = Operation.inactivePreview(days: inactiveDays, at: asOf)
