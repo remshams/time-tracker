@@ -696,7 +696,10 @@ also apply to local clients that never reach the server.
 
 ## Tests and quality gates
 
-Unit tests sit next to the code. Black-box E2E tests drive the clients and the
+Unit tests sit next to the code. In the Rust core, property tests check rules that
+must hold for every input, with a fixed seed
+([ADR 0066](adr/0066-check-rules-for-every-input-with-property-tests.md)).
+Black-box E2E tests drive the clients and the
 HTTP API through their public interfaces. `scripts/check.py` runs the checks that a
 branch's changes need, with CI's Rust and Swift versions, and the pre-push hook runs
 the ones a pushed commit hasn't passed yet. `check.py --full` adds the `tt-desktop`
