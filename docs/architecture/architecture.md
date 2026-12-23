@@ -714,7 +714,7 @@ the feature dependency check and clang-tidy), `apps/omarchy/bin/test --coverage`
 (Qt Test, then the unit tests of the exploratory test tools in
 `apps/omarchy/explore` and a check that they and the E2E suite in
 `apps/omarchy/e2e` don't import each other) and the release build.
-A machine leaves the checks it can't run to CI. Mutation checks with cargo-mutants
+A machine leaves the checks it can't run to CI, and none of them checks the macOS app. Mutation checks with cargo-mutants
 and `scripts/swift-mutations.py` cover the files a task changed
 ([ADR 0014](adr/0014-scope-mutation-checks-to-task-changes.md),
 [ADR 0064](adr/0064-mutate-only-the-production-files-a-swift-branch-changed.md)).
@@ -722,15 +722,22 @@ and `scripts/swift-mutations.py` cover the files a task changed
 CI starts when a pull request is ready for review. It runs formatting, lint, the
 crate graph check and Python tests, Rust tests with coverage and CRAP, the Swift
 feature dependency check, Swift style, tests and coverage on Linux, a focused Swift
-mutation check on pull requests, the native macOS build with its tests and three UI
-smoke tests, and the `tt-desktop` lint, tests, release build and E2E tests in an Arch
+mutation check on pull requests, and the `tt-desktop` lint, tests, release build and E2E tests in an Arch
 Linux container
 ([ADR 0015](adr/0015-use-github-hosted-runners-for-ci.md),
-[ADR 0025](adr/0025-fit-native-ci-within-the-macos-runner-limit.md)). The native,
-Swift and Swift mutation jobs run only when a change touches the paths they read
-([ADR 0051](adr/0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)). All
+[ADR 0025](adr/0025-fit-native-ci-within-the-macos-runner-limit.md)). The Swift and
+Swift mutation jobs run only when a change touches the paths they read
+([ADR 0051](adr/0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)).
+
+CI has no macOS job for a pull request. An agent runs `scripts/mac-checks.py` on the
+Mac mini before the merge. It builds the app, runs three UI smoke tests and the layout
+check, and reports the commit status `Mac checks`, which `main` requires
+([ADR 0065](adr/0065-check-the-macos-app-on-the-mac-mini.md)). A change that can't
+affect the app gets the status without a run.
+
+All
 Rust and Swift mutants ([ADR 0062](adr/0062-run-every-mutation-test-at-night.md)) and
-the full native macOS UI suite
+the full native macOS UI suite with the Swift package and Rust tests on macOS
 ([ADR 0060](adr/0060-run-the-full-native-ui-suite-at-night.md)) run at night on
 GitHub, and by hand for a branch. A scheduled T3 Code task on `saiph` starts them when
 `main` has a commit they haven't tested. On a Mac with several projects, the native UI

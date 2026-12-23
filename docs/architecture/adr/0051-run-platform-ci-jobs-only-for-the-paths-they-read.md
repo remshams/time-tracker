@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, with its native job time limit superseded by [ADR 0060](0060-run-the-full-native-ui-suite-at-night.md). Partially supersedes ADR 0025's skip list and native time limits. All other ADR 0025 decisions remain accepted.
+Accepted, with its native job time limit superseded by [ADR 0060](0060-run-the-full-native-ui-suite-at-night.md) and its native CI job by [ADR 0065](0065-check-the-macos-app-on-the-mac-mini.md). Partially supersedes ADR 0025's skip list and native time limits. All other ADR 0025 decisions remain accepted.
 
 ## Date
 
