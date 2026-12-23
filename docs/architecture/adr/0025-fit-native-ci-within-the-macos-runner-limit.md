@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, with its skip list and native time limits superseded by ADR 0051, and its native UI groups in every CI run by [ADR 0060](0060-run-the-full-native-ui-suite-at-night.md). Partially supersedes ADR 0015's macOS Rust test runner, native time limits, and rule against changed-file filters. All other ADR 0015 decisions remain accepted.
+Accepted, with its skip list and native time limits superseded by ADR 0051, its native UI groups in every CI run by [ADR 0060](0060-run-the-full-native-ui-suite-at-night.md), and its Rust tests on macOS in every CI run by [ADR 0065](0065-check-the-macos-app-on-the-mac-mini.md). Partially supersedes ADR 0015's macOS Rust test runner, native time limits, and rule against changed-file filters. All other ADR 0015 decisions remain accepted.
 
 ## Date
 
