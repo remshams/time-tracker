@@ -54,6 +54,7 @@ pub struct ClientReport {
 }
 
 /// The reviewed inactive candidates, retained for later confirmation.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InactivePreview {
     Local {
         as_of: Timestamp,
@@ -78,6 +79,12 @@ impl InactivePreview {
         match self {
             Self::Local { period, .. } => period.days(),
             Self::Remote { preview, .. } => preview.inactive_days(),
+        }
+    }
+
+    pub fn tasks(&self) -> &[Task] {
+        match self {
+            Self::Local { tasks, .. } | Self::Remote { tasks, .. } => tasks,
         }
     }
 }
