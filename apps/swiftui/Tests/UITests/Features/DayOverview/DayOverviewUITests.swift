@@ -241,9 +241,9 @@ class DayOverviewUITests: TrackerUITestCase {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
-    /// The weekday as the app names it in the en_US locale the tests launch with, such as "Monday".
+    /// The weekday as the app names it in the locale the tests launch with, such as "Monday".
     private func weekdayName(_ date: Date) -> String {
-        date.formatted(Date.FormatStyle(locale: Locale(identifier: "en_US")).weekday(.wide))
+        date.formatted(Date.FormatStyle(locale: Self.appLocale).weekday(.wide))
     }
 }
 
