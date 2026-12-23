@@ -118,6 +118,10 @@ final class TrackerFixture {
         let result: TaskList = try command(["tasks", "list", "--state", "all"])
         return result.tasks.map(\.task)
     }
+    func projects() throws -> [FixtureProject] {
+        let result: ProjectList = try command(["projects", "list"])
+        return result.projects
+    }
     func activeWorklog() throws -> FixtureWorklog? {
         let result: Status = try command(["tracking", "status"])
         return result.state == "running" ? result.activeWorklog : nil
@@ -253,6 +257,7 @@ final class TrackerFixture {
         }
     }
     private struct TaskList: Decodable { let tasks: [Item]; struct Item: Decodable { let task: FixtureTask } }
+    private struct ProjectList: Decodable { let projects: [FixtureProject] }
     private struct Status: Decodable {
         let state: String; let activeWorklog: FixtureWorklog?
         enum CodingKeys: String, CodingKey { case state; case activeWorklog = "active_worklog" }

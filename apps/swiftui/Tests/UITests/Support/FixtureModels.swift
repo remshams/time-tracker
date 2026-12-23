@@ -4,6 +4,17 @@ struct FixtureTask: Decodable {
     let id: String
     let name: String
     let archived: Bool
+    let projectID: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, archived
+        case projectID = "project_id"
+    }
+}
+
+struct FixtureProject: Decodable, Equatable {
+    let id: String
+    let name: String
 }
 
 struct FixtureWorklog: Decodable, Equatable {

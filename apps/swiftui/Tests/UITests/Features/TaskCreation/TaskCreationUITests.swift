@@ -47,5 +47,30 @@ final class TaskCreationUITests: TrackerUITestCase {
         waitUntil("Escape closes creation") { !self.element("task-name.input").exists }
         XCTAssertEqual(try fixture.tasks().map(\.id), [task.id])
     }
-}
 
+    func testTasksAreCreatedInANewProjectAndThenInTheExistingOne() throws {
+        launch()
+        openCreation()
+        app.typeText("Quarterly planning")
+        chooseProject("New project…")
+        XCTAssertTrue(element("task-creation.project-name").waitForExistence(timeout: timeout))
+        app.typeText("Globex")
+        app.typeKey(.return, modifierFlags: [])
+        waitUntil("Creation in a new project closes") { !self.element("task-name.input").exists }
+        let project = try XCTUnwrap(fixture.projects().first)
+        XCTAssertEqual(project.name, "Globex")
+        let planning = try XCTUnwrap(fixture.tasks().first)
+        XCTAssertEqual(planning.name, "Quarterly planning")
+        XCTAssertEqual(planning.projectID, project.id)
+        select(planning)
+        waitForText("task-details.project", containing: "Globex")
+
+        openCreation()
+        app.typeText("Code review")
+        chooseProject("Globex")
+        app.buttons["task-name.submit"].click()
+        waitUntil("Creation in the existing project closes") { !self.element("task-name.input").exists }
+        XCTAssertEqual(try fixture.projects(), [project])
+        XCTAssertEqual(try fixture.tasks().map(\.projectID), [project.id, project.id])
+    }
+}
