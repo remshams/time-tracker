@@ -167,6 +167,10 @@ fn remote_startup_messages_never_echo_url_credentials_or_response_bodies() {
             "Tracker server returned invalid data",
         ),
         (
+            RemoteError::IncompatibleServer("Server uses protocol 6, this app uses 7".into()),
+            "Server uses protocol 6, this app uses 7",
+        ),
+        (
             RemoteError::Http {
                 status: reqwest::StatusCode::INTERNAL_SERVER_ERROR,
                 body: b"private response body".to_vec(),
