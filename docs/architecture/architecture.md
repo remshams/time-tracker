@@ -73,9 +73,8 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   case, also among archived projects, and projects are archived, never deleted.
   An archived project keeps its tasks but takes no new ones. Moving a task
   moves all its time. `tt-cli` lists, creates and renames projects, creates a
-  task in one and moves a task. The macOS app shows a task's project and
-  creates a task in an existing or a new one. The other clients don't show
-  projects yet. Owner:
+  task in one and moves a task, and so does the macOS app. The other clients
+  don't show projects yet. Owner:
   [project model](../../crates/tracker-domain/src/project.rs)
   ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)).
 - **Daily note**: what was worked on for one task on one local calendar date,
@@ -413,11 +412,15 @@ such as `Features/WorklogCorrection` in both targets.
   gets `NavigationStore.show(_:)` and `ProjectStore`, which owns the projects
   that each task list load brings and creates new ones. For a task in a new
   project, `TaskCreationStore` sends two writes, the project and then the task.
+  `TaskMoveStore` moves a task to another project, to none or, with the same two
+  writes, to a new one. `ProjectManagementStore` holds the Projects dialog and
+  adds and renames projects through `ProjectStore`.
   The dialog stores and `TrackingStore` also share one
   `Features/Presentation/PresentationGate`, which a dialog store claims while
-  its sheet shows and `TrackingStore` claims while its error alert shows. Its
-  `canPresent` is the one rule for whether a dialog can open: the connection is
-  confirmed and nothing is claimed. Views and each store's `open` read it, and
+  its sheet shows and `TrackingStore` and `TaskMoveStore` claim while their
+  error alert shows. Its `canPresent` is the one rule for whether a dialog can
+  open: the connection is confirmed and nothing is claimed. Views and each
+  store's `open` read it, and
   a store adds only a condition of its own, such as a deletion's ended worklog
   ([ADR 0036](adr/0036-let-dialog-stores-claim-a-presentation-gate.md),
   [ADR 0055](adr/0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md)).
