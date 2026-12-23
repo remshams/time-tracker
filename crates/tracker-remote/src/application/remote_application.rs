@@ -5,9 +5,9 @@
 use super::decoding::TaskListState;
 use super::projects::ProjectsClient;
 use super::{
-    ApplicationError, CreateTaskRequest, RemoteError, RemoteFailureKind, RemoteSession,
-    ReportsClient, TaskListStateDto, TasksClient, Timestamp, TrackingClient, WorklogsClient,
-    WriteGuard, decode_task_list_state, map_application_error,
+    ApplicationError, RemoteError, RemoteFailureKind, RemoteSession, ReportsClient,
+    TaskListStateDto, TasksClient, Timestamp, TrackingClient, WorklogsClient, WriteGuard,
+    decode_task_list_state, map_application_error,
 };
 
 /// Coordinates remote tracker workflows across resource clients.
@@ -18,7 +18,6 @@ pub struct RemoteApplication {
     pub(super) worklogs: WorklogsClient,
     pub(super) reports: ReportsClient,
     pub(super) projects: ProjectsClient,
-    pub(super) pending_create: Option<CreateTaskRequest>,
 }
 
 impl RemoteApplication {
@@ -30,7 +29,6 @@ impl RemoteApplication {
             worklogs: WorklogsClient,
             reports: ReportsClient::default(),
             projects: ProjectsClient::default(),
-            pending_create: None,
         })
     }
 

@@ -614,7 +614,7 @@ async fn unavailable_totals_reads_keep_the_cooldown_without_another_request() {
 }
 
 #[tokio::test]
-async fn uncommitted_task_create_retries_after_server_restart() {
+async fn a_refused_creation_succeeds_after_the_server_restarts() {
     let mut server = TestServer::start();
     let mut client = connected(&server.endpoint()).await.unwrap();
     let at = Timestamp::from_second(1_800_000_000).unwrap();
@@ -641,97 +641,6 @@ async fn uncommitted_task_create_retries_after_server_restart() {
             .count(),
         1
     );
-}
-
-#[tokio::test]
-async fn canceling_a_fresh_creation_during_health_allows_a_different_draft() {
-    use std::sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-    };
-    use tokio::sync::Notify;
-
-    let health_started = Arc::new(Notify::new());
-    let release_health = Arc::new(Notify::new());
-    let first_health = Arc::new(AtomicBool::new(true));
-    let writes = Arc::new(AtomicUsize::new(0));
-    let started = health_started.clone();
-    let release = release_health.clone();
-    let count = writes.clone();
-    let directory = TempDir::new().unwrap();
-    let router =
-        tracker_server::router_for_database(&directory.path().join("cancellation.sqlite3"))
-            .unwrap()
-            .layer(axum::middleware::from_fn(
-                move |request: axum::extract::Request, next: axum::middleware::Next| {
-                    let first_health = first_health.clone();
-                    let started = started.clone();
-                    let release = release.clone();
-                    let count = count.clone();
-                    async move {
-                        if request.uri().path() == "/v1/health"
-                            && first_health.swap(false, Ordering::SeqCst)
-                        {
-                            started.notify_one();
-                            release.notified().await;
-                        }
-                        if request.method() == axum::http::Method::POST {
-                            count.fetch_add(1, Ordering::SeqCst);
-                        }
-                        next.run(request).await
-                    }
-                },
-            ));
-    let server = StubServer::from_router(router);
-    let mut client = RemoteApplication::disconnected(&server.endpoint()).unwrap();
-    let at = Timestamp::from_second(1_800_000_000).unwrap();
-    {
-        let command = client.create_task(name("Canceled draft"), at);
-        tokio::pin!(command);
-        tokio::select! {
-            result = &mut command => panic!("creation completed before health was released: {result:?}"),
-            started = tokio::time::timeout(std::time::Duration::from_secs(5), health_started.notified()) => {
-                started.expect("creation must wait for the initial health response");
-            }
-        }
-    }
-    release_health.notify_one();
-    assert_eq!(writes.load(Ordering::SeqCst), 0);
-    assert!(!client.last_write_attempted());
-
-    let created = client
-        .create_task(name("Different draft"), at + SignedDuration::from_secs(1))
-        .await
-        .unwrap();
-    assert_eq!(created.name().as_str(), "Different draft");
-    assert_eq!(writes.load(Ordering::SeqCst), 1);
-    assert!(client.last_write_attempted());
-}
-
-#[tokio::test]
-async fn a_refused_fresh_creation_allows_a_different_draft_after_server_restart() {
-    let mut server = TestServer::start();
-    let mut client = connected(&server.endpoint()).await.unwrap();
-    let at = Timestamp::from_second(1_800_000_000).unwrap();
-    server.stop();
-    assert!(
-        client
-            .create_task(name("Original draft"), at)
-            .await
-            .is_err()
-    );
-    assert!(!client.last_write_attempted());
-
-    server.restart();
-    let created = client
-        .create_task(name("Different draft"), at + SignedDuration::from_secs(1))
-        .await
-        .unwrap();
-    assert_eq!(created.name().as_str(), "Different draft");
-    let observer = connected(&server.endpoint()).await.unwrap();
-    let items = observer.tasks(TaskOrdering::RecentlyCreated);
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0].task, created);
 }
 
 #[tokio::test]
@@ -1573,92 +1482,89 @@ async fn replayed_receipt_returns_original_result_without_overwriting_a_newer_re
     );
 }
 
+/// An uncertain creation reports its error and rereads the task list. The next
+/// creation is a new one, whether or not the server saved the first or the
+/// read succeeded.
 #[tokio::test]
-async fn possibly_committed_creation_rereads_tasks_and_recovers_the_original_identity() {
-    use axum::{http::StatusCode, response::IntoResponse};
-    use std::sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+async fn a_creation_with_a_lost_receipt_does_not_block_another_one() {
+    use axum::{
+        http::{Method, StatusCode},
+        response::IntoResponse,
     };
-    use tracker_protocol::{CreateTaskRequest, TaskDto, TaskListStateDto};
-    let current = Arc::new(Mutex::new(Vec::<TaskDto>::new()));
-    let for_get = current.clone();
-    let for_post = current.clone();
-    let writes = Arc::new(AtomicUsize::new(0));
-    let count = writes.clone();
-    let fail_recovery = Arc::new(AtomicBool::new(false));
-    let fail_get = fail_recovery.clone();
-    let router = healthy_router().route(
-        "/v1/tasks",
-        get(move || {
-            let current = for_get.clone();
-            let fail_get = fail_get.clone();
-            async move {
-                if fail_get.swap(false, Ordering::SeqCst) {
-                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
-                }
-                Json(TaskListStateDto {
-                    tasks: current.lock().unwrap().clone(),
-                    active_worklog: None,
-                    projects: vec![],
-                })
-                .into_response()
-            }
-        })
-        .post(move |Json(body): Json<CreateTaskRequest>| {
-            let current = for_post.clone();
-            let count = count.clone();
-            let fail_recovery = fail_recovery.clone();
-            async move {
-                count.fetch_add(1, Ordering::SeqCst);
-                *current.lock().unwrap() = vec![TaskDto {
-                    id: body.task_id,
-                    name: body.name,
-                    archived: false,
-                    created_at: body.occurred_at,
-                    updated_at: body.occurred_at,
-                    latest_work_start: None,
-                    project_id: None,
-                }];
-                fail_recovery.store(true, Ordering::SeqCst);
-                "invalid receipt after commit"
-            }
-        }),
-    );
-    let server = StubServer::from_router(router);
-    let mut client = RemoteApplication::connect(&server.endpoint())
-        .await
-        .unwrap();
-    let clicked_at = Timestamp::from_second(1_800_000_000).unwrap();
-    let error = client
-        .create_task(name("Uncertain create"), clicked_at)
-        .await
-        .unwrap_err();
-    assert_eq!(
-        error.failure().source(),
-        tracker_application::ApplicationFailureSource::RemoteUnavailable
-    );
-    assert!(matches!(
-        &error,
-        tracker_application::ApplicationError::Recovery { primary, recovery }
-            if matches!(primary.as_ref(), tracker_application::ApplicationError::RemoteProtocol(_))
-                && matches!(recovery.as_ref(), tracker_application::ApplicationError::RemoteUnavailable(_))
-    ));
-    assert!(client.last_write_attempted());
-    assert!(error.failure().recovery_failed());
-    assert!(task_items(&client).is_empty());
-    let original = current.lock().unwrap()[0].clone();
-    let recovered = client
-        .create_task(
-            name("Uncertain create"),
-            clicked_at + SignedDuration::from_secs(20),
-        )
-        .await
-        .unwrap();
-    assert_eq!(recovered.id().to_string(), original.id);
-    assert_eq!(recovered.name().as_str(), original.name);
-    assert_eq!(recovered.created_at(), clicked_at);
-    assert_eq!(writes.load(Ordering::SeqCst), 1);
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    use tracker_application::ApplicationError;
+
+    for (saved, read_fails) in [(true, false), (false, false), (true, true)] {
+        let context = format!("saved: {saved}, read fails: {read_fails}");
+        let fail_read = Arc::new(AtomicBool::new(false));
+        let lose_receipt = Arc::new(AtomicBool::new(true));
+        let directory = TempDir::new().unwrap();
+        let router = tracker_server::router_for_database(&directory.path().join("lost.sqlite3"))
+            .unwrap()
+            .layer(axum::middleware::from_fn(
+                move |request: axum::extract::Request, next: axum::middleware::Next| {
+                    let lost = request.method() == Method::POST
+                        && lose_receipt.swap(false, Ordering::SeqCst);
+                    if lost {
+                        fail_read.store(read_fails, Ordering::SeqCst);
+                    }
+                    let refused =
+                        request.method() == Method::GET && fail_read.swap(false, Ordering::SeqCst);
+                    async move {
+                        if refused {
+                            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                        }
+                        if lost && !saved {
+                            return "lost receipt".into_response();
+                        }
+                        let response = next.run(request).await;
+                        if lost {
+                            return "lost receipt".into_response();
+                        }
+                        response
+                    }
+                },
+            ));
+        let server = StubServer::from_router(router);
+        let mut client = connected(&server.endpoint()).await.unwrap();
+        let at = Timestamp::from_second(1_800_000_000).unwrap();
+        let error = client
+            .create_task(name("Uncertain task"), at)
+            .await
+            .unwrap_err();
+        let primary = match &error {
+            ApplicationError::Recovery { primary, .. } => primary,
+            error => error,
+        };
+        assert!(
+            matches!(primary, ApplicationError::RemoteProtocol(_)),
+            "{context}"
+        );
+        assert_eq!(error.failure().recovery_failed(), read_fails, "{context}");
+        assert!(client.last_write_attempted(), "{context}");
+        let names = |client: &RemoteApplication| -> Vec<String> {
+            client
+                .tasks(TaskOrdering::RecentlyCreated)
+                .iter()
+                .map(|item| item.task.name().as_str().to_owned())
+                .collect()
+        };
+        let stored: &[&str] = if saved { &["Uncertain task"] } else { &[] };
+        let shown = if read_fails { &[] } else { stored };
+        assert_eq!(names(&client), shown, "{context}");
+
+        for (seconds, next) in [(1, "Different task"), (2, "Uncertain task")] {
+            let created_at = at + SignedDuration::from_secs(seconds);
+            let created = client.create_task(name(next), created_at).await.unwrap();
+            assert_eq!(created.name().as_str(), next, "{context}");
+            assert_eq!(created.created_at(), created_at, "{context}");
+        }
+        let expected = [&["Uncertain task", "Different task"], stored].concat();
+        assert_eq!(names(&client), expected, "{context}");
+    }
 }
 
 #[tokio::test]
@@ -1849,282 +1755,6 @@ async fn report_echoes_and_preview_echoes_must_match_the_original_query() {
         );
         assert_eq!(client.last_failure(), Some(RemoteFailureKind::Protocol));
     }
-}
-
-/// Keeps the original creation request across canceled reconciliation.
-#[tokio::test]
-async fn uncertain_uncommitted_creation_resends_the_same_request() {
-    use std::sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-    };
-    use tokio::sync::Notify;
-    use tracker_protocol::{
-        CreateTaskRequest, MutationDto, MutationResultDto, TaskDto, TaskListStateDto,
-    };
-    let bodies = Arc::new(Mutex::new(Vec::<CreateTaskRequest>::new()));
-    let received = bodies.clone();
-    let current = Arc::new(Mutex::new(Vec::<TaskDto>::new()));
-    let for_get = current.clone();
-    let for_post = current.clone();
-    let phase = Arc::new(AtomicUsize::new(0));
-    let post_phase = phase.clone();
-    let hold_reconciliation = Arc::new(AtomicBool::new(false));
-    let reconciliation_started = Arc::new(Notify::new());
-    let release_reconciliation = Arc::new(Notify::new());
-    let hold_read = hold_reconciliation.clone();
-    let read_started = reconciliation_started.clone();
-    let release_read = release_reconciliation.clone();
-    let router = healthy_router().route(
-        "/v1/tasks",
-        get(move || {
-            let current = for_get.clone();
-            let hold_read = hold_read.clone();
-            let read_started = read_started.clone();
-            let release_read = release_read.clone();
-            async move {
-                if hold_read.swap(false, Ordering::SeqCst) {
-                    read_started.notify_one();
-                    release_read.notified().await;
-                }
-                Json(TaskListStateDto {
-                    tasks: current.lock().unwrap().clone(),
-                    active_worklog: None,
-                    projects: vec![],
-                })
-            }
-        })
-        .post(move |Json(body): Json<CreateTaskRequest>| {
-            let current = for_post.clone();
-            let phase = post_phase.clone();
-            let bodies = received.clone();
-            async move {
-                use axum::response::IntoResponse;
-                bodies.lock().unwrap().push(body.clone());
-                if phase.fetch_add(1, Ordering::SeqCst) == 0 {
-                    return "lost uncommitted receipt".into_response();
-                }
-                let task = TaskDto {
-                    id: body.task_id,
-                    name: body.name,
-                    archived: false,
-                    created_at: body.occurred_at,
-                    updated_at: body.occurred_at,
-                    latest_work_start: None,
-                    project_id: None,
-                };
-                *current.lock().unwrap() = vec![task.clone()];
-                Json(MutationDto {
-                    request_id: body.guard.request_id,
-                    replayed: false,
-                    result: MutationResultDto::Task(task),
-                })
-                .into_response()
-            }
-        }),
-    );
-    let server = StubServer::from_router(router);
-    let mut client = RemoteApplication::connect(&server.endpoint())
-        .await
-        .unwrap();
-    let clicked_at = Timestamp::from_second(1_800_000_000).unwrap();
-    assert!(
-        client
-            .create_task(name("Original draft"), clicked_at)
-            .await
-            .is_err()
-    );
-    hold_reconciliation.store(true, Ordering::SeqCst);
-    {
-        let command = client.create_task(name("Original draft"), clicked_at);
-        tokio::pin!(command);
-        tokio::select! {
-            result = &mut command => panic!("creation completed before reconciliation was released: {result:?}"),
-            started = tokio::time::timeout(std::time::Duration::from_secs(5), reconciliation_started.notified()) => {
-                started.expect("pending creation must wait for reconciliation");
-            }
-        }
-    }
-    release_reconciliation.notify_one();
-    assert!(!client.last_write_attempted());
-    assert_eq!(bodies.lock().unwrap().len(), 1);
-    assert!(
-        client
-            .create_task(
-                name("Different draft"),
-                clicked_at + SignedDuration::from_secs(1)
-            )
-            .await
-            .is_err()
-    );
-    let task = client
-        .create_task(
-            name("Original draft"),
-            clicked_at + SignedDuration::from_secs(2),
-        )
-        .await
-        .unwrap();
-    let bodies = bodies.lock().unwrap();
-    assert_eq!(bodies.len(), 2);
-    assert_eq!(bodies[0].task_id, bodies[1].task_id);
-    assert_eq!(bodies[0].occurred_at, bodies[1].occurred_at);
-    assert_eq!(bodies[0], bodies[1]);
-    assert_eq!(task.created_at(), clicked_at);
-}
-
-#[tokio::test]
-async fn an_uncertain_creation_keeps_its_identity_after_a_refused_resend() {
-    use std::{
-        io::{BufRead, BufReader, Read, Write},
-        net::{TcpListener, TcpStream},
-        time::{Duration as Timeout, Instant},
-    };
-    use tracker_protocol::{
-        CreateTaskRequest, MutationDto, MutationResultDto, TaskDto, TaskListStateDto,
-    };
-
-    fn receive(listener: &TcpListener, expected: &str) -> (TcpStream, Vec<u8>) {
-        let deadline = Instant::now() + Timeout::from_secs(5);
-        let stream = loop {
-            match listener.accept() {
-                Ok((stream, _)) => break stream,
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    assert!(Instant::now() < deadline, "expected {expected}");
-                    thread::sleep(Timeout::from_millis(10));
-                }
-                Err(error) => panic!("listener failed: {error}"),
-            }
-        };
-        stream.set_nonblocking(false).unwrap();
-        stream
-            .set_read_timeout(Some(Timeout::from_secs(5)))
-            .unwrap();
-        stream
-            .set_write_timeout(Some(Timeout::from_secs(5)))
-            .unwrap();
-        let mut reader = BufReader::new(stream);
-        let mut line = String::new();
-        assert!(reader.read_line(&mut line).unwrap() > 0);
-        assert!(line.starts_with(&format!("{expected} ")), "{line}");
-        let mut length = 0;
-        loop {
-            line.clear();
-            assert!(reader.read_line(&mut line).unwrap() > 0);
-            if line == "\r\n" {
-                break;
-            }
-            if let Some((name, value)) = line.split_once(':')
-                && name.eq_ignore_ascii_case("content-length")
-            {
-                length = value.trim().parse().unwrap();
-            }
-        }
-        let mut body = vec![0; length];
-        reader.read_exact(&mut body).unwrap();
-        (reader.into_inner(), body)
-    }
-
-    fn respond(mut stream: TcpStream, body: &[u8]) {
-        write!(
-            stream,
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            body.len()
-        )
-        .unwrap();
-        stream.write_all(body).unwrap();
-    }
-
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let listener = listener.into_std().unwrap();
-    let (restart_tx, restart_rx) = mpsc::channel::<TcpListener>();
-    let server = thread::spawn(move || {
-        let empty_catalog = serde_json::to_vec(&TaskListStateDto {
-            tasks: vec![],
-            active_worklog: None,
-            projects: vec![],
-        })
-        .unwrap();
-        let (stream, _) = receive(&listener, "GET /v1/health");
-        respond(
-            stream,
-            &serde_json::to_vec(&HealthDto {
-                status: "ok".into(),
-                protocol_version: VERSION,
-            })
-            .unwrap(),
-        );
-        let (stream, original) = receive(&listener, "POST /v1/tasks");
-        respond(stream, b"invalid receipt");
-        let (stream, _) = receive(&listener, "GET /v1/tasks");
-        respond(stream, &empty_catalog);
-        let (stream, _) = receive(&listener, "GET /v1/tasks");
-        // Close the listener before completing reconciliation so both resend connections fail.
-        drop(listener);
-        respond(stream, &empty_catalog);
-
-        let listener = restart_rx.recv_timeout(Timeout::from_secs(5)).unwrap();
-        let (stream, _) = receive(&listener, "GET /v1/tasks");
-        respond(stream, &empty_catalog);
-        let (stream, resent) = receive(&listener, "POST /v1/tasks");
-        let body: CreateTaskRequest = serde_json::from_slice(&resent).unwrap();
-        let task = TaskDto {
-            id: body.task_id,
-            name: body.name,
-            archived: false,
-            created_at: body.occurred_at,
-            updated_at: body.occurred_at,
-            latest_work_start: None,
-            project_id: None,
-        };
-        respond(
-            stream,
-            &serde_json::to_vec(&MutationDto {
-                request_id: body.guard.request_id,
-                replayed: false,
-                result: MutationResultDto::Task(task.clone()),
-            })
-            .unwrap(),
-        );
-        let (stream, _) = receive(&listener, "GET /v1/tasks");
-        respond(
-            stream,
-            &serde_json::to_vec(&TaskListStateDto {
-                tasks: vec![task],
-                active_worklog: None,
-                projects: vec![],
-            })
-            .unwrap(),
-        );
-        (original, resent)
-    });
-    let mut client = RemoteApplication::connect(&format!("http://{address}/"))
-        .await
-        .unwrap();
-    let at = Timestamp::from_second(1_800_000_000).unwrap();
-    assert!(
-        client
-            .create_task(name("Original draft"), at)
-            .await
-            .is_err()
-    );
-    assert!(client.last_write_attempted());
-    assert!(
-        client
-            .create_task(name("Original draft"), at + SignedDuration::from_secs(1))
-            .await
-            .is_err()
-    );
-    assert!(!client.last_write_attempted());
-    let listener = tokio::net::TcpListener::bind(address).await.unwrap();
-    restart_tx.send(listener.into_std().unwrap()).unwrap();
-    let created = client
-        .create_task(name("Original draft"), at + SignedDuration::from_secs(2))
-        .await
-        .unwrap();
-    assert_eq!(created.created_at(), at);
-    let (original, resent) = server.join().unwrap();
-    assert_eq!(original, resent);
 }
 
 #[tokio::test]
@@ -3247,95 +2877,6 @@ async fn coherent_task_creation_recovers_the_original_id_after_failed_post_write
     );
     assert_eq!(writes.load(Ordering::SeqCst), 1);
     assert_eq!(task_items(&client).len(), 1);
-}
-
-#[tokio::test]
-async fn definitively_rejected_creation_allows_a_new_task_identity() {
-    use axum::{http::StatusCode, response::IntoResponse};
-    use std::sync::{Arc, Mutex};
-    use tracker_protocol::{
-        CreateTaskRequest, ErrorCode, ErrorDto, MutationDto, MutationResultDto, TaskDto,
-        TaskListStateDto,
-    };
-    let commands = Arc::new(Mutex::new(Vec::<CreateTaskRequest>::new()));
-    let current = Arc::new(Mutex::new(Vec::<TaskDto>::new()));
-    let for_get = current.clone();
-    let for_post = current.clone();
-    let captured = commands.clone();
-    let server = StubServer::from_router(
-        healthy_router().route(
-            "/v1/tasks",
-            get(move || {
-                let current = for_get.clone();
-                async move {
-                    Json(TaskListStateDto {
-                        tasks: current.lock().unwrap().clone(),
-                        active_worklog: None,
-                        projects: vec![],
-                    })
-                }
-            })
-            .post(move |Json(body): Json<CreateTaskRequest>| {
-                let current = for_post.clone();
-                let captured = captured.clone();
-                async move {
-                    let first = {
-                        let mut commands = captured.lock().unwrap();
-                        commands.push(body.clone());
-                        commands.len() == 1
-                    };
-                    if first {
-                        return (
-                            StatusCode::CONFLICT,
-                            Json(ErrorDto {
-                                code: ErrorCode::Conflict,
-                                message: "Task changed in another client".into(),
-                            }),
-                        )
-                            .into_response();
-                    }
-                    let task = TaskDto {
-                        id: body.task_id,
-                        name: body.name,
-                        archived: false,
-                        created_at: body.occurred_at,
-                        updated_at: body.occurred_at,
-                        latest_work_start: None,
-                        project_id: None,
-                    };
-                    *current.lock().unwrap() = vec![task.clone()];
-                    Json(MutationDto {
-                        request_id: body.guard.request_id,
-                        replayed: false,
-                        result: MutationResultDto::Task(task),
-                    })
-                    .into_response()
-                }
-            }),
-        ),
-    );
-    let mut client = RemoteApplication::connect(&server.endpoint())
-        .await
-        .unwrap();
-    let at = Timestamp::from_second(1_800_000_000).unwrap();
-    let error = client
-        .create_task(name("Rejected task"), at)
-        .await
-        .unwrap_err();
-    assert_eq!(
-        error.failure().source(),
-        tracker_application::ApplicationFailureSource::Operation
-    );
-    let task = client
-        .create_task(name("New reviewed task"), at + SignedDuration::from_secs(1))
-        .await
-        .unwrap();
-    assert_eq!(task.name().as_str(), "New reviewed task");
-    let commands = commands.lock().unwrap();
-    assert_eq!(commands.len(), 2);
-    assert_ne!(commands[0].task_id, commands[1].task_id);
-    assert_ne!(commands[0].guard.request_id, commands[1].guard.request_id);
-    assert_eq!(commands[1].task_id, task.id().to_string());
 }
 
 /// The server rejects stopping a replaced timer, and recovery adopts the new coherent pair.

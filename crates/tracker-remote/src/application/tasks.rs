@@ -2,8 +2,7 @@ use tracker_domain::ProjectId;
 use tracker_protocol::timestamp::format_with_offset;
 
 use super::{
-    ApplicationError, ApplicationFailureCategory, ApplicationFailureSource,
-    ArchiveInactiveTasksRequest, CreateTaskRequest, HashMap, InactiveTaskPreview,
+    ApplicationError, ArchiveInactiveTasksRequest, CreateTaskRequest, HashMap, InactiveTaskPreview,
     InactiveTaskPreviewDto, InactivityPeriod, Method, MoveCandidate, MutationResultDto,
     RemoteApplication, RemoteError, RemoteFailureKind, RemoteSession, Task, TaskChangeRequest,
     TaskId, TaskListItem, TaskName, TaskOrdering, TaskResourceDto, Timestamp, canonical,
@@ -309,78 +308,16 @@ impl RemoteApplication {
         occurred_at: Timestamp,
     ) -> Result<Task, ApplicationError> {
         self.session.begin_command();
-        let project_id = project_id.map(|id| id.to_string());
-        if let Some(task) = self
-            .recover_pending_create(&name, project_id.as_deref())
-            .await?
-        {
-            return Ok(task);
-        }
-        let pending_create = self.pending_create.clone();
-        let body = self
-            .pending_create
-            .clone()
-            .unwrap_or_else(|| CreateTaskRequest {
-                task_id: TaskId::generate().to_string(),
-                name: name.as_str().to_owned(),
-                project_id,
-                occurred_at: canonical(occurred_at),
-                guard: Self::guard(),
-            });
-        let id = body
-            .task_id
-            .parse()
-            .map_err(|_| protocol_failure("invalid pending task id"))?;
-        self.session
-            .ensure_version()
-            .await
-            .map_err(|error| map_application_error(&error, None))?;
-        self.pending_create = Some(body.clone());
-        let result = self.tasks.create_task(&mut self.session, id, &body).await;
-        let receipt_confirmed = result.is_ok();
-        let result = self.finish_mutation(result).await;
-        if !self.session.last_write_attempted() {
-            self.pending_create = pending_create;
-        } else if !result
-            .as_ref()
-            .is_err_and(|error| creation_needs_recovery(error, receipt_confirmed))
-        {
-            self.pending_create = None;
-        }
-        result
-    }
-
-    /// Settles an earlier creation whose outcome is unknown. If the server
-    /// has its task, the creation is done, and the task is returned when it
-    /// is the one asked for now. Otherwise only the same creation may be sent
-    /// again.
-    async fn recover_pending_create(
-        &mut self,
-        name: &TaskName,
-        project_id: Option<&str>,
-    ) -> Result<Option<Task>, ApplicationError> {
-        let Some(pending) = self.pending_create.clone() else {
-            return Ok(None);
+        let id = TaskId::generate();
+        let body = CreateTaskRequest {
+            task_id: id.to_string(),
+            name: name.as_str().to_owned(),
+            project_id: project_id.map(|id| id.to_string()),
+            occurred_at: canonical(occurred_at),
+            guard: Self::guard(),
         };
-        self.refresh_task_list()
-            .await
-            .map_err(|error| map_application_error(&error, None))?;
-        let same = pending.name == name.as_str() && pending.project_id.as_deref() == project_id;
-        let id = pending
-            .task_id
-            .parse()
-            .map_err(|_| protocol_failure("invalid pending task id"))?;
-        if let Some(task) = self.task(id).cloned() {
-            self.pending_create = None;
-            return Ok(same.then_some(task));
-        }
-        if same {
-            return Ok(None);
-        }
-        Err(ApplicationError::semantic_failure(
-            ApplicationFailureCategory::General,
-            "Recover the pending task creation before creating another task",
-        ))
+        let result = self.tasks.create_task(&mut self.session, id, &body).await;
+        self.finish_mutation(result).await
     }
 
     /// Renames the task whatever its current name on the server.
@@ -524,12 +461,4 @@ impl RemoteApplication {
         self.task_mutation(id, Self::archive_request(Some(expected_name), occurred_at))
             .await
     }
-}
-
-fn creation_needs_recovery(error: &ApplicationError, receipt_confirmed: bool) -> bool {
-    receipt_confirmed
-        || matches!(
-            error.failure().source(),
-            ApplicationFailureSource::RemoteUnavailable | ApplicationFailureSource::RemoteProtocol
-        )
 }

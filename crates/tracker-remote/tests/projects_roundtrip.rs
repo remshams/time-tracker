@@ -3,7 +3,6 @@
 use std::sync::{Arc, Mutex, mpsc};
 use std::{net::SocketAddr, thread};
 
-use axum::response::IntoResponse;
 use axum::routing::{get, patch};
 use axum::{Json, Router};
 use jiff::Timestamp;
@@ -263,12 +262,10 @@ async fn stale_and_refused_project_writes_change_nothing_and_reload_the_projects
 }
 
 /// A stub server with one task and one project. It answers each write with
-/// `reply(body)`, or with an unreadable reply for `None`, and records the
-/// write bodies.
+/// `reply(body)` and records the write bodies.
 struct Stub {
     address: SocketAddr,
     _shutdown: oneshot::Sender<()>,
-    list: Arc<Mutex<Value>>,
     bodies: Arc<Mutex<Vec<Value>>>,
 }
 
@@ -276,11 +273,9 @@ impl Stub {
     fn start(
         task: &Value,
         project: &Value,
-        reply: impl Fn(&Value, usize) -> Option<Value> + Send + Sync + 'static,
+        reply: impl Fn(&Value) -> Value + Send + Sync + 'static,
     ) -> Self {
         let list = json!({"tasks": [task], "active_worklog": null, "projects": [project]});
-        let list = Arc::new(Mutex::new(list));
-        let stored = list.clone();
         let bodies = Arc::new(Mutex::new(Vec::new()));
         let received = bodies.clone();
         let reply = Arc::new(reply);
@@ -288,16 +283,10 @@ impl Stub {
             let received = received.clone();
             let reply = reply.clone();
             async move {
-                let mut received = received.lock().unwrap();
-                let result = reply(&body, received.len());
-                received.push(body.clone());
-                match result {
-                    Some(result) => Json(json!({
-                        "request_id": body["request_id"], "replayed": false, "result": result,
-                    }))
-                    .into_response(),
-                    None => "lost reply".into_response(),
-                }
+                received.lock().unwrap().push(body.clone());
+                Json(json!({
+                    "request_id": body["request_id"], "replayed": false, "result": reply(&body),
+                }))
             }
         };
         let router = Router::new()
@@ -307,8 +296,7 @@ impl Stub {
             )
             .route(
                 "/v1/tasks",
-                get(move || async move { Json(stored.lock().unwrap().clone()) })
-                    .post(write.clone()),
+                get(move || async move { Json(list) }).post(write.clone()),
             )
             .route("/v1/tasks/{id}", patch(write.clone()))
             .route("/v1/projects", axum::routing::post(write.clone()))
@@ -317,17 +305,8 @@ impl Stub {
         Self {
             address,
             _shutdown: shutdown,
-            list,
             bodies,
         }
-    }
-
-    /// Adds a task to the served list.
-    fn store_task(&self, task: Value) {
-        self.list.lock().unwrap()["tasks"]
-            .as_array_mut()
-            .unwrap()
-            .push(task);
     }
 
     async fn client(&self) -> RemoteApplication {
@@ -386,7 +365,7 @@ async fn project_write_results_that_contradict_the_command_are_protocol_failures
             let project = project_json(&json!(project_id.to_string()), "Globex", &start);
             let (stored_task, stored_project) = (task.clone(), project.clone());
             let field = altered.clone();
-            let server = Stub::start(&task, &project, move |body, _| {
+            let server = Stub::start(&task, &project, move |body| {
                 let name = body["name"].as_str().unwrap_or_default();
                 let (kind, mut value) = match command {
                     "create project" => (
@@ -416,7 +395,7 @@ async fn project_write_results_that_contradict_the_command_are_protocol_failures
                 if let Some((field, other)) = &field {
                     value[*field] = other.clone();
                 }
-                Some(json!({"kind": kind, "value": value}))
+                json!({"kind": kind, "value": value})
             });
             let mut client = server.client().await;
             let result = match command {
@@ -454,82 +433,4 @@ async fn project_write_results_that_contradict_the_command_are_protocol_failures
             );
         }
     }
-}
-
-/// A stub that loses the reply to the first write and confirms later
-/// task creations.
-fn server_that_loses_the_first_reply(project_id: ProjectId) -> Stub {
-    let start = wire(at(1));
-    Stub::start(
-        &task_json(
-            &json!(TaskId::generate().to_string()),
-            "Planning",
-            &Value::Null,
-            &start,
-        ),
-        &project_json(&json!(project_id.to_string()), "Globex", &start),
-        |body, earlier_writes| {
-            (earlier_writes > 0).then(|| {
-                let name = body["name"].as_str().unwrap();
-                json!({"kind": "task", "value": task_json(
-                    &body["task_id"], name, &body["project_id"], &body["occurred_at"],
-                )})
-            })
-        },
-    )
-}
-
-#[tokio::test]
-async fn a_task_creation_with_a_lost_reply_is_resent_only_for_the_same_project() {
-    let project_id = ProjectId::generate();
-    let server = server_that_loses_the_first_reply(project_id);
-    let mut client = server.client().await;
-    let research = || TaskName::new("Research").unwrap();
-    client
-        .create_task_in_project(research(), Some(project_id), at(10))
-        .await
-        .unwrap_err();
-    let refused = client
-        .create_task_in_project(research(), None, at(11))
-        .await
-        .unwrap_err();
-    assert_eq!(
-        message(&refused),
-        "Recover the pending task creation before creating another task"
-    );
-    assert_eq!(server.bodies.lock().unwrap().len(), 1);
-    let task = client
-        .create_task_in_project(research(), Some(project_id), at(12))
-        .await
-        .unwrap();
-    assert_eq!(task.project_id(), Some(project_id));
-    let bodies = server.bodies.lock().unwrap();
-    assert_eq!(bodies.len(), 2);
-    assert_eq!(bodies[0], bodies[1]);
-}
-
-#[tokio::test]
-async fn a_creation_that_reached_the_server_does_not_block_another_one() {
-    let project_id = ProjectId::generate();
-    let server = server_that_loses_the_first_reply(project_id);
-    let mut client = server.client().await;
-    let research = || TaskName::new("Research").unwrap();
-    client
-        .create_task_in_project(research(), Some(project_id), at(10))
-        .await
-        .unwrap_err();
-    let first = server.bodies.lock().unwrap()[0].clone();
-    server.store_task(task_json(
-        &first["task_id"],
-        "Research",
-        &first["project_id"],
-        &first["occurred_at"],
-    ));
-    let task = client
-        .create_task_in_project(research(), None, at(11))
-        .await
-        .unwrap();
-    assert_eq!(task.project_id(), None);
-    assert_ne!(json!(task.id().to_string()), first["task_id"]);
-    assert_eq!(server.bodies.lock().unwrap().len(), 2);
 }
