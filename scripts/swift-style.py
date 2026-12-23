@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check Swift formatting and lint rules, or apply formatting."""
+"""Check Swift formatting, lint and UI test rules, or apply formatting."""
 
 import argparse
 import importlib.util
@@ -48,6 +48,13 @@ STORE_CLASS = re.compile(r"\bclass\s+\w+Store\b")
 STORED_VAR = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?P<modifiers>(?:\w+(?:\(\w+\))?\s+)*)var\s+\w+")
 PROPERTY_OBSERVER = re.compile(r"^\s*(?:willSet|didSet)\b")
 OWNED_STATE_EXCEPTION = re.compile(r"//.*\bowned-state-exception:\s*\S")
+# A UI test class that inherits from a class with tests runs them all again, as the Server subclasses did with a
+# server (ADR 0067). Classes share setup and helpers through a base class without tests.
+UI_TEST_SCOPE = "apps/swiftui/Tests/UITests"
+TYPE_DECLARATION = re.compile(r"\b(?P<kind>class|extension)\s+(?!(?:func|var|let|override)\b)(?P<name>\w+)"
+                              r"(?:<[^>]*>)?(?:\s*:\s*(?P<base>\w+))?")
+# XCTest runs only methods that take nothing and return nothing, or Void.
+TEST_METHOD = re.compile(r"\bfunc\s+test\w*\s*\(\s*\)(?!(?:\s*(?:async|throws)\b)*\s*->(?!\s*Void\b))")
 
 
 def source_files(root: Path) -> list[Path]:
@@ -137,6 +144,53 @@ def owned_state_violations(root: Path) -> list[str]:
     return violations
 
 
+def ui_test_types(root: Path) -> tuple[dict[str, tuple[str, str]], set[str]]:
+    """Reads the UI tests: each class's base class and declaration, and the types that declare test methods."""
+    bases, tested = {}, set()
+    for path in sorted((root / UI_TEST_SCOPE).rglob("*.swift")):
+        depth = 0
+        # The enclosing classes and extensions, innermost last, each with the depth at which it opens.
+        types = []
+        lines = list(code_lines(path))
+        for index, (number, _, code) in enumerate(lines):
+            header = code
+            # The base class can follow on a later line, before the brace.
+            if TYPE_DECLARATION.search(code) and "{" not in code:
+                for _, _, later in lines[index + 1:]:
+                    header += " " + later
+                    if "{" in later:
+                        break
+            if declaration := TYPE_DECLARATION.search(header):
+                types.append((declaration["name"], depth))
+                if declaration["kind"] == "class" and declaration["base"]:
+                    bases[declaration["name"]] = (declaration["base"], f"{path.relative_to(root)}:{number}")
+            if types and TEST_METHOD.search(code):
+                tested.add(types[-1][0])
+            depth += code.count("{") - code.count("}")
+            while types and depth <= types[-1][1] and "}" in code:
+                types.pop()
+    return bases, tested
+
+
+def ui_test_rerun_violations(root: Path) -> list[str]:
+    """Lists UI test classes that inherit tests from another class."""
+    bases, tested = ui_test_types(root)
+    violations = []
+    for name, (base, location) in bases.items():
+        while base:
+            if base in tested:
+                violations.append(f"{location}: {name} inherits the tests of {base}")
+                break
+            base = bases.get(base, (None, None))[0]
+    return sorted(violations)
+
+
+def check_ui_tests() -> None:
+    if violations := ui_test_rerun_violations(ROOT):
+        raise ValueError("a UI test class must not run another class's tests again; move shared setup into a base "
+                         "class without tests:\n" + "\n".join(violations))
+
+
 def is_assignable_stored_var(code: str, following: str) -> bool:
     match = STORED_VAR.match(code)
     if not match:
@@ -181,6 +235,7 @@ def check(*, format_files: bool, format_only: bool) -> None:
         if violations := owned_state_violations(ROOT):
             raise ValueError("keep the state private(set) in its owning store and change it through a method:\n" +
                              "\n".join(violations))
+        check_ui_tests()
 
 
 def main() -> int:
@@ -188,12 +243,16 @@ def main() -> int:
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--format", action="store_true", help="Apply formatting without running SwiftLint")
     modes.add_argument("--format-check", action="store_true", help="Only check formatting")
+    modes.add_argument("--ui-tests", action="store_true",
+                       help="Only check the UI test classes, which needs no Swift tools")
     parser.add_argument("--staged", action="store_true", help="Skip checks unless staged paths affect Swift style")
     arguments = parser.parse_args()
     if arguments.staged and arguments.format:
         parser.error("--staged cannot apply formatting")
     try:
-        if not arguments.staged or needs_staged_check():
+        if arguments.ui_tests:
+            check_ui_tests()
+        elif not arguments.staged or needs_staged_check():
             check(format_files=arguments.format, format_only=arguments.format_check)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"Swift style check failed: {error}", file=sys.stderr)
