@@ -376,6 +376,9 @@ final class WorklogMoveTests: XCTestCase {
         XCTAssertEqual(
             fixture.worklogMove.error,
             "Could not confirm the change. Check the reloaded data before trying again. Response lost")
+        XCTAssertTrue(fixture.worklogMove.canEdit)
+        XCTAssertTrue(fixture.worklogMove.canSubmit)
+        XCTAssertEqual(fixture.worklogMove.selectedTaskID, secondTask.id)
         XCTAssertFalse(fixture.features.connection.stale)
         XCTAssertEqual(moves(fixture), 1)
     }
@@ -526,34 +529,24 @@ final class WorklogMoveTests: XCTestCase {
 
     @MainActor
     func testSelectingADestinationClearsTheWriteError() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        _ = try await open(fixture)
-        fixture.worklogMove.submit()
-        let command = try await fixture.client.next()
-        command.fail(BridgeFailure(message: "Move rejected", kind: "conflict"))
-        let reload = try await fixture.client.next()
-        reload.succeed(resources)
-        try await finishHistory(fixture)
-        XCTAssertEqual(fixture.worklogMove.error, "Move rejected")
-        fixture.worklogMove.select(taskID: secondTask.id)
-        XCTAssertNil(fixture.worklogMove.error)
-    }
-
-    @MainActor
-    func testKeyboardSelectionClearsTheWriteError() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        _ = try await open(fixture)
-        fixture.worklogMove.submit()
-        let command = try await fixture.client.next()
-        command.fail(BridgeFailure(message: "Move rejected", kind: "conflict"))
-        let reload = try await fixture.client.next()
-        reload.succeed(resources)
-        try await finishHistory(fixture)
-        XCTAssertEqual(fixture.worklogMove.error, "Move rejected")
-        fixture.worklogMove.moveSelection(by: 1)
-        XCTAssertNil(fixture.worklogMove.error)
+        let selections: [@MainActor (Fixture) -> Void] = [
+            { $0.worklogMove.select(taskID: secondTask.id) },
+            { $0.worklogMove.moveSelection(by: 1) },
+        ]
+        for select in selections {
+            let fixture = Fixture()
+            defer { fixture.cleanup() }
+            _ = try await open(fixture)
+            fixture.worklogMove.submit()
+            let command = try await fixture.client.next()
+            command.fail(BridgeFailure(message: "Move rejected", kind: "conflict"))
+            let reload = try await fixture.client.next()
+            reload.succeed(resources)
+            try await finishHistory(fixture)
+            XCTAssertEqual(fixture.worklogMove.error, "Move rejected")
+            select(fixture)
+            XCTAssertNil(fixture.worklogMove.error)
+        }
     }
 
     @MainActor
