@@ -74,10 +74,11 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0057](0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md) | Suggest and read backdated switch times in the Rust core | Proposed |
 | [0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md) | Check pushes locally and start CI when a PR is ready | Proposed; partially superseded by ADR 0060, ADR 0062 and ADR 0064 |
 | [0059](0059-give-each-task-an-optional-project.md) | Give each task an optional project | Proposed |
-| [0060](0060-run-the-full-native-ui-suite-at-night.md) | Run the full native UI suite at night | Proposed; partially superseded by ADR 0065 |
+| [0060](0060-run-the-full-native-ui-suite-at-night.md) | Run the full native UI suite at night | Proposed; partially superseded by ADR 0065 and ADR 0067 |
 | [0061](0061-use-jiff-for-time-and-keep-chronos-text.md) | Use jiff for time and keep chrono's text | Proposed |
 | [0062](0062-run-every-mutation-test-at-night.md) | Run every mutation test at night | Proposed; partially superseded by ADR 0064 |
 | [0063](0063-raise-the-protocol-version-for-every-api-change.md) | Raise the protocol version for every API change | Proposed |
 | [0064](0064-mutate-only-the-production-files-a-swift-branch-changed.md) | Mutate only the production files a Swift branch changed | Proposed |
 | [0065](0065-check-the-macos-app-on-the-mac-mini.md) | Check the macOS app on the Mac mini | Proposed |
 | [0066](0066-check-rules-for-every-input-with-property-tests.md) | Check rules for every input with property tests | Proposed |
+| [0067](0067-test-journeys-in-the-native-ui-suite.md) | Test journeys in the native UI suite | Proposed |

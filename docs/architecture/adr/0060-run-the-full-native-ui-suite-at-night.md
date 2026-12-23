@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Partially supersedes [ADR 0025](0025-fit-native-ci-within-the-macos-runner-limit.md)'s native UI groups in every CI run, [ADR 0051](0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)'s native job time limit, and the local UI smoke tests of [ADR 0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md). All other decisions of these records remain accepted. Partially superseded by [ADR 0065](0065-check-the-macos-app-on-the-mac-mini.md) for the native macOS job in CI.
+Proposed. Partially supersedes [ADR 0025](0025-fit-native-ci-within-the-macos-runner-limit.md)'s native UI groups in every CI run, [ADR 0051](0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)'s native job time limit, and the local UI smoke tests of [ADR 0058](0058-check-pushes-locally-and-start-ci-when-a-pr-is-ready.md). All other decisions of these records remain accepted. Partially superseded by [ADR 0065](0065-check-the-macos-app-on-the-mac-mini.md) for the native macOS job in CI. Partially superseded by [ADR 0067](0067-test-journeys-in-the-native-ui-suite.md) for the four native UI groups.
 
 ## Date
 
