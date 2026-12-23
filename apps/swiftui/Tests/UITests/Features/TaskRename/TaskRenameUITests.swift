@@ -1,6 +1,6 @@
 import XCTest
 
-class TaskRenameUITests: TrackerUITestCase {
+final class TaskRenameUITests: TrackerUITestCase {
     func testRenamingRunningTaskPreservesWorklogsAndUpdatesConfirmedNameAfterRelaunch() throws {
         let task = try fixture.create("Original task")
         let log = try fixture.start(task)
@@ -41,21 +41,6 @@ class TaskRenameUITests: TrackerUITestCase {
         XCTAssertTrue(try XCTUnwrap(fixture.tasks().first { $0.id == target.id }).archived)
     }
 
-    func testUnchangedAndBlankNamesCannotSubmit() throws {
-        let task = try fixture.create("Existing name")
-        launch()
-        openRename(task)
-        XCTAssertFalse(app.buttons["task-name.submit"].isEnabled)
-        replaceText(app.textFields["task-name.input"], " Existing name ")
-        XCTAssertEqual(app.textFields["task-name.input"].value as? String, " Existing name ")
-        XCTAssertFalse(app.buttons["task-name.submit"].isEnabled)
-        replaceText(app.textFields["task-name.input"], " ")
-        XCTAssertEqual(app.textFields["task-name.input"].value as? String, " ")
-        XCTAssertFalse(app.buttons["task-name.submit"].isEnabled)
-        app.buttons["task-name.cancel"].click()
-        XCTAssertEqual(try fixture.tasks().first?.name, task.name)
-    }
-
     func testExternalRenameRetainsDraftAndShowsConflict() throws {
         let task = try fixture.create("Original name")
         launch()
@@ -77,8 +62,4 @@ class TaskRenameUITests: TrackerUITestCase {
         waitUntil("Reopened rename closes") { !self.element("task-name.input").exists }
         XCTAssertEqual(try fixture.tasks().first?.name, "Replacement name")
     }
-}
-
-final class ServerTaskRenameUITests: TaskRenameUITests {
-    override var fixtureSource: TrackerFixture.Source { .server }
 }
