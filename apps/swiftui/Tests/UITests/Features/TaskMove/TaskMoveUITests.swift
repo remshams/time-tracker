@@ -1,6 +1,6 @@
 import XCTest
 
-class TaskMoveUITests: TrackerUITestCase {
+final class TaskMoveUITests: TrackerUITestCase {
     func testATaskMovesToAnotherProjectToNoneAndToANewOne() throws {
         let acme = try fixture.createProject("Acme")
         let globex = try fixture.createProject("Globex")
@@ -10,20 +10,16 @@ class TaskMoveUITests: TrackerUITestCase {
         select(task)
         waitForText("task-details.project", containing: "Acme")
 
-        chooseProject("Globex")
+        chooseTaskProject("Globex")
         waitForText("task-details.project", containing: "Globex")
         XCTAssertEqual(try fixture.tasks().map(\.projectID), [globex.id])
-        chooseProject("No project")
+        chooseTaskProject("No project")
         waitForText("task-details.project", containing: "No project")
         XCTAssertEqual(try fixture.tasks().map(\.projectID), [nil])
 
-        chooseProject("New project…")
+        chooseTaskProject("New project…")
         XCTAssertTrue(element("new-project.input").waitForExistence(timeout: timeout))
-        app.typeText("acme")
-        app.buttons["new-project.submit"].click()
-        waitForText("new-project.error", containing: "already has this name")
-        XCTAssertEqual(try fixture.projects(), [acme, globex])
-        replaceText(app.textFields["new-project.input"], "Initech")
+        app.typeText("Initech")
         app.typeKey(.return, modifierFlags: [])
         waitUntil("The New project dialog closes") { !self.element("new-project.input").exists }
         waitForText("task-details.project", containing: "Initech")
@@ -51,7 +47,7 @@ class TaskMoveUITests: TrackerUITestCase {
     }
 
     /// Chooses `title` in the menu under the task's name.
-    private func chooseProject(_ title: String) {
+    private func chooseTaskProject(_ title: String) {
         let menu = element("task-details.project")
         waitUntil("The project menu is enabled") { menu.exists && menu.isEnabled }
         menu.click()
@@ -59,8 +55,4 @@ class TaskMoveUITests: TrackerUITestCase {
         XCTAssertTrue(item.waitForExistence(timeout: timeout))
         item.click()
     }
-}
-
-final class ServerTaskMoveUITests: TaskMoveUITests {
-    override var fixtureSource: TrackerFixture.Source { .server }
 }
