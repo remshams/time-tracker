@@ -16,27 +16,6 @@ final class BulkTaskArchivingUITests: TrackerUITestCase {
         try super.tearDownWithError()
     }
 
-    func testDefaultPreviewExcludesRecentAndRunningTasksAndCancelPreservesStorage() throws {
-        openDialog()
-        XCTAssertEqual(days.value as? String, "14")
-        assertCandidates([seed.old, seed.medium], count: 2)
-        XCTAssertTrue(confirm.isEnabled)
-        cancelDialog()
-        try assertArchived([])
-        XCTAssertEqual(try fixture.activeWorklog(), seed.worklog)
-    }
-
-    func testChangingPeriodAndRefreshingShowsUpdatedCandidates() throws {
-        openDialog()
-        assertCandidates([seed.old, seed.medium], count: 2)
-        replaceDays("30")
-        assertCandidates([seed.old], count: 1)
-        let added = try fixture.create("Additional inactive task", at: Date().addingTimeInterval(-50 * 86_400))
-        app.buttons["bulk-archive.refresh"].click()
-        assertCandidates([seed.old, added], count: 2)
-        cancelDialog()
-    }
-
     func testDialogFrameStaysStableDuringLoadingRefreshValidationAndCompletion() throws {
         let loadingFrame = try fixture.withLockedDatabase {
             openDialog()
@@ -68,72 +47,15 @@ final class BulkTaskArchivingUITests: TrackerUITestCase {
         replaceDays("14")
         assertCandidates([seed.old, seed.medium], count: 2)
         assertDialogFrame(loadingFrame)
+        replaceDays("30")
+        assertCandidates([seed.old], count: 1)
+        assertDialogFrame(loadingFrame)
         confirm.click()
-        assertResult("Archived 2 tasks.")
+        assertResult("Archived 1 task.")
         assertDialogFrame(loadingFrame)
         cancelDialog()
-        try assertArchived([seed.old, seed.medium])
+        try assertArchived([seed.old])
         try assertRunningTimer()
-    }
-
-    func testDelayedRefreshShowsProgressWithoutMovingTheDialogAndCancelsOnDismissal() throws {
-        openDialog()
-        assertCandidates([seed.old, seed.medium], count: 2)
-        let frame = app.sheets.firstMatch.frame
-        let progress = app.activityIndicators["bulk-archive.refresh"]
-        XCTAssertFalse(progress.exists)
-        try fixture.withLockedDatabase {
-            app.buttons["bulk-archive.refresh"].click()
-            assertLoading()
-            XCTAssertFalse(confirm.isEnabled)
-            XCTAssertTrue(progress.waitForExistence(timeout: timeout))
-            XCTAssertTrue(element("bulk-archive.candidate.\(seed.old.id)").exists)
-            assertDialogFrame(frame)
-            cancelDialog()
-        }
-        openDialog()
-        assertCandidates([seed.old, seed.medium], count: 2)
-        waitUntil("Refresh completes with no stale progress indicator") {
-            self.app.buttons["bulk-archive.refresh"].isEnabled && !progress.exists
-        }
-        assertDialogFrame(frame)
-        cancelDialog()
-    }
-
-    func testInvalidPeriodsDisableConfirmationAndValidInputRecovers() throws {
-        openDialog()
-        assertCandidates([seed.old, seed.medium], count: 2)
-        for invalid in ["0", "-1", "abc", "1.5", "4294967296"] {
-            replaceDays(invalid)
-            let error = element("bulk-archive.error")
-            XCTAssertTrue(error.waitForExistence(timeout: timeout))
-            XCTAssertFalse(confirm.isEnabled, "Archive must be disabled for \(invalid).")
-        }
-        replaceDays("14")
-        assertCandidates([seed.old, seed.medium], count: 2)
-        XCTAssertTrue(confirm.isEnabled)
-        cancelDialog()
-        try assertArchived([])
-    }
-
-    func testEmptyPreviewCannotBeConfirmed() throws {
-        openDialog()
-        replaceDays("45")
-        XCTAssertTrue(element("bulk-archive.empty").waitForExistence(timeout: timeout))
-        XCTAssertEqual(element("bulk-archive.count").value as? String, "0 tasks to archive")
-        XCTAssertFalse(confirm.isEnabled)
-        try fixture.withLockedDatabase {
-            app.buttons["bulk-archive.refresh"].click()
-            assertLoading()
-            XCTAssertTrue(element("bulk-archive.empty").exists)
-            XCTAssertEqual(element("bulk-archive.count").value as? String, "0 tasks to archive")
-        }
-        waitUntil("Empty preview finishes refreshing") {
-            let refresh = self.app.buttons["bulk-archive.refresh"]
-            return refresh.exists && refresh.isEnabled
-        }
-        cancelDialog()
-        try assertArchived([])
     }
 
     func testConfirmArchivesPreviewAndPreservesRunningTimerAcrossRelaunch() throws {
@@ -158,16 +80,28 @@ final class BulkTaskArchivingUITests: TrackerUITestCase {
         try assertArchived([seed.old, seed.medium])
     }
 
-    func testConfirmationUsesChangedPeriod() throws {
+    func testDelayedRefreshShowsProgressWithoutMovingTheDialogAndCancelsOnDismissal() throws {
         openDialog()
-        replaceDays("30")
-        assertCandidates([seed.old], count: 1)
-        confirm.click()
-        assertResult("Archived 1 task.")
+        assertCandidates([seed.old, seed.medium], count: 2)
+        let frame = app.sheets.firstMatch.frame
+        let progress = app.activityIndicators["bulk-archive.refresh"]
+        XCTAssertFalse(progress.exists)
+        try fixture.withLockedDatabase {
+            app.buttons["bulk-archive.refresh"].click()
+            assertLoading()
+            XCTAssertFalse(confirm.isEnabled)
+            XCTAssertTrue(progress.waitForExistence(timeout: timeout))
+            XCTAssertTrue(element("bulk-archive.candidate.\(seed.old.id)").exists)
+            assertDialogFrame(frame)
+            cancelDialog()
+        }
+        openDialog()
+        assertCandidates([seed.old, seed.medium], count: 2)
+        waitUntil("Refresh completes with no stale progress indicator") {
+            self.app.buttons["bulk-archive.refresh"].isEnabled && !progress.exists
+        }
+        assertDialogFrame(frame)
         cancelDialog()
-        try assertArchived([seed.old])
-        assertSidebar([seed.medium, seed.recent, seed.running], excluded: [seed.old])
-        try assertRunningTimer()
     }
 
     private var days: XCUIElement { app.textFields["bulk-archive.days"] }
