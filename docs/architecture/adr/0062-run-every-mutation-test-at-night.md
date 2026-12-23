@@ -19,7 +19,7 @@ A full Rust run takes about two hours on the Linux dev machine, and by projectio
 ## Decision
 
 - The pre-push hook leaves out the `tt-desktop` E2E tests. `check.py --full` runs them, before a pull request is marked ready.
-- `mutations.yml` tests every Rust and Swift mutant on `main` each night at 02:17 UTC, and by hand for any branch. Four jobs share the Rust mutants round-robin, because the slow ones of the terminal UI sit next to each other.
+- `mutations.yml` tests every Rust and Swift mutant on `main` each night at 02:17 UTC, and by hand for any branch. Four jobs share the Rust mutants round-robin, because the slow ones of the terminal UI sit next to each other. A scheduled run skips the tests when an earlier run on `main` already passed or failed on the same commit.
 - The focused mutation checks before a pull request is ready stay as they are.
 - The scheduled T3 task that reads the nightly native UI result ([ADR 0060](0060-run-the-full-native-ui-suite-at-night.md)) also reads this one. When GitHub delivers no result, it runs the missing tests on the machines at home.
 - The native UI tests on a Mac take a screen lock at a path that belongs to no project, because Merrylights' UI tests need the same screen.
@@ -30,5 +30,6 @@ Running the nightly tests at home was rejected. It would be faster, but speed ma
 
 - A push of a `tt-desktop` change is about 40 seconds shorter, and an E2E failure can reach a draft pull request. It can't reach `main`, because CI requires these tests.
 - A missed mutant outside a task's scope turns up within a day. No required check depends on the nightly run, so it is useful only while someone acts on its issues.
+- The nightly run doesn't repeat a commit it already tested, so a flaky or environment-caused failure that the first run missed isn't noticed until the next commit.
 - The Rust jobs have a limit of three hours. When one comes close, use more parts.
 - The screen lock works only for projects that take it.

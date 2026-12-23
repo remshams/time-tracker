@@ -731,9 +731,10 @@ Swift and Swift mutation jobs run only when a change touches the paths they read
 ([ADR 0051](adr/0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)). All
 Rust and Swift mutants ([ADR 0062](adr/0062-run-every-mutation-test-at-night.md)) and
 the full native macOS UI suite
-([ADR 0060](adr/0060-run-the-full-native-ui-suite-at-night.md)) run every night on
-GitHub, and by hand for a branch. On a Mac with several projects, the native UI tests
-hold a screen lock that the other projects' UI tests also take.
+([ADR 0060](adr/0060-run-the-full-native-ui-suite-at-night.md)) run at night on
+GitHub when `main` has a commit they haven't tested, and by hand for a branch. On a
+Mac with several projects, the native UI tests hold a screen lock that the other
+projects' UI tests also take.
 
 ## Decisions
 
