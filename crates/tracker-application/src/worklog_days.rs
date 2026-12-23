@@ -20,7 +20,7 @@ pub const MINIMUM_AXIS_HOURS: u32 = 8;
 /// The most local days one worklog fills. Only a mistake makes a worklog this
 /// long, such as a start in year 206. It shows its first days, so the wrong
 /// start is visible and the worklog can be corrected.
-const MAXIMUM_WORKLOG_DAYS: usize = 31;
+pub const MAXIMUM_WORKLOG_DAYS: usize = 31;
 
 /// The axis without any segments: a working day.
 const EMPTY_AXIS: HourAxis = HourAxis {
@@ -64,8 +64,8 @@ pub struct WorklogSegment {
     /// follow the clock, and `end_hour` never falls below `start_hour`.
     pub start_hour: f64,
     pub end_hour: f64,
-    /// The worklog's whole seconds at `end` minus `offset_seconds`, so a
-    /// worklog's segments add up to its whole seconds. This can differ by one
+    /// The worklog's whole seconds at `end` minus `offset_seconds`, so the
+    /// segments of a whole worklog add up to its whole seconds. This can differ by one
     /// from the whole seconds between `start` and `end`.
     pub seconds: i64,
     /// Whole seconds from the worklog's start to this segment's start. A
@@ -158,7 +158,8 @@ pub(crate) fn days_between(from: Date, to: Date) -> i64 {
     to.duration_since(from).as_hours() / 24
 }
 
-/// The segments of `worklogs` that fall on `dates`, in input order.
+/// The segments of `worklogs` that fall on `dates`, in input order, at most
+/// [`MAXIMUM_WORKLOG_DAYS`] for each worklog.
 ///
 /// Only the dates in `dates` are walked, so a worklog that started long
 /// before them costs no more than one inside them. Each segment keeps the
@@ -518,30 +519,26 @@ mod tests {
 
     #[test]
     fn a_worklog_longer_than_the_limit_shows_its_first_days() {
-        let mistyped = worklog(1, "0206-11-18T09:00:00Z", Some("2026-11-18T10:00:00Z"));
-        let result = days(&[mistyped, worklog(2, "0206-11-17T09:00:00Z", None)]);
-        let of = |tag: u128| -> Vec<_> {
-            let mut segments: Vec<_> = result
-                .days
-                .iter()
-                .flat_map(|day| &day.segments)
-                .filter(|segment| segment.worklog_id == id(tag))
-                .collect();
-            segments.reverse();
-            segments
-        };
-        let segments = of(1);
-        assert_eq!(segments.len(), MAXIMUM_WORKLOG_DAYS);
-        assert_eq!(segments[0].date, date("0206-11-18"));
-        assert!(!segments[0].continues_before);
-        let last = segments[segments.len() - 1];
+        let result = days(&[worklog(
+            1,
+            "0206-11-18T09:00:00Z",
+            Some("2026-11-18T10:00:00Z"),
+        )]);
+        assert_eq!(result.days.len(), MAXIMUM_WORKLOG_DAYS);
+        let first = &result.days[MAXIMUM_WORKLOG_DAYS - 1].segments[0];
+        assert_eq!(first.date, date("0206-11-18"));
+        assert!(!first.continues_before);
+        let last = &result.days[0].segments[0];
         assert_eq!(last.date, date("0206-12-18"));
         assert_eq!(last.seconds, 86_400);
         assert!(last.continues_after);
-        // The part that runs is past the limit.
-        let running = of(2);
-        assert_eq!(running.len(), MAXIMUM_WORKLOG_DAYS);
-        assert!(running.iter().all(|segment| !segment.running));
+    }
+
+    #[test]
+    fn a_running_worklog_longer_than_the_limit_has_no_running_segment() {
+        let result = days(&[worklog(1, "0206-11-18T09:00:00Z", None)]);
+        assert_eq!(result.days.len(), MAXIMUM_WORKLOG_DAYS);
+        assert!(result.days.iter().all(|day| !day.segments[0].running));
     }
 
     #[test]

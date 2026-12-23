@@ -49,8 +49,8 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   ([ADR 0004](adr/0004-paginated-worklog-history.md),
   [ADR 0024](adr/0024-id-only-worklog-cursors-and-positive-durations.md)).
 - **Worklog day**: one local calendar date of a task's history. A worklog
-  past midnight has a segment on each date it touches, and a day's total is the
-  sum of its segments. All days share one hour axis. Owner:
+  past midnight has a segment on each date it touches, up to 31 from its start,
+  and a day's total is the sum of its segments. All days share one hour axis. Owner:
   [worklog days](../../crates/tracker-application/src/worklog_days.rs)
   ([ADR 0049](adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)).
 - **Day overview**: the last seven local days of worklogs across all tasks,
