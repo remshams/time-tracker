@@ -5,6 +5,7 @@ import http.client
 import importlib.util
 import json
 from pathlib import Path
+import socket
 import tempfile
 import threading
 import time
@@ -112,6 +113,16 @@ class ControlledProxyTests(unittest.TestCase):
         endpoint = json.loads((self.directory / "proxy-endpoint.json").read_text())["endpoint"]
         self.assertTrue(endpoint.startswith("http://127.0.0.1:"))
         self.assertEqual(close.call_count, 1)
+
+    def test_main_listens_on_the_requested_port(self):
+        with socket.create_server(("127.0.0.1", 0)) as probe:
+            port = probe.getsockname()[1]
+        with mock.patch("sys.argv", [str(MODULE_PATH), "--directory", str(self.directory),
+                                     "--upstream", "http://127.0.0.1:1", "--port", str(port)]), \
+             mock.patch.object(PROXY.ThreadingHTTPServer, "serve_forever"):
+            PROXY.main()
+        endpoint = json.loads((self.directory / "proxy-endpoint.json").read_text())["endpoint"]
+        self.assertEqual(endpoint, f"http://127.0.0.1:{port}")
 
     def test_forwarding_preserves_body_and_records_upstream_status(self):
         payload = b'{"name":"Planning"}'
