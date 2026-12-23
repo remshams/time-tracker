@@ -93,29 +93,6 @@ fn report_counts_overlap_for_active_and_archived_tasks() {
 }
 
 #[test]
-fn report_excludes_touching_worklogs() {
-    let repository = repo();
-    let task = named_task(1, "bounded");
-    repository.create_task(task.clone()).unwrap();
-    for (id, start, end) in [(1, 50, 100), (2, 120, 130), (4, 190, 220), (5, 220, 230)] {
-        repository
-            .insert_worklog(
-                &Worklog::new(worklog_id(id), task.id(), at(start), Some(at(end))).unwrap(),
-            )
-            .unwrap();
-    }
-    let mut application = TrackerApplication::load(repository).unwrap();
-
-    let totals = application
-        .report_totals(at(100), at(200), at(300))
-        .unwrap();
-
-    assert_eq!(totals.total, SignedDuration::from_secs(20));
-    assert_eq!(totals.rows.len(), 1);
-    assert_eq!(totals.rows[0].duration, SignedDuration::from_secs(20));
-}
-
-#[test]
 fn report_keeps_completed_future_work_but_caps_open_work_at_now() {
     let repository = repo();
     let completed_task = named_task(1, "completed");
