@@ -93,18 +93,23 @@ A change made through `cli` shows up after the next poll or `r`.
 ## What the automated tests cover
 
 Qt unit tests (`apps/omarchy/tests`) drive each C++ store with a scripted gateway, so store logic is
-covered well. The E2E tests (`apps/omarchy/e2e/test_desktop.py`) cover one happy path each, all by
-keyboard and all on the local database: Space start/stop, switching tasks, `n` create, `e` rename, `a`
-archive and unarchive, `A` bulk archive, `/` filter, `t` edit the start of a completed worklog, `t`
-refusing a start after the end, `m` move, `x` split a completed worklog, `d` delete.
+covered well. Some of them load real QML views offscreen: the footer hints while no timer runs, `t`
+refusing a start after the end, the selection staying on a worklog that an edit moves across midnight,
+the timeline, and dialog layout at the smallest window size. The E2E tests
+(`apps/omarchy/e2e/test_desktop.py`) drive the app on the local database, by keyboard apart from
+opening context menus and choosing Rename and Delete in them: Space start, switch and stop, `n` create,
+`e` rename, `a` archive and unarchive, `A` bulk archive, `/` filter, `t` edit the start of a completed
+worklog, `m` move, `x` split a completed worklog, `d` delete, and the keyboard after a context menu
+closes or opens a dialog.
 
 `sweep.py` covers focus after each dialog and context menu closes, dialog fit at three sizes, and
 footer hints against what their keys do. It runs by hand, not in CI.
 
 Nothing automated covers: the QML views and key handling beyond those paths, server mode in the real
-app, outages and recovery, changes from another client, the mouse beyond opening the context menus,
-running worklogs in the dialogs, worklogs across midnight, invalid input, cut-off text and overlap
-that only a screenshot shows, long or unusual names, and quitting.
+app, outages and recovery, changes from another client, the mouse beyond opening context menus and
+choosing Rename and Delete in them, the footer hints while a timer runs (stop, greyed delete), running
+worklogs in the dialogs, worklogs across midnight and invalid input beyond the cases above, cut-off
+text and overlap that only a screenshot shows, long or unusual names, and quitting.
 
 ## Charters
 
