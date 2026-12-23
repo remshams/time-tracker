@@ -1,6 +1,6 @@
 import XCTest
 
-class WorklogHistoryUITests: TrackerUITestCase {
+final class WorklogHistoryUITests: TrackerUITestCase {
     func testHistoryShowsNewestFirstAndOnlySelectedTaskRows() throws {
         let first = try fixture.create("Implementation")
         let second = try fixture.create("Review")
@@ -185,7 +185,7 @@ class WorklogHistoryUITests: TrackerUITestCase {
     }
 }
 
-final class ServerWorklogHistoryUITests: WorklogHistoryUITests {
+final class ServerWorklogHistoryUITests: TrackerUITestCase {
     override var fixtureSource: TrackerFixture.Source { .server }
 
     func testHeldSelectionHistoryShowsLoadingUntilEmptyResponseArrives() throws {

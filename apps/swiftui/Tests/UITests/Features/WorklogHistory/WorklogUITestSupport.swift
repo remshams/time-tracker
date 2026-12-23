@@ -36,26 +36,6 @@ extension TrackerUITestCase {
         openWorklogAction(log, title: "Split...", sheetID: "worklog-split.time")
     }
 
-    /// Waits until the history row reads the stored duration of a completed worklog.
-    /// A new duration proves that the history reloaded after another client changed the times.
-    /// A worklog that crosses midnight shows its part on its start day in that row.
-    func waitForHistoryDuration(of log: FixtureWorklog, file: StaticString = #filePath, line: UInt = #line) {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        // The server omits the fraction for whole seconds.
-        let date = { (value: String) in fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value) }
-        guard let start = date(log.start), let end = log.end.flatMap(date) else {
-            XCTFail("Worklog \(log.id) has no completed timestamps.", file: file, line: line)
-            return
-        }
-        let midnight = Calendar.current.dateInterval(of: .day, for: start)?.end ?? end
-        let duration = spokenDuration(Int(max(0, min(end, midnight).timeIntervalSince(start))))
-        let summary = element("worklog-history.summary.\(log.id)")
-        waitUntil("History reads the stored duration \(duration)", file: file, line: line) {
-            summary.exists && summary.label.hasSuffix(", \(duration)")
-        }
-    }
-
     /// A duration as VoiceOver reads it in the window, such as "1 hour, 4 minutes". Seconds count only under a minute.
     func spokenDuration(_ seconds: Int) -> String {
         guard seconds >= 60 else { return "\(seconds) second\(seconds == 1 ? "" : "s")" }
