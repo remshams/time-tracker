@@ -214,13 +214,13 @@ caches, and seven-day report retention.
 
 | # | Workflow | Checks | Trigger |
 |---|---|---|---|
-| 1 | [CI](.github/workflows/ci.yml) | Rust formatting, Clippy with warnings denied, a check that `tt-server` has no terminal UI dependencies, a check of the ADR numbers, a check that an API change raises the protocol version, Python script tests, and arbitre with shellcheck for the workflows | Every ready PR, push to `main`, and manual run |
+| 1 | [CI](.github/workflows/ci.yml) | Rust formatting, Clippy with warnings denied, a check that `tt-server` has no terminal UI dependencies, a check of the ADR numbers, a check that an API change raises the protocol version, a check that no UI test class repeats another class's tests, Python script tests, and arbitre with shellcheck for the workflows | Every ready PR, push to `main`, and manual run |
 | 2 | CI | Full Rust workspace tests on Linux under coverage, including existing integration and TUI E2E tests, and the configured CRAP threshold of 12 | Every ready PR, push to `main`, and manual run |
 | 3 | CI | Pinned Swift formatting and linting, portable Swift tests, and at least 95% executable line coverage on Linux | Every ready PR, push to `main`, and manual run |
 | 4 | CI, `swift-mutations` job | Focused portable Swift mutation checks for changed production files; reports are uploaded as `swift-pr-mutations` | Every ready pull request only |
 | 5 | CI | `CI passed` requires every regular job to succeed. It accepts skipped Swift jobs only when the scope found no change that affects them | Every ready PR, push to `main`, and manual run |
 | 6 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust mutation suite in four parts and full portable Swift mutation suite, on Linux; missed, timed-out, and unresolved mutants fail their jobs | Each night on `main`, unless a run there already tested the commit, and manual runs |
-| 7 | [Native UI tests](.github/workflows/native-ui.yml) | The full native UI E2E suite in four groups, and the full Rust workspace tests and Swift package tests on macOS, each on its own macOS runner | Each night on `main`, unless a run there already tested the commit, and manual runs |
+| 7 | [Native UI tests](.github/workflows/native-ui.yml) | The full native UI E2E suite in two groups, and the full Rust workspace tests and Swift package tests on macOS, each on its own macOS runner | Each night on `main`, unless a run there already tested the commit, and manual runs |
 | 8 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories. When a scheduled run doesn't succeed, it opens an issue or comments on the one still open | Monday at 06:23 UTC and manual runs |
 
 The T3 Code task "Check the nightly tests" starts workflows 6 and 7 at 05:30 German time, because GitHub starts
@@ -250,7 +250,7 @@ Swift 6.4.4 for Linux through the
 which ships Swift 6.4, for the native app. Coverage and mutation tool
 versions follow `AGENTS.md`. The workflows' macOS jobs use
 GitHub's `xcode-27` image, which includes macOS 27, Xcode 27.1,
-and the macOS 27 SDK. The nightly native UI tests need five macOS runners, and GitHub allows this
+and the macOS 27 SDK. The nightly native UI tests need three macOS runners, and GitHub allows this
 personal account five concurrent macOS jobs.
 Native UI E2E and layout checks require a desktop session. The [native coverage map](apps/swiftui/e2e-coverage.md) records automated cases and dedicated-Mac acceptance checks.
 
