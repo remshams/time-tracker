@@ -163,6 +163,12 @@ final class PresentationGateTests: XCTestCase {
                 open: { features.taskArchiving.openArchive(task: firstTask) },
                 cancel: { features.taskArchiving.cancel() }),
             Dialog(
+                name: "New project", isPresented: { features.taskMove.isPresented },
+                open: { features.taskMove.openNewProject(for: firstTask) }, cancel: { features.taskMove.cancel() }),
+            Dialog(
+                name: "Projects", isPresented: { features.projectManagement.isPresented },
+                open: { features.projectManagement.open() }, cancel: { features.projectManagement.cancel() }),
+            Dialog(
                 name: "Bulk archive", isPresented: { features.bulkTaskArchiving.isPresented },
                 open: { features.bulkTaskArchiving.open() }, cancel: { features.bulkTaskArchiving.cancel() }),
             Dialog(
