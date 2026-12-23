@@ -17,6 +17,11 @@ use crate::calendar_reports::{CalendarRangeError, day_start};
 /// The fewest hours the axis spans, so one short worklog doesn't stretch across the row.
 pub const MINIMUM_AXIS_HOURS: u32 = 8;
 
+/// The most local days one worklog fills. Only a mistake makes a worklog this
+/// long, such as a start in year 206. It shows its first days, so the wrong
+/// start is visible and the worklog can be corrected.
+const MAXIMUM_WORKLOG_DAYS: usize = 31;
+
 /// The axis without any segments: a working day.
 const EMPTY_AXIS: HourAxis = HourAxis {
     start_hour: 9,
@@ -107,7 +112,9 @@ impl std::error::Error for LocalDateOutOfRange {}
 ///
 /// A running worklog, without an end, ends at `now`. An end before the start
 /// is invalid data and shows as a moment at the start. A worklog that ends
-/// exactly at midnight belongs to the day before only. `has_older` says that
+/// exactly at midnight belongs to the day before only. A worklog that covers
+/// more than [`MAXIMUM_WORKLOG_DAYS`] days has segments on its first days only,
+/// and the last of them continues after its day. `has_older` says that
 /// older worklogs exist but are not loaded, which hides the oldest day's total.
 pub fn group_worklog_days(
     worklogs: &[(WorklogId, WorklogTimes)],
@@ -169,7 +176,8 @@ pub(crate) fn segments_on_dates(
     segments
 }
 
-/// Splits one worklog at each local midnight, keeping the days in `dates`.
+/// Splits one worklog at each local midnight, keeping the first
+/// [`MAXIMUM_WORKLOG_DAYS`] of its days in `dates`.
 fn worklog_segments(
     id: WorklogId,
     times: WorklogTimes,
@@ -181,9 +189,9 @@ fn worklog_segments(
     let end = times.end().unwrap_or(now).max(start);
     let first = local_date(start, timezone).max(*dates.start());
     let last = local_date(end, timezone).min(*dates.end());
-    // Bounded by the number of dates, so the walk always ends. A worklog
-    // outside `dates` has a negative count and no segments.
+    // A worklog outside `dates` has a negative count and no segments.
     (0..=days_between(first, last))
+        .take(MAXIMUM_WORKLOG_DAYS)
         .filter_map(|offset| {
             let date = first.checked_add(Span::new().try_days(offset).ok()?).ok()?;
             // A date that the time zone skipped has no segment. A day that
@@ -506,6 +514,42 @@ mod tests {
         assert!(middle.continues_before && middle.continues_after);
         assert_eq!(hours(middle), (0.0, 24.0));
         assert_eq!(middle.offset_seconds, 7200);
+    }
+
+    #[test]
+    fn a_worklog_longer_than_the_limit_shows_its_first_days() {
+        let mistyped = worklog(1, "0206-11-18T09:00:00Z", Some("2026-11-18T10:00:00Z"));
+        let result = days(&[mistyped, worklog(2, "0206-11-17T09:00:00Z", None)]);
+        let of = |tag: u128| -> Vec<_> {
+            let mut segments: Vec<_> = result
+                .days
+                .iter()
+                .flat_map(|day| &day.segments)
+                .filter(|segment| segment.worklog_id == id(tag))
+                .collect();
+            segments.reverse();
+            segments
+        };
+        let segments = of(1);
+        assert_eq!(segments.len(), MAXIMUM_WORKLOG_DAYS);
+        assert_eq!(segments[0].date, date("0206-11-18"));
+        assert!(!segments[0].continues_before);
+        let last = segments[segments.len() - 1];
+        assert_eq!(last.date, date("0206-12-18"));
+        assert_eq!(last.seconds, 86_400);
+        assert!(last.continues_after);
+        // The part that runs is past the limit.
+        let running = of(2);
+        assert_eq!(running.len(), MAXIMUM_WORKLOG_DAYS);
+        assert!(running.iter().all(|segment| !segment.running));
+    }
+
+    #[test]
+    fn a_worklog_of_exactly_the_limit_keeps_every_day() {
+        let result = days(&[worklog(1, "2026-10-19T09:00:00Z", None)]);
+        assert_eq!(result.days.len(), MAXIMUM_WORKLOG_DAYS);
+        assert!(result.days[0].segments[0].running);
+        assert_eq!(result.days[0].days_ago, 0);
     }
 
     #[test]

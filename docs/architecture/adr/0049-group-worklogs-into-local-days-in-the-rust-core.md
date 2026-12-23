@@ -19,6 +19,7 @@ The correction dialogs repeated the correction rules for their previews. Swift r
 - `tracker-application` owns the day grouping in `worklog_days`. `group_worklog_days` takes the worklogs, an IANA time zone, the current instant and whether older worklogs are unloaded, and returns the days and the axis, or an error when an instant has no local date in chrono's range. It is a calendar policy and needs time zone rules, so it lives next to `calendar_reports` rather than in `tracker-domain`.
 - One rule set replaces the two client copies:
   - A worklog has one segment on each local date it touches. Each segment is clamped to its day; a date that the time zone skipped has no segment.
+  - A worklog fills at most 31 days, counted from its start. A longer one is a mistake, such as a start typed as year 206, which would otherwise make hundreds of thousands of segments. Its first days show the wrong start, and the user can correct it from any of them. The history doesn't say that later days are missing.
   - A running worklog ends at the current instant. An end before the start is invalid data and shows as a moment at the start, on the start day.
   - A worklog that ends exactly at midnight belongs to the day before only. A moment at midnight stays on its own day.
   - Days are newest first. Within a day, segments are sorted by their start, newest first; segments that start together keep the input order, which is the history order.
