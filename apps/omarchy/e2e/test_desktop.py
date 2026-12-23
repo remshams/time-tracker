@@ -95,26 +95,30 @@ class TrackingTests(DesktopTestCase):
         app = self.launch()
         app.wait_for("button", contains="Stop Code review")
 
-        # Keys pressed before the menu opens are what left the keyboard nowhere after it closed.
+        # Keys pressed before a menu opens on a window without the keyboard are what left the keyboard
+        # nowhere after it closed.
         app.key("j", "k")
-        app.click(app.wait_for("button", contains="Stop Code review"), "right")
-        app.wait_for("menu item", name="Show task")
+        with desktop.keyboard_unplugged(app):
+            app.click(app.wait_for("button", contains="Stop Code review"), "right")
+            app.wait_for("menu item", name="Show task")
         app.key("Escape")
         app.wait_gone("menu item", name="Show task")
         app.key("j")
         app.wait_for("heading", name="Database migration")
 
         app.key("k")
-        app.click(app.wait_for("list item", contains="Support inbox"), "right")
-        app.wait_for("menu item", name="Rename")
+        with desktop.keyboard_unplugged(app):
+            app.click(app.wait_for("list item", contains="Support inbox"), "right")
+            app.wait_for("menu item", name="Rename")
         app.key("Escape")
         app.wait_gone("menu item", name="Rename")
         app.key("k")
         app.wait_for("heading", name="Database migration")
 
         app.key("k", "l", "j", "k")
-        app.click(app.wait_for("list item", contains="to now"), "right")
-        app.wait_for("menu item", name="Edit times")
+        with desktop.keyboard_unplugged(app):
+            app.click(app.wait_for("list item", contains="to now"), "right")
+            app.wait_for("menu item", name="Edit times")
         app.key("Escape")
         app.wait_gone("menu item", name="Edit times")
         app.key("j")
