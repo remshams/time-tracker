@@ -34,6 +34,26 @@ class ProjectManagementUITests: TrackerUITestCase {
         app.typeKey(.escape, modifierFlags: [])
         waitUntil("Escape closes the dialog") { !self.element("projects.done").exists }
     }
+
+    func testARefusedRenameAtTheEndOfALongListShowsItsError() throws {
+        let projects = try (1...7).map { try fixture.createProject("Project \($0)") }
+        let last = try XCTUnwrap(projects.last)
+        launch()
+        app.buttons["projects.open"].click()
+        let rename = element("projects.rename.\(last.id)")
+        XCTAssertTrue(rename.waitForExistence(timeout: timeout))
+        // XCTest scrolls to the button before it clicks.
+        rename.click()
+        replaceText(app.textFields["projects.changed-name"], "Project 1")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("projects.rename-error", containing: "already has this name")
+        let footer = app.buttons["projects.done"]
+        // The list ends 32 points above the button, at the two paddings around the divider.
+        waitUntil("The error is above the end of the list") {
+            self.element("projects.rename-error").frame.maxY <= footer.frame.minY - 32
+        }
+        XCTAssertEqual(try fixture.projects().count, 7)
+    }
 }
 
 final class ServerProjectManagementUITests: ProjectManagementUITests {
