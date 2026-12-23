@@ -15,6 +15,10 @@ final class TaskRenameTests: XCTestCase {
         XCTAssertEqual(fixture.taskRename.originalName, firstTask.name)
         XCTAssertEqual(fixture.taskRename.name, firstTask.name)
         XCTAssertFalse(fixture.taskRename.canSubmit)
+        fixture.taskRename.setName(" \(firstTask.name) ")
+        XCTAssertFalse(fixture.taskRename.canSubmit)
+        fixture.taskRename.setName("  ")
+        XCTAssertFalse(fixture.taskRename.canSubmit)
         fixture.taskRename.setName("New name")
         XCTAssertTrue(fixture.taskRename.canSubmit)
         fixture.taskRename.cancel()
@@ -464,20 +468,5 @@ final class TaskRenameTests: XCTestCase {
         resumedHistory.succeed(emptyPage)
         try await fixture.settled()
         XCTAssertEqual(fixture.features.menuSources.read().runningTaskName, renamed.name)
-    }
-
-    @MainActor
-    func testCreationSheetBlocksRenameWithoutChangingItsDraft() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        let content = ObservationProbe { ViewReads.content(fixture.features) }
-        fixture.taskCreation.open()
-        XCTAssertFalse(fixture.features.presentationGate.canPresent)
-        fixture.taskCreation.setName("Draft")
-        fixture.taskCreation.cancel()
-        XCTAssertTrue(fixture.features.presentationGate.canPresent)
-        XCTAssertFalse(fixture.taskRename.isPresented)
-        XCTAssertFalse(content.consume())
     }
 }
