@@ -17,8 +17,8 @@ private let hour: TimeInterval = 3600
 private let day: TimeInterval = 86400
 
 private let fixtureTasks: [TaskItem] = [
-    TaskItem(id: "t1", name: "Checkout redesign", archived: false, latestStart: stamp(-1.2 * hour)),
-    TaskItem(id: "t2", name: "Code review", archived: false, latestStart: stamp(-3.5 * hour)),
+    TaskItem(id: "t1", name: "Checkout redesign", archived: false, latestStart: stamp(-1.2 * hour), projectId: "p1"),
+    TaskItem(id: "t2", name: "Code review", archived: false, latestStart: stamp(-3.5 * hour), projectId: "p2"),
     TaskItem(id: "t3", name: "Team sync and planning", archived: false, latestStart: stamp(-5 * hour)),
     TaskItem(
         id: "t4", name: "Invoice export for the quarterly finance report", archived: false,
@@ -27,6 +27,12 @@ private let fixtureTasks: [TaskItem] = [
     TaskItem(id: "t6", name: "Database migration", archived: false, latestStart: stamp(-6 * day)),
     TaskItem(id: "t7", name: "Hiring interviews", archived: false, latestStart: nil),
     TaskItem(id: "t8", name: "Old landing page", archived: true, latestStart: stamp(-40 * day)),
+]
+
+private let fixtureProjects: [ProjectItem] = [
+    ProjectItem(id: "p1", name: "Acme", archived: false),
+    ProjectItem(id: "p2", name: "Northwind shop relaunch and customer data migration 2027", archived: false),
+    ProjectItem(id: "p3", name: "Globex", archived: false),
 ]
 
 /// A fixture worklog's ID. The Rust core's worklog days need real worklog UUIDs.
@@ -231,6 +237,43 @@ private let scenarios: [Scenario] = [
             features.taskCreation.open()
             features.taskCreation.setName("Quarterly planning")
         }),
+    Scenario(
+        name: "sheet-task-new-long-project", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.taskCreation.open()
+            features.taskCreation.setName("Quarterly planning")
+            features.taskCreation.setProject(.existing("p2"))
+        }),
+    Scenario(
+        name: "sheet-task-new-first", tasks: [], active: nil, select: nil,
+        sheet: { $0.taskCreation.open() }),
+    Scenario(
+        name: "sheet-task-new-project", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.taskCreation.open()
+            features.taskCreation.setName("Quarterly planning")
+            features.taskCreation.setProject(.new)
+            features.taskCreation.setNewProjectName("Initech")
+        }),
+    Scenario(
+        name: "sheet-task-new-project-taken", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.taskCreation.open()
+            features.taskCreation.setName("Quarterly planning")
+            features.taskCreation.setProject(.new)
+            features.taskCreation.setNewProjectName("Globex")
+            features.taskCreation.submit()
+        }),
+    // The fixture client saves the project and rejects the task.
+    Scenario(
+        name: "sheet-task-new-project-saved", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.taskCreation.open()
+            features.taskCreation.setName("Quarterly planning")
+            features.taskCreation.setProject(.new)
+            features.taskCreation.setNewProjectName("Initech")
+            features.taskCreation.submit()
+        }),
     // The context menu renames a task that isn't selected, so the badge takes t4's color, not t1's.
     Scenario(
         name: "sheet-task-rename", tasks: fixtureTasks, active: fixtureActive, select: "t1",
@@ -324,6 +367,11 @@ private let scenarios: [Scenario] = [
         }, mustFitUITestWindow: true),
 ]
 
+/// The projects of one fixture client, which keeps the ones a dialog creates.
+private final class FixtureProjectList {
+    var items: [ProjectItem] = []
+}
+
 // Conforms in an extension, because the methods in a declaration that names a nonisolated protocol lose the main actor.
 extension FixtureClient: TrackerClient, ReportClient {}
 
@@ -331,9 +379,18 @@ private struct FixtureClient {
     let tasks: [TaskItem]
     let active: WorklogItem?
     var readsFail = false
+    private let projects = FixtureProjectList()
+
+    init(tasks: [TaskItem], active: WorklogItem?) {
+        self.tasks = tasks
+        self.active = active
+        projects.items = tasks.isEmpty ? [] : fixtureProjects
+    }
 
     private var resources: TaskListResources {
-        TaskListResources(catalog: .init(value: tasks), tracking: .init(value: active))
+        TaskListResources(
+            catalog: .init(value: tasks), projects: .init(value: projects.items),
+            tracking: .init(value: active))
     }
 
     private func unsupported() -> BridgeFailure { BridgeFailure(message: "The design snapshot is read-only.") }
@@ -353,7 +410,16 @@ private struct FixtureClient {
             taskList: resources, report: TrackerReport(rows: fixtureTotals.filter { ids.contains($0.taskId) }, now: now)
         )
     }
-    func createTask(name: String, occurredAt: String) async throws -> TaskCreationResult { throw unsupported() }
+    func createTask(name: String, projectID: String?, occurredAt: String) async throws -> TaskCreationResult {
+        throw unreachable()
+    }
+    /// Accepts any name but Globex, which another project has, so the snapshots show both errors of the New task dialog.
+    func createProject(name: String, occurredAt: String) async throws -> ProjectCommandResult {
+        if name == "Globex" { throw BridgeFailure(message: "Another project already has this name") }
+        let created = ProjectItem(id: "p4", name: name, archived: false)
+        projects.items.append(created)
+        return ProjectCommandResult(project: created)
+    }
     func previewInactiveTasks(inactiveDays: Int, asOf: String) async throws -> InactiveTaskPreview {
         let inactive = tasks.filter { !$0.archived && ["t5", "t6", "t7"].contains($0.id) }
         return InactiveTaskPreview(asOf: asOf, inactiveDays: inactiveDays, tasks: inactive)
@@ -481,6 +547,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         .environment(features.trackingAutomation)
         .environment(features.taskRename)
         .environment(features.taskArchiving)
+        .environment(features.projects)
         .environment(features.taskCreation)
         .environment(features.worklogDeletion)
         .environment(features.worklogMove)
