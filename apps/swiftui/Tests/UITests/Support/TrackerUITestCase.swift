@@ -185,4 +185,73 @@ extension TrackerUITestCase {
         app.typeKey("0", modifierFlags: .command)
         XCTAssertTrue(trackerWindow.waitForExistence(timeout: timeout))
     }
+
+    func hasKeyboardFocus(_ element: XCUIElement) -> Bool {
+        element.exists && element.debugDescription.contains("Keyboard Focused")
+    }
+
+    /// Turns on "Keyboard navigation" of System Settings until the test ends, so buttons can take the keyboard focus.
+    func enableButtonKeyboardNavigation() throws {
+        let key = "AppleKeyboardUIMode" as CFString
+        let applicationID = kCFPreferencesAnyApplication
+        let user = kCFPreferencesCurrentUser
+        let host = kCFPreferencesAnyHost
+        XCTAssertTrue(CFPreferencesSynchronize(applicationID, user, host))
+        let previous = CFPreferencesCopyValue(key, applicationID, user, host)
+        let directory = fixture.directory
+        let previousKeyboardAccess = try Self.keyboardAccessInFreshProcess(directory: directory)
+        let notify: @MainActor () -> Void = {
+            DistributedNotificationCenter.default().postNotificationName(
+                Notification.Name("com.apple.KeyboardUIModeDidChange"), object: nil,
+                userInfo: nil, deliverImmediately: true
+            )
+        }
+        let restore: @MainActor () throws -> Void = {
+            CFPreferencesSetValue(key, previous, applicationID, user, host)
+            XCTAssertTrue(CFPreferencesSynchronize(applicationID, user, host),
+                          "Restore the original system keyboard-navigation preference.")
+            notify()
+            let restored = CFPreferencesCopyValue(key, applicationID, user, host)
+            if let previous {
+                XCTAssertNotNil(restored)
+                if let restored { XCTAssertTrue(CFEqual(previous, restored)) }
+            } else {
+                XCTAssertNil(restored)
+            }
+            XCTAssertEqual(try Self.keyboardAccessInFreshProcess(directory: directory), previousKeyboardAccess,
+                           "A fresh AppKit process reads the original keyboard-navigation mode.")
+        }
+        addTeardownBlock { try await restore() }
+        CFPreferencesSetValue(key, NSNumber(value: 3), applicationID, user, host)
+        XCTAssertTrue(CFPreferencesSynchronize(applicationID, user, host))
+        notify()
+        let mode = CFPreferencesCopyValue(key, applicationID, user, host) as? NSNumber
+        XCTAssertEqual(mode?.intValue, 3)
+        XCTAssertTrue(try Self.keyboardAccessInFreshProcess(directory: directory),
+                      "A fresh AppKit process reads enabled button navigation.")
+        waitUntil("AppKit enables keyboard navigation through buttons") {
+            _ = CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication)
+            return NSApplication.shared.isFullKeyboardAccessEnabled
+        }
+    }
+
+    private static func keyboardAccessInFreshProcess(directory: URL) throws -> Bool {
+        // The UI test runner can retain its previous AppKit keyboard-navigation mode.
+        let marker = "time-tracker-keyboard-access="
+        let source = "import AppKit\nprint(\"\(marker)\" + (NSApplication.shared.isFullKeyboardAccessEnabled ? \"1\" : \"0\"))\n"
+        let log = directory.appendingPathComponent("keyboard-\(UUID().uuidString).log")
+        let child = try ManagedProcess(executable: URL(fileURLWithPath: "/usr/bin/xcrun"),
+                                       arguments: ["swift", "-e", source], log: log)
+        defer { child.stop() }
+        let output = String(decoding: try child.wait(seconds: 45), as: UTF8.self)
+        let values = output.split(separator: "\n").filter { $0.hasPrefix(marker) }.map(String.init)
+        guard values.count == 1 else {
+            throw FixtureError("AppKit did not report its keyboard-navigation mode. See \(log.lastPathComponent).")
+        }
+        switch values[0] {
+        case "\(marker)1": return true
+        case "\(marker)0": return false
+        default: throw FixtureError("AppKit reported an invalid keyboard-navigation mode. See \(log.lastPathComponent).")
+        }
+    }
 }
