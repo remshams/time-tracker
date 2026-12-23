@@ -43,24 +43,18 @@ final class GlobalShortcutHandler {
     }
 
     func endMenuTracking() {
-        do {
-            // The error can belong to Open Quick Track, so a working Open menu hotkey doesn't clear it. Registering both
-            // again reports what still fails.
-            if try registration.endMenuTracking() {
-                store.reportRegistrationError(registerSavedShortcuts())
-            }
-        } catch {
-            // Open menu failed again; keep Open Quick Track's error next to it.
-            let errors = [error.localizedDescription, registerSavedShortcuts([.openQuickTrack])].compactMap { $0 }
-            store.reportRegistrationError(errors.joined(separator: " "))
-        }
+        registration.endMenuTracking()
+        // Registering both again reports what still fails, so a working Open menu hotkey doesn't clear Open Quick Track's
+        // error.
+        store.reportRegistrationError(registerSavedShortcuts())
     }
 
-    /// Registers the saved global shortcuts, even when one fails, and returns the errors, if any.
-    private func registerSavedShortcuts(_ actions: [GlobalShortcutAction] = GlobalShortcutAction.allCases) -> String? {
-        let errors = actions.compactMap { action -> String? in
+    /// Registers the saved global shortcuts, even when one fails, and returns the errors, if any. A shortcut that fails
+    /// has no registered hotkey afterwards.
+    private func registerSavedShortcuts() -> String? {
+        let errors = GlobalShortcutAction.allCases.compactMap { action -> String? in
             do {
-                try registration.register(action, store.shortcuts[action])
+                try registration.registerSaved(action, store.shortcuts[action])
                 return nil
             } catch { return error.localizedDescription }
         }
