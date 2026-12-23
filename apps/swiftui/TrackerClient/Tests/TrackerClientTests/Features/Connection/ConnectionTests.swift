@@ -141,6 +141,7 @@ final class ConnectionTests: XCTestCase {
 
         XCTAssertEqual(fixture.features.connection.settings, serverSettings)
         XCTAssertEqual(fixture.features.connection.statusText, "Unavailable")
+        XCTAssertEqual(fixture.features.connection.message, "Server offline")
         XCTAssertEqual(fixture.features.menuSources.read().runningTaskName, "Waiting for tracker state")
         XCTAssertNil(fixture.features.tracking.elapsedSeconds)
         XCTAssertTrue(fixture.features.connection.stale)
@@ -238,69 +239,6 @@ final class ConnectionTests: XCTestCase {
     }
 
     @MainActor
-    func testSuccessfulSourceSwitchReplacesTasksAndLoadsNewSelection() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        try await fixture.start(TaskListResources(tasks: [firstTask, archivedTask], active: activeWorklog))
-        let connecting = Task { await fixture.features.connection.connect(serverSettings) }
-        let request = try await fixture.client.next()
-        request.succeed(TaskListResources(tasks: [secondTask], active: nil))
-        let connected = try await fixture.taskValue(connecting)
-        XCTAssertTrue(connected)
-        let history = try await fixture.client.next()
-        XCTAssertEqual(history.operation, .history(task: secondTask.id, cursor: nil))
-        history.succeed(emptyPage)
-        try await fixture.settled()
-
-        XCTAssertEqual(fixture.features.taskCatalog.tasks, [secondTask])
-        XCTAssertEqual(fixture.features.taskCatalog.selectedTaskID, secondTask.id)
-        XCTAssertNil(fixture.features.tracking.active)
-        XCTAssertEqual(fixture.features.menuSources.read().runningTaskName, "No timer running")
-    }
-
-    @MainActor
-    func testEmptyServerURLFailsBeforeClientCall() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        try await fixture.start()
-        let connecting = Task {
-            await fixture.features.connection.connect(ConnectionSettings(mode: .server, serverURL: " \n"))
-        }
-        let connected = try await fixture.taskValue(connecting)
-        XCTAssertFalse(connected)
-        XCTAssertEqual(fixture.features.connection.message, "Connection unchanged. Enter a server URL.")
-        XCTAssertEqual(fixture.client.operations, [.open(.local)])
-        XCTAssertTrue(fixture.settings.writes.isEmpty)
-    }
-
-    @MainActor
-    func testConnectionFailurePublishesSoTrackingAvailabilityUpdates() async throws {
-        let fixture = Fixture(saved: serverSettings)
-        defer { fixture.cleanup() }
-        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
-        XCTAssertTrue(fixture.trackingAvailability.canStart(taskID: firstTask.id))
-
-        fixture.scheduler.poll?.fire()
-        try await fixture.client.next().fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
-        try await fixture.settled()
-        XCTAssertFalse(fixture.trackingAvailability.canStart(taskID: firstTask.id))
-    }
-
-    @MainActor
-    func testStartupFailureUpdatesTheConnectionStatus() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-
-        fixture.sync.start()
-        let open = try await fixture.client.next()
-        open.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
-        try await fixture.settled()
-        XCTAssertEqual(fixture.features.connection.statusText, "Unavailable")
-        XCTAssertEqual(fixture.features.connection.message, "Server offline")
-        XCTAssertTrue(fixture.features.connection.stale)
-    }
-
-    @MainActor
     func testFailuresAndConnectionChangesUpdateTheStores() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
@@ -331,20 +269,6 @@ final class ConnectionTests: XCTestCase {
         XCTAssertTrue(didConnect)
         try await fixture.settled()
         XCTAssertEqual(connection.settings, serverSettings)
-    }
-
-    @MainActor
-    func testUnchangedPollNotifiesNoConnectionReader() async throws {
-        let fixture = Fixture(saved: serverSettings)
-        defer { fixture.cleanup() }
-        let resources = TaskListResources(tasks: [firstTask], active: nil)
-        try await fixture.start(resources)
-        let probes = ConnectionProbes(fixture.features.connection)
-
-        fixture.scheduler.poll?.fire()
-        try await fixture.client.next().succeed(resources)
-        try await fixture.settled()
-        XCTAssertEqual(probes.changed(), [])
     }
 
     @MainActor
@@ -403,7 +327,7 @@ final class ConnectionTests: XCTestCase {
 
 /// Reports which connection properties changed, in declaration order, as views reading each one would see them.
 @MainActor
-private final class ConnectionProbes {
+final class ConnectionProbes {
     private let probes: [(String, ObservationProbe)]
 
     init(_ store: ConnectionStore) {
