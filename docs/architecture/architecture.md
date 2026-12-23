@@ -72,8 +72,10 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   none of its own and counts for its task's project. Names are unique ignoring
   case, also among archived projects, and projects are archived, never deleted.
   An archived project keeps its tasks but takes no new ones. Moving a task
-  moves all its time. Of the clients, only `tt-cli` can list, create and
-  rename projects, create a task in one and move a task. Owner:
+  moves all its time. `tt-cli` lists, creates and renames projects, creates a
+  task in one and moves a task. The macOS app shows a task's project and
+  creates a task in an existing or a new one. The other clients don't show
+  projects yet. Owner:
   [project model](../../crates/tracker-domain/src/project.rs)
   ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)).
 - **Daily note**: what was worked on for one task on one local calendar date,
@@ -403,7 +405,9 @@ such as `Features/WorklogCorrection` in both targets.
   and passes the
   dialog stores `TrackerSync`'s `reloadAfterTaskWrite(then:)` or
   `reloadAfterWorklogWrite()` as their reload closures. `TaskCreationStore` also
-  gets `NavigationStore.show(_:)`.
+  gets `NavigationStore.show(_:)` and `ProjectStore`, which owns the projects
+  that each task list load brings and creates new ones. For a task in a new
+  project, `TaskCreationStore` sends two writes, the project and then the task.
   The dialog stores and `TrackingStore` also share one
   `Features/Presentation/PresentationGate`, which a dialog store claims while
   its sheet shows and `TrackingStore` claims while its error alert shows. Its
