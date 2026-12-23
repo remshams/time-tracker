@@ -351,6 +351,15 @@ mod tests {
             mapped(&state, KeyCode::Esc),
             Some(Command::Reports(ReportCommand::FocusTabs))
         );
+        for (code, expected) in [
+            (KeyCode::Char('j'), ReportCommand::MoveDown),
+            (KeyCode::Down, ReportCommand::MoveDown),
+            (KeyCode::Char('k'), ReportCommand::MoveUp),
+            (KeyCode::Up, ReportCommand::MoveUp),
+            (KeyCode::Char('g'), ReportCommand::GPrefix),
+        ] {
+            assert_eq!(mapped(&state, code), Some(Command::Reports(expected)));
+        }
         state.g_prefix = true;
         assert_eq!(
             mapped(&state, KeyCode::Char('g')),

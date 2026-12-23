@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::screens::TaskListState;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 #[test]
 fn fresh_and_empty_apps_have_safe_selection() {
@@ -717,4 +718,37 @@ fn enter_on_an_empty_task_list_is_a_no_op() {
         0,
         "no task was selected, so nothing was read"
     );
+}
+
+#[test]
+fn an_inactive_preview_without_matches_reports_it_and_opens_nothing() {
+    let mut app = app_with(&[]);
+    // A task added now is too new to count as inactive.
+    app.handle(Command::TaskList(TaskListCommand::OpenAdd));
+    app.handle(Command::TaskList(TaskListCommand::Insert('a')));
+    app.handle(Command::TaskList(TaskListCommand::Confirm));
+    app.handle(Command::TaskList(
+        TaskListCommand::OpenInactiveArchivePreview,
+    ));
+    assert_eq!(app.app_view().task_list().mode(), &TaskListMode::Normal);
+    assert_eq!(app.app_view().tasks().len(), 1);
+    assert_eq!(
+        app.app_view().status(),
+        &Status::Info("No inactive tasks to archive".to_owned())
+    );
+}
+
+#[test]
+fn shift_g_selects_the_last_task_and_gg_the_first() {
+    let mut app = app_with(&["alpha", "beta", "gamma"]);
+    let mut press = |code, modifiers| {
+        let command = app
+            .command_for(KeyEvent::new(code, modifiers))
+            .expect("the key maps to a command");
+        app.handle(command);
+        app.app_view().selected()
+    };
+    assert_eq!(press(KeyCode::Char('G'), KeyModifiers::SHIFT), Some(2));
+    assert_eq!(press(KeyCode::Char('g'), KeyModifiers::NONE), Some(2));
+    assert_eq!(press(KeyCode::Char('g'), KeyModifiers::NONE), Some(0));
 }
