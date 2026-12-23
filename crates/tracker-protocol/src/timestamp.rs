@@ -374,6 +374,8 @@ pub mod optional_serde_text {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
 
     fn instant(seconds: i64, nanos: i32) -> Timestamp {
@@ -623,6 +625,52 @@ mod tests {
             (TimestampError::TooLong, "trailing input"),
         ] {
             assert_eq!(error.to_string(), message);
+        }
+    }
+
+    /// Any instant jiff supports, half of them at a whole second, millisecond
+    /// or microsecond, which have shorter texts.
+    fn instants() -> impl Strategy<Value = Timestamp> {
+        let units = prop_oneof![
+            3 => Just(1),
+            1 => Just(1_000),
+            1 => Just(1_000_000),
+            1 => Just(1_000_000_000),
+        ];
+        let nanoseconds = Timestamp::MIN.as_nanosecond()..=Timestamp::MAX.as_nanosecond();
+        (nanoseconds, units).prop_map(|(nanoseconds, unit): (i128, i128)| {
+            // Cutting toward the epoch stays in range.
+            Timestamp::from_nanosecond(nanoseconds / unit * unit).unwrap()
+        })
+    }
+
+    proptest! {
+        #[test]
+        fn every_instant_reads_back_from_its_text(at in instants()) {
+            prop_assert_eq!(parse(&format(at)), Ok(at));
+            prop_assert_eq!(parse(&format_with_offset(at)), Ok(at));
+            let microseconds = parse(&format_microseconds(at)).unwrap();
+            let cut = at.as_nanosecond() - microseconds.as_nanosecond();
+            prop_assert!((0..1_000).contains(&cut), "{} nanoseconds cut", cut);
+        }
+
+        /// Text from a request can hold any character, and reading it must
+        /// not panic. Random text fails at its first character, so this
+        /// replaces one character of a timestamp.
+        #[test]
+        fn damaged_text_never_panics_and_strict_reading_agrees_with_relaxed(
+            at in instants(),
+            position in any::<prop::sample::Index>(),
+            character in prop_oneof![any::<char>(), prop::char::range(' ', '~')],
+        ) {
+            let mut characters: Vec<char> = format_with_offset(at).chars().collect();
+            let position = position.index(characters.len());
+            characters[position] = character;
+            let text: String = characters.into_iter().collect();
+            let relaxed = parse(&text);
+            if let Ok(strict) = parse_strict(&text) {
+                prop_assert_eq!(relaxed, Ok(strict));
+            }
         }
     }
 }
