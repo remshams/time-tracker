@@ -283,8 +283,10 @@ fn hour_axis(segments: &[WorklogSegment]) -> HourAxis {
 #[cfg(test)]
 mod tests {
     use jiff::SignedDuration;
+    use proptest::prelude::*;
 
     use super::*;
+    use crate::test_support::local_instants;
 
     fn at(text: &str) -> Timestamp {
         text.parse().unwrap()
@@ -612,16 +614,6 @@ mod tests {
     }
 
     #[test]
-    fn a_completed_worklog_never_runs() {
-        let result = days(&[worklog(
-            1,
-            "2026-11-18T09:00:00Z",
-            Some("2026-11-18T10:00:00Z"),
-        )]);
-        assert!(!result.days[0].segments[0].running);
-    }
-
-    #[test]
     fn only_the_running_day_total_grows_with_the_clock() {
         let logs = [
             worklog(1, "2026-11-17T23:00:00Z", None),
@@ -891,5 +883,82 @@ mod tests {
         assert_eq!(axis(&[("06:00", "14:00")]), (6, 14));
         assert_eq!(axis(&[("00:00", "23:59")]), (0, 24));
         assert_eq!(axis(&[("08:00", "19:00")]), (8, 19));
+    }
+
+    /// In milliseconds.
+    const FIVE_DAYS: i64 = 432_000_000;
+
+    /// Checks everything a client relies on when it draws the days: each
+    /// worklog's segments follow each other from its start to its end, sit on
+    /// their own days and inside the axis, and add up to the totals.
+    fn assert_days_cover(
+        worklogs: &[(WorklogId, WorklogTimes)],
+        timezone: &TimeZone,
+        now: Timestamp,
+    ) {
+        let result = group(worklogs, timezone, now, false);
+        assert!(
+            result
+                .days
+                .is_sorted_by(|left, right| left.date > right.date)
+        );
+        let mut seconds = 0;
+        for (id, times) in worklogs {
+            let end = times.end().unwrap_or(now);
+            let segments: Vec<_> = result
+                .days
+                .iter()
+                .rev()
+                .flat_map(|day| &day.segments)
+                .filter(|segment| segment.worklog_id == *id)
+                .collect();
+            let (first, last) = (segments[0], segments[segments.len() - 1]);
+            assert_eq!((first.start, last.end), (times.start(), end));
+            assert!(!first.continues_before && !last.continues_after);
+            assert_eq!(last.running, times.is_active());
+            for pair in segments.windows(2) {
+                assert_eq!(pair[0].end, pair[1].start);
+                assert!(pair[0].continues_after && pair[1].continues_before);
+                assert!(!pair[0].running);
+            }
+            for segment in &segments {
+                let last_instant = segment.end - SignedDuration::from_nanos(1);
+                assert_eq!(local_date(segment.start, timezone), segment.date);
+                assert_eq!(local_date(last_instant, timezone), segment.date);
+                assert!(f64::from(result.axis.start_hour) <= segment.start_hour);
+                assert!(segment.start_hour <= segment.end_hour);
+                assert!(segment.end_hour <= f64::from(result.axis.end_hour));
+            }
+            let whole = end.duration_since(times.start()).as_secs();
+            let sum: i64 = segments.iter().map(|segment| segment.seconds).sum();
+            assert_eq!(sum, whole);
+            seconds += whole;
+        }
+        let totals: i64 = result.days.iter().filter_map(|day| day.total_seconds).sum();
+        assert_eq!(totals, seconds);
+        assert!(result.axis.end_hour <= 24);
+        assert!(result.axis.end_hour - result.axis.start_hour >= MINIMUM_AXIS_HOURS);
+    }
+
+    proptest! {
+        #[test]
+        fn segments_cover_every_worklog_in_every_time_zone(
+            (timezone, first) in local_instants(),
+            // Milliseconds from the first start to a start, and from there to the end.
+            spans in prop::collection::vec((0..FIVE_DAYS, 1..FIVE_DAYS), 1..5),
+            running in any::<bool>(),
+        ) {
+            let after = |at: Timestamp, milliseconds| at + SignedDuration::from_millis(milliseconds);
+            let worklogs: Vec<_> = spans
+                .iter()
+                .enumerate()
+                .map(|(index, (delay, length))| {
+                    let start = after(first, *delay);
+                    let end = (!running || index > 0).then(|| after(start, *length));
+                    (id(index as u128), WorklogTimes::new(start, end))
+                })
+                .collect();
+            assert_days_cover(&worklogs, &timezone, after(first, FIVE_DAYS));
+        }
     }
 }
