@@ -2,12 +2,12 @@ import Carbon
 import XCTest
 
 @MainActor
-enum KeyboardLayout: String {
+enum KeyboardLayout: String, CaseIterable {
     case us = "com.apple.keylayout.US"
     case german = "com.apple.keylayout.German"
 
     static var selectedID: String? {
-        TISCopyCurrentKeyboardInputSource().map { id(of: $0.takeRetainedValue()) } ?? nil
+        TISCopyCurrentKeyboardInputSource().flatMap { id(of: $0.takeRetainedValue()) }
     }
 
     static func source(id: String, includeAllInstalled: Bool = true) -> TISInputSource? {
@@ -27,9 +27,11 @@ enum KeyboardLayout: String {
 extension TrackerUITestCase {
     /// Restores the selected and the enabled input sources of this Mac when the test ends, also after a failure.
     /// Call it before the first `selectKeyboardLayout`.
-    func restoreKeyboardLayoutsAfterTest(_ layouts: [KeyboardLayout]) throws {
+    func restoreKeyboardLayoutsAfterTest() throws {
         let selected = try XCTUnwrap(KeyboardLayout.selectedID)
-        let disabled = layouts.filter { KeyboardLayout.source(id: $0.rawValue, includeAllInstalled: false) == nil }
+        let disabled = KeyboardLayout.allCases.filter {
+            KeyboardLayout.source(id: $0.rawValue, includeAllInstalled: false) == nil
+        }
         addTeardownBlock { @MainActor in
             let original = try XCTUnwrap(KeyboardLayout.source(id: selected))
             XCTAssertEqual(TISSelectInputSource(original), noErr, "The original input source \(selected) comes back.")
