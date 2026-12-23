@@ -327,31 +327,20 @@ nonisolated private final class RustBridge {
     }
 }
 
-// Every handle operation, including creation and destruction, belongs to this queue.
-nonisolated final class TrackerWorker: TrackerClient, ReportClient, @unchecked Sendable {
-    private let queue = DispatchQueue(label: "com.timetracker.connection", qos: .utility)
+/// Runs every handle operation, including opening and closing, one at a time and in order on its own queue: the Rust
+/// handle is not thread-safe, and the calls block. The queue is the actor's executor, so the compiler checks that the
+/// handle never leaves it.
+actor TrackerWorker: TrackerClient, ReportClient {
+    private let queue = DispatchSerialQueue(label: "com.timetracker.connection", qos: .utility)
     private let localDatabasePath: String?
     private var bridge: RustBridge?
 
+    nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
     init(localDatabasePath: String? = nil) { self.localDatabasePath = localDatabasePath }
 
-    deinit {
-        let retainedBridge = bridge
-        bridge = nil
-        queue.async { retainedBridge?.close() }
-    }
-
-    private func perform<Value: Sendable>(_ operation: @escaping @Sendable (TrackerWorker) throws -> Value) async throws
-        -> Value
-    {
-        try await withCheckedThrowingContinuation { continuation in
-            queue.async { [self] in
-                do { continuation.resume(returning: try operation(self)) } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
-        }
-    }
+    // Isolated, so the handle closes on the queue wherever the last reference goes away.
+    isolated deinit { bridge?.close() }
 
     private func currentBridge() throws -> RustBridge {
         guard let bridge else { throw BridgeFailure(message: "No tracker connection is open.") }
@@ -365,137 +354,117 @@ nonisolated final class TrackerWorker: TrackerClient, ReportClient, @unchecked S
         return opened
     }
 
-    func openConfigured(_ settings: ConnectionSettings) async throws -> TaskListResources {
-        try await perform { worker in
-            // Keep a saved server handle when its first refresh fails. Never fall back to SQLite.
-            worker.bridge = try RustBridge(settings: settings, localDatabasePath: worker.localDatabasePath)
-            return try worker.currentBridge().refreshTaskList()
-        }
+    func openConfigured(_ settings: ConnectionSettings) throws -> TaskListResources {
+        // Keep a saved server handle when its first refresh fails. Never fall back to SQLite.
+        bridge = try RustBridge(settings: settings, localDatabasePath: localDatabasePath)
+        return try currentBridge().refreshTaskList()
     }
 
-    func test(_ settings: ConnectionSettings) async throws {
-        try await perform { worker in
-            let candidate = try RustBridge(settings: settings, localDatabasePath: worker.localDatabasePath)
-            try candidate.testConnection()
-        }
+    func test(_ settings: ConnectionSettings) throws {
+        let candidate = try RustBridge(settings: settings, localDatabasePath: localDatabasePath)
+        try candidate.testConnection()
     }
 
-    func connect(_ settings: ConnectionSettings) async throws -> TaskListResources {
-        try await perform { worker in
-            let candidate = try RustBridge(settings: settings, localDatabasePath: worker.localDatabasePath)
-            let resources = try candidate.refreshTaskList()
-            worker.bridge = candidate
-            return resources
-        }
+    func connect(_ settings: ConnectionSettings) throws -> TaskListResources {
+        let candidate = try RustBridge(settings: settings, localDatabasePath: localDatabasePath)
+        let resources = try candidate.refreshTaskList()
+        bridge = candidate
+        return resources
     }
 
-    func refreshTaskList(settings: ConnectionSettings) async throws -> TaskListResources {
-        try await perform { try $0.ensureBridge(settings).refreshTaskList() }
+    func refreshTaskList(settings: ConnectionSettings) throws -> TaskListResources {
+        try ensureBridge(settings).refreshTaskList()
     }
 
-    func createTask(name: String, occurredAt: String) async throws -> TaskCreationResult {
-        try await perform { try $0.currentBridge().createTask(name: name, occurredAt: occurredAt) }
+    func createTask(name: String, occurredAt: String) throws -> TaskCreationResult {
+        try currentBridge().createTask(name: name, occurredAt: occurredAt)
     }
 
-    func renameTask(taskID: String, expectedName: String, name: String, occurredAt: String) async throws
+    func renameTask(taskID: String, expectedName: String, name: String, occurredAt: String) throws
         -> TaskCommandResult
     {
-        try await perform {
-            try $0.currentBridge().renameTask(
-                taskID: taskID, expectedName: expectedName, name: name, occurredAt: occurredAt)
-        }
+        try currentBridge().renameTask(
+            taskID: taskID, expectedName: expectedName, name: name, occurredAt: occurredAt)
     }
 
-    func previewInactiveTasks(inactiveDays: Int, asOf: String) async throws -> InactiveTaskPreview {
-        try await perform { try $0.currentBridge().previewInactiveTasks(inactiveDays: inactiveDays, asOf: asOf) }
+    func previewInactiveTasks(inactiveDays: Int, asOf: String) throws -> InactiveTaskPreview {
+        try currentBridge().previewInactiveTasks(inactiveDays: inactiveDays, asOf: asOf)
     }
 
-    func archiveInactiveTasks(preview: InactiveTaskPreview) async throws -> InactiveTaskArchiveResult {
-        try await perform { try $0.currentBridge().archiveInactiveTasks(preview: preview) }
+    func archiveInactiveTasks(preview: InactiveTaskPreview) throws -> InactiveTaskArchiveResult {
+        try currentBridge().archiveInactiveTasks(preview: preview)
     }
 
-    func archiveTask(taskID: String, expectedName: String, occurredAt: String) async throws -> TaskCommandResult {
-        try await perform {
-            try $0.currentBridge().archiveTask(taskID: taskID, expectedName: expectedName, occurredAt: occurredAt)
-        }
+    func archiveTask(taskID: String, expectedName: String, occurredAt: String) throws -> TaskCommandResult {
+        try currentBridge().archiveTask(taskID: taskID, expectedName: expectedName, occurredAt: occurredAt)
     }
 
-    func unarchiveTask(taskID: String, occurredAt: String) async throws -> TaskCommandResult {
-        try await perform { try $0.currentBridge().unarchiveTask(taskID: taskID, occurredAt: occurredAt) }
+    func unarchiveTask(taskID: String, occurredAt: String) throws -> TaskCommandResult {
+        try currentBridge().unarchiveTask(taskID: taskID, occurredAt: occurredAt)
     }
 
     func refreshTaskListWithTotals(settings: ConnectionSettings, start: String, end: String, now: String)
-        async throws -> TaskListTotalsRefresh
+        throws -> TaskListTotalsRefresh
     {
-        try await perform {
-            try $0.ensureBridge(settings).refreshTaskListWithTotals(start: start, end: end, now: now)
-        }
+        try ensureBridge(settings).refreshTaskListWithTotals(start: start, end: end, now: now)
     }
 
-    func startTracking(taskID: String, expectedActiveID: String?, occurredAt: String) async throws
+    func startTracking(taskID: String, expectedActiveID: String?, occurredAt: String) throws
         -> TrackingCommandResult
     {
-        try await perform {
-            try $0.currentBridge().startTracking(
-                taskID: taskID, expectedActiveID: expectedActiveID, occurredAt: occurredAt)
-        }
+        try currentBridge().startTracking(
+            taskID: taskID, expectedActiveID: expectedActiveID, occurredAt: occurredAt)
     }
 
-    func stopTracking(worklogID: String, occurredAt: String) async throws -> TrackingCommandResult {
-        try await perform { try $0.currentBridge().stopTracking(worklogID: worklogID, occurredAt: occurredAt) }
+    func stopTracking(worklogID: String, occurredAt: String) throws -> TrackingCommandResult {
+        try currentBridge().stopTracking(worklogID: worklogID, occurredAt: occurredAt)
     }
 
-    func pauseTracking(worklogID: String, occurredAt: String) async throws -> TrackingPauseResult {
-        try await perform { try $0.currentBridge().pauseTracking(worklogID: worklogID, occurredAt: occurredAt) }
+    func pauseTracking(worklogID: String, occurredAt: String) throws -> TrackingPauseResult {
+        try currentBridge().pauseTracking(worklogID: worklogID, occurredAt: occurredAt)
     }
 
-    func resumeTracking(taskID: String, occurredAt: String) async throws -> TrackingCommandResult {
-        try await perform { try $0.currentBridge().resumeTracking(taskID: taskID, occurredAt: occurredAt) }
+    func resumeTracking(taskID: String, occurredAt: String) throws -> TrackingCommandResult {
+        try currentBridge().resumeTracking(taskID: taskID, occurredAt: occurredAt)
     }
 
     func correctWorklog(
         expected: WorklogItem, replacementStart: String,
         replacementEnd: String?, occurredAt: String
-    ) async throws -> WorklogCorrectionResult {
-        try await perform {
-            try $0.currentBridge().correctWorklog(
-                expected: expected, replacementStart: replacementStart,
-                replacementEnd: replacementEnd, occurredAt: occurredAt)
-        }
+    ) throws -> WorklogCorrectionResult {
+        try currentBridge().correctWorklog(
+            expected: expected, replacementStart: replacementStart,
+            replacementEnd: replacementEnd, occurredAt: occurredAt)
     }
 
-    func history(taskID: String, cursor: String?) async throws -> HistoryPage {
-        try await perform { try $0.currentBridge().history(taskID: taskID, cursor: cursor) }
+    func history(taskID: String, cursor: String?) throws -> HistoryPage {
+        try currentBridge().history(taskID: taskID, cursor: cursor)
     }
 
-    func dayOverview(timeZone: String, now: String) async throws -> DayOverview {
-        try await perform { try $0.currentBridge().dayOverview(timeZone: timeZone, now: now) }
+    func dayOverview(timeZone: String, now: String) throws -> DayOverview {
+        try currentBridge().dayOverview(timeZone: timeZone, now: now)
     }
 
-    func moveCandidates(sourceTaskID: String, query: String) async throws -> [WorklogMoveCandidate] {
-        try await perform { try $0.currentBridge().moveCandidates(sourceTaskID: sourceTaskID, query: query) }
+    func moveCandidates(sourceTaskID: String, query: String) throws -> [WorklogMoveCandidate] {
+        try currentBridge().moveCandidates(sourceTaskID: sourceTaskID, query: query)
     }
 
-    func searchTasks(query: String) async throws -> [String] {
-        try await perform { try $0.currentBridge().searchTasks(query: query) }
+    func searchTasks(query: String) throws -> [String] {
+        try currentBridge().searchTasks(query: query)
     }
 
-    func moveWorklog(expected: WorklogItem, destinationTaskID: String) async throws -> WorklogMoveResult {
-        try await perform {
-            try $0.currentBridge().moveWorklog(expected: expected, destinationTaskID: destinationTaskID)
-        }
+    func moveWorklog(expected: WorklogItem, destinationTaskID: String) throws -> WorklogMoveResult {
+        try currentBridge().moveWorklog(expected: expected, destinationTaskID: destinationTaskID)
     }
 
-    func splitWorklog(expected: WorklogItem, splitAt: String, move: WorklogSplitMove?, occurredAt: String) async throws
+    func splitWorklog(expected: WorklogItem, splitAt: String, move: WorklogSplitMove?, occurredAt: String) throws
         -> WorklogSplitResult
     {
-        try await perform {
-            try $0.currentBridge().splitWorklog(
-                expected: expected, splitAt: splitAt, move: move, occurredAt: occurredAt)
-        }
+        try currentBridge().splitWorklog(
+            expected: expected, splitAt: splitAt, move: move, occurredAt: occurredAt)
     }
 
-    func deleteWorklog(expected: WorklogItem) async throws -> WorklogDeletionResult {
-        try await perform { try $0.currentBridge().deleteWorklog(expected: expected) }
+    func deleteWorklog(expected: WorklogItem) throws -> WorklogDeletionResult {
+        try currentBridge().deleteWorklog(expected: expected)
     }
 }

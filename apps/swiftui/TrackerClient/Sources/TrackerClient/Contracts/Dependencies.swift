@@ -1,11 +1,13 @@
 import Foundation
 
-public protocol ReportClient: Sendable {
+// Both client protocols are nonisolated, so an actor can implement them.
+
+nonisolated public protocol ReportClient: Sendable {
     func refreshTaskListWithTotals(settings: ConnectionSettings, start: String, end: String, now: String)
         async throws -> TaskListTotalsRefresh
 }
 
-public protocol TrackerClient: Sendable {
+nonisolated public protocol TrackerClient: Sendable {
     func openConfigured(_ settings: ConnectionSettings) async throws -> TaskListResources
     func test(_ settings: ConnectionSettings) async throws
     func connect(_ settings: ConnectionSettings) async throws -> TaskListResources
