@@ -53,6 +53,7 @@ macro_rules! bridge_text_from_str {
 
 bridge_text_from_str!(
     tracker_domain::TaskId,
+    tracker_domain::ProjectId,
     tracker_domain::WorklogId,
     tracker_domain::NoteDate,
 );

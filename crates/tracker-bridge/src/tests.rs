@@ -282,6 +282,7 @@ fn task_resources_expose_explicit_tasks_in_the_client_schema() {
             && task["name"].is_string()
             && task["archived"] == false
             && task["latestStart"].is_null()
+            && task.get("projectId") == Some(&Value::Null)
     }));
 }
 

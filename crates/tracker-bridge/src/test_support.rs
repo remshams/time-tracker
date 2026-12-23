@@ -256,9 +256,14 @@ impl FixtureServer {
         self.directory.path().join("server.db")
     }
 
+    /// Returns a remote bridge that has not read anything yet.
+    pub(crate) fn unread_client(&self) -> Bridge {
+        self.server.client()
+    }
+
     /// Returns a remote bridge that has loaded the server's resources.
     pub(crate) fn client(&self) -> Bridge {
-        let mut bridge = self.server.client();
+        let mut bridge = self.unread_client();
         // SAFETY: The bridge is live and uniquely accessed.
         let loaded = response(unsafe { tt_bridge_refresh_resources(&mut bridge) });
         assert!(loaded.get("error").is_none(), "{loaded}");

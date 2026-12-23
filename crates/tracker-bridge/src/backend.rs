@@ -11,8 +11,8 @@ use tracker_application::{
 };
 use tracker_client::{ClientReport, RefreshError, TrackerBackend};
 use tracker_domain::{
-    DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Task, TaskId, TaskName, TrackingState,
-    Worklog, WorklogId, WorklogSplitMove, WorklogTimes,
+    DailyNote, DailyNoteText, InactivityPeriod, NoteDate, Project, ProjectId, ProjectName, Task,
+    TaskId, TaskName, TrackingState, Worklog, WorklogId, WorklogSplitMove, WorklogTimes,
 };
 use tracker_remote::{RemoteApplication, RemoteError};
 use tracker_storage::SqliteRepository;
@@ -74,6 +74,14 @@ impl Backend {
     }
     pub fn tracking_observation(&self) -> Option<TrackingState> {
         self.application.tracking_observation()
+    }
+
+    /// Every project, or `None` before the first read of the task list, which
+    /// brings the projects along.
+    pub fn project_observation(&self) -> Option<&[Project]> {
+        self.application
+            .task_observation()
+            .map(|_| self.application.projects())
     }
 
     /// Refreshes the task catalog and tracking state together.
@@ -152,7 +160,9 @@ impl Backend {
         mapped
     }
 
-    fn task_operation_error(&self, error: ApplicationError) -> BridgeError {
+    /// Maps a failed write that carried reviewed values. A stale value stays a
+    /// conflict even when the reload after it fails.
+    fn reviewed_write_error(&self, error: ApplicationError) -> BridgeError {
         let kind = task_operation_error_kind(&error);
         let mut mapped = self.operation_error(error, true);
         if kind == "conflict" {
@@ -188,7 +198,65 @@ impl Backend {
                 name,
                 occurred_at,
             ));
-        result.map_err(|error| self.task_operation_error(error))
+        result.map_err(|error| self.reviewed_write_error(error))
+    }
+
+    pub fn create_task_in_project(
+        &mut self,
+        name: TaskName,
+        project_id: Option<ProjectId>,
+        occurred_at: Timestamp,
+    ) -> Result<Task, BridgeError> {
+        let result = self
+            .runtime
+            .block_on(
+                self.application
+                    .create_task_in_project(name, project_id, occurred_at),
+            );
+        result.map_err(|error| self.operation_error(error, true))
+    }
+
+    pub fn move_task_to_project(
+        &mut self,
+        task_id: TaskId,
+        expected_project_id: Option<ProjectId>,
+        project_id: Option<ProjectId>,
+        occurred_at: Timestamp,
+    ) -> Result<Task, BridgeError> {
+        let result = self.runtime.block_on(self.application.move_task_to_project(
+            task_id,
+            expected_project_id,
+            project_id,
+            occurred_at,
+        ));
+        result.map_err(|error| self.reviewed_write_error(error))
+    }
+
+    pub fn create_project(
+        &mut self,
+        name: ProjectName,
+        occurred_at: Timestamp,
+    ) -> Result<Project, BridgeError> {
+        let result = self
+            .runtime
+            .block_on(self.application.create_project(name, occurred_at));
+        result.map_err(|error| self.operation_error(error, true))
+    }
+
+    pub fn rename_project_with_expected_name(
+        &mut self,
+        project_id: ProjectId,
+        expected_name: ProjectName,
+        name: ProjectName,
+        occurred_at: Timestamp,
+    ) -> Result<Project, BridgeError> {
+        let result = self.runtime.block_on(self.application.rename_project(
+            project_id,
+            &expected_name,
+            name,
+            occurred_at,
+        ));
+        result.map_err(|error| self.reviewed_write_error(error))
     }
 
     /// Test fixtures start or switch tracking without a reviewed active worklog.
