@@ -307,7 +307,8 @@ such as `Features/WorklogCorrection` in both targets.
   stop, switch and worklog writes carry the reviewed values, and so do project renames, moves of a
   task to a project and daily note saves
   (`tt_bridge_save_daily_note_at`); `tt_bridge_daily_notes` reads one day's notes. Projects load with the task list
-  ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)). Creating a task (`tt_bridge_create_task_at`) or a project, restore
+  ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)). Creating a task (`tt_bridge_create_task_at`, or
+  `tt_bridge_create_task_in_project_at` for one with an optional project) or a project, restore
   (`tt_bridge_unarchive_task_at`), resume (`tt_bridge_resume_tracking_at`,
   which starts only while nothing runs) and bulk archive
   (`tt_bridge_archive_inactive_tasks_at`) carry none. The bridge sends every
@@ -328,6 +329,7 @@ such as `Features/WorklogCorrection` in both targets.
   ([ADR 0026](adr/0026-use-swift-observation-for-native-presentation.md),
   [ADR 0029](adr/0029-send-native-requests-directly.md)). Views read the task
   list, tab and each tab's selected task from the observable `TaskCatalogStore`,
+  the projects from `ProjectStore`,
   whether the detail pane shows the day overview or that task from
   `NavigationStore`, the shown task's worklogs from `WorklogHistoryStore`, the last seven days, the
   selected day and the selected worklog from `DayOverviewStore`, the
