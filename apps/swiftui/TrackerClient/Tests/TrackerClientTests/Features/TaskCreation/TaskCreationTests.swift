@@ -132,6 +132,7 @@ final class TaskCreationTests: XCTestCase {
         fixture.taskCreation.open()
         XCTAssertFalse(fixture.taskCreation.canSubmit)
         fixture.taskCreation.setName(" \n\t ")
+        XCTAssertFalse(fixture.taskCreation.canSubmit)
         fixture.taskCreation.submit()
         XCTAssertFalse(fixture.taskCreation.isSubmitting)
         fixture.taskCreation.setName("New task")
@@ -285,6 +286,38 @@ final class TaskCreationTests: XCTestCase {
         XCTAssertFalse(fixture.taskCreation.isSubmitting)
         XCTAssertTrue(fixture.taskCreation.canSubmit)
         XCTAssertEqual(fixture.client.operations.count, 3)
+    }
+
+    @MainActor
+    func testUncertainFailureAsksTheUserToCheckTheReloadedData() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start()
+        fixture.taskCreation.open()
+        fixture.taskCreation.setName(firstTask.name)
+        fixture.taskCreation.submit()
+        let creation = try await fixture.client.next()
+        creation.fail(BridgeFailure(message: "Response lost", uncertain: true))
+        let reload = try await fixture.client.next()
+        XCTAssertEqual(reload.operation, .refresh(fixture.features.connection.settings))
+        reload.succeed(TaskListResources(tasks: [firstTask], active: nil))
+        let history = try await fixture.client.next()
+        XCTAssertEqual(history.operation, .history(task: firstTask.id, cursor: nil))
+        history.succeed(emptyPage)
+        try await fixture.settled()
+        XCTAssertEqual(fixture.features.taskCatalog.tasks, [firstTask])
+        XCTAssertTrue(fixture.taskCreation.isPresented)
+        XCTAssertEqual(fixture.taskCreation.name, firstTask.name)
+        XCTAssertTrue(fixture.taskCreation.canSubmit)
+        XCTAssertEqual(
+            fixture.taskCreation.error,
+            "Could not confirm the change. Check the reloaded data before trying again. Response lost")
+        XCTAssertFalse(fixture.features.connection.stale)
+        XCTAssertFalse(fixture.client.hasPendingRequests, "The creation must not be sent again.")
+        XCTAssertEqual(fixture.client.operations.count, 4)
+        fixture.taskCreation.cancel()
+        fixture.taskCreation.open()
+        XCTAssertEqual(fixture.taskCreation.name, "")
     }
 
     @MainActor
