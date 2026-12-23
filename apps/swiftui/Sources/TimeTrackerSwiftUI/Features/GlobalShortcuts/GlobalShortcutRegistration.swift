@@ -6,10 +6,11 @@ final class GlobalShortcutRegistration {
     private static let signature: OSType = 0x54544D53
     /// One Carbon hotkey. Each registration gets a new identifier, so late events from a replaced hotkey are ignored.
     private struct Slot {
-        var shortcut: GlobalShortcut?
-        var keyCode: UInt32?
+        let shortcut: GlobalShortcut
+        let keyCode: UInt32
+        /// Nil for Open menu while the menu is open.
         var hotKey: EventHotKeyRef?
-        var identifier: UInt32 = 0
+        let identifier: UInt32
     }
 
     private let actions: [GlobalShortcutAction: @MainActor () -> Void]
@@ -25,8 +26,6 @@ final class GlobalShortcutRegistration {
     init(toggleMenu: @escaping @MainActor () -> Void, openQuickTrack: @escaping @MainActor () -> Void) {
         actions = [.openMenu: toggleMenu, .openQuickTrack: openQuickTrack]
     }
-
-    private var menuSlot: Slot { slots[.openMenu] ?? Slot() }
 
     isolated deinit {
         if let menuEventMonitor { NSEvent.removeMonitor(menuEventMonitor) }
@@ -51,7 +50,7 @@ final class GlobalShortcutRegistration {
     /// Registers one global shortcut. If that fails, the action's previous shortcut stays registered. The other global
     /// shortcut always stays registered.
     func register(_ action: GlobalShortcutAction, _ shortcut: GlobalShortcut) throws {
-        let slot = slots[action] ?? Slot()
+        let slot = slots[action]
         guard !shortcut.modifiers.intersection([.command, .control, .option]).isEmpty else {
             throw GlobalShortcutError.missingModifier
         }
@@ -59,7 +58,7 @@ final class GlobalShortcutRegistration {
         else {
             throw GlobalShortcutError.unsupportedKey(shortcut.key)
         }
-        if slot.shortcut == shortcut, slot.keyCode == keyCode, slot.hotKey != nil { return }
+        if let slot, slot.shortcut == shortcut, slot.keyCode == keyCode, slot.hotKey != nil { return }
         try installHandler()
         let nextIdentifier = lastIdentifier &+ 1
         let hotKeyID = EventHotKeyID(signature: Self.signature, id: nextIdentifier)
@@ -82,8 +81,7 @@ final class GlobalShortcutRegistration {
         guard status == noErr, let replacement else {
             throw GlobalShortcutError.registration(shortcut.displayText, status)
         }
-        // Keep the previous shortcut registered if macOS rejects its replacement.
-        let previous = slot.hotKey
+        let previous = slot?.hotKey
         lastIdentifier = nextIdentifier
         slots[action] = Slot(
             shortcut: shortcut, keyCode: keyCode, hotKey: replacement, identifier: nextIdentifier)
@@ -98,7 +96,7 @@ final class GlobalShortcutRegistration {
         guard dismissTrackedMenu == nil else { return }
         // Menu tracking consumes keys before AppKit dispatch and suspends Carbon hotkey delivery.
         // Only the Open menu shortcut matters while the menu is open. Quick Track does nothing then.
-        if let hotKey = menuSlot.hotKey { UnregisterEventHotKey(hotKey) }
+        if let hotKey = slots[.openMenu]?.hotKey { UnregisterEventHotKey(hotKey) }
         slots[.openMenu]?.hotKey = nil
         dismissTrackedMenu = dismiss
         menuEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -136,11 +134,11 @@ final class GlobalShortcutRegistration {
     }
 
     private func matchesTrackedShortcut(_ event: NSEvent) -> Bool {
-        guard dismissTrackedMenu != nil, let shortcut = menuSlot.shortcut, let registeredKeyCode = menuSlot.keyCode,
+        guard dismissTrackedMenu != nil, let slot = slots[.openMenu],
             event.type == .keyDown, !event.isARepeat,
-            UInt32(event.keyCode) == registeredKeyCode
+            UInt32(event.keyCode) == slot.keyCode
         else { return false }
-        return GlobalShortcut.Modifiers(event.modifierFlags) == shortcut.modifiers
+        return GlobalShortcut.Modifiers(event.modifierFlags) == slot.shortcut.modifiers
     }
 
     private func consumeTrackedShortcut() {
