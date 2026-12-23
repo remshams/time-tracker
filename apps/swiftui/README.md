@@ -42,9 +42,23 @@ In the main window, click the plus button in the sidebar header. You can also ri
 
 The sheet keeps the draft in memory. Rust validates the name and creates its permanent UUID before submitting it to the configured backend. SQLite stores that UUID as the task's primary key. Names may repeat; IDs must be unique. Names must contain text, cannot contain control characters, and cannot exceed 256 Unicode scalars.
 
-The project menu lists the projects by name, without the archived ones, followed by No project, which is selected when the dialog opens, and New project…. Choosing New project… adds a field for its name. Create then saves the project first and the task after it, as two separate saves. If the project fails, for example because another project already has the name, no task is created and the draft stays. If only the task fails, the project stays, the message says so, and the dialog selects the project for the next try. The task view shows the project next to the time under the task's name.
+The project menu lists the projects by name, without the archived ones, followed by No project, which is selected when the dialog opens, and New project…. Choosing New project… adds a field for its name. Create then saves the project first and the task after it, as two separate saves. If the project fails, for example because another project already has the name, no task is created and the draft stays. If only the task fails, the project stays, the message says so, and the dialog selects the project for the next try.
 
 Create is disabled during submission. Validation and request errors appear in the sheet and keep the draft. After success or failure, the app reloads the task list. If the server times out on both attempts, the sheet says that the change could not be confirmed. The task may exist, so check the reloaded list before creating it again: another Create sends a new request and can add a second task with the same name. The app does not queue offline writes.
+
+## Change a task's project
+
+The task view shows the project under the task's name, next to the time. Click it to choose another project, No project or New project…. The task's context menu in the sidebar has the same choices under Project, also for a task that isn't selected. The checkmark shows the current project, and archived projects aren't listed because they take no tasks. The task moves with all its time, and running and archived tasks can move too.
+
+New project… opens a dialog for the name. It saves the project and then moves the task, as two separate saves. If only the move fails, the project stays, the message says so, and Move repeats only the move. A move that fails from a menu shows an alert after the task list reloads.
+
+A move sends the project that the menu showed alongside the new one. If another client moved the task in the meantime, the server refuses the move and the reload shows the current project.
+
+## Manage projects
+
+Click the folder button in the sidebar toolbar to list the projects. Each row shows the number of tasks, archived ones included, and a pencil that renames the project in place. The field on top adds a project. The dialog stays open until you click Done or press Escape; during a rename, Escape leaves only the rename.
+
+Names must be unique ignoring case, also among archived projects, which the dialog doesn't list. An error shows at its field and keeps what you typed. A rename sends the name that the row showed when the rename began, so it fails if another client renamed the project since.
 
 ## Edit a task name
 
