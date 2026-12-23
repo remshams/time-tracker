@@ -65,12 +65,7 @@ struct DialogSheet<Content: View, Status: View, Actions: View>: View {
             VStack(alignment: .leading, spacing: Spacing.large) {
                 content
                 if let error {
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .accessibilityIdentifier(errorIdentifier)
-                        .font(TextRole.detail)
-                        .foregroundStyle(ColorRole.error)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
+                    DialogErrorLabel(message: error, identifier: errorIdentifier)
                         .dialogInset()
                 }
             }
@@ -94,6 +89,21 @@ struct DialogSheet<Content: View, Status: View, Actions: View>: View {
         }
         .frame(width: width)
         .interactiveDismissDisabled(isBusy)
+    }
+}
+
+/// An error in a dialog, below the content or at the field it belongs to.
+struct DialogErrorLabel: View {
+    let message: String
+    let identifier: String
+
+    var body: some View {
+        Label(message, systemImage: "exclamationmark.triangle.fill")
+            .accessibilityIdentifier(identifier)
+            .font(TextRole.detail)
+            .foregroundStyle(ColorRole.error)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
     }
 }
 
