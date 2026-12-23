@@ -61,8 +61,9 @@ fn projects_are_created_renamed_and_listed() {
         );
         let listed = run(T3, &["projects", "list"]).unwrap();
         let listed = listed["projects"].as_array().unwrap();
-        assert_eq!(listed.len(), 2);
-        assert!(listed.contains(&renamed) && listed.contains(&initech));
+        let mut expected = [renamed, initech];
+        expected.sort_by(|one, other| id(one).cmp(id(other)));
+        assert_eq!(listed, &expected);
     });
 }
 

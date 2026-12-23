@@ -1,6 +1,6 @@
 # Command line interface
 
-`tt-cli` exposes the TUI's task, timer, worklog, and report operations, and projects, to scripts and external agents. Each invocation executes one command and exits. It never opens an interactive terminal or asks for input.
+`tt-cli` exposes the TUI's task, timer, worklog, and report operations to scripts and external agents. It also manages projects, which the TUI doesn't show. Each invocation executes one command and exits. It never opens an interactive terminal or asks for input.
 
 Build or install it with:
 
@@ -76,7 +76,7 @@ tt-cli projects rename PROJECT_ID NAME
 
 A project groups tasks. `list` returns every project as `projects`, ordered by ID and including archived ones. `create` and `rename` return the project in the same format: `id`, `name`, `archived`, `created_at` and `updated_at`. Commands take project IDs, not names.
 
-No two projects can have the same name when case is ignored, and archived projects count too. A taken name fails with `operation_failed` and exit status 3. `rename` and `tasks set-project` first read the project's current name or the task's current project and send it as the expected value, like `tracking start` does with the timer.
+No two projects can have the same name when case is ignored, and archived projects count too. A taken name fails with `operation_failed` and exit status 3. `rename` and `tasks set-project` first read the project's current name or the task's current project and send it as the expected value, in local and server mode.
 
 ## Tracking
 
