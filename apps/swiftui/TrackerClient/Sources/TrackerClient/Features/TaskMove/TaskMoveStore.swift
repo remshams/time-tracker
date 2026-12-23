@@ -114,21 +114,12 @@ public final class TaskMoveStore {
                     occurredAt: occurredAt)
                 isPresented = false
             } catch {
-                self.error = message(for: error)
+                self.error = ProjectStore.message(
+                    for: error, createdProject: createdProject, unsaved: "the task wasn't moved")
             }
             isSubmitting = false
             await reloadAfterWrite({})
         }
-    }
-
-    /// Why the dialog's try failed. After the project was saved, the message says so, and that the task wasn't moved
-    /// unless its move is uncertain.
-    private func message(for error: Error) -> String {
-        let reason = writeFailure(error).localizedDescription
-        guard let createdProject else { return reason }
-        let uncertain = (error as? BridgeFailure)?.uncertain == true
-        return
-            "The project \"\(createdProject.name)\" was created\(uncertain ? "" : ", but the task wasn't moved"). \(reason)"
     }
 
     private func updateGate() {
