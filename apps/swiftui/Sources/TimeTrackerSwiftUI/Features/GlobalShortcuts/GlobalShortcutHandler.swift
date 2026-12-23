@@ -49,12 +49,13 @@ final class GlobalShortcutHandler {
     private func registerSavedShortcuts() {
         // After a layout change, Open menu can need the key that Open Quick Track still holds from the previous layout.
         // The first pass frees it.
-        _ = registrationErrors()
-        let errors = registrationErrors()
+        _ = registerEachSaved()
+        let errors = registerEachSaved()
         store.reportRegistrationError(errors.isEmpty ? nil : errors.joined(separator: " "))
     }
 
-    private func registrationErrors() -> [String] {
+    /// Registers each saved shortcut, even when one fails, and returns the errors.
+    private func registerEachSaved() -> [String] {
         GlobalShortcutAction.allCases.compactMap { action in
             do {
                 try registration.registerSaved(action, store.shortcuts[action])
