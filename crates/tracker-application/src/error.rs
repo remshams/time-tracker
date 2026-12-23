@@ -84,6 +84,10 @@ pub enum ApplicationError {
     RemoteUnavailable(String),
     #[error("tracker server returned invalid data: {0}")]
     RemoteProtocol(String),
+    /// The client refused the server after its health check. [`Self::failure`] shows the message,
+    /// so it must not contain text from the server.
+    #[error("{0}")]
+    IncompatibleServer(String),
     #[error("{primary}; state recovery failed: {recovery}")]
     Recovery {
         #[source]
@@ -263,9 +267,10 @@ impl ApplicationError {
     /// unsanitized backend messages.
     pub fn failure(&self) -> ApplicationFailure {
         match self {
-            Self::RemoteUnavailable(_) | Self::RemoteProtocol(_) | Self::Recovery { .. } => {
-                self.remote_or_recovery_failure()
-            }
+            Self::RemoteUnavailable(_)
+            | Self::RemoteProtocol(_)
+            | Self::IncompatibleServer(_)
+            | Self::Recovery { .. } => self.remote_or_recovery_failure(),
             Self::Semantic { .. }
             | Self::Domain(_)
             | Self::InvalidWorklogCorrection(_)
@@ -301,6 +306,12 @@ impl ApplicationError {
             Self::RemoteProtocol(_) => ApplicationFailure {
                 category: ApplicationFailureCategory::General,
                 message: "Tracker server returned invalid data".to_owned(),
+                source: ApplicationFailureSource::RemoteProtocol,
+                recovery: None,
+            },
+            Self::IncompatibleServer(message) => ApplicationFailure {
+                category: ApplicationFailureCategory::General,
+                message: message.clone(),
                 source: ApplicationFailureSource::RemoteProtocol,
                 recovery: None,
             },
