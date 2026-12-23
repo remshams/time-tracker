@@ -307,6 +307,7 @@ final class WorklogDeletionTests: XCTestCase {
         XCTAssertEqual(
             fixture.worklogDeletion.error,
             "Could not confirm the change. Check the reloaded data before trying again. Response lost")
+        XCTAssertTrue(fixture.worklogDeletion.canSubmit)
         XCTAssertFalse(fixture.features.connection.stale)
         XCTAssertEqual(deletions(fixture), 1)
     }
