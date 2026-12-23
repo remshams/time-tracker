@@ -364,6 +364,8 @@ final class TaskArchivingTests: XCTestCase {
         XCTAssertEqual(
             fixture.taskArchiving.error,
             "Could not confirm the change. Check the reloaded data before trying again. Response lost")
+        XCTAssertTrue(fixture.taskArchiving.canSubmit)
+        XCTAssertEqual(fixture.taskArchiving.action, .archive)
         XCTAssertFalse(fixture.features.connection.stale)
         XCTAssertEqual(fixture.client.operations.count, 4)
     }
