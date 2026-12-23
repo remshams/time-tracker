@@ -58,7 +58,7 @@ A move sends the project that the menu showed alongside the new one. If another 
 
 Click the folder button in the sidebar toolbar to list the projects. Each row shows the number of tasks, archived ones included, and a pencil that renames the project in place. The field on top adds a project. The dialog stays open until you click Done or press Escape; during a rename, Escape leaves only the rename.
 
-Names must be unique ignoring case, also among archived projects, which the dialog doesn't list. An error shows at its field and keeps what you typed. A rename sends the name that the row showed when the rename began, so it fails if another client renamed the project since.
+Names must be unique ignoring case, also among archived projects, which the dialog doesn't list. An error shows at its field and keeps what you typed. A rename sends the name that the row showed when the rename began, so it fails if another client renamed the project since. Cancel the rename and start it again to see the current name.
 
 ## Edit a task name
 
