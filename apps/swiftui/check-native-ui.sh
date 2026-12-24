@@ -50,7 +50,7 @@ elif [[ "${1:-}" == --group && $# == 2 ]]; then
     # 360-second limit. A silent hang still stops the run after 180 seconds, without a retry.
     execution_timeout=2280
     case "$2" in
-        data) suites=(ConnectionUITests ServerRecoveryUITests ServerJourneyUITests TaskCatalogUITests TaskSelectionScrollUITests TaskCreationUITests TaskRenameUITests TaskArchivingUITests BulkTaskArchivingUITests BulkTaskArchivingExtendedUITests ServerBulkTaskArchivingUITests TrackingUITests DailyTotalsUITests DayOverviewUITests WorklogHistoryUITests ServerWorklogHistoryUITests WorklogCorrectionUITests WorklogDeletionUITests WorklogMoveUITests ServerWorklogMoveUITests WorklogSplitUITests) ;;
+        data) suites=(ConnectionUITests ServerRecoveryUITests ServerJourneyUITests TaskCatalogUITests TaskSelectionScrollUITests TaskCreationUITests TaskMoveUITests ProjectManagementUITests TaskRenameUITests TaskArchivingUITests BulkTaskArchivingUITests BulkTaskArchivingExtendedUITests ServerBulkTaskArchivingUITests TrackingUITests DailyTotalsUITests DayOverviewUITests WorklogHistoryUITests ServerWorklogHistoryUITests WorklogCorrectionUITests WorklogDeletionUITests WorklogMoveUITests ServerWorklogMoveUITests WorklogSplitUITests) ;;
         mac) suites=(SmokeUITests MenuBarUITests ServerMenuBarUITests QuickTrackUITests LifecycleUITests ServerLifecycleUITests SettingsUITests MenuSourceUITests AppearanceUITests OpenDialogUITests) ;;
         *) echo "Unknown native UI group: $2" >&2; exit 2 ;;
     esac
