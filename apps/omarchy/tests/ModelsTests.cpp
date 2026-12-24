@@ -219,9 +219,9 @@ private slots:
         QVERIFY(!overview.report);
     }
 
-    void overviewPartsThatAreNotObjectsStayUnknown() {
+    void overviewPartsOfTheWrongTypeStayUnknown() {
         const Overview overview =
-            Overview::fromJson(QJsonObject{{"tasks", QJsonArray()}, {"tracking", "idle"}, {"report", 3}});
+            Overview::fromJson(QJsonObject{{"tasks", QJsonObject()}, {"active", "idle"}, {"report", 3}});
         QVERIFY(!overview.tasks);
         QVERIFY(!overview.trackingKnown);
         QVERIFY(!overview.report);

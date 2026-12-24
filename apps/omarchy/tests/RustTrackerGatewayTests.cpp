@@ -5,6 +5,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -262,6 +263,22 @@ private slots:
             await([&](const Done &done) { gateway.previewInactiveTasks(-5, ago(0), alwaysAnswered(done)); });
         QVERIFY(!reply.ok);
         QCOMPARE(reply.error, QStringLiteral("inactivity period must be at least one day"));
+    }
+
+    void aFailedReportKeepsTheTaskList() {
+        RustTrackerGateway gateway;
+        QVERIFY(await([&](const Done &done) { gateway.connectTo({false, QString()}, done); }).ok);
+        const QString id = createTask(gateway, "Listed without a report");
+        // The report refuses a day that ends before it starts.
+        const BridgeReply reply =
+            await([&](const Done &done) { gateway.refreshOverview(ago(0), ago(86400), ago(0), alwaysAnswered(done)); });
+        QVERIFY2(reply.ok, qPrintable(reply.error));
+        const Overview current = Overview::fromJson(reply.data);
+        QVERIFY(current.tasks);
+        QVERIFY(std::any_of(current.tasks->cbegin(), current.tasks->cend(),
+                            [&id](const TaskItem &task) { return task.id == id; }));
+        QVERIFY(current.trackingKnown);
+        QVERIFY(!current.report);
     }
 
     // Tracking, the report and history
