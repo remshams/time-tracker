@@ -25,8 +25,8 @@ final class WorklogHistoryStoreTests: XCTestCase {
         defer { fixture.cleanup() }
         let (history, _, connection) = makeStore(client: fixture.client)
         connection.acceptTaskList()
-        let polls = CallCount()
-        connection.schedulePolling = { polls.count += 1 }
+        let reports = CallCount()
+        connection.connectionFailed = { reports.count += 1 }
         history.loadOlder()
 
         history.reload()
@@ -34,7 +34,7 @@ final class WorklogHistoryStoreTests: XCTestCase {
         XCTAssertEqual(first.operation, .history(task: firstTask.id, cursor: nil))
         first.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: "older", reset: false))
         try await settled(fixture, history)
-        XCTAssertEqual(polls.count, 0)
+        XCTAssertEqual(reports.count, 0)
         XCTAssertNil(connection.failure)
 
         history.loadOlder()
@@ -45,7 +45,7 @@ final class WorklogHistoryStoreTests: XCTestCase {
         older.fail(BridgeFailure(message: "Tracker unavailable", kind: "unavailable"))
         try await settled(fixture, history)
 
-        XCTAssertEqual(polls.count, 1)
+        XCTAssertEqual(reports.count, 1)
         XCTAssertEqual(connection.failure, "Tracker unavailable")
         XCTAssertTrue(connection.stale)
         XCTAssertEqual(history.worklogs, [oldWorklog])
@@ -59,8 +59,8 @@ final class WorklogHistoryStoreTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let (history, catalog, connection) = makeStore(client: fixture.client)
-        let polls = CallCount()
-        connection.schedulePolling = { polls.count += 1 }
+        let reports = CallCount()
+        connection.connectionFailed = { reports.count += 1 }
         let currentPage = HistoryPage(worklogs: [activeWorklog], nextCursor: nil, reset: false)
 
         history.reload()
@@ -86,7 +86,7 @@ final class WorklogHistoryStoreTests: XCTestCase {
         reloaded.succeed(currentPage)
         try await settled(fixture, history)
 
-        XCTAssertEqual(polls.count, 0)
+        XCTAssertEqual(reports.count, 0)
         XCTAssertNil(connection.failure)
         XCTAssertEqual(history.worklogs, [activeWorklog])
         XCTAssertFalse(history.unavailable)
