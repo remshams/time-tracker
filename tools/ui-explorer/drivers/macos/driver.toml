@@ -1,0 +1,5 @@
+# Drives macOS apps through XCTest, which has the permissions for clicks, keys and screenshots.
+build = ["./build"]
+run = ["./run"]
+programs = ".build"
+other_app = "finder"

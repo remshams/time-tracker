@@ -1,0 +1,30 @@
+#!/bin/sh
+# Runs the driver for one session until its end. The argument is the session folder.
+set -eu
+session=$1
+cd "$(dirname "$0")"
+products=$PWD/.build/Build/Products
+built=$(find "$products" -name 'UIExplorerDriver_*.xctestrun')
+[ -f "$built" ] || { echo "Build the driver first." >&2; exit 1; }
+app=$(plutil -extract app raw -o - "$session/driver.json")
+
+# Xcode finds the products relative to this file, so the copy stays beside the original.
+configuration=$products/session.xctestrun
+cp "$built" "$configuration"
+change() { plutil "$1" "UIExplorerDriver.$2" "$3" "$4" "$configuration"; }
+# XCUIApplication() then starts this very bundle. With only a URL, macOS takes a running copy with the same bundle
+# identifier instead. `man xcodebuild.xctestrun` describes the keys.
+change -replace UITargetAppPath -string "$app"
+plutil -insert UIExplorerDriver.DependentProductPaths -string "$app" -append "$configuration"
+plutil -remove UIExplorerDriver.UseUITargetAppProvidedByTests "$configuration" >/dev/null 2>&1 || true
+# XCTest records the whole desktop by default and may set a time limit per test. A session needs neither.
+change -replace PreferredScreenCaptureFormat -string screenshots
+change -replace SystemAttachmentLifetime -string keepNever
+change -replace TestTimeoutsEnabled -bool NO
+
+status=0
+TEST_RUNNER_UI_EXPLORER_FOLDER=$session xcodebuild -xctestrun "$configuration" \
+    -destination platform=macOS,arch=arm64 -resultBundlePath "$session/driver.xcresult" \
+    test-without-building || status=$?
+rm -rf "$session/driver.xcresult"
+exit $status
