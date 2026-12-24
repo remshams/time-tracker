@@ -3,7 +3,7 @@ import XCTest
 final class WorklogSplitUITests: TrackerUITestCase {
     /// A whole hour at least two hours ago. Worklog times relative to it keep the default split time predictable, and
     /// stepping a quarter past it by a minute doesn't wrap into another hour.
-    private let base = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970 / 3600) * 3600 - 7200)
+    private let base = TrackerUITestCase.hourStart(hoursAgo: 2)
 
     func testCompletedSplitStoresTwoAdjacentWorklogsAtTheMidpoint() throws {
         let task = try fixture.create("Completed split")
@@ -42,6 +42,20 @@ final class WorklogSplitUITests: TrackerUITestCase {
         waitUntil("Split sheet closes") { !self.element("worklog-split.time").exists }
         let (_, later) = try halves(of: log, in: fixture.worklogs(task))
         XCTAssertEqual(TrackerFixture.date(later.start), base.addingTimeInterval(960))
+    }
+
+    func testSplitButtonUsesTheMinuteTypedRightBefore() throws {
+        let task = try fixture.create("Typed split")
+        let log = try fixture.completed(task, start: base, end: base.addingTimeInterval(1800))
+        launch()
+        select(task)
+        openSplit(log)
+        focusMinuteOfFirstPicker()
+        app.typeKey("5", modifierFlags: [])
+        clickAtOnce(app.buttons["worklog-split.confirm"])
+        waitUntil("Split sheet closes") { !self.element("worklog-split.time").exists }
+        let (_, later) = try halves(of: log, in: fixture.worklogs(task))
+        XCTAssertEqual(TrackerFixture.date(later.start), base.addingTimeInterval(300))
     }
 
     func testRunningSplitMovesTheLaterHalfAndKeepsTrackingOnTheDestination() throws {
