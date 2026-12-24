@@ -1,9 +1,9 @@
 import SwiftUI
 import TrackerClient
 
-/// The destination search of a dialog that moves worklog time: a search field in a box, then the matching tasks in a
-/// box of fixed height, so the sheet keeps its size while a search runs or finds nothing. The arrow keys change the
-/// selection while the field has focus, which it takes when the picker appears.
+/// The destination search of a dialog that moves worklog time: a search field in a box, then the matching tasks with
+/// their projects in a box of fixed height, so the sheet keeps its size while a search runs or finds nothing. The
+/// arrow keys change the selection while the field has focus, which it takes when the picker appears.
 struct WorklogDestinationPicker: View {
     /// Prefixes the accessibility identifiers, such as `worklog-move`.
     let identifier: String
@@ -77,6 +77,8 @@ struct WorklogDestinationPicker: View {
                                     .lineLimit(2)
                                     .help(candidate.name)
                                     .accessibilityIdentifier("\(identifier).candidate.\(candidate.id)")
+                                Spacer(minLength: Spacing.small)
+                                WorklogDestinationProject(taskID: candidate.id)
                             }
                             .tag(candidate.id)
                             .id(candidate.id)
@@ -106,5 +108,22 @@ private struct WorklogDestinationIndicator: View {
         TaskIndicatorView(
             taskID: taskID, isRunning: tracking.active?.taskId == taskID,
             hasTimeToday: dailyTotals.taskTotal(taskID: taskID).content?.hasTime == true)
+    }
+}
+
+/// The project that the moved time would count towards. A task without a project shows nothing.
+private struct WorklogDestinationProject: View {
+    let taskID: String
+    @Environment(TaskCatalogStore.self) private var catalog
+    @Environment(ProjectStore.self) private var projects
+
+    var body: some View {
+        if let task = catalog.tasks.first(where: { $0.id == taskID }), let project = projects.project(of: task) {
+            Text(project.name)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(project.name)
+        }
     }
 }
