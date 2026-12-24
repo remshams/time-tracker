@@ -20,6 +20,7 @@ fn main() {
             app: None,
             text: String::new(),
             front: true,
+            busy: 0,
         }
         .run(),
         // The app does nothing, but it doesn't outlive the tests by much.
@@ -35,6 +36,8 @@ struct Driver {
     text: String,
     /// Whether the app is in front.
     front: bool,
+    /// How many times it can't read the elements.
+    busy: u32,
 }
 
 impl Driver {
@@ -118,6 +121,15 @@ impl Driver {
                 std::fs::write(command["path"].as_str().expect("a path"), "picture")
                     .expect("a picture");
                 json!({"result": {}})
+            }
+            // Leaves the app busy.
+            (_, "scroll") => {
+                self.busy = command["dy"].as_f64().map_or(0, |times| times as u32);
+                json!({"result": {"front": self.front}})
+            }
+            (_, "tree") if self.busy > 0 => {
+                self.busy -= 1;
+                json!({"error": "the app is busy"})
             }
             (mode, "tree") => {
                 let panel = if mode == "panel" && self.text.len() < 2 {

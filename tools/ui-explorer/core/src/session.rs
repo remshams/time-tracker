@@ -1,7 +1,6 @@
 //! A session's folder: its state, and the messages between the commands, the supervisor and the driver.
 
 use std::fs::{File, OpenOptions};
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -9,6 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::limits::is_over;
 use crate::{Failure, Limits, Result, processes};
 
 /// The hidden command that runs a session in the background.
@@ -214,10 +214,10 @@ impl Session {
         std::fs::write(&temporary, reason)?;
         let linked = std::fs::hard_link(&temporary, self.file("end"));
         std::fs::remove_file(&temporary)?;
-        match linked {
-            Err(error) if error.kind() != ErrorKind::AlreadyExists => Err(error.into()),
-            _ => Ok(()),
+        if self.end_requested().is_none() {
+            linked?;
         }
+        Ok(())
     }
 
     pub fn end_requested(&self) -> Option<String> {
@@ -251,7 +251,6 @@ impl Session {
 
     fn answer(&self, action: &str, name: &str, limits: &Limits) -> Result<Answer> {
         let deadline = Instant::now() + limits.answer;
-        let mut next_look = Instant::now();
         while !self.file(name).exists() {
             let state = self.state()?;
             if state.phase == Phase::Ended {
@@ -260,13 +259,10 @@ impl Session {
                     state.reason
                 )));
             }
-            if Instant::now() >= next_look {
-                if !self.supervised()? {
-                    return Err(self.lost());
-                }
-                next_look = Instant::now() + Duration::from_secs(1);
+            if !processes::exists(state.supervisor) {
+                return Err(self.lost());
             }
-            if Instant::now() >= deadline {
+            if is_over(deadline) {
                 return Err(self.abort(&format!(
                     "the driver didn't finish {action} in {} seconds",
                     limits.answer.as_secs_f64()
