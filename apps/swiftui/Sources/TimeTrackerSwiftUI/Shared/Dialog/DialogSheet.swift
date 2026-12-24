@@ -202,8 +202,8 @@ extension View {
 /// A label with its control and no box around them, and an optional detail under the label.
 struct DialogRow<Control: View, Detail: View>: View {
     let title: String
-    @ViewBuilder let control: Control
-    @ViewBuilder let detail: Detail
+    let control: Control
+    let detail: Detail
 
     init(_ title: String, @ViewBuilder control: () -> Control, @ViewBuilder detail: () -> Detail) {
         self.title = title
@@ -212,16 +212,18 @@ struct DialogRow<Control: View, Detail: View>: View {
     }
 
     var body: some View {
-        LabeledContent {
-            control.frame(maxWidth: DialogSize.rowControlMaxWidth, alignment: .trailing)
-        } label: {
+        HStack(spacing: Spacing.medium) {
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 // The control speaks its own label, so VoiceOver reads this one only once.
                 Text(title).accessibilityHidden(true)
                 detail
             }
+            // The control may take more width than it needs, so the label gets its share first and wraps only when it
+            // must.
+            .layoutPriority(1)
+            Spacer(minLength: Spacing.medium)
+            control.frame(maxWidth: DialogSize.rowControlMaxWidth, alignment: .trailing)
         }
-        .labeledContentStyle(DialogRowStyle())
         .dialogInset()
     }
 }
@@ -229,17 +231,5 @@ struct DialogRow<Control: View, Detail: View>: View {
 extension DialogRow where Detail == EmptyView {
     init(_ title: String, @ViewBuilder control: () -> Control) {
         self.init(title, control: control, detail: { EmptyView() })
-    }
-}
-
-/// A row with the label at the leading edge and the value or control at the trailing edge.
-private struct DialogRowStyle: LabeledContentStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: Spacing.medium) {
-            // The control may take more width than it needs, so the label gets its share first and wraps only when it must.
-            configuration.label.layoutPriority(1)
-            Spacer(minLength: Spacing.medium)
-            configuration.content
-        }
     }
 }
