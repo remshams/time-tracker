@@ -62,6 +62,30 @@ final class WorklogCorrectionUITests: TrackerUITestCase {
                        floor(originalEnd.timeIntervalSince1970 / 60) * 60 - 60, accuracy: 0.001)
     }
 
+    func testReturnAndTheSaveButtonSaveTheMinuteTypedRightBefore() throws {
+        let task = try fixture.create("Typed correction")
+        let hour = Self.hourStart(hoursAgo: 2)
+        let log = try fixture.completed(task, start: hour.addingTimeInterval(600), end: hour.addingTimeInterval(1800))
+        launch()
+        select(task)
+        openCorrection(log)
+        focusMinuteOfFirstPicker()
+        app.typeKey("5", modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        waitUntil("One Return saves the typed minute") { !self.element("worklog-correction.start").exists }
+        let returned = try XCTUnwrap(fixture.worklogs(task).first)
+        XCTAssertEqual(TrackerFixture.date(returned.start), hour.addingTimeInterval(300))
+        XCTAssertEqual(returned.end, log.end)
+
+        openCorrection(returned)
+        focusMinuteOfFirstPicker()
+        app.typeKey("3", modifierFlags: [])
+        clickAtOnce(app.buttons["worklog-correction.save"])
+        waitUntil("One click saves the typed minute") { !self.element("worklog-correction.start").exists }
+        let clicked = try XCTUnwrap(fixture.worklogs(task).first)
+        XCTAssertEqual(TrackerFixture.date(clicked.start), hour.addingTimeInterval(180))
+    }
+
     func testRunningStartCorrectionKeepsExactTimerIdentityAndTracking() throws {
         let task = try fixture.create("Running correction")
         let log = try fixture.start(task, at: Date().addingTimeInterval(-3600.375))
