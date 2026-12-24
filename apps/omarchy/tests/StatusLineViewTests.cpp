@@ -150,6 +150,26 @@ private slots:
         QTRY_COMPARE(reason->width(), minimumWidth / 2.0);
         QTRY_VERIFY(reason->mapRectToScene(QRectF(0, 0, reason->width(), reason->height())).right() <= minimumWidth);
     }
+
+    void aLongFailureReasonFillsTheSpaceBesideTheKeyHints() {
+        const QString message = QStringLiteral("Unreachable ").repeated(50);
+        StatusLineView view({});
+        QVERIFY(view.statusLine);
+        view.connection.markUnavailable(message);
+
+        const QQuickItem *reason = ViewSupport::findItem(view.statusLine, [&message](const QQuickItem *item) {
+            return item->property("text").toString().startsWith(message);
+        });
+        const QQuickItem *lastHint = ViewSupport::findItem(view.statusLine, [](const QQuickItem *item) {
+            return item->property("action").toString() == QStringLiteral("all keys");
+        });
+        QVERIFY(reason);
+        QVERIFY(lastHint);
+        QTRY_VERIFY(reason->width() > view.statusLine->width() / 2);
+        // Only the gap between two items stays free (Tokens.spacing.large).
+        const qreal hintEnd = lastHint->mapToScene(QPointF(lastHint->width(), 0)).x();
+        QTRY_COMPARE(qRound(reason->mapToScene(QPointF(0, 0)).x() - hintEnd), 16);
+    }
 };
 
 REGISTER_TEST(StatusLineViewTests)

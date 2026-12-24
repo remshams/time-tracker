@@ -23,6 +23,7 @@ Rectangle {
     }
 
     RowLayout {
+        id: row
         anchors.fill: parent
         anchors.leftMargin: Tokens.spacing.large
         anchors.rightMargin: Tokens.spacing.large
@@ -35,6 +36,7 @@ Rectangle {
             clip: true
 
             RowLayout {
+                id: hints
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
@@ -96,8 +98,9 @@ Rectangle {
             }
         }
         Txt {
-            // A long failure reason elides instead of pushing all key hints away.
-            Layout.maximumWidth: root.width * 0.5
+            // A long failure reason takes the space beside the key hints. In a narrow window it cuts some hints
+            // to get half of the line, and elides instead of pushing all of them away.
+            Layout.maximumWidth: Math.max(root.width * 0.5, row.width - hints.implicitWidth - row.spacing)
             font.pixelSize: Tokens.text.caption
             color: connection.status === "unavailable" ? theme.danger : theme.textFaint
             text: {
