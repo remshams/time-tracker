@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 /// The app's scripts. `prepare` leaves a file outside the session folder, as a real app leaves a server or settings.
@@ -21,7 +23,7 @@ case $command in
         echo "$*" > "$left"
         case "$*" in *--fail*) echo "no data" >&2; exit 1 ;; *--hang*) sleep 60 ;; esac
         echo '{"arguments": ["-test"], "environment": {"DATA": "1"}, "resize": {"hook": "h", "default": [9, 8]}}' ;;
-    clean) rm -f "$left" ;;
+    clean) if grep -qs unclean "$left"; then exit 1; fi; rm -f "$left" ;;
     data) if [ "$1" = missing ]; then echo "no such field"; exit 1; fi; echo "data: $*" ;;
 esac
 "#;
@@ -261,7 +263,7 @@ fn a_session_runs_commands_until_its_end_and_leaves_nothing_behind() {
         (&status["phase"], &status["supervised"]),
         (&"ready".into(), &true.into())
     );
-    assert!((100..=120).contains(&(status["seconds_left"].as_f64().unwrap() as u32)));
+    assert!((10..=20).contains(&(status["seconds_left"].as_f64().unwrap() as u32)));
 
     let end = computer.ok(&["end"]);
     assert!(
@@ -278,23 +280,30 @@ fn a_session_runs_commands_until_its_end_and_leaves_nothing_behind() {
     assert_eq!(sent[0]["environment"]["DATA"], "1");
     let of = |action: &str| {
         sent.iter()
+            .rev()
             .find(|command| command["action"] == action)
             .unwrap()
     };
     assert_eq!(
-        (&of("click")["count"], &of("click")["modifiers"][0]),
-        (&2.into(), &"cmd".into())
+        (&of("click")["count"], &of("click")["button"]),
+        (&1.into(), &"right".into())
     );
     assert_eq!(of("scroll")["dy"], -30.0);
     assert_eq!(
         (&of("resize")["size"][0], &of("resize")["hook"]),
         (&70.0.into(), &"h".into())
     );
-    let right = sent
-        .iter()
-        .find(|command| command["button"] == "right")
-        .unwrap();
-    assert_eq!((&right["x"], &right["count"]), (&5.0.into(), &1.into()));
+    let first = |action: &str| {
+        sent.iter()
+            .find(|command| command["action"] == action)
+            .unwrap()
+    };
+    assert_eq!(
+        (&first("click")["count"], &first("click")["modifiers"][0]),
+        (&2.into(), &"cmd".into())
+    );
+    // Every session starts with the same size.
+    assert_eq!(first("resize")["size"], json!([9.0, 8.0]));
 
     assert_eq!(computer.run(&["tree"]).code, 3);
     assert_eq!(computer.run(&["data"]).code, 3);
@@ -454,9 +463,69 @@ fn a_session_gives_the_screen_back_when_its_time_is_over() {
     computer.wait_until_ended("default");
     computer.assert_clean("default");
     computer.assert_reason("default", "it held the screen for 3 seconds");
+    let state = computer.state("default");
+    let held = state["held"].as_f64().unwrap();
+    assert!((3.0..10.0).contains(&held), "{held}");
+    // The driver's own deadline comes a little later.
+    let driver = std::fs::read(computer.session("default").join("driver.json")).unwrap();
+    let driver: Value = serde_json::from_slice(&driver).unwrap();
+    let later = driver["deadline"].as_f64().unwrap() - state["ends_at"].as_f64().unwrap();
+    assert!((4.9..5.1).contains(&later), "{later}");
     let ran = computer.run(&["tree"]);
     assert_eq!(ran.code, 3);
     assert!(ran.errors.contains("held the screen"), "{ran:?}");
+}
+
+#[test]
+fn a_command_warns_only_when_little_time_is_left() {
+    let computer = Computer::new("good");
+    let start = computer
+        .command(&["start"])
+        .env("TEST_HOLD", "200000")
+        .output()
+        .unwrap();
+    let start: Ran = start.into();
+    let ends_at = computer.state("default")["ends_at"].as_f64().unwrap();
+    let clock = Timestamp::from_second(ends_at as i64)
+        .unwrap()
+        .to_zoned_datetime(TimeZone::system())
+        .strftime("%H:%M:%S")
+        .to_string();
+    assert!(
+        start.output.contains(&format!("ends at {clock} at")),
+        "{start:?}"
+    );
+    assert!(!start.errors.contains("seconds left"), "{start:?}");
+    assert_eq!(computer.run(&["tree"]).errors, "");
+    computer.ok(&["end"]);
+    computer.ok(&["start"]);
+    let ran = computer.run(&["tree"]);
+    assert!(ran.errors.contains("of 20 seconds left"), "{ran:?}");
+    computer.ok(&["end"]);
+}
+
+#[test]
+fn reading_the_elements_is_tried_again_until_the_time_is_over() {
+    let computer = Computer::new("good");
+    computer.ok(&["start"]);
+    computer.ok(&["scroll", "--at", "1,1", "--dy", "2"]);
+    computer.ok(&["find", "--id", "search"]);
+    computer.ok(&["scroll", "--at", "1,1", "--dy", "2"]);
+    computer.ok(&["find", "--id", "nothing", "--gone"]);
+    computer.ok(&["scroll", "--at", "1,1", "--dy", "9999"]);
+    let ran = computer.run(&["find", "--id", "search", "--timeout", "0.3"]);
+    assert_eq!(ran.code, 1);
+    assert!(ran.errors.contains("the app is busy"), "{ran:?}");
+    computer.ok(&["end"]);
+}
+
+#[test]
+fn a_failed_clean_script_is_reported() {
+    let computer = Computer::new("good");
+    computer.ok(&["start", "--unclean"]);
+    computer.ok(&["end"]);
+    computer.assert_reason("default", "clean script failed");
+    assert!(computer.screen_is_free());
 }
 
 #[test]
@@ -606,6 +675,16 @@ fn end_removes_the_data_of_a_session_whose_supervisor_was_killed() {
     computer.ok(&["start"]);
     computer.ok(&["end"]);
     computer.assert_clean("default");
+    // Only the killed session's folder had to stay for the next one on the screen.
+    let folders = || {
+        std::fs::read_dir(computer.path(".cache/ui-explorer/notes"))
+            .unwrap()
+            .count()
+    };
+    assert_eq!(folders(), 2);
+    computer.ok(&["start"]);
+    computer.ok(&["end"]);
+    assert_eq!(folders(), 2);
 }
 
 #[test]
@@ -658,7 +737,7 @@ fn a_session_that_waits_for_the_screen_can_be_ended() {
     let computer = Computer::new("good");
     computer.ok(&["--session", "first", "start"]);
     let waiting = computer
-        .command(&["--session", "second", "start"])
+        .command(&["--session", "second", "start", "--wait", "15"])
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
@@ -666,11 +745,25 @@ fn a_session_that_waits_for_the_screen_can_be_ended() {
         computer.session("second").join("state.json").exists()
             && computer.state("second")["reason"] != ""
     });
+    // `start` looks for news ten times a second.
+    std::thread::sleep(Duration::from_millis(300));
     let end = computer.ok(&["--session", "second", "end"]);
     assert!(end.contains("It held the screen for 0"), "{end}");
     let ran: Ran = waiting.wait_with_output().unwrap().into();
     assert_eq!(ran.code, 3);
     assert!(ran.errors.contains("you ended it"), "{ran:?}");
+    let mut lines = ran.errors.lines();
+    assert!(
+        lines
+            .next()
+            .unwrap()
+            .ends_with("waiting for another exploratory session")
+    );
+    // It says each thing once.
+    assert!(
+        lines.all(|line| line.starts_with("The session didn't start")),
+        "{ran:?}"
+    );
     assert_eq!(computer.sent("second").len(), 0);
     computer.ok(&["--session", "first", "tree"]);
     computer.ok(&["--session", "first", "end"]);
@@ -784,7 +877,16 @@ fn build_builds_the_driver_and_the_app() {
 
 #[test]
 fn the_help_names_the_commands_of_the_app() {
-    let help = Computer::new("good").ok(&["--help"]);
+    // The real program, with the real limits.
+    let computer = Computer::new("good");
+    let help: Ran = Command::new(env!("CARGO_BIN_EXE_ui-explorer"))
+        .arg("--help")
+        .env("HOME", computer.home.path())
+        .env("UI_EXPLORER_SETTINGS", computer.path("app/explorer.toml"))
+        .output()
+        .unwrap()
+        .into();
+    let help = help.output;
     assert!(help.contains("data       print the data"), "{help}");
     assert!(help.contains("Exit codes"), "{help}");
 }

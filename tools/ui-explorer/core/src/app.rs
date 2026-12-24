@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::elements::{Screen, Wanted};
 use crate::keys::Key;
+use crate::limits::is_over;
 use crate::session::{LAUNCHED, Prepared, Session};
 use crate::settings::{FOLDER_VARIABLE, Settings};
 use crate::{Failure, Limits, Result, processes};
@@ -48,6 +49,17 @@ impl App<'_> {
         Ok(())
     }
 
+    /// Sets the size of the app's window, or its default size. None when the app has no hook for it.
+    pub fn resize(&self, size: Option<(f64, f64)>) -> Result<Option<Value>> {
+        let prepared: Prepared = self.session.read("prepared.json")?;
+        let Some(resize) = prepared.resize else {
+            return Ok(None);
+        };
+        let size = size.unwrap_or(resize.default);
+        let fields = json!({"size": size, "hook": resize.hook, "default": resize.default});
+        self.drive("resize", fields).map(Some)
+    }
+
     /// The driver checks this too. A second look costs little, and a click in the wrong copy could change real data.
     fn check_process(&self, launched: &Value) -> Result<()> {
         let pid = launched["pid"]
@@ -77,7 +89,7 @@ impl App<'_> {
     fn screen_by(&self, deadline: Instant) -> Result<Screen> {
         loop {
             match self.screen() {
-                Err(Failure::Blocked(_)) if Instant::now() < deadline => sleep(POLL),
+                Err(Failure::Blocked(_)) if !is_over(deadline) => sleep(POLL),
                 result => return result,
             }
         }
@@ -92,7 +104,7 @@ impl App<'_> {
             if let Some(&position) = found.get(nth) {
                 return Ok((screen, position));
             }
-            if Instant::now() >= deadline {
+            if is_over(deadline) {
                 return Err(Failure::Failed(format!(
                     "No such element after {seconds} seconds; {} match.",
                     found.len()
@@ -109,7 +121,7 @@ impl App<'_> {
             let Some(&position) = screen.matching(wanted).first() else {
                 return Ok(());
             };
-            if Instant::now() >= deadline {
+            if is_over(deadline) {
                 return Err(Failure::Failed(format!(
                     "Still there after {seconds} seconds: {}",
                     screen.element(position)

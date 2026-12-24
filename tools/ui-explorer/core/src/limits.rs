@@ -1,7 +1,7 @@
 //! How long a session may take. Other jobs give up after waiting ten minutes for the screen, so the program always
 //! runs with `Limits::FIXED`, and no option or variable changes it. Only the tests pass shorter ones.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug)]
 pub struct Limits {
@@ -37,6 +37,11 @@ impl Limits {
         answer: Duration::from_secs(90),
         lock_poll: Duration::from_secs(5),
     };
+}
+
+/// Whether nothing is left of the time until then.
+pub fn is_over(deadline: Instant) -> bool {
+    deadline.saturating_duration_since(Instant::now()).is_zero()
 }
 
 #[cfg(test)]

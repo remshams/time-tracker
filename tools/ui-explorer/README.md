@@ -155,7 +155,8 @@ so XCTest launches this very bundle, also while another copy with the same bundl
 
 Its limits:
 
-- `resize` needs a hook in the app. The default size comes back at `end`, but only while the app still runs. Dragging, tooltips and several displays are untested.
+- `resize` needs a hook in the app. With one, every session starts with the default size, which macOS also saves for the
+  installed copy of the app. The default size comes back at `end`, but only while the app still runs. Dragging, tooltips and several displays are untested.
 - A screenshot shows the app's windows, menus and status items on gray. Another app's window in front of them is in the
   picture too.
 - The clipboard gets its old content back when the session ends normally, but not when somebody kills the driver.

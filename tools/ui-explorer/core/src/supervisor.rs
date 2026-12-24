@@ -154,7 +154,7 @@ impl<'a> Supervisor<'a> {
             if let Some(reason) = self.stop() {
                 return Ok(reason);
             }
-            if started.elapsed() >= self.limits.hold || now() >= state.ends_at {
+            if time_is_up(started.elapsed(), self.limits.hold, now(), state.ends_at) {
                 return Ok(format!(
                     "it held the screen for {} seconds",
                     self.limits.hold.as_secs_f64()
@@ -261,6 +261,11 @@ impl Waiting for Supervisor<'_> {
     }
 }
 
+/// One of the two clocks can stand still while the computer sleeps, and somebody can set the other one.
+fn time_is_up(elapsed: Duration, hold: Duration, now: f64, ends_at: f64) -> bool {
+    elapsed >= hold || now >= ends_at
+}
+
 #[derive(Default)]
 struct Children {
     driver: Option<Child>,
@@ -310,5 +315,19 @@ pub fn clean(session: &Session, settings: &Settings, limits: &Limits) -> Result<
             "The app's clean script failed, see {}",
             session.file("scripts.log").display()
         ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_is_over_when_either_clock_says_so() {
+        let hold = Duration::from_secs(480);
+        let early = Duration::from_secs(479);
+        assert!(!time_is_up(early, hold, 999.0, 1000.0));
+        assert!(time_is_up(hold, hold, 999.0, 1000.0));
+        assert!(time_is_up(early, hold, 1000.0, 1000.0));
     }
 }

@@ -6,8 +6,11 @@ use std::path::Path;
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
-use rustix::process::{Pid, Signal, kill_process, kill_process_group, test_kill_process_group};
+use rustix::process::{
+    Pid, Signal, kill_process, kill_process_group, test_kill_process, test_kill_process_group,
+};
 
+use crate::limits::is_over;
 use crate::{Failure, Result};
 
 const POLL: Duration = Duration::from_millis(50);
@@ -35,6 +38,11 @@ pub fn runs_from(command: &str, path: &Path) -> bool {
     command
         .strip_prefix(&*path.to_string_lossy())
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', ' ']))
+}
+
+/// A cheap look for a process that was checked before.
+pub fn exists(pid: u32) -> bool {
+    process_id(pid).is_ok_and(|pid| test_kill_process(pid).is_ok())
 }
 
 fn started_from(path: &Path) -> Result<Vec<u32>> {
@@ -98,7 +106,7 @@ pub fn wait(
         if let Some(status) = child.try_wait()? {
             return Ok(Some(status));
         }
-        if Instant::now() >= deadline {
+        if is_over(deadline) {
             return Ok(None);
         }
         meanwhile();
@@ -126,7 +134,7 @@ pub fn stop_group(child: &mut Child, patience: Duration) -> Result<()> {
 /// Whether the condition comes true in time.
 fn within(patience: Duration, mut condition: impl FnMut() -> Result<bool>) -> Result<bool> {
     let deadline = Instant::now() + patience;
-    while Instant::now() < deadline {
+    while !is_over(deadline) {
         if condition()? {
             return Ok(true);
         }
@@ -206,7 +214,7 @@ mod tests {
         let ready = folder.path().join("ready");
         let log = || File::create(folder.path().join("log")).unwrap();
         let script = format!(
-            "trap '' TERM; : > '{}'; while :; do sleep 0.05; done",
+            "trap '' TERM; : > '{}'; for i in $(seq 200); do sleep 0.05; done",
             ready.display()
         );
         let mut child = spawn(Command::new(&program).args(["-c", &script]), log(), log()).unwrap();
