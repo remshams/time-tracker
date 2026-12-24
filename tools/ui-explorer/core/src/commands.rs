@@ -370,7 +370,7 @@ impl Explorer {
         session.write("options.json", &options)?;
         session.save(&State::default())?;
         let log = session.log("supervisor.log")?;
-        let supervisor = Process::new(std::env::current_exe()?)
+        let mut supervisor = Process::new(std::env::current_exe()?)
             .arg(SUPERVISE)
             .arg(&session.folder)
             .env(SESSION_VARIABLE, &session.name)
@@ -379,7 +379,9 @@ impl Explorer {
             .stderr(log)
             .spawn()?;
         let began = std::time::Instant::now();
-        let state = wait_until_ready(session, supervisor)?;
+        let state = wait_until_ready(session, &mut supervisor)?;
+        // A replay outlives its sessions. Without this, a killed supervisor would look as if it still ran.
+        std::thread::spawn(move || supervisor.wait());
         let app = self.app(session);
         app.launch()?;
         // The system may give the window the size that it had in the last session.
@@ -407,6 +409,7 @@ impl Explorer {
             // A killed supervisor can't clean up. The driver notices by itself and quits the app.
             supervisor::clean(session, &self.settings, &self.limits)?;
             if state.phase != Phase::Ended {
+                session.request_end("somebody killed the supervisor")?;
                 // The next session on the screen stops the app if the driver didn't, so the phase stays.
                 state.reason = "somebody killed the supervisor".into();
             }
@@ -421,7 +424,7 @@ impl Explorer {
 }
 
 /// Reports what the session waits for, until its app can start.
-fn wait_until_ready(session: &Session, mut supervisor: Child) -> Result<State> {
+fn wait_until_ready(session: &Session, supervisor: &mut Child) -> Result<State> {
     let mut reported = String::new();
     let state = loop {
         // Before the state, so a supervisor that wrote its last one isn't taken for a crashed one.
@@ -555,7 +558,7 @@ fn control(app: &App, command: Control) -> Result<String> {
                 return Ok(element.to_string());
             };
             match serde_json::to_value(element)?.get(&field) {
-                None => Err(Failure::Failed(format!("No field {field:?} in {element}"))),
+                None => Err(Failure::Usage(format!("No field {field:?} in {element}"))),
                 Some(Value::String(text)) => Ok(text.clone()),
                 Some(value) => Ok(value.to_string()),
             }
@@ -604,11 +607,13 @@ fn control(app: &App, command: Control) -> Result<String> {
         }
         Control::Resize { size } => {
             let size = pair(&size, 'x').ok_or_else(|| {
-                Failure::Failed(format!("Write the size as 900x600, not {size:?}."))
+                Failure::Usage(format!("Write the size as 900x600, not {size:?}."))
             })?;
             match app.resize(Some(size))? {
                 Some(result) => Ok(in_front(&result)),
-                None => Err(Failure::Failed("This app has no hook for a resize.".into())),
+                None => Err(Failure::Blocked(
+                    "This app has no hook for a resize.".into(),
+                )),
             }
         }
         Control::Front { app: name } => {
@@ -624,10 +629,11 @@ fn control(app: &App, command: Control) -> Result<String> {
                 &app.drive("front", json!({"other": name == other}))?,
             ))
         }
-        Control::Clipboard => Ok(app.drive("clipboard", Value::Null)?["text"]
-            .as_str()
-            .unwrap_or_default()
-            .into()),
+        Control::Clipboard => {
+            let copied = app.drive("clipboard", Value::Null)?;
+            let text = copied["text"].as_str().map(Into::into);
+            text.ok_or_else(|| Failure::Failed("Nothing was copied in this session.".into()))
+        }
         Control::App { action } => {
             if action != AppAction::Start {
                 app.drive("terminate", Value::Null)?;
@@ -661,7 +667,7 @@ fn tree(app: &App, all: bool, grep: Option<&str>, json: bool) -> Result<String> 
 fn target_point(app: &App, target: &Target) -> Result<(f64, f64)> {
     if let Some(text) = &target.at {
         return pair(text, ',')
-            .ok_or_else(|| Failure::Failed(format!("--at needs x,y, not {text:?}.")));
+            .ok_or_else(|| Failure::Usage(format!("--at needs x,y, not {text:?}.")));
     }
     let (screen, position) =
         app.wait_for(&target.query.wanted, target.query.nth, target.query.timeout)?;

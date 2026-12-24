@@ -176,6 +176,14 @@ class LogTests(SessionTestCase):
         self.assertEqual(code, 0)
         self.assertEqual(output.split(), ["crash", "report:", str(reports / "TimeTracker-ours.ips")])
 
+    def test_log_works_after_a_launch_that_failed(self):
+        self.session.create(server=False)
+        empty = subprocess.CompletedProcess([], 0, stdout="a crash\n", stderr="")
+        with mock.patch.object(time_tracker.subprocess, "run", return_value=empty), \
+                mock.patch.object(time_tracker.Path, "home", return_value=self.root):
+            code, output, _ = self.run_command("log")
+        self.assertEqual((code, output), (0, "a crash\n"))
+
 
 class FieldTests(unittest.TestCase):
     def field(self, payload, path):

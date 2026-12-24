@@ -250,7 +250,7 @@ fn a_session_runs_commands_until_its_end_and_leaves_nothing_behind() {
     computer.ok(&["scroll", "--id", "search", "--dy", "-30"]);
     computer.ok(&["hover", "--at", "1,2"]);
     computer.ok(&["resize", "70x50"]);
-    assert_eq!(computer.ok(&["clipboard"]), "copied");
+    assert_eq!(computer.ok(&["clipboard"]), "code rev");
     assert_eq!(computer.ok(&["data", "--field", "x"]), "data: --field x");
     let picture = computer.path("a.png");
     assert_eq!(
@@ -278,32 +278,28 @@ fn a_session_runs_commands_until_its_end_and_leaves_nothing_behind() {
         .collect();
     assert_eq!(actions[..4], ["launch", "front", "menu", "tree"]);
     assert_eq!(sent[0]["environment"]["DATA"], "1");
-    let of = |action: &str| {
+    let of = |action: &str| -> Vec<_> {
         sent.iter()
-            .rev()
-            .find(|command| command["action"] == action)
-            .unwrap()
+            .filter(|command| command["action"] == action)
+            .collect()
     };
+    let clicks = of("click");
     assert_eq!(
-        (&of("click")["count"], &of("click")["button"]),
-        (&1.into(), &"right".into())
+        (&clicks[0]["count"], &clicks[0]["modifiers"]),
+        (&2.into(), &json!(["cmd"]))
     );
-    assert_eq!(of("scroll")["dy"], -30.0);
     assert_eq!(
-        (&of("resize")["size"][0], &of("resize")["hook"]),
-        (&70.0.into(), &"h".into())
+        (&clicks[1]["x"], &clicks[1]["count"], &clicks[1]["button"]),
+        (&5.0.into(), &1.into(), &"right".into())
     );
-    let first = |action: &str| {
-        sent.iter()
-            .find(|command| command["action"] == action)
-            .unwrap()
-    };
-    assert_eq!(
-        (&first("click")["count"], &first("click")["modifiers"][0]),
-        (&2.into(), &"cmd".into())
-    );
+    assert_eq!(of("scroll")[0]["dy"], -30.0);
     // Every session starts with the same size.
-    assert_eq!(first("resize")["size"], json!([9.0, 8.0]));
+    let resizes = of("resize");
+    assert_eq!(resizes[0]["size"], json!([9.0, 8.0]));
+    assert_eq!(
+        (&resizes[1]["size"], &resizes[1]["hook"]),
+        (&json!([70.0, 50.0]), &"h".into())
+    );
 
     assert_eq!(computer.run(&["tree"]).code, 3);
     assert_eq!(computer.run(&["data"]).code, 3);
@@ -332,17 +328,18 @@ fn a_failed_command_leaves_the_session_running() {
         ),
         (
             &["find", "--id", "search", "--field", "color"],
-            1,
+            2,
             "No field",
         ),
         (&["click", "--at", "0,1"], 1, "nothing there"),
-        (&["click", "--at", "here"], 1, "--at needs"),
+        (&["click", "--at", "here"], 2, "--at needs"),
         (&["click", "--id", "hidden"], 1, "Can't reach"),
         (&["key", "ctrl+alt+n"], 1, "refuses this key"),
         (&["front", "notes"], 0, ""),
-        (&["key", "a", "hyper+a"], 1, "Unknown modifier"),
-        (&["resize", "big"], 1, "900x600"),
+        (&["key", "a", "hyper+a"], 2, "Unknown modifier"),
+        (&["resize", "big"], 2, "900x600"),
         (&["data", "missing"], 1, "no such field"),
+        (&["clipboard"], 1, "Nothing was copied"),
         (&["front", "mail"], 2, "front desktop"),
         (&["fnid"], 2, "Unknown command"),
         (&["click", "--colour"], 2, "--colour"),
@@ -675,16 +672,16 @@ fn end_removes_the_data_of_a_session_whose_supervisor_was_killed() {
     computer.ok(&["start"]);
     computer.ok(&["end"]);
     computer.assert_clean("default");
-    // Only the killed session's folder had to stay for the next one on the screen.
+    // The next session on the screen needed the killed one's folder and deleted it.
     let folders = || {
         std::fs::read_dir(computer.path(".cache/ui-explorer/notes"))
             .unwrap()
             .count()
     };
-    assert_eq!(folders(), 2);
+    assert_eq!(folders(), 1);
     computer.ok(&["start"]);
     computer.ok(&["end"]);
-    assert_eq!(folders(), 2);
+    assert_eq!(folders(), 1);
 }
 
 #[test]
@@ -835,6 +832,40 @@ fn replays_tell_a_confirmed_bug_from_a_broken_file() {
     for name in ["replay-good", "replay-bug", "replay-broken"] {
         computer.assert_clean(name);
     }
+}
+
+#[test]
+fn a_supervisor_that_somebody_kills_during_a_replay_breaks_the_file() {
+    let computer = Computer::new("good");
+    let file = write(
+        &computer,
+        "long.replay",
+        "start\nproves find --id nothing --timeout 15\n",
+    );
+    let replay = computer
+        .command(&["replay", &file])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    wait_until(|| computer.session("replay-long").join("launched").exists());
+    let began = Instant::now();
+    kill("-KILL", &computer.state("replay-long")["supervisor"]);
+    // The driver quits the app although the replay, the parent of the supervisor, still runs.
+    wait_until(|| computer.running().is_empty());
+    let ran: Ran = replay.wait_with_output().unwrap().into();
+    assert_eq!(ran.code, 3);
+    assert!(ran.output.contains("BROKEN"), "{ran:?}");
+    assert!(began.elapsed() < Duration::from_secs(8));
+}
+
+#[test]
+fn a_misspelt_step_can_not_confirm_a_bug() {
+    let computer = Computer::new("good");
+    let file = write(&computer, "typo.replay", "start\nproves key cmdd+n\n");
+    let ran = computer.run(&["replay", &file]);
+    assert_eq!(ran.code, 3);
+    assert!(ran.output.contains("BROKEN"), "{ran:?}");
 }
 
 #[test]
