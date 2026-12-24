@@ -18,10 +18,10 @@ struct TrackingPillView: View {
             if let shown = pill.shown {
                 button(shown)
             } else {
-                nothingRunning
+                empty
             }
         }
-        // The hover lives here, so a pointer that leaves while "Nothing running" shows still ends it.
+        // The hover lives here, so a pointer that leaves while the pill is empty still ends it.
         .onHover { isHovering = $0 }
     }
 
@@ -44,17 +44,26 @@ struct TrackingPillView: View {
         .accessibilityAction(named: "Show Task") { pill.showTask() }
     }
 
-    private var nothingRunning: some View {
+    private var empty: some View {
         HStack(spacing: Spacing.small) {
-            Circle().strokeBorder(.tertiary, lineWidth: BorderWidth.marker)
-                .frame(width: IconSize.marker, height: IconSize.marker)
-                .frame(width: IconSize.regular)
-            Text("Nothing running").font(TextRole.status).foregroundStyle(.secondary)
+            Group {
+                if pill.isUnavailable {
+                    Image(systemName: "wifi.slash").font(TextRole.statusGlyph).foregroundStyle(.secondary)
+                } else {
+                    Circle().strokeBorder(.tertiary, lineWidth: BorderWidth.marker)
+                        .frame(width: IconSize.marker, height: IconSize.marker)
+                }
+            }
+            .frame(width: IconSize.regular)
+            Text(pill.emptyText).font(TextRole.status).foregroundStyle(.secondary)
         }
         .padding(.horizontal, Spacing.medium)
         .frame(height: Self.height)
         .glassEffect(.regular, in: .capsule)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(pill.emptyAccessibilityLabel)
+        .accessibilityAddTraits(.isStaticText)
+        .accessibilityIdentifier("tracking-pill.empty")
     }
 }
 

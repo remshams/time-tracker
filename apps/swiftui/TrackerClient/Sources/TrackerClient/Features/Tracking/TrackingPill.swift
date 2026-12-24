@@ -67,11 +67,23 @@ public final class TrackingPill {
         self.availability = availability
     }
 
-    /// The state to show, or `nil` for "Nothing running": no task runs and no active task is selected.
+    /// The state to show, or `nil` when the pill shows `emptyText`: no known task runs and no active task is selected.
     public var shown: TrackingPillState? {
         if let frozen { return frozen }
         return current
     }
+
+    /// What the pill reads while it has no state to show. Before the first confirmed task list the app doesn't know
+    /// whether a task runs, so the pill reads the connection status, such as "Unavailable".
+    public var emptyText: String { connection.confirmed ? "Nothing running" : connection.statusText }
+
+    /// `emptyText` for VoiceOver, with the stale note once the shown state is only the last confirmed one.
+    public var emptyAccessibilityLabel: String {
+        connection.confirmed && connection.stale ? "\(emptyText), connection stale" : emptyText
+    }
+
+    /// Whether the tracker can't be reached, so the pill shows the outage glyph.
+    public var isUnavailable: Bool { connection.isUnavailable }
 
     /// The task of the shown state. Unlike `shown`, it doesn't change with the elapsed time, so a sidebar row can read
     /// it without redrawing every second.
