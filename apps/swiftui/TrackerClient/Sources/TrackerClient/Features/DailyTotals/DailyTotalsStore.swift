@@ -226,7 +226,7 @@ public final class DailyTotalsStore: ChangeGuardedStore {
         request = Request(
             day: requested.day, cutoff: cutoff,
             uptime: requested.uptime, anchorGeneration: requested.anchorGeneration)
-        reportedActive = refresh.taskList.tracking.value
+        reportedActive = refresh.taskList.active
         if requested.anchorGeneration == anchorGeneration {
             anchorDate = cutoff
             anchorUptime = requested.uptime
@@ -252,7 +252,7 @@ public final class DailyTotalsStore: ChangeGuardedStore {
                     message: "The report contains invalid task totals.", kind: "protocol")
             }
         }
-        if let active = refresh.taskList.tracking.value {
+        if let active = refresh.taskList.active {
             guard validRunningWorklog(active) else {
                 throw BridgeFailure(
                     message: "The report contains invalid running worklog data.", kind: "protocol")

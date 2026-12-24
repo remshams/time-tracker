@@ -179,12 +179,12 @@ public final class TrackerSync {
         let connectionWasStale = connection.stale
         connection.acceptTaskList()
         let previousActive = tracking.active
-        automation.acceptTaskList(active: resources.tracking.value)
-        tracking.acceptTaskList(active: resources.tracking.value)
-        projects.acceptTaskList(projects: resources.projects.value)
+        automation.acceptTaskList(active: resources.active)
+        tracking.acceptTaskList(active: resources.active)
+        projects.acceptTaskList(projects: resources.projects)
         menuBar.acceptTaskList(resources, settings: connection.settings)
         let historyMayHaveChanged = catalog.acceptTaskList(
-            resources.catalog.value, previousActive: previousActive, active: tracking.active)
+            resources.tasks, previousActive: previousActive, active: tracking.active)
         dailyTotals.acceptTaskList(reportRequested: requestReport)
         history.acceptTaskList(historyMayHaveChanged: historyMayHaveChanged, connectionWasStale: connectionWasStale)
         dayOverview.acceptTaskList(

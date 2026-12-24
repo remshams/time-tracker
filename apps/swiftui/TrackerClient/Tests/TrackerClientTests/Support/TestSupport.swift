@@ -69,7 +69,7 @@ final class FakeClient {
             switch operation {
             case .rename(let id, _, _, _), .archive(let id, _, _), .unarchive(let id, _):
                 var task =
-                    resources.catalog.value.first { $0.id == id }
+                    resources.tasks.first { $0.id == id }
                     ?? TaskItem(id: "", name: "Missing task", archived: false, latestStart: nil)
                 let desiredName: String?
                 let desiredArchived: Bool?
@@ -93,7 +93,7 @@ final class FakeClient {
                 complete(.success(.task(TaskCommandResult(task: task))))
             case .start, .stop, .resume:
                 publishAfterCommand(resources)
-                complete(.success(.tracking(TrackingCommandResult(active: resources.tracking.value))))
+                complete(.success(.tracking(TrackingCommandResult(active: resources.active))))
             default: complete(.success(.taskList(resources)))
             }
         }
@@ -102,7 +102,7 @@ final class FakeClient {
         func succeed(_ report: TaskListTotalsRefresh) { complete(.success(.report(report))) }
         func paused(_ resources: TaskListResources, didStop: Bool = true) {
             publishAfterCommand(resources)
-            complete(.success(.paused(TrackingPauseResult(active: resources.tracking.value, didStop: didStop))))
+            complete(.success(.paused(TrackingPauseResult(active: resources.active, didStop: didStop))))
         }
         func created(task: TaskItem) {
             complete(.success(.created(TaskCreationResult(task: task))))
@@ -112,7 +112,7 @@ final class FakeClient {
         }
         func created(taskID: String, resources: TaskListResources) {
             let task =
-                resources.catalog.value.first { $0.id == taskID }
+                resources.tasks.first { $0.id == taskID }
                 ?? TaskItem(id: "", name: "Missing task", archived: false, latestStart: nil)
             if !task.id.isEmpty { publishAfterCommand(resources) }
             complete(.success(.created(TaskCreationResult(task: task))))
@@ -579,7 +579,7 @@ final class Fixture {
         let open = try await client.next()
         XCTAssertEqual(open.operation, .open(settings.saved ?? .local))
         open.succeed(resources)
-        let needsHistory = resources.catalog.value.contains { !$0.archived }
+        let needsHistory = resources.tasks.contains { !$0.archived }
         for _ in 0..<(Int(needsHistory ? 1 : 0) + Int(reportsEnabled ? 1 : 0)) {
             let request = try await client.next()
             switch request.operation {
@@ -697,10 +697,8 @@ final class MemoryTaskOrder: TaskOrderRepository {
 }
 
 extension TaskListResources {
-    init(tasks: [TaskItem], projects: [ProjectItem] = [], active: WorklogItem?) {
-        self.init(
-            catalog: TaskCatalogObservation(value: tasks), projects: ProjectListObservation(value: projects),
-            tracking: TrackingObservation(value: active))
+    init(tasks: [TaskItem], active: WorklogItem?) {
+        self.init(tasks: tasks, projects: [], active: active)
     }
 }
 

@@ -20,32 +20,31 @@ nonisolated public struct TrackerReport: Decodable, Equatable, Sendable {
     }
 }
 
-nonisolated public struct ResourceObservation<Value: Decodable & Equatable & Sendable>: Decodable, Equatable, Sendable {
-    public let value: Value
-
-    public init(value: Value) {
-        self.value = value
-    }
-}
-
-public typealias TaskCatalogObservation = ResourceObservation<[TaskItem]>
-public typealias ProjectListObservation = ResourceObservation<[ProjectItem]>
-public typealias TrackingObservation = ResourceObservation<WorklogItem?>
-
-nonisolated public struct TaskListResources: Equatable, Sendable {
-    public let catalog: TaskCatalogObservation
+nonisolated public struct TaskListResources: Decodable, Equatable, Sendable {
+    public let tasks: [TaskItem]
     /// Every project, archived ones included. They come from the same read as the tasks.
-    public let projects: ProjectListObservation
-    public let tracking: TrackingObservation
+    public let projects: [ProjectItem]
+    /// The running worklog, or `nil` while no timer runs.
+    public let active: WorklogItem?
 
-    public init(catalog: TaskCatalogObservation, projects: ProjectListObservation, tracking: TrackingObservation) {
-        self.catalog = catalog
+    public init(tasks: [TaskItem], projects: [ProjectItem], active: WorklogItem?) {
+        self.tasks = tasks
         self.projects = projects
-        self.tracking = tracking
+        self.active = active
+    }
+
+    private enum CodingKeys: String, CodingKey { case tasks, projects, active }
+
+    // The synthesized initializer would read a missing `active` as "no timer runs".
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        tasks = try values.decode([TaskItem].self, forKey: .tasks)
+        projects = try values.decode([ProjectItem].self, forKey: .projects)
+        active = try values.decode(WorklogItem?.self, forKey: .active)
     }
 }
 
-nonisolated public struct TaskListTotalsRefresh: Equatable, Sendable {
+nonisolated public struct TaskListTotalsRefresh: Decodable, Equatable, Sendable {
     public let taskList: TaskListResources
     public let report: TrackerReport
 

@@ -9,33 +9,26 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(ConnectionMode.server.label, "Server")
     }
 
-    func testResourceObservationsDecodeRustFieldsAndFractionalTimestamps() async throws {
-        let tasksJSON =
-            #"{"value":[{"id":"task-one","name":"First task","archived":false,"latestStart":"2024-12-31T23:59:30.123456Z","projectId":"project-one"}]}"#
-        let projectsJSON = #"{"value":[{"id":"project-one","name":"Globex","archived":true}]}"#
-        let trackingJSON =
-            #"{"value":{"id":"worklog-one","taskId":"task-one","start":"2024-12-31T23:59:30.123456Z","end":null}}"#
-        let tasks = try JSONDecoder().decode(TaskCatalogObservation.self, from: Data(tasksJSON.utf8))
-        let projects = try JSONDecoder().decode(ProjectListObservation.self, from: Data(projectsJSON.utf8))
-        let tracking = try JSONDecoder().decode(TrackingObservation.self, from: Data(trackingJSON.utf8))
-        XCTAssertEqual(tasks.value.first?.projectId, "project-one")
-        XCTAssertEqual(projects.value, [ProjectItem(id: "project-one", name: "Globex", archived: true)])
-        XCTAssertEqual(tasks.value.map(\.id), ["task-one"])
-        XCTAssertEqual(tasks.value.first?.latestStart, tracking.value?.start)
-        XCTAssertEqual(tracking.value?.taskId, "task-one")
-        XCTAssertNil(tracking.value?.end)
-        let instant = try XCTUnwrap(parseTimestamp(tracking.value?.start))
+    func testTaskListDecodesRustFieldsAndFractionalTimestamps() async throws {
+        let json =
+            #"{"tasks":[{"id":"task-one","name":"First task","archived":false,"latestStart":"2024-12-31T23:59:30.123456Z","projectId":"project-one"}],"projects":[{"id":"project-one","name":"Globex","archived":true}],"active":{"id":"worklog-one","taskId":"task-one","start":"2024-12-31T23:59:30.123456Z","end":null}}"#
+        let resources = try JSONDecoder().decode(TaskListResources.self, from: Data(json.utf8))
+        XCTAssertEqual(resources.tasks.map(\.id), ["task-one"])
+        XCTAssertEqual(resources.tasks.first?.projectId, "project-one")
+        XCTAssertEqual(resources.projects, [ProjectItem(id: "project-one", name: "Globex", archived: true)])
+        XCTAssertEqual(resources.tasks.first?.latestStart, resources.active?.start)
+        XCTAssertEqual(resources.active?.taskId, "task-one")
+        XCTAssertNil(resources.active?.end)
+        let instant = try XCTUnwrap(parseTimestamp(resources.active?.start))
         XCTAssertEqual(instant.timeIntervalSince1970, 1_735_689_570.123456, accuracy: 0.001)
     }
 
-    func testUnloadedTrackingDiffersFromConfirmedIdle() async throws {
-        let unloaded = try JSONDecoder().decode(TrackingObservation?.self, from: Data("null".utf8))
-        let idle = try JSONDecoder().decode(
-            TrackingObservation?.self,
-            from: Data(#"{"value":null}"#.utf8))
-        XCTAssertNil(unloaded)
-        XCTAssertNotNil(idle)
-        XCTAssertNil(idle?.value)
+    func testTotalsRefreshDecodesTheTaskListAndTheReport() async throws {
+        let json =
+            #"{"taskList":{"tasks":[],"projects":[],"active":null},"report":{"rows":[],"now":"2025-01-01T00:00:00Z"}}"#
+        let refresh = try JSONDecoder().decode(TaskListTotalsRefresh.self, from: Data(json.utf8))
+        XCTAssertEqual(refresh.taskList, TaskListResources(tasks: [], active: nil))
+        XCTAssertEqual(refresh.report, TrackerReport(rows: [], now: "2025-01-01T00:00:00Z"))
     }
 
     func testFocusedCommandAndReportPayloadsDecodeWithoutTaskLists() async throws {
@@ -63,9 +56,11 @@ final class ModelsTests: XCTestCase {
     }
 
     func testMalformedResourcesCannotBecomeConfirmedIdleState() async {
-        for json in [#"{}"#, #"{"value":{"id":"worklog-one"}}"#] {
-            XCTAssertThrowsError(try JSONDecoder().decode(TrackingObservation.self, from: Data(json.utf8)))
+        for json in [
+            #"{}"#, #"{"tasks":[],"projects":[]}"#, #"{"tasks":[],"active":null}"#, #"{"projects":[],"active":null}"#,
+            #"{"tasks":[],"projects":[],"active":{"id":"worklog-one"}}"#,
+        ] {
+            XCTAssertThrowsError(try JSONDecoder().decode(TaskListResources.self, from: Data(json.utf8)))
         }
-        XCTAssertThrowsError(try JSONDecoder().decode(TaskCatalogObservation.self, from: Data(#"{}"#.utf8)))
     }
 }

@@ -93,13 +93,13 @@ public final class MenuBarStore: ChangeGuardedStore {
     func acceptTaskList(_ resources: TaskListResources, settings: ConnectionSettings) {
         let key = settings.trackingIdentityKey
         let stored = remembered[key] ?? repository?.load(for: settings)
-        let latest = resources.catalog.value.compactMap { task -> (String, Date)? in
+        let latest = resources.tasks.compactMap { task -> (String, Date)? in
             guard let start = parseTimestamp(task.latestStart) else { return nil }
             return (task.id, start)
         }.max(by: lessRecent)
         let idleTaskID: String?
         if let stored {
-            if let previous = task(withID: stored, in: resources.catalog.value), let latest,
+            if let previous = task(withID: stored, in: resources.tasks), let latest,
                 isNewer(latest.1, than: previous)
             {
                 idleTaskID = latest.0
@@ -109,7 +109,7 @@ public final class MenuBarStore: ChangeGuardedStore {
         } else {
             idleTaskID = latest?.0
         }
-        let taskID = resources.tracking.value?.taskId ?? idleTaskID
+        let taskID = resources.active?.taskId ?? idleTaskID
         set(\.lastTrackedTaskID, taskID)
         guard let taskID else { return }
         if stored != taskID { repository?.save(taskID: taskID, for: settings) }

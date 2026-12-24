@@ -467,18 +467,18 @@ final class DailyTotalsAppTests: XCTestCase {
         let fixture = Fixture(reports: true, calendar: dailyCalendar())
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask, archivedTask], active: nil)
-        let initialRows = resources.catalog.value.map { TaskReportTotal(taskId: $0.id, durationMicroseconds: 400_000) }
+        let initialRows = resources.tasks.map { TaskReportTotal(taskId: $0.id, durationMicroseconds: 400_000) }
         try await fixture.start(resources, rows: initialRows)
         XCTAssertEqual(try XCTUnwrap(fixture.totalDuration), 0.8, accuracy: 0.000001)
         XCTAssertEqual(fixture.totalDurationText, "0:00:00")
-        let totals = TaskTotalProbes(fixture.features.dailyTotals, taskIDs: resources.catalog.value.map(\.id))
+        let totals = TaskTotalProbes(fixture.features.dailyTotals, taskIDs: resources.tasks.map(\.id))
         let contentChanges = ObservationProbe { ViewReads.content(fixture.features) }
         fixture.scheduler.poll?.fire()
         let report = try await fixture.client.next()
-        let updatedRows = resources.catalog.value.map { TaskReportTotal(taskId: $0.id, durationMicroseconds: 600_000) }
+        let updatedRows = resources.tasks.map { TaskReportTotal(taskId: $0.id, durationMicroseconds: 600_000) }
         report.succeed(TaskListTotalsRefresh(taskList: resources, rows: updatedRows))
         try await fixture.settled()
-        for task in resources.catalog.value {
+        for task in resources.tasks {
             XCTAssertEqual(fixture.durationText(taskID: task.id), "0:00:00")
         }
         XCTAssertEqual(fixture.totalDurationText, "0:00:01")
