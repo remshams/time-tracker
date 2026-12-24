@@ -3620,6 +3620,32 @@ async fn remote_split_rejects_invalid_times_before_sending() {
     assert!(!client.last_write_attempted());
 }
 
+/// A command that fails before it sends anything doesn't keep the write state of the previous command.
+#[tokio::test]
+async fn a_split_refused_before_sending_clears_the_previous_write_attempt() {
+    use tracker_domain::{Worklog, WorklogSplitError};
+
+    let server = TestServer::start();
+    let mut client = connected(&server.endpoint()).await.unwrap();
+    let at = Timestamp::from_second(1_800_000_000).unwrap();
+    let task = client.create_task(name("Meeting"), at).await.unwrap();
+    assert!(client.last_write_attempted());
+    let end = at + SignedDuration::from_secs(10);
+    let reviewed = Worklog::new(WorklogId::generate(), task.id(), at, Some(end)).unwrap();
+
+    let refused = client
+        .split_worklog(&reviewed, end, WorklogId::generate(), None, end)
+        .await;
+
+    assert_eq!(
+        refused,
+        Err(tracker_application::ApplicationError::InvalidWorklogSplit(
+            WorklogSplitError::AtOrAfterEnd
+        ))
+    );
+    assert!(!client.last_write_attempted());
+}
+
 #[tokio::test]
 async fn a_split_receipt_that_contradicts_the_command_is_a_protocol_failure() {
     use axum::routing::post;
