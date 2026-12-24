@@ -19,7 +19,7 @@ A replay file records one finding, or one check of the tool itself:
 Each line is a command without the program and the session. The first one must be `start`. Besides the commands, a line
 can be:
 
-    let NAME = <command>     keeps the command's output as $NAME for later lines
+    let NAME = <command>     keeps the command's output as $NAME for later lines. $$ is a dollar sign
     expect <find options>    waits for an element, like `find`
     expect-gone <options>    waits until no element matches, like `find --gone`
     expect-fail <command>    passes when the command fails, but not when the tool can't run it
@@ -195,7 +195,10 @@ fn run_step(
     words: &[String],
     names: &mut BTreeMap<String, String>,
 ) -> Result<()> {
-    let words: Vec<_> = words.iter().map(|word| fill_in(word, names)).collect();
+    let words = words
+        .iter()
+        .map(|word| fill_in(word, names))
+        .collect::<Result<Vec<_>>>()?;
     let usage = |text: &str| Err(Failure::Usage(format!("write `{text}`")));
     let find = |more: &[&str], rest: &[String]| {
         let words = ["find"].iter().chain(more).map(ToString::to_string);
@@ -231,8 +234,8 @@ fn run_step(
     Ok(())
 }
 
-/// Replaces `$NAME` and `${NAME}`. An unknown name stays as it is, and `$$` is a dollar sign.
-fn fill_in(text: &str, names: &BTreeMap<String, String>) -> String {
+/// Replaces `$NAME` and `${NAME}`. `$$` is a dollar sign, and one before anything but a letter stays as it is.
+fn fill_in(text: &str, names: &BTreeMap<String, String>) -> Result<String> {
     let mut result = String::new();
     let mut rest = text;
     while let Some((before, after)) = rest.split_once('$') {
@@ -250,18 +253,19 @@ fn fill_in(text: &str, names: &BTreeMap<String, String>) -> String {
                 .find(|character: char| !character.is_ascii_alphanumeric() && character != '_');
             after.split_at(end.unwrap_or(after.len()))
         });
-        match names.get(name) {
-            Some(value) => {
-                result += value;
-                rest = after_name;
-            }
-            None => {
-                result.push('$');
-                rest = after;
-            }
+        if !name.starts_with(|character: char| character.is_ascii_alphabetic()) {
+            result.push('$');
+            rest = after;
+            continue;
         }
+        result += names.get(name).ok_or_else(|| {
+            Failure::Usage(format!(
+                "nothing is called ${name}. Write $$ for a dollar sign"
+            ))
+        })?;
+        rest = after_name;
     }
-    result + rest
+    Ok(result + rest)
 }
 
 #[cfg(test)]
@@ -429,7 +433,13 @@ mod tests {
             replay("start\nexpect-fail fnid", vec![passed(""), usage]).0,
             Verdict::Broken
         );
-        for line in ["let A B", "let A =", "equal a", "expect-fail"] {
+        for line in [
+            "let A B",
+            "let A =",
+            "equal a",
+            "expect-fail",
+            "proves equal $STAET a",
+        ] {
             assert_eq!(
                 replay(&format!("start\n{line}"), vec![passed("")]).0,
                 Verdict::Broken,
@@ -500,23 +510,29 @@ mod tests {
             ("row.$W", "row.7"),
             ("${W}th $A_1.", "7th x."),
             ("$W$W", "77"),
-            ("$OTHER ${OTHER} $", "$OTHER ${OTHER} $"),
+            ("$5 ${} $", "$5 ${} $"),
             ("$$W", "$W"),
             ("${W", "${W"),
         ] {
-            assert_eq!(fill_in(text, &names), expected, "{text}");
+            assert_eq!(fill_in(text, &names).unwrap(), expected, "{text}");
+        }
+        for text in ["$OTHER", "${OTHER}", "$W_"] {
+            assert!(
+                matches!(fill_in(text, &names), Err(Failure::Usage(_))),
+                "{text}"
+            );
         }
     }
 
     proptest! {
         #[test]
         fn text_without_a_dollar_sign_stays_the_same(text in "[^$]*") {
-            prop_assert_eq!(fill_in(&text, &BTreeMap::from([("A".into(), "x".into())])), text);
+            prop_assert_eq!(fill_in(&text, &BTreeMap::from([("A".into(), "x".into())])).unwrap(), text);
         }
 
         #[test]
         fn a_value_comes_back_exactly_even_when_it_looks_like_a_name(value in ".*[$A]?.*") {
-            prop_assert_eq!(fill_in("<$A>", &BTreeMap::from([("A".into(), value.clone())])), format!("<{value}>"));
+            prop_assert_eq!(fill_in("<$A>", &BTreeMap::from([("A".into(), value.clone())])).unwrap(), format!("<{value}>"));
         }
     }
 }
