@@ -61,12 +61,21 @@ final class WorklogSplitUITests: TrackerUITestCase {
     func testRunningSplitMovesTheLaterHalfAndKeepsTrackingOnTheDestination() throws {
         let source = try fixture.create("Running split source")
         let destination = try fixture.create("Running split destination")
+        // Listed before the destination, so it takes the half if the typed name is lost.
+        _ = try fixture.create("Running split other")
         let log = try fixture.start(source, at: base.addingTimeInterval(0.375))
         launch()
         select(source)
         openSplit(log)
-        chooseDestination(destination)
-        app.buttons["worklog-split.confirm"].click()
+        element("worklog-split.move").click()
+        XCTAssertTrue(element("worklog-split.candidate.\(destination.id)").waitForExistence(timeout: timeout))
+        app.typeText("destination")
+        // The button is disabled until the search for the whole name has finished.
+        waitUntil("The search finishes") {
+            self.element("worklog-split.search").value as? String == "destination"
+                && self.app.buttons["worklog-split.confirm"].isEnabled
+        }
+        app.typeKey(.return, modifierFlags: [])
         waitUntil("Running split closes") { !self.element("worklog-split.time").exists }
         let running = try XCTUnwrap(fixture.activeWorklog())
         XCTAssertNotEqual(running.id, log.id)
@@ -86,13 +95,6 @@ final class WorklogSplitUITests: TrackerUITestCase {
         let preview = element("worklog-split.preview.\(half)")
         XCTAssertTrue(preview.waitForExistence(timeout: timeout))
         return preview.label
-    }
-
-    private func chooseDestination(_ task: FixtureTask) {
-        element("worklog-split.move").click()
-        let candidate = element("worklog-split.candidate.\(task.id)")
-        XCTAssertTrue(candidate.waitForExistence(timeout: timeout))
-        candidate.click()
     }
 
     /// The stored halves of a split without a move: the one with the original ID, then the new one.
