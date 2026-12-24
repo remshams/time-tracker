@@ -1,0 +1,177 @@
+# UI explorer
+
+An agent or a person tests a real app here one command at a time: start it with its own data, look at the elements and
+screenshots, click and type, and decide what to try next. What turns out to be a bug goes into a replay file, which
+anybody can run again.
+
+This folder knows no app. It is a Cargo workspace and an Xcode project of its own, so it can move to another repository
+as it is.
+
+| Part | Job |
+| --- | --- |
+| `core` | The command line in Rust: sessions, the screen lock, time limits, element matching and replays. It builds and tests without a Mac. |
+| `drivers/macos` | A small Xcode project that launches a macOS app through XCTest, sends the input, and reads elements and screenshots. |
+| The app's folder | `explorer.toml`, a script for test data, the test missions and usually a short wrapper. It lives next to the app. |
+
+[PROTOCOL.md](PROTOCOL.md) describes the messages between the core and a driver.
+
+## A session
+
+The examples call the program `explore`, as the wrapper of an app would.
+
+```sh
+explore build                           # the driver and the app; needs no screen
+export UI_EXPLORER_SESSION=search       # your own session name, instead of --session search each time
+explore start                           # waits for the screen, up to an hour
+explore tree --grep Button
+explore click --role Button --name New
+explore type "a new note"
+explore find --id status --field value  # waits up to 10 seconds
+explore shot /tmp/a.png
+explore end
+```
+
+`explore --help` lists every command, and `explore <command> --help` its options. Run `start` in the background if your
+shell has a time limit, because it can wait long.
+
+Exit codes: 1 means that the command failed and the session goes on, 2 that the command itself is wrong, and 3 that no
+session runs. An element that doesn't appear is a 1.
+
+A session's folder is `~/.cache/ui-explorer/<app>/<session>`, or below `UI_EXPLORER_HOME`. It holds the logs and
+messages of the last session with that name.
+
+### Limits
+
+Several projects and agents share one screen. No option changes these limits:
+
+- A session takes `~/Library/Caches/agent-screen/screen.lock` with `flock` before the launch and keeps it until the app
+  and the driver have quit.
+- It ends 480 seconds after it got the screen, and its cleanup is over within 540.
+- The tool stays off the screen for 60 seconds between two sessions, whatever app or checkout they belong to. Sessions
+  queue behind each other.
+- With `UI_EXPLORER_UNTIL=04:00`, no session starts that could still hold the screen after 04:00.
+- A session without a command for 150 seconds ends. `start --idle` changes this one.
+
+When the core, its supervisor process or the driver crashes, the others notice, quit the app and free the screen. If
+somebody kills the supervisor, the driver quits the app, and the next session or `end` removes what is left.
+
+### What the tool refuses
+
+- **Input to another copy of the app.** After each launch, the driver and then the core compare the path of the
+  controlled process with `app` in `explorer.toml`. The driver repeats this before each command. If the path differs,
+  the session ends and sends no input. That is why an installed copy can keep running with its own data.
+- **Clicks that would hit something else.** The element must be visible, in the window's scrolled area, and not under a
+  sheet, menu or dialog. The driver also refuses a point where another app's window is on top.
+- **Keys for another app.** When another app is in front, plain keys work only while the tested app shows an element from
+  `keys.receivers`. Keys from `keys.refused` never work.
+
+## Replays
+
+`explore replay FILE...` runs each file in a session of its own:
+
+```sh
+# The search finds a note by a part of its title.
+start --data many
+key cmd+f
+type groc
+proves expect --role Button --contains "Groceries"
+```
+
+Write the expectations for the correct behavior. The file fails while the bug is there and passes once it is fixed. Put
+`proves` before the step that shows the bug. A failure there prints `BUG CONFIRMED`; a failure before it prints `BROKEN`,
+because then the file never got to the bug. In a file without `proves`, every failure after `start` counts as `FAIL`.
+
+When a step fails, the session's folder gets `failure.png` and `failure.tree`. `explore replay --help` describes all
+kinds of lines.
+
+## Connect an app
+
+1. Write an `explorer.toml` next to the app. Relative paths start at its folder, and all scripts run there.
+
+   ```toml
+   name = "notes"                                 # for `front notes` and the folder of the sessions
+   app = "../build/Debug/Notes.app"               # a test build. Cleaning up stops every process of this path
+   driver = "../tools/ui-explorer/drivers/macos"
+
+   [scripts]                                      # in any language
+   build = ["./notes-data", "build"]
+   check = ["./notes-data", "check"]
+   prepare = ["./notes-data", "prepare"]
+   clean = ["./notes-data", "clean"]
+
+   [launch]                                       # all optional
+   menus = [["Window", "Notes"]]                  # menus to choose after each launch
+   wait_for = [{ id = "status", name = ["Ready", "Offline"] }]
+
+   [keys]                                         # all optional
+   receivers = [{ id_prefix = "panel." }, { role = "Menu" }]
+   global = "ctrl+alt"                            # keys with these modifiers work over another app
+   refused = ["ctrl+alt+n"]                       # keys that the installed copy listens to
+
+   [commands.data]                                # commands that only this app has: `explore data list`
+   run = ["./notes-data", "data"]
+   help = "read or change the session's data"
+   # after_end = true                             # also works after the session
+
+   [replay_variables]
+   FIRST = "Groceries"                            # $FIRST in replay files
+   ```
+
+   An element description has `role`, `id`, `id_prefix`, `name`, `contains` and `value`, like the options of `find`. A
+   list means any of its values.
+
+2. Write the four scripts. Each one can read `UI_EXPLORER_FOLDER`, the session's folder, and store its own files there.
+   Their exit codes mean the same as those of the tool.
+
+   | Script | When it runs | What it does |
+   | --- | --- | --- |
+   | `build` | `explore build` | Builds the app. |
+   | `check` | Before the session waits for the screen, without a session folder | Gets the options after `start` and refuses wrong ones, so nobody waits an hour for a typing error. |
+   | `prepare` | Once the session has the screen | Gets the same options, creates the test data and prints the JSON below. |
+   | `clean` | At the end, also after a crash, perhaps twice | Stops servers and deletes what lies outside the session's folder. It gets 10 seconds. |
+
+   ```json
+   {
+     "arguments": ["-ui-testing"],
+     "environment": {"NOTES_DATABASE": "/…/notes.db"},
+     "resize": {"hook": {"notification": "notes.resize"}, "default": [1100, 760]}
+   }
+   ```
+
+   The app must use the session's own data and preferences because of these arguments and variables. The tool can't check
+   that. `resize` is optional. The macOS driver posts it as a distributed notification with the size.
+
+3. Write a wrapper that sets `UI_EXPLORER_SETTINGS` to the `explorer.toml` and runs the `ui-explorer` program.
+
+The app needs no test target. For a macOS app that no script has to build, let `build` do nothing.
+
+## The macOS driver
+
+`drivers/macos/build` needs Xcode, and the Mac needs the permissions that XCTest UI tests always need. Run the driver
+where it was built. macOS asks the user for confirmation when a copied test runner starts.
+
+The driver is a UI test bundle without a target app. Its `run` script writes the app's path into the test configuration,
+so XCTest launches this very bundle, also while another copy with the same bundle identifier runs.
+
+Its limits:
+
+- `resize` needs a hook in the app. Dragging, tooltips and several displays are untested.
+- A screenshot shows the app's windows, menus and status items on gray. Another app's window in front of them is in the
+  picture too.
+- The clipboard gets its old content back when the session ends normally, but not when somebody kills the driver.
+
+## Work on the tool
+
+```sh
+cd tools/ui-explorer
+cargo fmt --check && cargo clippy --all-targets -- -D warnings
+cargo test
+drivers/macos/build
+```
+
+`core/tests/sessions.rs` runs whole sessions of the real program against a fake driver that crashes, hangs or launches
+the wrong app. It needs no screen, and runs on Linux too.
+
+Be careful with mutation tests. The tool stops processes by their path, and a mutant can make a path match too much.
+`.cargo/mutants.toml` leaves out the worst ones. Still, run cargo-mutants on `processes.rs`, `settings.rs`,
+`supervisor.rs`, `session.rs`, `app.rs` and `commands.rs` only in a container or on a throwaway machine.

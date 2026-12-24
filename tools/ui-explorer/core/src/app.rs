@@ -1,0 +1,236 @@
+//! The app under test: starting it, checking that input can only reach this copy of it, and running its own commands.
+
+use std::process::{Command, Stdio};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::elements::{Screen, Wanted};
+use crate::keys::Key;
+use crate::session::{Prepared, Session};
+use crate::settings::{FOLDER_VARIABLE, Settings};
+use crate::{Failure, Limits, Result, processes};
+
+/// How long the app may take until it shows what `wait_for` names.
+const READY: f64 = 15.0;
+const POLL: Duration = Duration::from_millis(100);
+
+pub struct App<'a> {
+    pub settings: &'a Settings,
+    pub session: &'a Session,
+    pub limits: &'a Limits,
+}
+
+impl App<'_> {
+    /// Launches the app and waits until it is ready. The driver sends no input before this returned the right process.
+    pub fn launch(&self) -> Result<()> {
+        let prepared: Prepared = self.session.read("prepared.json")?;
+        let launched = self.drive(
+            "launch",
+            json!({"arguments": prepared.arguments, "environment": prepared.environment}),
+        )?;
+        self.check_process(&launched)?;
+        self.drive("front", json!({"other": false}))?;
+        for path in &self.settings.launch.menus {
+            self.drive("menu", json!({"path": path}))?;
+        }
+        for wanted in &self.settings.launch.wait_for {
+            self.wait_for(wanted, 0, READY)
+                .map_err(|failure| match failure {
+                    Failure::Failed(text) => Failure::Failed(format!(
+                        "The app launched but isn't ready. Look at `tree`. {text}"
+                    )),
+                    other => other,
+                })?;
+        }
+        Ok(())
+    }
+
+    /// The driver checks this too. A second look costs little, and a click in the wrong copy could change real data.
+    fn check_process(&self, launched: &Value) -> Result<()> {
+        let pid = launched["pid"]
+            .as_u64()
+            .and_then(|pid| u32::try_from(pid).ok())
+            .unwrap_or_default();
+        let command = processes::commands()?.remove(&pid).unwrap_or_default();
+        if processes::runs_from(&command, &self.settings.app) {
+            return Ok(());
+        }
+        Err(self.session.abort(&format!(
+            "the driver would control {command:?}, process {pid}, instead of {}",
+            self.settings.app.display()
+        )))
+    }
+
+    pub fn drive(&self, action: &str, fields: Value) -> Result<Value> {
+        self.session.drive(action, fields, self.limits)
+    }
+
+    pub fn screen(&self) -> Result<Screen> {
+        self.session.screen(self.limits)
+    }
+
+    /// Waits for the `nth` element that fits. Returns the screen and the element's position on it.
+    pub fn wait_for(&self, wanted: &Wanted, nth: usize, seconds: f64) -> Result<(Screen, usize)> {
+        let deadline = deadline(seconds);
+        loop {
+            let screen = self.screen()?;
+            let found = screen.matching(wanted);
+            if let Some(&position) = found.get(nth) {
+                return Ok((screen, position));
+            }
+            if Instant::now() >= deadline {
+                return Err(Failure::Failed(format!(
+                    "No such element after {seconds} seconds; {} match.",
+                    found.len()
+                )));
+            }
+            sleep(POLL);
+        }
+    }
+
+    pub fn wait_until_gone(&self, wanted: &Wanted, seconds: f64) -> Result<()> {
+        let deadline = deadline(seconds);
+        loop {
+            let screen = self.screen()?;
+            let Some(&position) = screen.matching(wanted).first() else {
+                return Ok(());
+            };
+            if Instant::now() >= deadline {
+                return Err(Failure::Failed(format!(
+                    "Still there after {seconds} seconds: {}",
+                    screen.element(position)
+                )));
+            }
+            sleep(POLL);
+        }
+    }
+
+    /// Refuses a key that another app would get.
+    pub fn check_key(&self, key: &Key) -> Result<()> {
+        if self
+            .settings
+            .refused_keys()?
+            .iter()
+            .any(|refused| refused.same_as(key))
+        {
+            return Err(Failure::Failed(format!(
+                "{} refuses this key, because another program on this computer listens to it.",
+                self.settings.path.display()
+            )));
+        }
+        let global = self.settings.global_modifiers()?;
+        if !global.is_empty() && key.holds(&global) {
+            return Ok(());
+        }
+        self.check_receiver()
+    }
+
+    /// Refuses input that goes to the app in front when that is another one: Return in a file manager renames a file.
+    pub fn check_receiver(&self) -> Result<()> {
+        if self.session.in_background() && !self.screen()?.shows_one_of(self.settings.receivers()) {
+            return Err(Failure::Failed(format!(
+                "Another app is in front and would get the keys. Use `front {}` first.",
+                self.settings.name
+            )));
+        }
+        Ok(())
+    }
+
+    /// Runs one of the commands that only this app has, and returns what it printed.
+    pub fn run_command(&self, words: &[String]) -> Result<String> {
+        let command = words
+            .first()
+            .and_then(|name| self.settings.commands.get(name));
+        let Some(command) = command else {
+            let known: Vec<_> = self.settings.commands.keys().map(String::as_str).collect();
+            let name = words.first().map_or("", String::as_str);
+            return Err(Failure::Usage(format!(
+                "Unknown command {name:?}. Besides the commands in --help, this app has: {}",
+                known.join(", ")
+            )));
+        };
+        if !command.after_end {
+            self.session.require_ready()?;
+        } else if !self.session.folder.exists() {
+            return Err(Failure::Over(format!(
+                "No session {:?}. Run `start` first.",
+                self.session.name
+            )));
+        }
+        let mut script = self.settings.script(&command.run)?;
+        script
+            .args(&words[1..])
+            .env(FOLDER_VARIABLE, &self.session.folder);
+        output(script)
+    }
+}
+
+/// Runs a script and returns what it printed. Its exit codes mean the same as those of this program.
+pub fn output(mut script: Command) -> Result<String> {
+    let output = script.stdin(Stdio::null()).output().map_err(|error| {
+        Failure::Over(format!(
+            "Can't start {}: {error}",
+            script.get_program().display()
+        ))
+    })?;
+    let text = String::from_utf8_lossy(&output.stdout)
+        .trim_end()
+        .to_owned();
+    let errors = String::from_utf8_lossy(&output.stderr)
+        .trim_end()
+        .to_owned();
+    if output.status.success() {
+        if !errors.is_empty() {
+            eprintln!("{errors}");
+        }
+        return Ok(text);
+    }
+    let text = format!("{text}\n{errors}").trim().to_owned();
+    Err(match output.status.code() {
+        Some(2) => Failure::Usage(text),
+        Some(3) => Failure::Over(text),
+        _ => Failure::Failed(text),
+    })
+}
+
+fn deadline(seconds: f64) -> Instant {
+    Instant::now() + Duration::try_from_secs_f64(seconds).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(script: &str) -> Result<String> {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        output(command)
+    }
+
+    #[test]
+    fn a_script_passes_on_its_output_and_the_meaning_of_its_exit_code() {
+        assert_eq!(run("printf ' a\nb\n'"), Ok(" a\nb".into()));
+        assert_eq!(
+            run("echo out; echo why >&2; exit 1"),
+            Err(Failure::Failed("out\nwhy".into()))
+        );
+        assert_eq!(
+            run("echo why >&2; exit 2"),
+            Err(Failure::Usage("why".into()))
+        );
+        assert_eq!(
+            run("echo why >&2; exit 3"),
+            Err(Failure::Over("why".into()))
+        );
+        assert_eq!(
+            run("echo why >&2; exit 7"),
+            Err(Failure::Failed("why".into()))
+        );
+        assert!(matches!(
+            output(Command::new("/nowhere/app")),
+            Err(Failure::Over(_))
+        ));
+    }
+}

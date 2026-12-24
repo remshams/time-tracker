@@ -1,0 +1,6 @@
+# `stop_started_from` takes its list of processes from these functions. With such a mutant, the tests could stop every
+# process of the user who runs them. Unit tests cover both functions.
+exclude_re = [
+  "replace runs_from -> bool with true",
+  "check_stoppable",
+]
