@@ -20,6 +20,8 @@ public final class ConnectionStore: ChangeGuardedStore {
     /// error of their own. The next task list clears it. Unlike `message`, a rejected connection change doesn't replace
     /// it.
     public private(set) var failure: String?
+    /// Whether the tracker can't be reached, unlike `stale`, which also holds while the first task list loads.
+    public var isUnavailable: Bool { failure != nil }
     // Only polling and refresh read these.
     @ObservationIgnored private(set) var failures = 0
     @ObservationIgnored private(set) var protocolBlocked = false
@@ -31,10 +33,10 @@ public final class ConnectionStore: ChangeGuardedStore {
     /// Reloads the task list now. `TrackerFeatures` sets it to `TrackerSync`'s refresh.
     // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var refreshTaskList: @MainActor () -> Void = {}
-    /// Schedules the next task list poll after a recorded failure, so that its backoff counts the failure.
-    /// `TrackerFeatures` sets it to `TrackerSync`'s polling, which waits while a refresh runs.
+    /// Reports a recorded failure once it counts, because the backoff of the next poll depends on the count.
+    /// `TrackerFeatures` sets it to `TrackerSync.connectionFailed()`.
     // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
-    @ObservationIgnored var schedulePolling: @MainActor () -> Void = {}
+    @ObservationIgnored var connectionFailed: @MainActor () -> Void = {}
 
     init(settings: ConnectionSettings) { self.settings = settings }
 
@@ -80,7 +82,7 @@ public final class ConnectionStore: ChangeGuardedStore {
         set(\.failure, nil)
     }
 
-    /// Marks the connection as failed, counts the failure and schedules the poll that recovers the connection.
+    /// Marks the connection as failed, counts the failure and then calls `connectionFailed`.
     func recordFailure(_ failure: Error) {
         set(\.stale, true)
         failures += 1
@@ -88,7 +90,7 @@ public final class ConnectionStore: ChangeGuardedStore {
         set(\.statusText, protocolBlocked ? "Incompatible server" : "Unavailable")
         set(\.message, failure.localizedDescription)
         set(\.failure, failure.localizedDescription)
-        schedulePolling()
+        connectionFailed()
     }
 
     /// Records a failed read, such as a history page or today's report, when the tracker is unavailable or speaks

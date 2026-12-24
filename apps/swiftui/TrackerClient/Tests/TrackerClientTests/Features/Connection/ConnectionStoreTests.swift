@@ -120,10 +120,10 @@ final class ConnectionStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testOnlyUnavailableAndProtocolReadFailuresMarkTheConnectionAndScheduleAPoll() async {
+    func testOnlyUnavailableAndProtocolReadFailuresMarkAndReportTheConnection() async {
         let store = ConnectionStore(settings: .local)
-        let polls = CallCount()
-        store.schedulePolling = { polls.count += 1 }
+        let reports = CallCount()
+        store.connectionFailed = { reports.count += 1 }
         store.acceptTaskList()
 
         store.recordReadFailure(BridgeFailure(message: "Rejected", kind: "validation"))
@@ -132,21 +132,21 @@ final class ConnectionStoreTests: XCTestCase {
         XCTAssertFalse(store.stale)
         XCTAssertNil(store.failure)
         XCTAssertEqual(store.failures, 0)
-        XCTAssertEqual(polls.count, 0)
+        XCTAssertEqual(reports.count, 0)
 
         store.recordReadFailure(BridgeFailure(message: "Offline", kind: "unavailable"))
         XCTAssertTrue(store.stale)
         XCTAssertEqual(store.failure, "Offline")
         XCTAssertEqual(store.statusText, "Unavailable")
         XCTAssertEqual(store.failures, 1)
-        XCTAssertEqual(polls.count, 1, "The poll is scheduled after the failure counts, so its backoff grows.")
+        XCTAssertEqual(reports.count, 1, "The outage is reported once.")
 
         store.recordReadFailure(BridgeFailure(message: "Unsupported", kind: "protocol"))
         XCTAssertTrue(store.protocolBlocked)
         XCTAssertEqual(store.failure, "Unsupported")
         XCTAssertEqual(store.statusText, "Incompatible server")
         XCTAssertEqual(store.failures, 2)
-        XCTAssertEqual(polls.count, 2)
+        XCTAssertEqual(reports.count, 2)
     }
 }
 
