@@ -16,7 +16,7 @@ use crate::app::{self, App};
 use crate::elements::Wanted;
 use crate::keys::{Key, modifiers};
 use crate::replay::Player;
-use crate::session::{Options, Phase, Prepared, SUPERVISE, Session, State, now};
+use crate::session::{Options, Phase, SUPERVISE, Session, State, now};
 use crate::settings::Settings;
 use crate::turn::{Places, UNTIL_VARIABLE, time_to_start};
 use crate::{Failure, Limits, Result, replay, supervisor};
@@ -200,7 +200,8 @@ pub fn main(limits: Limits) -> ExitCode {
             })?;
         let session = Session::new(&explorer.sessions, &line.session)?;
         let output = explorer.execute(&session, line.command)?;
-        if let Some(left) = seconds_left(&session).filter(|left| *left < LITTLE_TIME) {
+        if let Some(left) = seconds_left(&session).filter(|left| (0.0..LITTLE_TIME).contains(left))
+        {
             eprintln!(
                 "{left:.0} of {} seconds left in this session",
                 explorer.limits.hold.as_secs()
@@ -379,7 +380,10 @@ impl Explorer {
             .spawn()?;
         let began = std::time::Instant::now();
         let state = wait_until_ready(session, supervisor)?;
-        self.app(session).launch()?;
+        let app = self.app(session);
+        app.launch()?;
+        // The system may give the window the size that it had in the last session.
+        app.resize(None)?;
         Ok(format!(
             "ready after {:.0} s, {} of them waiting for the screen. The session ends at {} at the latest, or after {} s \
              without a command. Folder: {}",
@@ -602,12 +606,10 @@ fn control(app: &App, command: Control) -> Result<String> {
             let size = pair(&size, 'x').ok_or_else(|| {
                 Failure::Failed(format!("Write the size as 900x600, not {size:?}."))
             })?;
-            let prepared: Prepared = app.session.read("prepared.json")?;
-            let resize = prepared
-                .resize
-                .ok_or_else(|| Failure::Failed("This app has no hook for a resize.".into()))?;
-            let fields = json!({"size": size, "hook": resize.hook, "default": resize.default});
-            Ok(in_front(&app.drive("resize", fields)?))
+            match app.resize(Some(size))? {
+                Some(result) => Ok(in_front(&result)),
+                None => Err(Failure::Failed("This app has no hook for a resize.".into())),
+            }
         }
         Control::Front { app: name } => {
             let other = app.settings.driver()?.other_app;
