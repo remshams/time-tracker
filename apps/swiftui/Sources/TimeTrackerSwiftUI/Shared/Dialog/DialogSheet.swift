@@ -25,8 +25,8 @@ enum DialogSize {
     static let width: CGFloat = 440
     /// A dialog that shows a worklog or a list of tasks.
     static let wideWidth: CGFloat = 480
-    /// The least height of a row in a grouped section, so text rows line up with rows that hold a control.
-    static let row: CGFloat = 40
+    /// The least height of the box around a text field.
+    static let field: CGFloat = 40
     /// The least width of a footer button, so a short title such as "Save" still reads as a capsule.
     static let buttonMinWidth: CGFloat = 84
     /// The most a control in a `DialogRow` takes, so its label stays readable next to a long value.
@@ -127,50 +127,31 @@ private struct DialogHeader: View {
     }
 }
 
-/// A rounded group of rows in the System Settings style, with hairlines between the rows and helper text under the
-/// group. `field` is the focus of a text field that fills the group: the group outlines itself in the accent color
-/// while the field has focus, and a click anywhere in the group focuses the field, so the whole group reads as the
-/// place to type.
+/// The box around a text field, with helper text under it. `field` is the field's focus: the box outlines itself in the
+/// accent color while the field has focus, and a click anywhere in the box focuses the field, so the whole box reads as
+/// the place to type. Labels and controls take a `DialogRow` instead, which has no box.
 struct DialogSection<Content: View, Footer: View>: View {
-    var field: FocusState<Bool>.Binding? = nil
+    let field: FocusState<Bool>.Binding
     @ViewBuilder let content: Content
     @ViewBuilder let footer: Footer
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.small) {
-            let group = VStack(alignment: .leading, spacing: 0) {
-                Group(subviews: content) { rows in
-                    ForEach(rows) { row in
-                        if row.id != rows.first?.id {
-                            Divider().padding(.leading, Spacing.medium)
-                        }
-                        row
-                            .padding(.horizontal, Spacing.medium)
-                            .padding(.vertical, Spacing.small)
-                            .frame(maxWidth: .infinity, minHeight: DialogSize.row, alignment: .leading)
-                    }
-                }
-            }
-            .labeledContentStyle(DialogRowStyle())
-            .dialogGroup(isFocused: field?.wrappedValue == true)
-            // Only a field's group takes clicks, so other groups pass them straight to their controls.
-            if let field {
-                group.contentShape(Rectangle()).onTapGesture { field.wrappedValue = true }
-            } else {
-                group
-            }
-
-            footer
-                .font(TextRole.detail)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            content
                 .padding(.horizontal, Spacing.medium)
+                .padding(.vertical, Spacing.small)
+                .frame(maxWidth: .infinity, minHeight: DialogSize.field, alignment: .leading)
+                .dialogGroup(isFocused: field.wrappedValue)
+                .contentShape(Rectangle())
+                .onTapGesture { field.wrappedValue = true }
+
+            footer.dialogNote()
         }
     }
 }
 
 extension DialogSection where Footer == EmptyView {
-    init(field: FocusState<Bool>.Binding? = nil, @ViewBuilder content: () -> Content) {
+    init(field: FocusState<Bool>.Binding, @ViewBuilder content: () -> Content) {
         self.init(field: field, content: content, footer: { EmptyView() })
     }
 }
