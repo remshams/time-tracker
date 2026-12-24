@@ -217,7 +217,7 @@ final class TrackingAutomationTests: XCTestCase {
         let later = WorklogItem(
             id: "later-worklog", taskId: firstTask.id,
             start: formatTimestamp(lock.addingTimeInterval(1)), end: nil)
-        taskListRequest.succeed(TaskListResources(tasks: idle.catalog.value, active: later))
+        taskListRequest.succeed(TaskListResources(tasks: idle.tasks, active: later))
         try await finishHistory(fixture)
         try await fixture.settled()
         XCTAssertFalse(
@@ -381,7 +381,7 @@ final class TrackingAutomationTests: XCTestCase {
         let started = WorklogItem(
             id: "manual-worklog", taskId: secondTask.id,
             start: formatTimestamp(fixture.clock.now), end: nil)
-        start.succeed(TaskListResources(tasks: idle.catalog.value, active: started))
+        start.succeed(TaskListResources(tasks: idle.tasks, active: started))
         try await fixture.settled()
         fixture.trackingAutomation.setScreenLocked(false, at: fixture.clock.now)
         XCTAssertNil(fixture.trackingAutomation.statusText)

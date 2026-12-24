@@ -21,7 +21,7 @@ final class RefreshPresentationTests: XCTestCase {
         XCTAssertNil(fixture.features.tracking.active)
         refresh.succeed(next)
         try await fixture.settled()
-        XCTAssertEqual(fixture.features.taskCatalog.tasks, next.catalog.value)
+        XCTAssertEqual(fixture.features.taskCatalog.tasks, next.tasks)
         XCTAssertEqual(fixture.features.tracking.active, running)
     }
 

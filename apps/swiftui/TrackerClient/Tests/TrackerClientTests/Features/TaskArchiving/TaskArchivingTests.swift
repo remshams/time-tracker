@@ -390,7 +390,7 @@ final class TaskArchivingTests: XCTestCase {
         XCTAssertTrue(fixture.taskArchiving.isPresented)
         XCTAssertEqual(fixture.taskArchiving.error, "Archive rejected")
         XCTAssertTrue(fixture.taskArchiving.canSubmit)
-        XCTAssertEqual(fixture.features.taskCatalog.tasks, resources.catalog.value)
+        XCTAssertEqual(fixture.features.taskCatalog.tasks, resources.tasks)
     }
 
     @MainActor
@@ -534,7 +534,7 @@ final class TaskArchivingTests: XCTestCase {
         }
         fixture.sync.refresh()
         let refresh = try await fixture.client.next()
-        refresh.succeed(TaskListResources(tasks: resources.catalog.value, active: activeWorklog))
+        refresh.succeed(TaskListResources(tasks: resources.tasks, active: activeWorklog))
         let history = try await fixture.client.next()
         history.succeed(emptyPage)
         try await fixture.settled()
