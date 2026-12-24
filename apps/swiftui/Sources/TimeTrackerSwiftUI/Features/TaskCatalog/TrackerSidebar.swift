@@ -57,12 +57,7 @@ struct TrackerSidebar: View {
                 }
                 .overlay {
                     if catalog.visibleTasks.isEmpty {
-                        VStack(spacing: Spacing.small) {
-                            Image(systemName: "tray")
-                            Text("No \(catalog.tab.rawValue.lowercased()) tasks")
-                                .accessibilityIdentifier("task-sidebar.empty")
-                        }
-                        .foregroundStyle(.secondary)
+                        TrackerSidebarEmptyList()
                     }
                 }
                 // Without an anchor, the list moves only as far as it must to show the whole row, so a fully visible
@@ -76,6 +71,28 @@ struct TrackerSidebar: View {
             ConnectionSummary()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Says that the tab has no tasks or, while no task list could be loaded, that the tracker can't be reached. It stays
+/// empty while the first task list loads.
+private struct TrackerSidebarEmptyList: View {
+    @Environment(TaskCatalogStore.self) private var catalog
+    @Environment(ConnectionStore.self) private var connection
+
+    var body: some View {
+        VStack(spacing: Spacing.small) {
+            if catalog.loaded {
+                Image(systemName: "tray")
+                Text("No \(catalog.tab.rawValue.lowercased()) tasks")
+                    .accessibilityIdentifier("task-sidebar.empty")
+            } else if connection.isUnavailable {
+                Image(systemName: "wifi.slash")
+                Text(connection.statusText)
+                    .accessibilityIdentifier("task-sidebar.unavailable")
+            }
+        }
+        .foregroundStyle(.secondary)
     }
 }
 
