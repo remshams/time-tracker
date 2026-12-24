@@ -59,7 +59,7 @@ top left corner of the main display.
 | `key` | `key`: a character or a name below, `modifiers`: `cmd`, `ctrl`, `alt`, `shift`, and `background` | `front` |
 | `type` | `text`, `background` | `front` |
 | `status` | | `front` |
-| `clipboard` | | `text`, if the app copied something in this session |
+| `clipboard` | | `text`, if the app copied something in this session. An error if it copied nothing and no longer runs |
 
 The named keys are `return`, `escape`, `tab`, `space`, `backspace`, `delete` for the one that deletes forward, `up`,
 `down`, `left`, `right`, `home`, `end`, `pageup` and `pagedown`.
