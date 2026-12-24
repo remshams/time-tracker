@@ -1,4 +1,4 @@
-# 0068: keep the exploratory testing tool in its own Rust workspace, with a driver per platform
+# 0069: keep the exploratory testing tool in its own Rust workspace, with a driver per platform
 
 ## Status
 

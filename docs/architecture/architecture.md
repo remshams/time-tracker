@@ -765,7 +765,7 @@ The tool is no part of Time Tracker: it is a Cargo workspace of its own whose Ru
 runs the sessions, and a separate Xcode project that clicks, types and reads the screen.
 [`apps/swiftui/explore`](../../apps/swiftui/explore/README.md) connects Time Tracker to
 it with settings, test data and the test charters. A session holds the same screen lock
-as the native UI tests ([ADR 0068](adr/0068-keep-the-exploratory-tool-in-its-own-rust-workspace.md)).
+as the native UI tests ([ADR 0069](adr/0069-keep-the-exploratory-tool-in-its-own-rust-workspace.md)).
 Changes to either folder run the workspace's `cargo fmt`, Clippy and tests.
 
 ## Decisions

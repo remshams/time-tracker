@@ -83,4 +83,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0066](0066-check-rules-for-every-input-with-property-tests.md) | Check rules for every input with property tests | Proposed |
 | [0067](0067-test-journeys-in-the-native-ui-suite.md) | Test journeys in the native UI suite | Proposed |
 | [0068](0068-return-the-task-list-from-the-bridge-refresh.md) | Return the task list from the bridge refresh | Proposed |
-| [0068](0068-keep-the-exploratory-tool-in-its-own-rust-workspace.md) | Keep the exploratory testing tool in its own Rust workspace, with a driver per platform | Proposed |
+| [0069](0069-keep-the-exploratory-tool-in-its-own-rust-workspace.md) | Keep the exploratory testing tool in its own Rust workspace, with a driver per platform | Proposed |
