@@ -330,7 +330,9 @@ def cmd_log(session: Session, args) -> None:
                             capture_output=True, text=True)
     print("\n".join(result.stdout.splitlines()[-args.lines:]) + result.stderr)
     # The installed app's reports have the same name, and macOS hides the path of the program in them.
-    launched = {int(line) for line in (session.root / "launched").read_text().split()}
+    # The file is missing when the app crashed before its first launch was complete.
+    path = session.root / "launched"
+    launched = {int(line) for line in path.read_text().split()} if path.exists() else set()
     reports = Path.home() / "Library/Logs/DiagnosticReports"
     for report in sorted(reports.glob("TimeTracker-*.ips")):
         if report.stat().st_mtime >= began and crashed_process(report) in launched:

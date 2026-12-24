@@ -15,6 +15,8 @@ use crate::{Failure, Limits, Result, processes};
 pub const SUPERVISE: &str = "_supervise";
 /// The file with the process ID of each launch, one per line.
 pub const LAUNCHED: &str = "launched";
+/// Part of the folder names that wait for the next session to clean up after them.
+pub const KILLED: &str = ".killed-";
 const POLL: Duration = Duration::from_millis(5);
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -150,7 +152,7 @@ impl Session {
     pub fn move_away(&self) -> Result<()> {
         let state = self.state().unwrap_or_default();
         if state.phase.has_screen() {
-            let killed = format!("{}.killed-{}", self.name, state.supervisor);
+            let killed = format!("{}{KILLED}{}", self.name, state.supervisor);
             std::fs::rename(&self.folder, self.folder.with_file_name(killed))?;
         } else {
             std::fs::remove_dir_all(&self.folder)?;

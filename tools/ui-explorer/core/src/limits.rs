@@ -39,7 +39,7 @@ impl Limits {
     };
 }
 
-/// Whether nothing is left of the time until then.
+/// Whether nothing is left of the time until then. A comparison would have an edge that no test can reach.
 pub fn is_over(deadline: Instant) -> bool {
     deadline.saturating_duration_since(Instant::now()).is_zero()
 }

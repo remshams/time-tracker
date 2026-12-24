@@ -28,7 +28,7 @@ impl Key {
             None => text.rsplit_once('+').unwrap_or(("", text)),
         };
         if key.is_empty() {
-            return Err(Failure::Failed(
+            return Err(Failure::Usage(
                 "A key needs a name, such as a or return.".into(),
             ));
         }
@@ -69,7 +69,7 @@ pub fn modifiers(names: &str) -> Result<Vec<Modifier>> {
             "ctrl" | "control" => Ok(Modifier::Ctrl),
             "alt" | "opt" | "option" => Ok(Modifier::Alt),
             "shift" => Ok(Modifier::Shift),
-            _ => Err(Failure::Failed(format!(
+            _ => Err(Failure::Usage(format!(
                 "Unknown modifier {name:?}. Use cmd, ctrl, alt or shift."
             ))),
         })

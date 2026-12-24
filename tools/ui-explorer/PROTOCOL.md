@@ -25,8 +25,9 @@ other_app = "files"      # the name of the app that `front` can put in front of 
 
 2. The core writes `command-1.json`, waits for `answer-1.json`, writes `command-2.json`, and so on. Both sides write each
    file under another name first and then rename it, so nobody reads half a file.
-3. The driver quits the app, unless it is a copy whose path it didn't check, and itself when the file `end` appears, when the process `supervisor` is gone, or at
-   `deadline`, in seconds since 1970. `end` holds the reason as text.
+3. The driver quits the app and itself when the file `end` appears, when the process `supervisor` is gone, or at
+   `deadline`, in seconds since 1970. `end` holds the reason as text. If the driver didn't check the path of the running
+   copy, it leaves that copy alone.
 
 An answer is one of these:
 
@@ -58,7 +59,7 @@ top left corner of the main display.
 | `key` | `key`: a character or a name below, `modifiers`: `cmd`, `ctrl`, `alt`, `shift`, and `background` | `front` |
 | `type` | `text`, `background` | `front` |
 | `status` | | `front` |
-| `clipboard` | | `text` that the app copied. An error if nothing was copied in this session |
+| `clipboard` | | `text`, if the app copied something in this session |
 
 The named keys are `return`, `escape`, `tab`, `space`, `backspace`, `delete` for the one that deletes forward, `up`,
 `down`, `left`, `right`, `home`, `end`, `pageup` and `pagedown`.

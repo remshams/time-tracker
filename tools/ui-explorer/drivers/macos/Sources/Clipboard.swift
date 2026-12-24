@@ -13,11 +13,9 @@ struct Clipboard {
         count = NSPasteboard.general.changeCount
     }
 
-    func copiedText() throws -> String {
-        // What was there before the session belongs to somebody else.
-        guard NSPasteboard.general.changeCount != count else {
-            throw DriverError("Nothing was copied in this session.")
-        }
+    /// Nil when nothing was copied in this session. What was there before belongs to somebody else.
+    func copiedText() -> String? {
+        guard NSPasteboard.general.changeCount != count else { return nil }
         return NSPasteboard.general.string(forType: .string) ?? ""
     }
 
