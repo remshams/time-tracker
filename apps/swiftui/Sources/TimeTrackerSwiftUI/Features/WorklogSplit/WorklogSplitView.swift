@@ -11,43 +11,39 @@ struct WorklogSplitSheet: View {
             tint: .task(id: split.original?.taskId), width: DialogSize.wideWidth, error: split.error,
             errorIdentifier: "worklog-split.error", isBusy: split.isSubmitting
         ) {
-            DialogSection {
-                LabeledContent {
+            VStack(alignment: .leading, spacing: Spacing.small) {
+                DialogRow("Split at") {
                     DialogDatePicker(
                         title: "Split at",
                         selection: Binding(get: { split.splitAt }, set: { split.setSplitAt($0) }),
                         hasPendingInput: $hasPendingInput, submit: submit
                     )
                     .accessibilityIdentifier("worklog-split.time")
-                } label: {
-                    VStack(alignment: .leading, spacing: Spacing.xxSmall) {
-                        // The date picker speaks its own label, so VoiceOver reads this one only once.
-                        Text("Split at").accessibilityHidden(true)
-                        if let original = split.original, let start = parseTimestamp(original.start) {
-                            WorklogSplitOriginal(start: start, end: parseTimestamp(original.end))
-                        }
+                } detail: {
+                    if let original = split.original, let start = parseTimestamp(original.start) {
+                        WorklogSplitOriginal(start: start, end: parseTimestamp(original.end))
                     }
                 }
-            } footer: {
                 if let message = split.validationMessage {
                     Label(message, systemImage: "exclamationmark.circle")
                         .accessibilityIdentifier("worklog-split.validation")
+                        .dialogNote()
                 }
                 if split.original?.end == nil {
                     Label(
                         split.movesHalf && split.movedHalf == .later
                             ? "The timer will keep running on the destination task."
                             : "The timer will keep running on the later half.",
-                        systemImage: "timer")
+                        systemImage: "timer"
+                    )
+                    .dialogNote()
                 }
             }
             .disabled(!split.canEdit)
 
             if let preview = split.preview {
-                DialogSection {
-                    WorklogSplitHalfRow(half: .earlier, preview: preview.earlier, timezone: split.timezone)
-                    WorklogSplitHalfRow(half: .later, preview: preview.later, timezone: split.timezone)
-                }
+                WorklogSplitHalfRow(half: .earlier, preview: preview.earlier, timezone: split.timezone)
+                WorklogSplitHalfRow(half: .later, preview: preview.later, timezone: split.timezone)
             }
 
             WorklogSplitMoveSection()
@@ -131,6 +127,7 @@ private struct WorklogSplitHalfRow: View {
                 .font(TextRole.duration(.body))
                 .fixedSize()
         }
+        .dialogInset()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(half.title), \(range), \(taskName), \(spokenDuration(preview.seconds))")
         .accessibilityIdentifier("worklog-split.preview.\(half.rawValue)")
@@ -151,32 +148,30 @@ private struct WorklogSplitMoveSection: View {
     @Environment(WorklogSplitStore.self) private var split
 
     var body: some View {
-        DialogSection {
-            // The half to move sits beside the switch, so turning the move on doesn't add a row.
-            LabeledContent("Move one half to another task") {
-                HStack(spacing: Spacing.medium) {
-                    if split.movesHalf {
-                        Picker(
-                            "Half to move",
-                            selection: Binding(get: { split.movedHalf }, set: { split.setMovedHalf($0) })
-                        ) {
-                            ForEach(WorklogSplitHalf.allCases) { half in
-                                Text(half.title).tag(half)
-                            }
+        // The half to move sits beside the switch, so turning the move on doesn't add a row.
+        DialogRow("Move one half to another task") {
+            HStack(spacing: Spacing.medium) {
+                if split.movesHalf {
+                    Picker(
+                        "Half to move",
+                        selection: Binding(get: { split.movedHalf }, set: { split.setMovedHalf($0) })
+                    ) {
+                        ForEach(WorklogSplitHalf.allCases) { half in
+                            Text(half.title).tag(half)
                         }
-                        .labelsHidden()
-                        .pickerStyle(.segmented)
-                        .fixedSize()
-                        .accessibilityIdentifier("worklog-split.half")
                     }
-                    Toggle(
-                        "Move one half to another task",
-                        isOn: Binding(get: { split.movesHalf }, set: { split.setMovesHalf($0) })
-                    )
                     .labelsHidden()
-                    .toggleStyle(.switch)
-                    .accessibilityIdentifier("worklog-split.move")
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .accessibilityIdentifier("worklog-split.half")
                 }
+                Toggle(
+                    "Move one half to another task",
+                    isOn: Binding(get: { split.movesHalf }, set: { split.setMovesHalf($0) })
+                )
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .accessibilityIdentifier("worklog-split.move")
             }
         }
         .disabled(!split.canEdit)
@@ -200,7 +195,7 @@ private struct WorklogSplitMoveSection: View {
                     .foregroundStyle(ColorRole.error)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-                    .padding(.horizontal, Spacing.medium)
+                    .dialogInset()
             }
         }
     }
