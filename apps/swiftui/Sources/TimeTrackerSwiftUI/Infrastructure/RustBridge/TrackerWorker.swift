@@ -77,33 +77,17 @@ nonisolated private final class RustBridge {
     }
 
     func refreshTaskList() throws -> TaskListResources {
-        try requireRefreshed(tt_bridge_refresh_resources(handle))
-        return try taskListResources()
-    }
-
-    private func requireRefreshed(_ pointer: UnsafeMutablePointer<CChar>?) throws {
-        nonisolated struct Refreshed: Decodable { let refreshed: Bool }
-        let _: Refreshed = try decode(pointer)
-    }
-
-    private func taskListResources() throws -> TaskListResources {
-        let catalog: TaskCatalogObservation = try decode(tt_bridge_tasks(handle))
-        let projects: ProjectListObservation = try decode(tt_bridge_projects(handle))
-        let tracking: TrackingObservation = try decode(tt_bridge_tracking(handle))
-        return TaskListResources(catalog: catalog, projects: projects, tracking: tracking)
+        try decode(tt_bridge_refresh_resources(handle))
     }
 
     func refreshTaskListWithTotals(start: String, end: String, now: String) throws -> TaskListTotalsRefresh {
         try start.withCString { start in
             try end.withCString { end in
                 try now.withCString { now in
-                    try requireRefreshed(tt_bridge_refresh_totals(handle, start, end, now))
+                    try decode(tt_bridge_refresh_totals(handle, start, end, now))
                 }
             }
         }
-        let taskList = try taskListResources()
-        let report: TrackerReport = try decode(tt_bridge_report_observation(handle))
-        return TaskListTotalsRefresh(taskList: taskList, report: report)
     }
 
     func createTask(name: String, projectID: String?, occurredAt: String) throws -> TaskCreationResult {
