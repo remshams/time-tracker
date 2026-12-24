@@ -67,6 +67,48 @@ final class TrackingPillTests: XCTestCase {
     }
 
     @MainActor
+    func testEmptyPillShowsTheConnectionStatusUntilATaskListIsConfirmed() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let pill = fixture.features.trackingPill
+        fixture.sync.start()
+        let opened = try await fixture.client.next()
+        XCTAssertNil(pill.shown)
+        XCTAssertEqual(pill.emptyText, "Connecting")
+        XCTAssertEqual(pill.emptyAccessibilityLabel, "Connecting")
+        XCTAssertFalse(pill.isUnavailable)
+
+        opened.fail(BridgeFailure(message: "Tracker offline", kind: "unavailable"))
+        try await fixture.settled()
+        XCTAssertNil(pill.shown)
+        XCTAssertEqual(pill.emptyText, "Unavailable")
+        XCTAssertEqual(pill.emptyAccessibilityLabel, "Unavailable")
+        XCTAssertTrue(pill.isUnavailable)
+
+        fixture.sync.refresh()
+        try await fixture.client.next().succeed(emptyTaskListResources)
+        try await fixture.settled()
+        XCTAssertEqual(pill.emptyText, "Nothing running")
+        XCTAssertEqual(pill.emptyAccessibilityLabel, "Nothing running")
+        XCTAssertFalse(pill.isUnavailable)
+    }
+
+    @MainActor
+    func testEmptyPillNotesAStaleConnection() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(emptyTaskListResources)
+        fixture.sync.refresh()
+        try await fixture.client.next().fail(BridgeFailure(message: "Tracker offline", kind: "unavailable"))
+        try await fixture.settled()
+        let pill = fixture.features.trackingPill
+
+        XCTAssertEqual(pill.emptyText, "Nothing running")
+        XCTAssertEqual(pill.emptyAccessibilityLabel, "Nothing running, connection stale")
+        XCTAssertTrue(pill.isUnavailable)
+    }
+
+    @MainActor
     func testRunningTaskMissingFromTheCatalogReadsAsUnknown() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
