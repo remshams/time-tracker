@@ -160,6 +160,23 @@ class FaultTests(SessionTestCase):
             self.assertIn("start --server", errors)
 
 
+class LogTests(SessionTestCase):
+    def test_log_lists_the_crash_reports_of_this_sessions_launches_only(self):
+        self.session.create(server=False)
+        (self.root / "launched").write_text("41\n42\n")
+        reports = self.root / "Library/Logs/DiagnosticReports"
+        reports.mkdir(parents=True)
+        for name, text in (("ours", '{"bundleID": "x"}\n{"pid": 42}'), ("installed", '{}\n{"pid": 7}'),
+                           ("broken", "no JSON")):
+            (reports / f"TimeTracker-{name}.ips").write_text(text)
+        empty = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+        with mock.patch.object(time_tracker.subprocess, "run", return_value=empty), \
+                mock.patch.object(time_tracker.Path, "home", return_value=self.root):
+            code, output, _ = self.run_command("log")
+        self.assertEqual(code, 0)
+        self.assertEqual(output.split(), ["crash", "report:", str(reports / "TimeTracker-ours.ips")])
+
+
 class FieldTests(unittest.TestCase):
     def field(self, payload, path):
         output = io.StringIO()
