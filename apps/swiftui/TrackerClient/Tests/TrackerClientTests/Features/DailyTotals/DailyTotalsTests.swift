@@ -164,7 +164,7 @@ final class DailyTotalsTests: XCTestCase {
         XCTAssertNil(store.totalDuration(active: nil), "A new connection drops the totals.")
         XCTAssertEqual(store.loadStatus, .unavailable)
         clock.now = today.end
-        store.acceptTaskList(reportRequested: false)
+        store.acceptTaskList()
         XCTAssertTrue(probe.consume())
         XCTAssertEqual(store.day?.start, today.end)
     }
@@ -178,7 +178,7 @@ final class DailyTotalsTests: XCTestCase {
         clock.now.addTimeInterval(86_400)
         XCTAssertTrue(
             store.lastTracked(task).text.hasPrefix("Today "), "The text changes only when the store's day does.")
-        store.acceptTaskList(reportRequested: false)
+        store.acceptTaskList()
         XCTAssertEqual(store.lastTracked(task).text, "Yesterday")
     }
 
@@ -811,7 +811,7 @@ final class DailyTotalsAppTests: XCTestCase {
     }
 
     @MainActor
-    func testTaskListRefreshAfterStaleConnectionMarksTotalsCachedUntilTheReportArrives() async throws {
+    func testOutageThatAnotherReadNoticesMarksTotalsCachedUntilTheNextReportArrives() async throws {
         let fixture = Fixture(reports: true, calendar: dailyCalendar())
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask], active: activeWorklog)
@@ -822,7 +822,10 @@ final class DailyTotalsAppTests: XCTestCase {
         history.fail(BridgeFailure(message: "History unavailable", kind: "unavailable"))
         try await fixture.settled()
         XCTAssertTrue(fixture.features.connection.stale)
-        XCTAssertEqual(fixture.totalsStatus, .current)
+        XCTAssertEqual(fixture.totalsStatus, .cached, "A history read that notices the outage marks the totals.")
+        XCTAssertEqual(
+            fixture.features.dailyTotals.totalsExplanation,
+            "Today's total uses cached tracker state. Running time may be unconfirmed.")
 
         fixture.sync.refresh()
         let refresh = try await fixture.client.next()

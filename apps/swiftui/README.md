@@ -160,7 +160,7 @@ When the tracker has no tasks at all, the detail pane shows one sentence and a "
 
 The menu's Today section lists tasks with time logged today, including archived tasks, and shows the combined total with seconds. The status bar shows that combined total as `H:MM` beside the tracking icon, without a leading zero and in one color. VoiceOver reads the menu's and the status bar's durations in hours and minutes, such as "1 hour, 4 minutes", with "about" for a cached total. In the menu, a `~` prefix marks cached totals and `-` means the total is unavailable; the sidebar says "Today, cached". Totals include the running worklog and only the portion of an overnight worklog that overlaps today.
 
-Today follows the Mac's local calendar and time zone. Calendar boundaries account for daylight saving changes. A missing report shows an unavailable value instead of zero; failed updates label retained totals as cached. Connecting to a different data source clears the previous totals.
+Today follows the Mac's local calendar and time zone. Calendar boundaries account for daylight saving changes. A missing report shows an unavailable value instead of zero; retained totals are labelled as cached after a failed update, and as soon as any request finds that the server can't be reached. Connecting to a different data source clears the previous totals.
 
 Settings > Menu bar > Show today's total next to the icon controls the status bar total. It is enabled by default, applies immediately, and is saved on this Mac. Turn it off to show just the tracking icon. The Today section inside the menu still shows the total. Hiding the status bar total stops its minute display clock.
 

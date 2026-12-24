@@ -139,13 +139,11 @@ public final class DailyTotalsStore: ChangeGuardedStore {
         refreshTotals()
     }
 
-    /// Takes in a loaded task list and refreshes the totals. When a report follows, the loaded totals become cached
-    /// until it arrives. The totals read the catalog's tasks and the running worklog, so `TrackerSync` calls this
-    /// after the catalog and the tracking store take in the list.
-    func acceptTaskList(reportRequested: Bool) {
+    /// Takes in a loaded task list and refreshes the totals. After a failed connection they stay cached until the next
+    /// report arrives. The totals read the catalog's tasks and the running worklog, so `TrackerSync` calls this after the
+    /// catalog and the tracking store take in the list.
+    func acceptTaskList() {
         updateDay()
-        // Only an accepted report sets the request, so totals become cached only with a report client.
-        if reportRequested && request != nil { loadStatus = .cached }
         scheduleRollover()
         refreshTotals()
     }
@@ -266,6 +264,13 @@ public final class DailyTotalsStore: ChangeGuardedStore {
 
     private func validRunningWorklog(_ worklog: WorklogItem) -> Bool {
         !worklog.id.isEmpty && !worklog.taskId.isEmpty && worklog.end == nil && parseTimestamp(worklog.start) != nil
+    }
+
+    /// Shows loaded totals as cached once any request finds that the tracker can't be reached. `TrackerSync` calls it.
+    func connectionFailed() {
+        guard loadStatus == .current else { return }
+        loadStatus = .cached
+        refreshTotals()
     }
 
     func fail(_ failure: Error) {
