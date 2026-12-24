@@ -126,7 +126,10 @@ final class Driver: XCTestCase {
         case "launch":
             return ["pid": Int(try target.launch(command.arguments ?? [], command.environment ?? [:]))]
         case "clipboard":
-            return clipboard.copiedText().map { ["text": $0] } ?? [:]
+            if let text = clipboard.copiedText() { return ["text": text] }
+            // A crash must not look like an app that copied nothing.
+            try target.check()
+            return [:]
         default:
             try target.check()
         }
