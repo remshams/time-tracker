@@ -1,0 +1,38 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .:
+    dependencies:
+      '@agent-device/macos':
+        specifier: 0.22.11
+        version: 0.22.11
+      agent-device:
+        specifier: 0.22.11
+        version: 0.22.11
+
+packages:
+
+  '@agent-device/macos@0.22.11':
+    resolution: {integrity: sha512-uerXZrnvnSg9/aHI3MbS/KKqUz2RfHP/I12Kms6GIjreP6USWlXThiE7O0s+/JntVndACyhchLYMUcHgBGHf1w==}
+    engines: {node: '>=22.12'}
+
+  agent-device@0.22.11:
+    resolution: {integrity: sha512-tT4RCej/hnJUkCo9viRqnm+Dz5c2Xy9aQzLvnEsv9kXbXjSv+QitrpUbG4+4PnKPeuymoMg6beObkvMS/ZhHfA==}
+    engines: {node: '>=22.12'}
+    hasBin: true
+    peerDependencies:
+      ai: ^6.0.0 || ^7.0.0
+    peerDependenciesMeta:
+      ai:
+        optional: true
+
+snapshots:
+
+  '@agent-device/macos@0.22.11': {}
+
+  agent-device@0.22.11: {}

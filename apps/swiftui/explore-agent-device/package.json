@@ -1,0 +1,9 @@
+{
+  "name": "explore-agent-device",
+  "private": true,
+  "description": "Pins agent-device for the trial. Install with `pnpm install --frozen-lockfile --ignore-scripts`.",
+  "dependencies": {
+    "@agent-device/macos": "0.22.11",
+    "agent-device": "0.22.11"
+  }
+}
