@@ -24,7 +24,7 @@ The gate also grew with each feature. The daily notes work spent five commits (3
 - The clients keep reloading after every write, failed or not. The macOS app marks the connection stale when a read reports `unavailable` or `protocol`.
 - Task create, restore, resume and bulk archive carry no expected values. A retry after a timeout can create a duplicate task or start tracking that another device stopped, and bulk archive archives the tasks the server finds inactive when it runs, which can differ from the preview. The single user can fix that by hand, so no guard is added for it.
 - `tracker-remote` no longer keeps the connection failure unchanged across daily note requests. That rule only served the gate, and the TUI, the only reader of that failure, doesn't use notes.
-- `tracker-bridge/tests/remote_bridge.rs` checks that after an unreachable server, the next rename reaches the server without a refresh and the server refuses it with a conflict because its reviewed name is stale. Create and start then succeed.
+- `tracker-bridge/src/remote_tests.rs` checks that after an unreachable server, the next rename reaches the server without a refresh and the server refuses it with a conflict because its reviewed name is stale. Create and start then succeed.
 
 ## Consequences
 

@@ -306,8 +306,11 @@ such as `Features/WorklogCorrection` in both targets.
   of the Rust static library that both desktop apps link. Rename, archive,
   stop, switch and worklog writes carry the reviewed values, and so do project renames, moves of a
   task to a project and daily note saves
-  (`tt_bridge_save_daily_note_at`); `tt_bridge_daily_notes` reads one day's notes. Projects load with the task list
-  ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)). Creating a task (`tt_bridge_create_task_at`, or
+  (`tt_bridge_save_daily_note_at`); `tt_bridge_daily_notes` reads one day's notes. A refresh
+  returns the task list it read, with every task, every project
+  ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)) and the running worklog. A refresh
+  of the totals adds the report
+  ([ADR 0068](adr/0068-return-the-task-list-from-the-bridge-refresh.md)). Creating a task (`tt_bridge_create_task_at`, or
   `tt_bridge_create_task_in_project_at` for one with an optional project) or a project, restore
   (`tt_bridge_unarchive_task_at`), resume (`tt_bridge_resume_tracking_at`,
   which starts only while nothing runs) and bulk archive
