@@ -5,8 +5,8 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde::Deserialize;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, Error};
+use serde::{Deserialize, Deserializer};
 
 use crate::elements::Wanted;
 use crate::keys::{Key, Modifier, modifiers};
@@ -32,7 +32,7 @@ pub struct Settings {
     #[serde(default)]
     pub launch: Launch,
     #[serde(default)]
-    keys: Keys,
+    pub keys: Keys,
     /// Commands that only this app has.
     #[serde(default)]
     pub commands: BTreeMap<String, AppCommand>,
@@ -64,13 +64,27 @@ pub struct Launch {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-struct Keys {
+pub struct Keys {
     /// While another app is in front, plain keys reach the app only when it shows one of these.
-    receivers: Vec<Wanted>,
-    /// Keys with these modifiers are global shortcuts, which work over another app.
-    global: String,
+    pub receivers: Vec<Wanted>,
+    /// Keys with these modifiers are global shortcuts, which work over another app. Empty when the app has none.
+    #[serde(deserialize_with = "read_modifiers")]
+    pub global: Vec<Modifier>,
     /// Keys that somebody else on this computer listens to.
-    refused: Vec<String>,
+    #[serde(deserialize_with = "read_keys")]
+    pub refused: Vec<Key>,
+}
+
+fn read_modifiers<'de, D: Deserializer<'de>>(
+    source: D,
+) -> std::result::Result<Vec<Modifier>, D::Error> {
+    modifiers(&String::deserialize(source)?).map_err(|failure| D::Error::custom(failure.text()))
+}
+
+fn read_keys<'de, D: Deserializer<'de>>(source: D) -> std::result::Result<Vec<Key>, D::Error> {
+    let keys = Vec::<String>::deserialize(source)?;
+    let keys: Result<_> = keys.iter().map(|key| Key::parse(key)).collect();
+    keys.map_err(|failure| D::Error::custom(failure.text()))
 }
 
 #[derive(Debug, Deserialize)]
@@ -105,8 +119,6 @@ impl Settings {
         settings.app = tidy(&folder.join(&settings.app));
         settings.driver = tidy(&folder.join(&settings.driver));
         settings.path = path;
-        settings.refused_keys()?;
-        settings.global_modifiers()?;
         Ok(settings)
     }
 
@@ -119,23 +131,6 @@ impl Settings {
     /// One of the app's scripts, ready to start.
     pub fn script(&self, words: &[String]) -> Result<Command> {
         command(words, folder(&self.path))
-    }
-
-    pub fn receivers(&self) -> &[Wanted] {
-        &self.keys.receivers
-    }
-
-    /// Empty when the app has no global shortcuts.
-    pub fn global_modifiers(&self) -> Result<Vec<Modifier>> {
-        modifiers(&self.keys.global)
-    }
-
-    pub fn refused_keys(&self) -> Result<Vec<Key>> {
-        self.keys
-            .refused
-            .iter()
-            .map(|key| Key::parse(key))
-            .collect()
     }
 }
 
@@ -188,10 +183,10 @@ fn command(words: &[String], folder: &Path) -> Result<Command> {
 }
 
 #[cfg(test)]
-pub mod tests {
+mod tests {
     use super::*;
 
-    pub const EXAMPLE: &str = r#"
+    const EXAMPLE: &str = r#"
         name = "notes"
         app = "../build/Notes.app"
         driver = "../driver"
@@ -243,15 +238,12 @@ pub mod tests {
     fn paths_and_scripts_start_at_the_folder_of_the_file() {
         let settings = load(EXAMPLE).unwrap();
         assert_eq!(settings.launch.wait_for[0].name, ["Ready", "Offline"]);
-        assert_eq!(settings.receivers()[0].id_prefix.as_deref(), Some("panel."));
         assert_eq!(
-            settings.global_modifiers().unwrap(),
-            [Modifier::Ctrl, Modifier::Alt]
+            settings.keys.receivers[0].id_prefix.as_deref(),
+            Some("panel.")
         );
-        assert_eq!(
-            settings.refused_keys().unwrap(),
-            [Key::parse("ctrl+alt+n").unwrap()]
-        );
+        assert_eq!(settings.keys.global, [Modifier::Ctrl, Modifier::Alt]);
+        assert_eq!(settings.keys.refused, [Key::parse("ctrl+alt+n").unwrap()]);
         assert!(!settings.commands["data"].after_end);
     }
 

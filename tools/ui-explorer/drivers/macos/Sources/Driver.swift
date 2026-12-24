@@ -23,7 +23,9 @@ final class Driver: XCTestCase {
         // `front`
         var other: Bool?
         // `menu`
-        var path: MenuOrFile?
+        var items: [String]?
+        // `screenshot`
+        var path: String?
         // Input
         var x: Double?
         var y: Double?
@@ -39,21 +41,6 @@ final class Driver: XCTestCase {
         var size: [Double]?
         var hook: ResizeHook?
         var `default`: [Double]?
-    }
-
-    /// `menu` names a path of menus, `screenshot` the path of a file.
-    private enum MenuOrFile: Decodable {
-        case menu([String])
-        case file(String)
-
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.singleValueContainer()
-            if let file = try? container.decode(String.self) {
-                self = .file(file)
-            } else {
-                self = .menu(try container.decode([String].self))
-            }
-        }
     }
 
     private var target: Target!
@@ -151,14 +138,13 @@ final class Driver: XCTestCase {
         case "tree":
             return try Tree(target.app).node()
         case "screenshot":
-            guard case .file(let path) = command.path else { throw DriverError("The command needs a file.") }
+            guard let path = command.path else { throw DriverError("The command needs a file.") }
             try Tree(target.app).screenshot(to: path)
             return [:]
         case "front":
             (command.other == true ? input.finder : target.app).activate()
         case "menu":
-            guard case .menu(let path) = command.path else { throw DriverError("The command needs a menu.") }
-            input.choose(path)
+            input.choose(command.items ?? [])
         case "resize":
             guard let hook = command.hook, let size = command.size, let standard = command.default else {
                 throw DriverError("The command needs a size, a hook and a default size.")

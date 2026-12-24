@@ -113,16 +113,11 @@ impl<'a> Supervisor<'a> {
         Ok(self.session.end_requested().unwrap_or(reason?))
     }
 
-    fn serve(
-        &self,
-        turn: &Turn,
-        started: Instant,
-        state: &mut State,
-        children: &mut Children,
-    ) -> Result<String> {
+    /// Starts the driver and the app's preparation. The caller stops them, also when only one of them started.
+    fn start_children(&self, ends_at: f64, children: &mut Children) -> Result<()> {
         self.session.touch()?;
         // The driver's own deadline matters only when this process can't stop it, so it comes a little later.
-        let deadline = state.ends_at + DRIVER_DELAY;
+        let deadline = ends_at + DRIVER_DELAY;
         self.session.write(
             "driver.json",
             &json!({"app": self.settings.app, "deadline": deadline, "supervisor": std::process::id()}),
@@ -130,9 +125,7 @@ impl<'a> Supervisor<'a> {
         let mut run = self.driver.command(&self.driver.run)?;
         run.arg(&self.session.folder);
         let log = self.session.log("driver.log")?;
-        let driver = children
-            .driver
-            .insert(processes::spawn(&mut run, log.try_clone()?, log)?);
+        children.driver = Some(processes::spawn(&mut run, log.try_clone()?, log)?);
         let mut prepare = self.settings.script(&self.settings.scripts.prepare)?;
         prepare
             .args(&self.options.app_options)
@@ -142,6 +135,18 @@ impl<'a> Supervisor<'a> {
             self.session.log("scripts.log")?,
         );
         children.preparation = Some(processes::spawn(&mut prepare, output, log)?);
+        Ok(())
+    }
+
+    /// Watches the session until something ends it.
+    fn serve(
+        &self,
+        turn: &Turn,
+        started: Instant,
+        state: &mut State,
+        children: &mut Children,
+    ) -> Result<String> {
+        self.start_children(state.ends_at, children)?;
         loop {
             turn.still_held();
             if let Some(reason) = self.stop() {
@@ -153,7 +158,9 @@ impl<'a> Supervisor<'a> {
                     self.limits.hold.as_secs_f64()
                 ));
             }
-            if driver.try_wait()?.is_some() {
+            if let Some(driver) = &mut children.driver
+                && driver.try_wait()?.is_some()
+            {
                 return Ok(format!(
                     "the driver ended by itself, see {}",
                     self.session.file("driver.log").display()
@@ -165,7 +172,7 @@ impl<'a> Supervisor<'a> {
             if let Some(preparation) = &mut children.preparation {
                 if let Some(status) = preparation.try_wait()? {
                     if !status.success() {
-                        return Ok(self.failed_script("prepare"));
+                        return Ok(self.failed_preparation());
                     }
                     // Its process ID can belong to somebody else from now on.
                     children.preparation = None;
@@ -180,16 +187,16 @@ impl<'a> Supervisor<'a> {
                     state.phase = Phase::Ready;
                     self.session.save(state)?;
                 } else if started.elapsed() >= self.limits.prepare {
-                    return Ok(self.failed_script("prepare"));
+                    return Ok(self.failed_preparation());
                 }
             }
             std::thread::sleep(POLL);
         }
     }
 
-    fn failed_script(&self, name: &str) -> String {
+    fn failed_preparation(&self) -> String {
         format!(
-            "the app's {name} script failed, see {}",
+            "the app's prepare script failed, see {}",
             self.session.file("scripts.log").display()
         )
     }

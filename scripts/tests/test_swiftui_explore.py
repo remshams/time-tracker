@@ -149,7 +149,7 @@ class FaultTests(SessionTestCase):
     def test_release_leaves_no_fault(self):
         self.session.fault("hold-after", "GET", "/v1/tasks", 1)
         held = self.control()["rules"][0]["token"]
-        self.session.release()
+        self.session.plan([])
         self.assertEqual(self.control(), {"rules": [], "released": [held]})
 
     def test_a_session_on_local_data_has_no_server_to_stop_or_disturb(self):

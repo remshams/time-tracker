@@ -4,7 +4,7 @@ import XCTest
 @MainActor
 struct Input {
     let target: Target
-    let finder = XCUIApplication(bundleIdentifier: "com.apple.finder")
+    let finder = XCUIApplication(bundleIdentifier: Self.finderID)
 
     /// Input goes through the app in front. XCTest would bring the tested app forward otherwise, which hides how its
     /// global shortcuts behave over another app.

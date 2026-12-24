@@ -48,7 +48,7 @@ top left corner of the main display.
 | `launch` | `arguments`, `environment` | `pid` of the app |
 | `terminate` | | |
 | `front` | `other`: true for the other app | `front` |
-| `menu` | `path`: the names from the menu bar on | `front` |
+| `menu` | `items`: the names from the menu bar on | `front` |
 | `tree` | | the elements, see below |
 | `screenshot` | `path` of a PNG file | |
 | `resize` | `size`, and `hook` and `default` from the app's `prepare` script | `front` |
@@ -64,7 +64,8 @@ The named keys are `return`, `escape`, `tab`, `space`, `backspace`, `delete` for
 `down`, `left`, `right`, `home`, `end`, `pageup` and `pagedown`.
 
 `front` in a result says whether the tested app is in front now. `background` allows keys while it isn't, because they
-are its global shortcut or its panel is open. Without it, the driver looks right before the input and answers `error`
+are its global shortcut or its panel is open. Even then, the driver answers `error` while another copy of the tested
+app is in front. Without `background`, the driver looks right before the input and answers `error`
 when another app would get the keys.
 
 After `launch`, the driver must compare the program's path of the process it controls with `app`, and answer `fatal` if

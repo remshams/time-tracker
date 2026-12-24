@@ -70,7 +70,6 @@ impl Computer {
             .env("UI_EXPLORER_SETTINGS", self.path("app/explorer.toml"))
             .env_remove("UI_EXPLORER_UNTIL")
             .env_remove("UI_EXPLORER_SESSION")
-            .env_remove("UI_EXPLORER_HOME")
             .stdin(Stdio::null());
         command
     }

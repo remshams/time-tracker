@@ -37,7 +37,7 @@ shell has a time limit, because it can wait long.
 Exit codes: 1 means that the command failed and the session goes on, 2 that the command itself is wrong, and 3 that no
 session runs. An element that doesn't appear is a 1.
 
-A session's folder is `~/.cache/ui-explorer/<app>/<session>`, or below `UI_EXPLORER_HOME`. It holds the logs and
+A session's folder is `~/.cache/ui-explorer/<app>/<session>`. It holds the logs and
 messages of the last session with that name.
 
 ### Limits
@@ -77,12 +77,9 @@ type groc
 proves expect --role Button --contains "Groceries"
 ```
 
-Write the expectations for the correct behavior. The file fails while the bug is there and passes once it is fixed. Put
-`proves` before the step that shows the bug. A failure there prints `BUG CONFIRMED`; a failure before it prints `BROKEN`,
-because then the file never got to the bug. In a file without `proves`, every failure after `start` counts as `FAIL`.
-
-When a step fails, the session's folder gets `failure.png` and `failure.tree`. `explore replay --help` describes all
-kinds of lines.
+Write the expectations for the correct behavior, and put `proves` before the step that shows the bug. A failure there
+prints `BUG CONFIRMED`, and one before it prints `BROKEN`. `explore replay --help` describes all kinds of lines, the
+verdicts and what a failed replay saves.
 
 ## Connect an app
 

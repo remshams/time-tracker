@@ -3,12 +3,13 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command as Process, ExitCode, Stdio};
+use std::process::{Child, Command as Process, ExitCode, Stdio};
 use std::time::Duration;
 
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::app::{self, App};
@@ -21,7 +22,7 @@ use crate::turn::{Places, UNTIL_VARIABLE, time_to_start};
 use crate::{Failure, Limits, Result, replay, supervisor};
 
 const SETTINGS_VARIABLE: &str = "UI_EXPLORER_SETTINGS";
-const HOME_VARIABLE: &str = "UI_EXPLORER_HOME";
+const SESSION_VARIABLE: &str = "UI_EXPLORER_SESSION";
 /// Below this many seconds, each command says how much time is left.
 const LITTLE_TIME: f64 = 90.0;
 const POLL: Duration = Duration::from_millis(100);
@@ -34,7 +35,7 @@ const POLL: Duration = Duration::from_millis(100);
 #[command(name = "explore", disable_help_subcommand = true)]
 struct Line {
     /// Session name
-    #[arg(long, env = "UI_EXPLORER_SESSION", default_value = "default")]
+    #[arg(long, env = SESSION_VARIABLE, default_value = "default")]
     session: String,
     #[command(subcommand)]
     command: Command,
@@ -56,6 +57,28 @@ enum Command {
     End,
     /// Print the session's phase and the seconds left
     Status,
+    #[command(flatten)]
+    Control(Control),
+    /// Run steps from files, each file in a session of its own
+    #[command(long_about = replay::HELP)]
+    Replay {
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+        /// Leave each session running after its file, until its time is over
+        #[arg(long)]
+        keep: bool,
+    },
+    /// The folder is the session's. It only tells the process apart from those of other sessions.
+    #[command(name = SUPERVISE, hide = true)]
+    Supervise { folder: PathBuf },
+    /// A command of the app
+    #[command(external_subcommand)]
+    OfApp(Vec<String>),
+}
+
+/// What needs a running app.
+#[derive(Debug, Subcommand)]
+enum Control {
     /// Print the windows, sheets, menus and status items
     Tree {
         /// Include closed menus and nameless containers
@@ -126,20 +149,6 @@ enum Command {
         #[arg(value_enum)]
         action: AppAction,
     },
-    /// Run steps from files, each file in a session of its own
-    #[command(long_about = replay::HELP)]
-    Replay {
-        #[arg(required = true)]
-        files: Vec<PathBuf>,
-        /// Leave each session running after its file, until its time is over
-        #[arg(long)]
-        keep: bool,
-    },
-    #[command(name = SUPERVISE, hide = true)]
-    Supervise { folder: PathBuf },
-    /// A command of the app
-    #[command(external_subcommand)]
-    OfApp(Vec<String>),
 }
 
 #[derive(Debug, Args)]
@@ -163,7 +172,8 @@ struct Target {
     at: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, ValueEnum)]
+#[derive(Clone, Copy, Debug, Serialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
 enum Button {
     Left,
     Right,
@@ -230,10 +240,8 @@ impl Explorer {
             ))
         })?;
         let settings = Settings::load(Path::new(&settings))?;
-        let folder = std::env::var_os(HOME_VARIABLE)
-            .map_or_else(|| home.join(".cache/ui-explorer"), PathBuf::from);
         Ok(Self {
-            sessions: std::path::absolute(folder)?.join(&settings.name),
+            sessions: home.join(".cache/ui-explorer").join(&settings.name),
             settings,
             places: Places::new(&home),
             limits,
@@ -293,17 +301,12 @@ impl Explorer {
             Command::End => self.end(session),
             Command::Status => status(session),
             Command::Replay { files, keep } => replay::run(&files, keep, &|stem| self.player(stem)),
-            Command::Supervise { folder } => {
-                let name = folder
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or_default();
-                let session = Session::new(folder.parent().unwrap_or(&folder), name)?;
-                supervisor::supervise(&session, &self.places, &self.limits)?;
+            Command::Supervise { .. } => {
+                supervisor::supervise(session, &self.places, &self.limits)?;
                 Ok(String::new())
             }
             Command::OfApp(words) => app.run_command(&words),
-            command => {
+            Command::Control(command) => {
                 session.require_ready()?;
                 control(&app, command)
             }
@@ -359,42 +362,16 @@ impl Explorer {
         session.write("options.json", &options)?;
         session.save(&State::default())?;
         let log = session.log("supervisor.log")?;
-        let mut supervisor = Process::new(std::env::current_exe()?)
+        let supervisor = Process::new(std::env::current_exe()?)
             .arg(SUPERVISE)
             .arg(&session.folder)
+            .env(SESSION_VARIABLE, &session.name)
             .stdin(Stdio::null())
             .stdout(log.try_clone()?)
             .stderr(log)
             .spawn()?;
         let began = std::time::Instant::now();
-        let mut reported = String::new();
-        let state = loop {
-            // Before the state, so a supervisor that wrote its last one isn't taken for a crashed one.
-            let gone = supervisor.try_wait()?.is_some();
-            let state = session.state()?;
-            if matches!(state.phase, Phase::Ready | Phase::Ended) {
-                break state;
-            }
-            if gone {
-                let log = session.file("supervisor.log");
-                return Err(Failure::Over(format!(
-                    "The supervisor failed, see {}",
-                    log.display()
-                )));
-            }
-            if state.reason != reported && !state.reason.is_empty() {
-                eprintln!("{} {}", clock(now()), state.reason);
-                reported = state.reason;
-            }
-            std::thread::sleep(POLL);
-        };
-        if state.phase == Phase::Ended {
-            return Err(Failure::Over(format!(
-                "The session didn't start: {}. Logs: {}",
-                state.reason,
-                session.folder.display()
-            )));
-        }
+        let state = wait_until_ready(session, supervisor)?;
         self.app(session).launch()?;
         Ok(format!(
             "ready after {:.0} s, {} of them waiting for the screen. The session ends at {} at the latest, or after {} s \
@@ -430,6 +407,39 @@ impl Explorer {
             session.folder.display()
         ))
     }
+}
+
+/// Reports what the session waits for, until its app can start.
+fn wait_until_ready(session: &Session, mut supervisor: Child) -> Result<State> {
+    let mut reported = String::new();
+    let state = loop {
+        // Before the state, so a supervisor that wrote its last one isn't taken for a crashed one.
+        let gone = supervisor.try_wait()?.is_some();
+        let state = session.state()?;
+        if matches!(state.phase, Phase::Ready | Phase::Ended) {
+            break state;
+        }
+        if gone {
+            let log = session.file("supervisor.log");
+            return Err(Failure::Over(format!(
+                "The supervisor failed, see {}",
+                log.display()
+            )));
+        }
+        if state.reason != reported && !state.reason.is_empty() {
+            eprintln!("{} {}", clock(now()), state.reason);
+            reported = state.reason;
+        }
+        std::thread::sleep(POLL);
+    };
+    if state.phase == Phase::Ended {
+        return Err(Failure::Over(format!(
+            "The session didn't start: {}. Logs: {}",
+            state.reason,
+            session.folder.display()
+        )));
+    }
+    Ok(state)
 }
 
 struct ReplaySession<'a> {
@@ -518,17 +528,16 @@ fn status(session: &Session) -> Result<String> {
     Ok(serde_json::to_string_pretty(&report)?)
 }
 
-/// The commands that need a running app.
-fn control(app: &App, command: Command) -> Result<String> {
+fn control(app: &App, command: Control) -> Result<String> {
     match command {
-        Command::Tree { all, grep, json } => tree(app, all, grep.as_deref(), json),
-        Command::Find {
+        Control::Tree { all, grep, json } => tree(app, all, grep.as_deref(), json),
+        Control::Find {
             query, gone: true, ..
         } => {
             app.wait_until_gone(&query.wanted, query.timeout)?;
             Ok("gone".into())
         }
-        Command::Find { query, field, .. } => {
+        Control::Find { query, field, .. } => {
             let (screen, position) = app.wait_for(&query.wanted, query.nth, query.timeout)?;
             let element = screen.element(position);
             let Some(field) = field else {
@@ -540,18 +549,13 @@ fn control(app: &App, command: Command) -> Result<String> {
                 Some(value) => Ok(value.to_string()),
             }
         }
-        Command::Click {
+        Control::Click {
             target,
             button,
             double,
             hold,
         } => {
             let (x, y) = target_point(app, &target)?;
-            let button = if matches!(button, Button::Right) {
-                "right"
-            } else {
-                "left"
-            };
             let count = if double { 2 } else { 1 };
             let fields = json!({"x": x, "y": y, "button": button, "count": count, "modifiers": modifiers(&hold)?});
             Ok(format!(
@@ -559,18 +563,18 @@ fn control(app: &App, command: Command) -> Result<String> {
                 in_front(&app.drive("click", fields)?)
             ))
         }
-        Command::Hover { target } => {
+        Control::Hover { target } => {
             let (x, y) = target_point(app, &target)?;
             Ok(in_front(&app.drive("hover", json!({"x": x, "y": y}))?))
         }
-        Command::Scroll { target, dx, dy } => {
+        Control::Scroll { target, dx, dy } => {
             let (x, y) = target_point(app, &target)?;
             Ok(in_front(&app.drive(
                 "scroll",
                 json!({"x": x, "y": y, "dx": dx, "dy": dy}),
             )?))
         }
-        Command::Key { keys } => {
+        Control::Key { keys } => {
             let keys = keys
                 .iter()
                 .map(|key| Key::parse(key))
@@ -581,13 +585,13 @@ fn control(app: &App, command: Command) -> Result<String> {
             }
             Ok(in_front(&result))
         }
-        Command::Type { text } => Ok(in_front(&app.type_text(&text)?)),
-        Command::Shot { path } => {
+        Control::Type { text } => Ok(in_front(&app.type_text(&text)?)),
+        Control::Shot { path } => {
             let path = std::path::absolute(expand_home(&path))?;
             app.drive("screenshot", json!({"path": path}))?;
             Ok(path.display().to_string())
         }
-        Command::Resize { size } => {
+        Control::Resize { size } => {
             let size = pair(&size, 'x').ok_or_else(|| {
                 Failure::Failed(format!("Write the size as 900x600, not {size:?}."))
             })?;
@@ -598,7 +602,7 @@ fn control(app: &App, command: Command) -> Result<String> {
             let fields = json!({"size": size, "hook": resize.hook, "default": resize.default});
             Ok(in_front(&app.drive("resize", fields)?))
         }
-        Command::Front { app: name } => {
+        Control::Front { app: name } => {
             let other = app.settings.driver()?.other_app;
             if name != app.settings.name && name != other {
                 let known = format!(
@@ -611,11 +615,11 @@ fn control(app: &App, command: Command) -> Result<String> {
                 &app.drive("front", json!({"other": name == other}))?,
             ))
         }
-        Command::Clipboard => Ok(app.drive("clipboard", Value::Null)?["text"]
+        Control::Clipboard => Ok(app.drive("clipboard", Value::Null)?["text"]
             .as_str()
             .unwrap_or_default()
             .into()),
-        Command::App { action } => {
+        Control::App { action } => {
             if action != AppAction::Start {
                 app.drive("terminate", Value::Null)?;
             }
@@ -624,14 +628,6 @@ fn control(app: &App, command: Command) -> Result<String> {
             }
             Ok(format!("{action:?}").to_lowercase())
         }
-        // `execute` runs these.
-        Command::Build
-        | Command::Start { .. }
-        | Command::End
-        | Command::Status
-        | Command::Replay { .. }
-        | Command::Supervise { .. }
-        | Command::OfApp(_) => Ok(String::new()),
     }
 }
 

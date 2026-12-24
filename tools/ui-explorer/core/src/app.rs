@@ -32,8 +32,8 @@ impl App<'_> {
         )?;
         self.check_process(&launched)?;
         self.drive("front", json!({"other": false}))?;
-        for path in &self.settings.launch.menus {
-            self.drive("menu", json!({"path": path}))?;
+        for items in &self.settings.launch.menus {
+            self.drive("menu", json!({"items": items}))?;
         }
         for wanted in &self.settings.launch.wait_for {
             self.wait_for(wanted, 0, READY)
@@ -68,7 +68,8 @@ impl App<'_> {
     }
 
     pub fn screen(&self) -> Result<Screen> {
-        self.session.screen(self.limits)
+        let root = self.drive("tree", json!({}))?;
+        Ok(Screen::new(serde_json::from_value(root)?))
     }
 
     /// Waits for the `nth` element that fits. Returns the screen and the element's position on it.
@@ -109,20 +110,16 @@ impl App<'_> {
 
     /// Presses a key, unless another app would get it.
     pub fn press(&self, key: &Key) -> Result<Value> {
-        if self
-            .settings
-            .refused_keys()?
-            .iter()
-            .any(|refused| refused.same_as(key))
-        {
+        let settings = &self.settings.keys;
+        if settings.refused.iter().any(|refused| refused.same_as(key)) {
             return Err(Failure::Failed(format!(
                 "{} refuses this key, because another program on this computer listens to it.",
                 self.settings.path.display()
             )));
         }
-        let global = self.settings.global_modifiers()?;
+        let global = &settings.global;
         let background =
-            (!global.is_empty() && key.holds(&global)) || self.takes_background_keys()?;
+            (!global.is_empty() && key.holds(global)) || self.takes_background_keys()?;
         let mut fields = serde_json::to_value(key)?;
         fields["background"] = background.into();
         self.drive("key", fields)
@@ -141,7 +138,7 @@ impl App<'_> {
         if self.drive("status", Value::Null)?["front"] == true {
             return Ok(false);
         }
-        if self.screen()?.shows_one_of(self.settings.receivers()) {
+        if self.screen()?.shows_one_of(&self.settings.keys.receivers) {
             return Ok(true);
         }
         Err(Failure::Failed(format!(
@@ -152,12 +149,9 @@ impl App<'_> {
 
     /// Runs one of the commands that only this app has, and returns what it printed.
     pub fn run_command(&self, words: &[String]) -> Result<String> {
-        let command = words
-            .first()
-            .and_then(|name| self.settings.commands.get(name));
-        let Some(command) = command else {
+        let name = words.first().map_or("", String::as_str);
+        let Some(command) = self.settings.commands.get(name) else {
             let known: Vec<_> = self.settings.commands.keys().map(String::as_str).collect();
-            let name = words.first().map_or("", String::as_str);
             return Err(Failure::Usage(format!(
                 "Unknown command {name:?}. Besides the commands in --help, this app has: {}",
                 known.join(", ")

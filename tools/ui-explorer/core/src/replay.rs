@@ -196,13 +196,9 @@ fn run_step(
 ) -> Result<()> {
     let words: Vec<_> = words.iter().map(|word| fill_in(word, names)).collect();
     let usage = |text: &str| Err(Failure::Usage(format!("write `{text}`")));
-    let command = |words: &[&str], rest: &[String]| {
-        let words: Vec<_> = words
-            .iter()
-            .map(ToString::to_string)
-            .chain(rest.iter().cloned())
-            .collect();
-        player.run(&words)
+    let find = |more: &[&str], rest: &[String]| {
+        let words = ["find"].iter().chain(more).map(ToString::to_string);
+        player.run(&words.chain(rest.iter().cloned()).collect::<Vec<_>>())
     };
     match (words[0].as_str(), &words[1..]) {
         ("let", [name, equals, rest @ ..]) if equals == "=" && !rest.is_empty() => {
@@ -227,8 +223,8 @@ fn run_step(
             Err(Failure::Failed(_)) => {}
             Err(failure) => return Err(failure),
         },
-        ("expect", rest) => drop(command(&["find"], rest)?),
-        ("expect-gone", rest) => drop(command(&["find", "--gone"], rest)?),
+        ("expect", rest) => drop(find(&[], rest)?),
+        ("expect-gone", rest) => drop(find(&["--gone"], rest)?),
         _ => drop(player.run(&words)?),
     }
     Ok(())
