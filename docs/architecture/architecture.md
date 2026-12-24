@@ -452,15 +452,15 @@ such as `Features/WorklogCorrection` in both targets.
   `NavigationStore` and the stale connection from `ConnectionStore`, sends its
   own page requests, and records each failure on `ConnectionStore`. The
   overview, today's report and the archive preview do the same.
-  `ConnectionStore` keeps the failures that need recovery and schedules the
-  next poll through `TrackerSync`
+  `ConnectionStore` keeps the failures that need recovery and reports them to
+  `TrackerSync`, which marks today's totals as cached and schedules the next poll
   ([ADR 0053](adr/0053-record-read-failures-on-the-connection-store.md)). Only `ConnectionStore` keeps the connection failure; the
   history and the overview show it when they have no read error of their own.
   Views connect and retry
   on `ConnectionStore` and turn the auto-pause on or off on
   `TrackingAutomationStore`. Through closures that `TrackerFeatures` sets,
   `ConnectionStore` lets `TrackerSync` switch the connection, refresh and
-  schedule the next poll.
+  react to a failed request.
   Turning the auto-pause on while the screen is locked pauses a running timer.
   No view reads `TrackerSync`.
   User actions live on the store of the feature that owns them. A view reads
