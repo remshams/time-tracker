@@ -3,7 +3,9 @@
 version: 2
 updates:
   - package-ecosystem: cargo
-    directory: /
+    directories:
+      - /
+      - /tools/ui-explorer
     schedule:
       interval: monthly
     # Leaves time for a broken or malicious release to be yanked.

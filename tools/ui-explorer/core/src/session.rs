@@ -13,6 +13,8 @@ use crate::{Failure, Limits, Result, processes};
 
 /// The hidden command that runs a session in the background.
 pub const SUPERVISE: &str = "_supervise";
+/// The file with the process ID of each launch, one per line.
+pub const LAUNCHED: &str = "launched";
 const POLL: Duration = Duration::from_millis(5);
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -24,6 +26,12 @@ pub enum Phase {
     Starting,
     Ready,
     Ended,
+}
+
+impl Phase {
+    pub fn has_screen(self) -> bool {
+        matches!(self, Self::Starting | Self::Ready)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -137,6 +145,19 @@ impl Session {
         self.read("options.json")
     }
 
+    /// Frees the folder for a new session of the same name. If somebody killed the old session's supervisor, its app may
+    /// still run, and the next session on the screen needs the old state to find it.
+    pub fn move_away(&self) -> Result<()> {
+        let state = self.state().unwrap_or_default();
+        if state.phase.has_screen() {
+            let killed = format!("{}.killed-{}", self.name, state.supervisor);
+            std::fs::rename(&self.folder, self.folder.with_file_name(killed))?;
+        } else {
+            std::fs::remove_dir_all(&self.folder)?;
+        }
+        Ok(())
+    }
+
     /// Whether the session's supervisor still runs. Its process ID alone could belong to another process by now.
     pub fn supervised(&self) -> Result<bool> {
         let Ok(state) = self.state() else {
@@ -215,11 +236,14 @@ impl Session {
                 .take_while(|number| self.file(&format!("command-{number}.json")).exists())
                 .count();
         fields["action"] = action.into();
+        let name = format!("answer-{number}.json");
+        // A driver whose supervisor somebody killed may have written into this folder before it was stopped.
+        let _ = std::fs::remove_file(self.file(&name));
         self.write(&format!("command-{number}.json"), &fields)?;
-        let answer = self.answer(action, &format!("answer-{number}.json"), limits)?;
+        let answer = self.answer(action, &name, limits)?;
         self.touch()?;
         match answer {
-            Answer::Error(error) => Err(Failure::Failed(error)),
+            Answer::Error(error) => Err(Failure::Blocked(error)),
             Answer::Fatal(reason) => Err(self.abort(&reason)),
             Answer::Result(result) => Ok(result),
         }

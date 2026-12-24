@@ -215,14 +215,19 @@ impl Screen {
         match node.frame {
             None => flags.push(Flag::Hidden),
             Some(frame) => {
-                let cut_off = |&clip: &usize| {
-                    let clip = &self.0[clip];
+                let cuts_off = |clip: &Element| {
                     clip.has_role(CLIPS)
                         && clip
                             .frame
                             .is_some_and(|clip| !clip.contains(frame.center()))
                 };
-                if ancestors.iter().any(cut_off) {
+                // A menu or popover may reach out of its window, so the search ends there.
+                let last = ancestors
+                    .iter()
+                    .rev()
+                    .map(|&ancestor| &self.0[ancestor])
+                    .find(|ancestor| cuts_off(ancestor) || ancestor.has_role(OVERLAYS));
+                if !OVERLAYS.contains(&node.role.as_str()) && last.is_some_and(cuts_off) {
                     flags.push(Flag::Offscreen);
                 }
             }
@@ -245,7 +250,7 @@ impl Screen {
         }
     }
 
-    /// The shown elements that fit, as positions for `element` and `click_problem`.
+    /// The shown elements that fit, as positions for `element` and `click_point`.
     pub fn matching(&self, wanted: &Wanted) -> Vec<usize> {
         (0..self.0.len())
             .filter(|&position| wanted.fits(&self.0[position]))
@@ -262,15 +267,15 @@ impl Screen {
         &self.0[position]
     }
 
-    /// Why a click on the element's center wouldn't reach it, or None. A tester can't click what isn't visible.
-    pub fn click_problem(&self, position: usize) -> Option<String> {
+    /// The element's center, or why a click there wouldn't reach it. A tester can't click what isn't visible.
+    pub fn click_point(&self, position: usize) -> std::result::Result<(f64, f64), String> {
         let element = &self.0[position];
         if element.is(Flag::Offscreen) {
-            return Some(
+            return Err(
                 "it is scrolled or cut off, so its center isn't visible. Use `scroll` or `resize` first".into(),
             );
         }
-        let center = element.frame?.center();
+        let center = element.frame.ok_or("it isn't shown")?.center();
         for (other, overlay) in self.0.iter().enumerate() {
             let related = other == position
                 || element.ancestors.contains(&other)
@@ -279,7 +284,7 @@ impl Screen {
                 continue;
             }
             if overlay.contains(center) {
-                return Some(format!(
+                return Err(format!(
                     "{overlay} covers it. Click with --at if you want to hit what is on top"
                 ));
             }
@@ -288,10 +293,10 @@ impl Screen {
                 && overlay.frame.is_some()
                 && self.host(other) == self.host(position)
             {
-                return Some(format!("its window waits for {overlay} to close"));
+                return Err(format!("its window waits for {overlay} to close"));
             }
         }
-        None
+        Ok(center)
     }
 
     /// The window, sheet, menu, popover or dialog that an element lies in.
@@ -356,7 +361,7 @@ mod tests {
     }
 
     fn problem(screen: &Screen, name: &str) -> Option<String> {
-        screen.click_problem(position(screen, name))
+        screen.click_point(position(screen, name)).err()
     }
 
     fn roles(screen: &Screen, wanted: &Wanted) -> Vec<String> {
@@ -386,6 +391,22 @@ mod tests {
                 .unwrap()
                 .contains("scrolled or cut off")
         );
+    }
+
+    #[test]
+    fn a_menu_or_popover_may_reach_out_of_its_window_but_still_clips_its_own_lists() {
+        for role in ["Menu", "Popover", "Sheet"] {
+            let screen = screen(
+                json!({"role": "Window", "frame": [0, 0, 50, 50], "children": [
+                {"role": role, "label": "overlay", "frame": [40, 40, 100, 100], "children": [
+                    {"role": "Button", "label": "outside", "frame": [100, 100, 10, 10]},
+                    {"role": "ScrollView", "frame": [40, 40, 50, 50], "children": [
+                        {"role": "Button", "label": "below", "frame": [40, 95, 10, 10]}]}]}]}),
+            );
+            assert_eq!(problem(&screen, "outside"), None, "{role}");
+            assert_eq!(screen.element(position(&screen, "overlay")).flags, []);
+            assert!(problem(&screen, "below").is_some(), "{role}");
+        }
     }
 
     #[test]

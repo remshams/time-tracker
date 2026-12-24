@@ -25,7 +25,7 @@ other_app = "files"      # the name of the app that `front` can put in front of 
 
 2. The core writes `command-1.json`, waits for `answer-1.json`, writes `command-2.json`, and so on. Both sides write each
    file under another name first and then rename it, so nobody reads half a file.
-3. The driver quits the app and itself when the file `end` appears, when the process `supervisor` is gone, or at
+3. The driver quits the app, unless it is a copy whose path it didn't check, and itself when the file `end` appears, when the process `supervisor` is gone, or at
    `deadline`, in seconds since 1970. `end` holds the reason as text.
 
 An answer is one of these:
