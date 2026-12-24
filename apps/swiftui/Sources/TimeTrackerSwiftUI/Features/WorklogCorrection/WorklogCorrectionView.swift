@@ -9,19 +9,17 @@ struct WorklogCorrectionSheet: View {
         let taskID = correction.original?.taskId
         DialogSheet(
             title: "Edit worklog", message: correction.taskName, systemImage: "clock", tint: .task(id: taskID),
-            width: DialogSize.wideWidth, error: correction.error, errorIdentifier: "worklog-correction.error",
-            isBusy: correction.isSubmitting
+            width: DialogSize.wideWidth, hasBoxes: false, error: correction.error,
+            errorIdentifier: "worklog-correction.error", isBusy: correction.isSubmitting
         ) {
             if let taskID {
-                DialogSection {
-                    WorklogSpanPanel(
-                        start: correction.start, end: correction.end, taskID: taskID,
-                        durationIdentifier: "worklog-correction.duration", previewSeconds: correction.durationSeconds)
-                }
+                WorklogSpanPanel(
+                    start: correction.start, end: correction.end, taskID: taskID,
+                    durationIdentifier: "worklog-correction.duration", previewSeconds: correction.durationSeconds)
             }
 
-            DialogSection {
-                LabeledContent("Start") {
+            Group {
+                DialogRow("Start") {
                     DialogDatePicker(
                         title: "Start",
                         selection: Binding(get: { correction.start }, set: { correction.setStart($0) }),
@@ -29,7 +27,7 @@ struct WorklogCorrectionSheet: View {
                     )
                     .accessibilityIdentifier("worklog-correction.start")
                 }
-                LabeledContent("End") {
+                DialogRow("End") {
                     if correction.end != nil {
                         DialogDatePicker(
                             title: "End",
@@ -41,6 +39,7 @@ struct WorklogCorrectionSheet: View {
                     } else {
                         Label("Still running", systemImage: "timer")
                             .foregroundStyle(.secondary)
+                            .accessibilityLabel("End, still running")
                     }
                 }
             }
