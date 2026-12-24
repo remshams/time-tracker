@@ -388,9 +388,7 @@ private struct FixtureClient {
     }
 
     private var resources: TaskListResources {
-        TaskListResources(
-            catalog: .init(value: tasks), projects: .init(value: projects.items),
-            tracking: .init(value: active))
+        TaskListResources(tasks: tasks, projects: projects.items, active: active)
     }
 
     private func unsupported() -> BridgeFailure { BridgeFailure(message: "The design snapshot is read-only.") }
