@@ -1,8 +1,8 @@
 import SwiftUI
 import TrackerClient
 
-/// The destination search of a dialog that moves worklog time: a search field in a group, then the matching tasks in a
-/// group of fixed height, so the sheet keeps its size while a search runs or finds nothing. The arrow keys change the
+/// The destination search of a dialog that moves worklog time: a search field in a box, then the matching tasks in a
+/// box of fixed height, so the sheet keeps its size while a search runs or finds nothing. The arrow keys change the
 /// selection while the field has focus, which it takes when the picker appears.
 struct WorklogDestinationPicker: View {
     /// Prefixes the accessibility identifiers, such as `worklog-move`.
