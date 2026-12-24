@@ -98,7 +98,7 @@ Choose Split from a worklog's context menu to cut it into two adjacent worklogs.
 
 The earlier half keeps the worklog's identity and ends at the split time. The later half is a new worklog from the split time to the original end, and it keeps running if the original ran. Turn on Move one half to another task to move the earlier or later half in the same write; Later is selected first. The destination search is the one Move to task uses. Moving the running later half moves tracking to the destination.
 
-The command sends the original task and timestamps without reading first. Rust rejects it if another client changed or deleted the worklog, if the destination is unavailable, or if the moved half overlaps a worklog of the destination. Errors stay in the sheet with the draft. Return splits and Escape cancels. If the server times out on both attempts, the sheet says that the change could not be confirmed; check the reloaded history before splitting again. After success or failure, the app refreshes history, task state, and daily totals while keeping the selected task.
+The command sends the original task and timestamps without reading first. Rust rejects it if another client changed or deleted the worklog, if the destination is unavailable, or if the moved half overlaps a worklog of the destination. Errors stay in the sheet with the draft. Return splits, also from the date field, and Escape cancels. If the server times out on both attempts, the sheet says that the change could not be confirmed; check the reloaded history before splitting again. After success or failure, the app refreshes history, task state, and daily totals while keeping the selected task.
 
 ## Delete worklogs
 
