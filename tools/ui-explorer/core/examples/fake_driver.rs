@@ -18,6 +18,7 @@ fn main() {
             folder: folder.into(),
             app: None,
             text: String::new(),
+            front: true,
         }
         .run(),
         // The app does nothing, but it doesn't outlive the tests by much.
@@ -31,6 +32,8 @@ struct Driver {
     app: Option<Child>,
     /// What the text field shows.
     text: String,
+    /// Whether the app is in front.
+    front: bool,
 }
 
 impl Driver {
@@ -82,16 +85,31 @@ impl Driver {
             ("hang" | "deaf", "click") => loop {
                 std::thread::sleep(POLL);
             },
-            (_, "click") if command["x"] == 0.0 => json!({"error": "nothing there"}),
+            // A failed click that leaves another app in front.
+            (_, "click") if command["x"] == 0.0 => {
+                self.front = false;
+                json!({"error": "nothing there"})
+            }
+            (_, "key" | "type") if !self.front && command["background"] != true => {
+                json!({"error": "another app would get this"})
+            }
             (_, "terminate") => {
                 self.quit_app();
                 json!({"result": {}})
             }
             (_, "type") => {
                 self.text += command["text"].as_str().expect("text");
+                json!({"result": {"front": self.front}})
+            }
+            (_, "front") => {
+                self.front = command["other"] == false;
+                json!({"result": {"front": self.front}})
+            }
+            // The app's global shortcut brings it forward.
+            (_, "key") if command["background"] == true => {
+                self.front = true;
                 json!({"result": {"front": true}})
             }
-            (_, "front") => json!({"result": {"front": command["other"] == false}}),
             (_, "clipboard") => json!({"result": {"text": "copied"}}),
             (_, "screenshot") => {
                 std::fs::write(command["path"].as_str().expect("a path"), "picture")
@@ -103,7 +121,7 @@ impl Driver {
                 {"role": "TextField", "id": "search", "value": self.text, "frame": [10, 10, 20, 20]},
                 {"role": "Button", "id": "hidden", "frame": [10, 200, 20, 20]}]}})
             }
-            _ => json!({"result": {"front": true}}),
+            _ => json!({"result": {"front": self.front}}),
         }
     }
 

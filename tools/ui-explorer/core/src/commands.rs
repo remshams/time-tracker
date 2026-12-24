@@ -1,5 +1,6 @@
 //! The command line.
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command as Process, ExitCode, Stdio};
@@ -13,6 +14,7 @@ use serde_json::{Value, json};
 use crate::app::{self, App};
 use crate::elements::Wanted;
 use crate::keys::{Key, modifiers};
+use crate::replay::Player;
 use crate::session::{Options, Phase, Prepared, SUPERVISE, Session, State, now};
 use crate::settings::Settings;
 use crate::turn::{Places, UNTIL_VARIABLE, time_to_start};
@@ -104,7 +106,7 @@ enum Command {
         #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
         dy: f64,
     },
-    /// Press keys: a return escape tab space backspace delete up down left right cmd+shift+n
+    /// Press keys: a return escape tab space backspace delete up down left right home end pageup pagedown cmd+shift+n
     Key {
         #[arg(required = true)]
         keys: Vec<String>,
@@ -210,10 +212,10 @@ fn seconds_left(session: &Session) -> Option<f64> {
     Some((state.ends_at - now()).max(0.0))
 }
 
-pub struct Explorer {
-    pub settings: Settings,
+struct Explorer {
+    settings: Settings,
     /// The folder of the app's sessions.
-    pub sessions: PathBuf,
+    sessions: PathBuf,
     places: Places,
     limits: Limits,
 }
@@ -261,8 +263,16 @@ impl Explorer {
         })
     }
 
+    /// Plays the steps of a replay file in a session of its own.
+    fn player(&self, stem: &str) -> Result<ReplaySession<'_>> {
+        Ok(ReplaySession {
+            explorer: self,
+            session: Session::new(&self.sessions, &format!("replay-{stem}"))?,
+        })
+    }
+
     /// Runs one command as the command line would, for a step of a replay.
-    pub fn run(&self, session: &Session, words: &[String]) -> Result<String> {
+    fn run(&self, session: &Session, words: &[String]) -> Result<String> {
         let line = self.parse(words.iter().map(OsString::from).collect())?;
         self.execute(session, line.command)
     }
@@ -282,7 +292,7 @@ impl Explorer {
             Command::Start { options } => self.start(session, options),
             Command::End => self.end(session),
             Command::Status => status(session),
-            Command::Replay { files, keep } => replay::run(self, &files, keep),
+            Command::Replay { files, keep } => replay::run(&files, keep, &|stem| self.player(stem)),
             Command::Supervise { folder } => {
                 let name = folder
                     .file_name()
@@ -397,7 +407,7 @@ impl Explorer {
         ))
     }
 
-    pub fn end(&self, session: &Session) -> Result<String> {
+    fn end(&self, session: &Session) -> Result<String> {
         let mut state = session.state()?;
         if session.supervised()? {
             session.request_end("you ended it")?;
@@ -419,6 +429,48 @@ impl Explorer {
             state.held,
             session.folder.display()
         ))
+    }
+}
+
+struct ReplaySession<'a> {
+    explorer: &'a Explorer,
+    session: Session,
+}
+
+impl Player for ReplaySession<'_> {
+    fn names(&self) -> BTreeMap<String, String> {
+        let mut names = self.explorer.settings.replay_variables.clone();
+        names.insert(
+            "SESSION_DIR".into(),
+            self.session.folder.display().to_string(),
+        );
+        names
+    }
+
+    fn run(&self, words: &[String]) -> Result<String> {
+        self.explorer.run(&self.session, words)
+    }
+
+    fn taken(&self) -> bool {
+        self.session.supervised().unwrap_or(false)
+    }
+
+    fn evidence(&self) -> Vec<String> {
+        let picture = self.session.file("failure.png").display().to_string();
+        let tree = self.session.file("failure.tree");
+        let shot = self.run(&["shot".into(), picture]);
+        let lines = self
+            .run(&["tree".into(), "--all".into()])
+            .and_then(|lines| {
+                Ok(std::fs::write(&tree, lines + "\n").map(|()| tree.display().to_string())?)
+            });
+        [shot, lines]
+            .into_iter()
+            .map(|saved| match saved {
+                Ok(path) => format!("saved {path}"),
+                Err(failure) => format!("not saved: {}", failure.text()),
+            })
+            .collect()
     }
 }
 
@@ -525,15 +577,11 @@ fn control(app: &App, command: Command) -> Result<String> {
                 .collect::<Result<Vec<_>>>()?;
             let mut result = Value::Null;
             for key in keys {
-                app.check_key(&key)?;
-                result = app.drive("key", serde_json::to_value(key)?)?;
+                result = app.press(&key)?;
             }
             Ok(in_front(&result))
         }
-        Command::Type { text } => {
-            app.check_receiver()?;
-            Ok(in_front(&app.drive("type", json!({"text": text}))?))
-        }
+        Command::Type { text } => Ok(in_front(&app.type_text(&text)?)),
         Command::Shot { path } => {
             let path = std::path::absolute(expand_home(&path))?;
             app.drive("screenshot", json!({"path": path}))?;

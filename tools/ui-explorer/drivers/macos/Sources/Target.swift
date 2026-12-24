@@ -55,6 +55,9 @@ final class Target {
 
     /// Throws unless the checked process still runs. XCTest could find another copy once it is gone.
     func check() throws {
+        if let pid, let running = Self.executable(of: pid), running != executable {
+            throw UnsafeTarget(reason: "process \(pid) now runs \(running) instead of \(executable)")
+        }
         guard isRunning, app.state != .notRunning else {
             throw DriverError("The app isn't running. If you didn't quit it, it crashed: look at its log.")
         }

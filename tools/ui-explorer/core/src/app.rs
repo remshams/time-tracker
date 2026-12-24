@@ -107,8 +107,8 @@ impl App<'_> {
         }
     }
 
-    /// Refuses a key that another app would get.
-    pub fn check_key(&self, key: &Key) -> Result<()> {
+    /// Presses a key, unless another app would get it.
+    pub fn press(&self, key: &Key) -> Result<Value> {
         if self
             .settings
             .refused_keys()?
@@ -121,21 +121,33 @@ impl App<'_> {
             )));
         }
         let global = self.settings.global_modifiers()?;
-        if !global.is_empty() && key.holds(&global) {
-            return Ok(());
-        }
-        self.check_receiver()
+        let background =
+            (!global.is_empty() && key.holds(&global)) || self.takes_background_keys()?;
+        let mut fields = serde_json::to_value(key)?;
+        fields["background"] = background.into();
+        self.drive("key", fields)
     }
 
-    /// Refuses input that goes to the app in front when that is another one: Return in a file manager renames a file.
-    pub fn check_receiver(&self) -> Result<()> {
-        if self.session.in_background() && !self.screen()?.shows_one_of(self.settings.receivers()) {
-            return Err(Failure::Failed(format!(
-                "Another app is in front and would get the keys. Use `front {}` first.",
-                self.settings.name
-            )));
+    /// Types text, unless another app would get it.
+    pub fn type_text(&self, text: &str) -> Result<Value> {
+        let background = self.takes_background_keys()?;
+        self.drive("type", json!({"text": text, "background": background}))
+    }
+
+    /// Whether plain keys may go out while another app is in front. An error when that app would get them: Return in a
+    /// file manager renames a file. The driver looks again right before the input, because another app can come forward
+    /// at any time.
+    fn takes_background_keys(&self) -> Result<bool> {
+        if self.drive("status", Value::Null)?["front"] == true {
+            return Ok(false);
         }
-        Ok(())
+        if self.screen()?.shows_one_of(self.settings.receivers()) {
+            return Ok(true);
+        }
+        Err(Failure::Failed(format!(
+            "Another app is in front and would get the keys. Use `front {}` first.",
+            self.settings.name
+        )))
     }
 
     /// Runs one of the commands that only this app has, and returns what it printed.

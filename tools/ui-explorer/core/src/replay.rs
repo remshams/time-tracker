@@ -1,10 +1,8 @@
 //! Replays: files of steps that anyone can run again.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use crate::commands::Explorer;
-use crate::session::Session;
 use crate::{Failure, Result};
 
 pub const HELP: &str = "\
@@ -55,8 +53,10 @@ struct Step {
     proves: bool,
 }
 
-/// Runs the steps. The tests replace the real program.
-trait Player {
+/// Runs the steps of one file in a session.
+pub trait Player {
+    /// What the steps can use as `$NAME`.
+    fn names(&self) -> BTreeMap<String, String>;
     fn run(&self, words: &[String]) -> Result<String>;
     /// Whether somebody else uses the session of the same name.
     fn taken(&self) -> bool;
@@ -64,44 +64,25 @@ trait Player {
     fn evidence(&self) -> Vec<String>;
 }
 
-struct Real<'a> {
-    explorer: &'a Explorer,
-    session: Session,
-}
-
-impl Player for Real<'_> {
-    fn run(&self, words: &[String]) -> Result<String> {
-        self.explorer.run(&self.session, words)
-    }
-
-    fn taken(&self) -> bool {
-        self.session.supervised().unwrap_or(false)
-    }
-
-    fn evidence(&self) -> Vec<String> {
-        let picture = self.session.file("failure.png").display().to_string();
-        let tree = self.session.file("failure.tree");
-        let shot = self.run(&["shot".into(), picture]);
-        let lines = self
-            .run(&["tree".into(), "--all".into()])
-            .and_then(|lines| {
-                Ok(std::fs::write(&tree, lines + "\n").map(|()| tree.display().to_string())?)
-            });
-        [shot, lines]
-            .into_iter()
-            .map(|saved| match saved {
-                Ok(path) => format!("saved {path}"),
-                Err(failure) => format!("not saved: {}", failure.text()),
-            })
-            .collect()
-    }
-}
-
-/// Runs the files one after the other.
-pub fn run(explorer: &Explorer, files: &[PathBuf], keep: bool) -> Result<String> {
+/// Runs the files one after the other. `player` gets the name of each file without its folder and ending.
+pub fn run<P: Player>(
+    files: &[PathBuf],
+    keep: bool,
+    player: &dyn Fn(&str) -> Result<P>,
+) -> Result<String> {
     let mut verdicts = Vec::new();
     for path in files {
-        let (verdict, report) = replay(explorer, path, keep);
+        let name = path.display().to_string();
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        let prepared =
+            player(&stem).and_then(|player| Ok((player, parse(&std::fs::read_to_string(path)?)?)));
+        let (verdict, report) = match prepared {
+            Ok((player, steps)) => play(&player, &name, &steps, keep),
+            Err(failure) => (
+                Verdict::Broken,
+                format!("BROKEN {name}: {}", failure.text()),
+            ),
+        };
         // Each file takes a while, so its result doesn't wait for the others.
         println!("{report}");
         verdicts.push(verdict);
@@ -127,30 +108,6 @@ fn summary(verdicts: &[Verdict]) -> Result<String> {
         Some(Verdict::Failed) => Err(Failure::Failed(text)),
         _ => Ok(text),
     }
-}
-
-fn replay(explorer: &Explorer, path: &Path, keep: bool) -> (Verdict, String) {
-    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-    let prepared = Session::new(&explorer.sessions, &format!("replay-{stem}"))
-        .and_then(|session| Ok((session, parse(&std::fs::read_to_string(path)?)?)));
-    let (session, steps) = match prepared {
-        Ok(prepared) => prepared,
-        Err(failure) => {
-            return (
-                Verdict::Broken,
-                format!("BROKEN {}: {}", path.display(), failure.text()),
-            );
-        }
-    };
-    let mut names = explorer.settings.replay_variables.clone();
-    names.insert("SESSION_DIR".into(), session.folder.display().to_string());
-    play(
-        &Real { explorer, session },
-        &path.display().to_string(),
-        &steps,
-        names,
-        keep,
-    )
 }
 
 fn parse(text: &str) -> Result<Vec<Step>> {
@@ -190,13 +147,8 @@ fn parse(text: &str) -> Result<Vec<Step>> {
     }
 }
 
-fn play(
-    player: &dyn Player,
-    path: &str,
-    steps: &[Step],
-    mut names: BTreeMap<String, String>,
-    keep: bool,
-) -> (Verdict, String) {
+fn play(player: &dyn Player, path: &str, steps: &[Step], keep: bool) -> (Verdict, String) {
+    let mut names = player.names();
     if player.taken() {
         return (
             Verdict::Broken,
@@ -330,6 +282,10 @@ mod tests {
     }
 
     impl Player for Fake {
+        fn names(&self) -> BTreeMap<String, String> {
+            BTreeMap::new()
+        }
+
         fn run(&self, words: &[String]) -> Result<String> {
             self.calls.borrow_mut().push(words.join(" "));
             if words == ["end"] {
@@ -366,7 +322,7 @@ mod tests {
             results: results.into(),
             ..Fake::default()
         };
-        let (verdict, report) = play(&fake, "case", &parse(text).unwrap(), BTreeMap::new(), false);
+        let (verdict, report) = play(&fake, "case", &parse(text).unwrap(), false);
         (verdict, report, fake.calls.into_inner())
     }
 
@@ -492,13 +448,7 @@ mod tests {
             taken: true,
             ..Fake::default()
         };
-        let (verdict, _) = play(
-            &fake,
-            "case",
-            &parse("start").unwrap(),
-            BTreeMap::new(),
-            false,
-        );
+        let (verdict, _) = play(&fake, "case", &parse("start").unwrap(), false);
         assert_eq!(verdict, Verdict::Broken);
         assert_eq!(fake.calls.into_inner(), Vec::<String>::new());
     }
@@ -509,13 +459,7 @@ mod tests {
             results: vec![passed("")].into(),
             ..Fake::default()
         };
-        play(
-            &fake,
-            "case",
-            &parse("start").unwrap(),
-            BTreeMap::new(),
-            true,
-        );
+        play(&fake, "case", &parse("start").unwrap(), true);
         assert_eq!(fake.calls.into_inner(), ["start"]);
     }
 
