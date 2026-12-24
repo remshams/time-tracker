@@ -39,6 +39,12 @@ STATE = "time-tracker.json"
 
 class CommandError(Exception):
     """The command failed and the session goes on."""
+    exit_code = 1
+
+
+class UsageError(CommandError):
+    """The command itself is wrong, so a replay must not take it for a bug of the app."""
+    exit_code = 2
 
 
 # --- Processes --------------------------------------------------------------------------------------
@@ -105,7 +111,8 @@ class Session:
         except json.JSONDecodeError:
             payload = {"ok": False}
         if not payload.get("ok"):
-            raise CommandError(f"tt-cli {' '.join(arguments)} failed: {result.stdout}{result.stderr}".strip())
+            failure = UsageError if result.returncode == 2 else CommandError
+            raise failure(f"tt-cli {' '.join(arguments)} failed: {result.stdout}{result.stderr}".strip())
         return payload
 
     # --- Preferences
@@ -295,7 +302,7 @@ def cmd_fault(session: Session, args) -> None:
     if args.mode == "release":
         session.plan([])
     elif not args.method or not args.path:
-        raise CommandError("A fault needs a method and a part of the path, for example `fault fail GET /v1/tasks`.")
+        raise UsageError("A fault needs a method and a part of the path, for example `fault fail GET /v1/tasks`.")
     else:
         session.fault(args.mode, args.method.upper(), args.path, args.times)
     print(args.mode)
@@ -330,9 +337,11 @@ def cmd_log(session: Session, args) -> None:
                             capture_output=True, text=True)
     print("\n".join(result.stdout.splitlines()[-args.lines:]) + result.stderr)
     # The installed app's reports have the same name, and macOS hides the path of the program in them.
-    # The file is missing when the app crashed before its first launch was complete.
     path = session.root / "launched"
-    launched = {int(line) for line in path.read_text().split()} if path.exists() else set()
+    if not path.exists():
+        print("The first launch didn't finish, so nobody knows which crash reports are this session's.")
+        return
+    launched = {int(line) for line in path.read_text().split()}
     reports = Path.home() / "Library/Logs/DiagnosticReports"
     for report in sorted(reports.glob("TimeTracker-*.ips")):
         if report.stat().st_mtime >= began and crashed_process(report) in launched:
@@ -374,7 +383,7 @@ def main() -> int:
         globals()[f"cmd_{args.command}"](Session(Path(os.environ.get("UI_EXPLORER_FOLDER", "."))), args)
     except (CommandError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr)
-        return 1
+        return getattr(error, "exit_code", 1)
     return 0
 
 
