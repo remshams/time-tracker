@@ -323,6 +323,32 @@ mod tests {
     }
 
     #[test]
+    fn only_a_session_that_had_the_screen_leaves_its_folder_to_the_next_one() {
+        for (phase, left) in [
+            (Phase::Waiting, vec![]),
+            (Phase::Starting, vec!["a.killed-7"]),
+            (Phase::Ready, vec!["a.killed-7"]),
+            (Phase::Ended, vec![]),
+        ] {
+            let sessions = tempfile::tempdir().unwrap();
+            let session = Session::new(sessions.path(), "a").unwrap();
+            std::fs::create_dir(&session.folder).unwrap();
+            let state = State {
+                phase,
+                supervisor: 7,
+                ..State::default()
+            };
+            session.save(&state).unwrap();
+            session.move_away().unwrap();
+            let names: Vec<_> = Session::all(sessions.path())
+                .into_iter()
+                .map(|session| session.name)
+                .collect();
+            assert_eq!(names, left, "{phase:?}");
+        }
+    }
+
+    #[test]
     fn the_first_reason_for_the_end_counts() {
         let folder = tempfile::tempdir().unwrap();
         let session = Session {
