@@ -48,6 +48,24 @@ extension TrackerUITestCase {
         return parts.compactMap { $0 }.joined(separator: ", ")
     }
 
+    /// Tabs to the minute of a dialog's first date picker, which has the focus when the dialog opens. The en_US picker
+    /// has the month, day, year and hour before it.
+    func focusMinuteOfFirstPicker() {
+        for _ in 0..<4 { app.typeKey(.tab, modifierFlags: []) }
+    }
+
+    /// Clicks the middle of a button without waiting until it can be clicked. A date field passes a typed digit on by
+    /// itself after about a second, so a slower click wouldn't show whether the button takes the digit over.
+    func clickAtOnce(_ button: XCUIElement) {
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+    }
+
+    /// The start of a clock hour in the Mac's time zone, so a typed minute stays in that hour.
+    static func hourStart(hoursAgo: Int) -> Date {
+        let hour = Calendar.current.dateInterval(of: .hour, for: Date())!.start
+        return hour.addingTimeInterval(TimeInterval(-3600 * hoursAgo))
+    }
+
     func stepMinute(_ identifier: String, direction: XCUIKeyboardKey = .upArrow) {
         let picker = element(identifier)
         // The en_US picker exposes one element; its minute segment precedes AM/PM and the stepper.
