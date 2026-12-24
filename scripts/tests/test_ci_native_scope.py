@@ -1,4 +1,4 @@
-"""Check which committed changes require the checks of the macOS app and the Swift package CI jobs."""
+"""Check which committed changes require the checks of the macOS app, the Swift package CI jobs and the UI explorer."""
 
 from __future__ import annotations
 
@@ -75,7 +75,8 @@ class NativeScopeTests(unittest.TestCase):
         self.write("apps/tui/src/main.rs", "fn main() {}\n")
         self.write(".gitignore", "target/\n")
         self.commit("Change the Linux apps and tooling")
-        for check, label in (("native", "native"), ("swift", "Swift"), ("swift_mutations", "Swift mutation")):
+        for check, label in (("native", "native"), ("swift", "Swift"), ("swift_mutations", "Swift mutation"),
+                             ("ui_explorer", "UI explorer")):
             required, reason = self.scope(check=check)
             self.assertFalse(required, reason)
             self.assertEqual(reason, f"none of the 6 changed files affect {label} checks")
@@ -157,6 +158,20 @@ class NativeScopeTests(unittest.TestCase):
             "scripts/swift_muter_tools.py", "scripts/tests/test_install_swift_muter.py",
             "scripts/tests/test_swift_muter_ternary.py"))
 
+    def test_listed_paths_require_ui_explorer_checks(self):
+        self.assert_each_change_requires("ui_explorer", (
+            "tools/ui-explorer/Cargo.lock", "tools/ui-explorer/core/src/replay.rs", "apps/swiftui/explore/explorer.toml",
+            ".cargo/config.toml", ".github/actions/setup-rust/action.yml", ".github/workflows/ci.yml",
+            "scripts/ci-native-scope.py"))
+
+    def test_the_exploratory_tool_skips_the_checks_of_the_app_it_drives(self):
+        self.write("tools/ui-explorer/core/src/replay.rs", "// changed\n")
+        self.write("apps/swiftui/explore/time_tracker.py", "pass\n")
+        self.commit("Change the exploratory tool")
+        for check in ("native", "swift", "swift_mutations"):
+            required, reason = self.scope(check=check)
+            self.assertFalse(required, reason)
+
     def test_rust_and_native_tooling_changes_skip_swift_checks(self):
         self.write("crates/tracker-domain/src/lib.rs", "pub fn changed() {}\n")
         self.write("apps/server/src/main.rs", "fn main() {}\n")
@@ -234,13 +249,15 @@ class NativeScopeTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             messages.append(result.stdout)
         self.assertEqual(output.read_text(), "previous=value\n"
-                         "swift=false\nswift_mutations=false\n"
-                         "swift=true\nswift_mutations=true\n")
+                         "swift=false\nswift_mutations=false\nui_explorer=false\n"
+                         "swift=true\nswift_mutations=true\nui_explorer=true\n")
         self.assertEqual(messages, [
             "Swift checks skipped: none of the 1 changed files affect Swift checks\n"
-            "Swift mutation checks skipped: none of the 1 changed files affect Swift mutation checks\n",
+            "Swift mutation checks skipped: none of the 1 changed files affect Swift mutation checks\n"
+            "UI explorer checks skipped: none of the 1 changed files affect UI explorer checks\n",
             "Swift checks required: workflow_dispatch runs every check\n"
-            "Swift mutation checks required: workflow_dispatch runs every check\n",
+            "Swift mutation checks required: workflow_dispatch runs every check\n"
+            "UI explorer checks required: workflow_dispatch runs every check\n",
         ])
 
 
