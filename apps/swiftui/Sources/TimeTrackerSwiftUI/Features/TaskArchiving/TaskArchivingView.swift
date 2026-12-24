@@ -11,15 +11,16 @@ struct TaskArchivingSheet: View {
             title: "\(actionTitle) task",
             message: isUnarchiving ? "Return it to the active tasks." : "Move it out of the active tasks.",
             systemImage: isUnarchiving ? "tray.and.arrow.up" : "archivebox", tint: .task(id: archiving.taskID),
-            error: archiving.error, errorIdentifier: "task-archive.error", isBusy: archiving.isSubmitting
+            hasBoxes: false, error: archiving.error, errorIdentifier: "task-archive.error",
+            isBusy: archiving.isSubmitting
         ) {
-            DialogSection {
+            VStack(alignment: .leading, spacing: Spacing.small) {
                 Text(archiving.taskName)
                     .font(TextRole.heading)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
-            } footer: {
                 Text("Its worklog history remains available.")
+                    .dialogNote()
             }
         } status: {
             DelayedProgressIndicator(
