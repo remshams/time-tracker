@@ -9,7 +9,7 @@ struct BulkTaskArchivingSheet: View {
             title: "Archive inactive tasks", message: "Archive tasks with no recent work or changes.",
             systemImage: "archivebox", width: DialogSize.wideWidth, isBusy: archiving.isSubmitting
         ) {
-            DialogSection {
+            VStack(alignment: .leading, spacing: Spacing.small) {
                 HStack {
                     Text("Inactive for more than")
                     TextField("Days", text: Binding(get: { archiving.daysText }, set: { archiving.setDays($0) }))
@@ -22,15 +22,16 @@ struct BulkTaskArchivingSheet: View {
                     Spacer()
                     RefreshPreviewButton()
                 }
-            } footer: {
+                .dialogInset()
                 Text("Running tasks are excluded. Worklog history remains available.")
+                    .dialogNote()
             }
 
             VStack(alignment: .leading, spacing: Spacing.small) {
                 Text(previewTitle)
                     .font(TextRole.heading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Spacing.medium)
+                    .dialogInset()
                     .accessibilityIdentifier("bulk-archive.count")
                 BulkArchivePreview()
                     .frame(height: DialogSize.listHeight)
