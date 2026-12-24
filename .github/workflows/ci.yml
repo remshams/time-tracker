@@ -133,6 +133,30 @@ jobs:
           include-hidden-files: true
           retention-days: 7
 
+  ui-explorer:
+    needs: native-scope
+    if: ${{ !inputs.native_benchmark && needs.native-scope.outputs.ui_explorer == 'true' }}
+    name: UI explorer formatting, lint, and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+        with:
+          # The tool has its own workspace, which builds in a few seconds.
+          cache-build: false
+          components: rustfmt,clippy
+      - name: Check formatting
+        run: cargo fmt --manifest-path tools/ui-explorer/Cargo.toml --all --check
+      - name: Check lint
+        run: cargo clippy --manifest-path tools/ui-explorer/Cargo.toml --all-targets --locked -- -D warnings
+      - name: Test sessions against a driver without a screen
+        run: cargo test --manifest-path tools/ui-explorer/Cargo.toml --locked
+      - name: Load Time Tracker's settings
+        run: apps/swiftui/explore/explore --help
+
   swift-quality:
     needs: native-scope
     if: ${{ !inputs.native_benchmark && needs.native-scope.outputs.swift == 'true' }}
@@ -285,6 +309,7 @@ jobs:
     outputs:
       swift: ${{ steps.scope.outputs.swift }}
       swift_mutations: ${{ steps.scope.outputs.swift_mutations }}
+      ui_explorer: ${{ steps.scope.outputs.ui_explorer }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -354,7 +379,7 @@ jobs:
     # A skipped job would count as passed for branch protection, so on a draft this job runs under another name and
     # the required `CI passed` stays missing.
     name: ${{ github.event.pull_request.draft && 'CI waits until the PR is ready' || 'CI passed' }}
-    needs: [lint, rust-quality, swift-quality, swift-mutations, omarchy, native-scope]
+    needs: [lint, rust-quality, ui-explorer, swift-quality, swift-mutations, omarchy, native-scope]
     if: ${{ always() && !inputs.native_benchmark }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -366,6 +391,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           SWIFT_REQUIRED: ${{ needs.native-scope.outputs.swift }}
           SWIFT_MUTATIONS_REQUIRED: ${{ needs.native-scope.outputs.swift_mutations }}
+          UI_EXPLORER_REQUIRED: ${{ needs.native-scope.outputs.ui_explorer }}
         run: |
           python3 - <<'PY'
           import json
@@ -381,6 +407,8 @@ jobs:
                             or os.environ['SWIFT_MUTATIONS_REQUIRED'] == 'false'))
               and not (name == 'swift-quality' and job['result'] == 'skipped'
                        and os.environ['SWIFT_REQUIRED'] == 'false')
+              and not (name == 'ui-explorer' and job['result'] == 'skipped'
+                       and os.environ['UI_EXPLORER_REQUIRED'] == 'false')
           ]
           for name, job in jobs.items():
               print(f"{name}: {job['result']}")
