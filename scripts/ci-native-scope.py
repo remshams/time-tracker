@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Decide which platform-specific checks a change needs: the macOS app, Swift on Linux, and Swift mutations.
+"""Decide which checks of one part a change needs: the macOS app, Swift on Linux, Swift mutations and the UI explorer.
 
-CI asks for the two Swift jobs. scripts/mac-checks.py runs the checks of the macOS app on a Mac.
+CI asks for the last three. scripts/mac-checks.py runs the checks of the macOS app on a Mac.
 """
 
 from __future__ import annotations
@@ -26,8 +26,9 @@ NATIVE_FILES = {
     "scripts/run-native-ui.py",
     "scripts/swift_muter_tools.py",
 }
-# The Linux Swift job runs these tests, and Rust tests never reach the app.
-NATIVE_TEST_DIRECTORIES = ("apps/swiftui/TrackerClient/Tests/",)
+# The Linux Swift job runs these tests, the exploratory tool only drives a finished build, and Rust tests never reach the
+# app.
+NATIVE_TEST_DIRECTORIES = ("apps/swiftui/TrackerClient/Tests/", "apps/swiftui/explore/")
 # The Linux Swift job builds and tests the whole portable package, and checks the app's Swift sources.
 SWIFT_DIRECTORIES = ("apps/swiftui/TrackerClient/", ".github/actions/setup-swift/")
 SWIFT_FILES = SHARED_CI_FILES | {
@@ -57,6 +58,10 @@ SWIFT_MUTATION_FILES = SHARED_CI_FILES | {
     "scripts/tests/test_swift_muter_ternary.py",
 }
 
+# The tool has its own Cargo workspace. Its checks also load the settings that connect it to the macOS app.
+UI_EXPLORER_DIRECTORIES = ("tools/ui-explorer/", "apps/swiftui/explore/", ".github/actions/setup-rust/")
+UI_EXPLORER_FILES = SHARED_CI_FILES | {".cargo/config.toml"}
+
 
 def rust_test(path: str) -> bool:
     """Match Rust files that only `#[cfg(test)]` modules or integration test targets compile."""
@@ -78,14 +83,19 @@ def affects_swift_mutations(path: str) -> bool:
     return path.startswith(SWIFT_MUTATION_DIRECTORIES) or path in SWIFT_MUTATION_FILES
 
 
+def affects_ui_explorer(path: str) -> bool:
+    return path.startswith(UI_EXPLORER_DIRECTORIES) or path in UI_EXPLORER_FILES
+
+
 # The name of the check, its name in log messages, and the paths that require the check.
 CHECKS = {
     "native": ("native", affects_native),
     "swift": ("Swift", affects_swift),
     "swift_mutations": ("Swift mutation", affects_swift_mutations),
+    "ui_explorer": ("UI explorer", affects_ui_explorer),
 }
 # ci.yml reads these as outputs. scripts/mac-checks.py asks for the native check.
-CI_CHECKS = ("swift", "swift_mutations")
+CI_CHECKS = ("swift", "swift_mutations", "ui_explorer")
 NO_BASE = {"", "0" * 40}
 
 
@@ -133,7 +143,7 @@ def main() -> int:
             label = CHECKS[check][0]
             required, reason = check_scope(ROOT, check, arguments.event, arguments.base, arguments.head)
             output.write(f"{check}={'true' if required else 'false'}\n")
-            print(f"{label.capitalize()} checks {'required' if required else 'skipped'}: {reason}")
+            print(f"{label[0].upper()}{label[1:]} checks {'required' if required else 'skipped'}: {reason}")
     return 0
 
 
