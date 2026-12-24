@@ -1,0 +1,296 @@
+//! The process that owns a session. It waits for the screen, holds it while the app runs, and stops the app, the driver
+//! and what the app's scripts started before it lets go.
+
+use std::path::Path;
+use std::process::Child;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use jiff::ZonedDateTime;
+use serde_json::json;
+
+use crate::session::{Options, Phase, Prepared, Session, State, now};
+use crate::settings::{Driver, FOLDER_VARIABLE, Settings};
+use crate::turn::{Places, Turn, UNTIL_VARIABLE, Waiting, time_to_start};
+use crate::{Failure, Limits, Result, processes};
+
+const POLL: Duration = Duration::from_millis(50);
+const DRIVER_DELAY: f64 = 5.0;
+
+pub struct Supervisor<'a> {
+    session: &'a Session,
+    settings: Settings,
+    driver: Driver,
+    options: Options,
+    limits: &'a Limits,
+    /// A signal asked this process to stop.
+    signalled: Arc<AtomicBool>,
+}
+
+/// Runs the whole session in this process.
+pub fn supervise(session: &Session, places: &Places, limits: &Limits) -> Result<()> {
+    // The session outlives the shell that started it.
+    let _ = rustix::process::setsid();
+    let mut state = State {
+        supervisor: std::process::id(),
+        ..session.state()?
+    };
+    session.save(&state)?;
+    let result =
+        Supervisor::new(session, limits).and_then(|supervisor| supervisor.run(places, &mut state));
+    state.reason = match result {
+        Ok(reason) => reason,
+        Err(failure) => failure.text().into(),
+    };
+    state.phase = Phase::Ended;
+    session.save(&state)
+}
+
+impl<'a> Supervisor<'a> {
+    fn new(session: &'a Session, limits: &'a Limits) -> Result<Self> {
+        let signalled = Arc::new(AtomicBool::new(false));
+        for signal in [
+            signal_hook::consts::SIGTERM,
+            signal_hook::consts::SIGINT,
+            signal_hook::consts::SIGHUP,
+        ] {
+            signal_hook::flag::register(signal, Arc::clone(&signalled))?;
+        }
+        let options = session.options()?;
+        let settings = Settings::load(&options.settings)?;
+        Ok(Self {
+            session,
+            driver: settings.driver()?,
+            settings,
+            options,
+            limits,
+            signalled,
+        })
+    }
+
+    /// Returns why the session is over.
+    fn run(&self, places: &Places, state: &mut State) -> Result<String> {
+        let asked = Instant::now();
+        let until = std::env::var(UNTIL_VARIABLE).ok();
+        let mut patience = Duration::try_from_secs_f64(self.options.wait).unwrap_or_default();
+        if let Some(left) = time_to_start(&ZonedDateTime::now(), until.as_deref(), self.limits)? {
+            patience = patience.min(left);
+        }
+        let owner = format!(
+            "Exploratory session {:?} of {}",
+            self.session.name,
+            self.settings.path.display()
+        );
+        let turn = Turn::take(places, self.limits, patience, &owner, self)?;
+        let started = Instant::now();
+        // The wait can end late, for example when the computer slept.
+        time_to_start(&ZonedDateTime::now(), until.as_deref(), self.limits)?;
+        state.phase = Phase::Starting;
+        state.reason.clear();
+        state.waited = asked.elapsed().as_secs_f64().round();
+        state.ends_at = now() + self.limits.hold.as_secs_f64();
+        self.session.save(state)?;
+        self.sweep();
+        let reason = self.hold(&turn, started, state);
+        state.held = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
+        reason
+    }
+
+    /// Runs the app until the session is over. Nothing of it runs any more afterwards.
+    fn hold(&self, turn: &Turn, started: Instant, state: &mut State) -> Result<String> {
+        let mut children = Children::default();
+        let reason = self.serve(turn, started, state, &mut children);
+        let text = match &reason {
+            Ok(reason) => reason,
+            Err(failure) => failure.text(),
+        };
+        // The driver quits the app when it sees this.
+        let asked = self.session.request_end(text);
+        self.clean_up(turn, &mut children)?;
+        asked?;
+        // What a command or the driver found out says more than what the supervisor saw of it.
+        Ok(self.session.end_requested().unwrap_or(reason?))
+    }
+
+    fn serve(
+        &self,
+        turn: &Turn,
+        started: Instant,
+        state: &mut State,
+        children: &mut Children,
+    ) -> Result<String> {
+        self.session.touch()?;
+        // The driver's own deadline matters only when this process can't stop it, so it comes a little later.
+        let deadline = state.ends_at + DRIVER_DELAY;
+        self.session.write(
+            "driver.json",
+            &json!({"app": self.settings.app, "deadline": deadline, "supervisor": std::process::id()}),
+        )?;
+        let mut run = self.driver.command(&self.driver.run)?;
+        run.arg(&self.session.folder);
+        let log = self.session.log("driver.log")?;
+        let driver = children
+            .driver
+            .insert(processes::spawn(&mut run, log.try_clone()?, log)?);
+        let mut prepare = self.settings.script(&self.settings.scripts.prepare)?;
+        prepare
+            .args(&self.options.app_options)
+            .env(FOLDER_VARIABLE, &self.session.folder);
+        let (output, log) = (
+            self.session.log("prepared.json")?,
+            self.session.log("scripts.log")?,
+        );
+        children.preparation = Some(processes::spawn(&mut prepare, output, log)?);
+        loop {
+            turn.still_held();
+            if let Some(reason) = self.stop() {
+                return Ok(reason);
+            }
+            if started.elapsed() >= self.limits.hold || now() >= state.ends_at {
+                return Ok(format!(
+                    "it held the screen for {} seconds",
+                    self.limits.hold.as_secs_f64()
+                ));
+            }
+            if driver.try_wait()?.is_some() {
+                return Ok(format!(
+                    "the driver ended by itself, see {}",
+                    self.session.file("driver.log").display()
+                ));
+            }
+            if self.session.idle().as_secs_f64() >= self.options.idle {
+                return Ok(format!("no command came for {} seconds", self.options.idle));
+            }
+            if let Some(preparation) = &mut children.preparation {
+                if let Some(status) = preparation.try_wait()? {
+                    if !status.success() {
+                        return Ok(self.failed_script("prepare"));
+                    }
+                    // Its process ID can belong to somebody else from now on.
+                    children.preparation = None;
+                    self.session
+                        .read::<Prepared>("prepared.json")
+                        .map_err(|error| {
+                            Failure::Over(format!(
+                                "the app's prepare script printed no settings: {}",
+                                error.text()
+                            ))
+                        })?;
+                    state.phase = Phase::Ready;
+                    self.session.save(state)?;
+                } else if started.elapsed() >= self.limits.prepare {
+                    return Ok(self.failed_script("prepare"));
+                }
+            }
+            std::thread::sleep(POLL);
+        }
+    }
+
+    fn failed_script(&self, name: &str) -> String {
+        format!(
+            "the app's {name} script failed, see {}",
+            self.session.file("scripts.log").display()
+        )
+    }
+
+    fn clean_up(&self, turn: &Turn, children: &mut Children) -> Result<()> {
+        if let Some(driver) = &mut children.driver {
+            processes::wait(driver, self.limits.grace, &|| turn.still_held())?;
+        }
+        for child in [&mut children.driver, &mut children.preparation]
+            .into_iter()
+            .flatten()
+        {
+            processes::stop_group(child, self.limits.signal)?;
+        }
+        remove_leftovers(self.session, &self.settings, &self.driver, self.limits)
+    }
+
+    /// Cleans up after sessions whose supervisor somebody killed. Only the session that has the screen may do this,
+    /// because it stops the apps of the others.
+    fn sweep(&self) {
+        let sessions = self.session.folder.parent().unwrap_or(Path::new("/"));
+        for session in Session::all(sessions) {
+            if let Err(failure) = sweep(&session, self.limits) {
+                eprintln!(
+                    "Can't clean up session {}: {}",
+                    session.name,
+                    failure.text()
+                );
+            }
+        }
+    }
+}
+
+impl Waiting for Supervisor<'_> {
+    fn report(&self, text: &str) {
+        let state = State {
+            supervisor: std::process::id(),
+            reason: text.into(),
+            ..State::default()
+        };
+        if let Err(failure) = self.session.save(&state) {
+            eprintln!("{}", failure.text());
+        }
+    }
+
+    fn stop(&self) -> Option<String> {
+        let signalled = self
+            .signalled
+            .load(Ordering::Relaxed)
+            .then(|| "the supervisor got a signal".into());
+        self.session.end_requested().or(signalled)
+    }
+}
+
+#[derive(Default)]
+struct Children {
+    driver: Option<Child>,
+    preparation: Option<Child>,
+}
+
+fn sweep(session: &Session, limits: &Limits) -> Result<()> {
+    let Ok(mut state) = session.state() else {
+        return Ok(());
+    };
+    if !matches!(state.phase, Phase::Starting | Phase::Ready) || session.supervised()? {
+        return Ok(());
+    }
+    let settings = Settings::load(&session.options()?.settings)?;
+    remove_leftovers(session, &settings, &settings.driver()?, limits)?;
+    state.phase = Phase::Ended;
+    state.reason = "somebody killed the supervisor".into();
+    session.save(&state)
+}
+
+fn remove_leftovers(
+    session: &Session,
+    settings: &Settings,
+    driver: &Driver,
+    limits: &Limits,
+) -> Result<()> {
+    // Each step runs even when the one before failed.
+    let app = processes::stop_started_from(&settings.app, limits.signal);
+    let programs = processes::stop_started_from(&driver.programs(), limits.signal);
+    clean(session, settings, limits).and(app).and(programs)
+}
+
+/// Lets the app's script stop its servers and delete what it left outside the session folder.
+pub fn clean(session: &Session, settings: &Settings, limits: &Limits) -> Result<()> {
+    let mut script = settings.script(&settings.scripts.clean)?;
+    script.env(FOLDER_VARIABLE, &session.folder);
+    let log = session.log("scripts.log")?;
+    let mut child = processes::spawn(&mut script, log.try_clone()?, log)?;
+    let status = processes::wait(&mut child, limits.clean, &|| ())?;
+    if status.is_none() {
+        processes::stop_group(&mut child, limits.signal)?;
+    }
+    match status {
+        Some(status) if status.success() => Ok(()),
+        _ => Err(Failure::Failed(format!(
+            "The app's clean script failed, see {}",
+            session.file("scripts.log").display()
+        ))),
+    }
+}
