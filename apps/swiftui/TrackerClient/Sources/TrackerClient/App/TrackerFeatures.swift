@@ -109,14 +109,14 @@ public final class TrackerFeatures {
         // The sync holds the connection store, so these captures are weak too.
         connection.switchConnection = { [weak sync] settings in try await sync?.switchConnection(to: settings) }
         connection.refreshTaskList = { [weak sync] in sync?.refresh() }
-        connection.schedulePolling = { [weak sync] in sync?.schedulePolling() }
+        connection.connectionFailed = { [weak sync] in sync?.connectionFailed() }
         // A manual tracking request wins over a pending automatic resume. The auto-pause store holds the tracking
         // store, so this capture is weak.
         tracking.cancelAutoResume = { [weak trackingAutomation] in trackingAutomation?.cancel() }
         // The sync holds the tracking, auto-pause and daily totals stores, so these captures are weak too.
         tracking.reloadTaskList = { [weak sync] in await sync?.reloadTaskList() }
         trackingAutomation.reloadTaskList = { [weak sync] in await sync?.reloadTaskList() }
-        dailyTotals.acceptReportedTaskList = { [weak sync] resources in sync?.acceptReportedTaskList(resources) }
+        dailyTotals.acceptReportedTaskList = { [weak sync] resources in sync?.acceptTaskList(resources) }
         dailyTotals.refreshTaskList = { [weak sync] in sync?.refresh() }
         quickTrack = QuickTrackStore(
             client: client, rules: rules, clock: clock, calendar: calendar,

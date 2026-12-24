@@ -5,7 +5,7 @@ import Foundation
 /// included.
 ///
 /// `TrackerFeatures` creates the stores and passes them in. The stores' closures call the package-internal methods
-/// below, for example to switch the connection, reload the task list or schedule the next poll. Each store
+/// below, for example to switch the connection, reload the task list or react to a failed connection. Each store
 /// keeps its own observed values current; the sync reports visibility, sleep and wake to the `DisplayClock` that
 /// drives the values derived from the clock.
 ///
@@ -170,12 +170,8 @@ public final class TrackerSync {
         dayOverview.reload()
     }
 
-    /// Takes in the task list that came with today's report. `DailyTotalsStore` calls it.
-    func acceptReportedTaskList(_ resources: TaskListResources) {
-        acceptTaskList(resources, requestReport: false)
-    }
-
-    private func acceptTaskList(_ resources: TaskListResources, requestReport: Bool = true) {
+    /// Takes in a loaded task list. `DailyTotalsStore` calls it for the list that came with today's report.
+    func acceptTaskList(_ resources: TaskListResources) {
         let connectionWasStale = connection.stale
         connection.acceptTaskList()
         let previousActive = tracking.active
@@ -185,15 +181,22 @@ public final class TrackerSync {
         menuBar.acceptTaskList(resources, settings: connection.settings)
         let historyMayHaveChanged = catalog.acceptTaskList(
             resources.tasks, previousActive: previousActive, active: tracking.active)
-        dailyTotals.acceptTaskList(reportRequested: requestReport)
+        dailyTotals.acceptTaskList()
         history.acceptTaskList(historyMayHaveChanged: historyMayHaveChanged, connectionWasStale: connectionWasStale)
         dayOverview.acceptTaskList(
             runningChanged: previousActive != tracking.active, connectionWasStale: connectionWasStale)
     }
 
+    /// Marks today's totals as cached, whichever request noticed the failure, and schedules the poll that recovers the
+    /// connection. `ConnectionStore` calls it.
+    func connectionFailed() {
+        dailyTotals.connectionFailed()
+        schedulePolling()
+    }
+
     /// Schedules the next task list poll, with a backoff that grows with the connection's failures. Does nothing
     /// before the start, while the Mac sleeps, while a refresh runs or while an incompatible server blocks polling.
-    func schedulePolling() {
+    private func schedulePolling() {
         cancelPolling()
         guard started, !sleeping, !refreshing, !connection.protocolBlocked else { return }
         let interval = TrackerPollingPolicy.interval(visible: uiVisible, failures: connection.failures)
