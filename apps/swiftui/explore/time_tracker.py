@@ -167,21 +167,18 @@ class Session:
         stop(self.running("proxy") + self.running("server"))
 
     def fault(self, mode: str, method: str, path: str, times: int) -> None:
-        """Replaces the proxy's plan: the next `times` requests that match get the fault."""
-        rules = [{"token": str(uuid.uuid4()), "method": method, "path": path, "mode": FAULTS[mode]}
-                 for _ in range(times)]
-        self.write("proxy-control.json", {"rules": rules, "released": self.released()})
+        """Lets the next `times` requests that match have the fault."""
+        self.plan([{"token": str(uuid.uuid4()), "method": method, "path": path, "mode": FAULTS[mode]}
+                   for _ in range(times)])
 
-    def release(self) -> None:
-        """Lets held requests go on and drops the rest of the plan."""
-        self.write("proxy-control.json", {"rules": [], "released": self.released()})
-
-    def released(self) -> list[str]:
+    def plan(self, rules: list[dict]) -> None:
+        """Replaces the proxy's plan. The requests that the old one holds go on."""
         try:
-            control = json.loads((self.root / "proxy-control.json").read_text())
+            old = json.loads((self.root / "proxy-control.json").read_text())
         except FileNotFoundError:
-            return []
-        return control["released"] + [rule["token"] for rule in control["rules"]]
+            old = {"rules": [], "released": []}
+        released = old["released"] + [rule["token"] for rule in old["rules"]]
+        self.write("proxy-control.json", {"rules": rules, "released": released})
 
 
 # --- Test data --------------------------------------------------------------------------------------
@@ -296,7 +293,7 @@ def cmd_server(session: Session, args) -> None:
 def cmd_fault(session: Session, args) -> None:
     session.require_server()
     if args.mode == "release":
-        session.release()
+        session.plan([])
     elif not args.method or not args.path:
         raise CommandError("A fault needs a method and a part of the path, for example `fault fail GET /v1/tasks`.")
     else:

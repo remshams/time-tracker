@@ -11,16 +11,16 @@ app=$(plutil -extract app raw -o - "$session/driver.json")
 # Xcode finds the products relative to this file, so the copy stays beside the original.
 configuration=$products/session.xctestrun
 cp "$built" "$configuration"
-change() { plutil "$1" "UIExplorerDriver.$2" "$3" "$4" "$configuration"; }
+replace() { plutil -replace "UIExplorerDriver.$1" "$2" "$3" "$configuration"; }
 # XCUIApplication() then starts this very bundle. With only a URL, macOS takes a running copy with the same bundle
 # identifier instead. `man xcodebuild.xctestrun` describes the keys.
-change -replace UITargetAppPath -string "$app"
+replace UITargetAppPath -string "$app"
 plutil -insert UIExplorerDriver.DependentProductPaths -string "$app" -append "$configuration"
 plutil -remove UIExplorerDriver.UseUITargetAppProvidedByTests "$configuration" >/dev/null 2>&1 || true
 # XCTest records the whole desktop by default and may set a time limit per test. A session needs neither.
-change -replace PreferredScreenCaptureFormat -string screenshots
-change -replace SystemAttachmentLifetime -string keepNever
-change -replace TestTimeoutsEnabled -bool NO
+replace PreferredScreenCaptureFormat -string screenshots
+replace SystemAttachmentLifetime -string keepNever
+replace TestTimeoutsEnabled -bool NO
 
 status=0
 TEST_RUNNER_UI_EXPLORER_FOLDER=$session xcodebuild -xctestrun "$configuration" \

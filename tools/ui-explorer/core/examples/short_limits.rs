@@ -12,12 +12,12 @@ fn main() -> ExitCode {
     };
     ui_explorer::main(Limits {
         hold: milliseconds("HOLD", 120_000),
-        release: milliseconds("RELEASE", 180_000),
-        grace: milliseconds("GRACE", 3_000),
+        release: Duration::from_secs(180),
+        grace: Duration::from_secs(3),
         signal: Duration::from_millis(500),
         clean: Duration::from_secs(10),
         prepare: milliseconds("PREPARE", 20_000),
-        gap: milliseconds("GAP", 0),
+        gap: Duration::ZERO,
         answer: milliseconds("ANSWER", 20_000),
         lock_poll: Duration::from_millis(20),
     })
