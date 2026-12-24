@@ -34,6 +34,7 @@ final class Driver: XCTestCase {
         var dy: Double?
         var key: String?
         var text: String?
+        var background: Bool?
         // `resize`
         var size: [Double]?
         var hook: ResizeHook?
@@ -143,6 +144,7 @@ final class Driver: XCTestCase {
             try target.check()
         }
         switch command.action {
+        case "status": break
         case "terminate":
             target.app.terminate()
             return [:]
@@ -171,8 +173,10 @@ final class Driver: XCTestCase {
         case "scroll":
             try input.point(command.x, command.y).scroll(byDeltaX: command.dx ?? 0, deltaY: command.dy ?? 0)
         case "key":
+            try input.checkKeys(background: command.background == true)
             try input.press(command.key ?? "", modifiers: command.modifiers ?? [])
         case "type":
+            try input.checkKeys(background: command.background == true)
             input.type(command.text ?? "")
         default:
             throw DriverError("Unknown action \(command.action).")

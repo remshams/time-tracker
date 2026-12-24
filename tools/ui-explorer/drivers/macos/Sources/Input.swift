@@ -87,6 +87,17 @@ struct Input {
 
     // MARK: - Keyboard
 
+    /// Refuses keys that another app would get. With `background`, the tested app takes them although it isn't in front:
+    /// they are its global shortcut, or its panel or menu is open.
+    func checkKeys(background: Bool) throws {
+        guard !target.isInFront else { return }
+        let front = NSWorkspace.shared.frontmostApplication
+        let isOtherCopy = front?.bundleIdentifier == targetID && front?.processIdentifier != target.pid
+        guard background, !isOtherCopy else {
+            throw DriverError("\(front?.localizedName ?? "Another app") is in front and would get the keys.")
+        }
+    }
+
     func press(_ name: String, modifiers: [String]) throws {
         let modifiers = try flags(modifiers)
         if let key = Self.keys[name] {

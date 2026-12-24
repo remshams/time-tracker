@@ -230,13 +230,7 @@ impl Session {
         match answer {
             Answer::Error(error) => Err(Failure::Failed(error)),
             Answer::Fatal(reason) => Err(self.abort(&reason)),
-            Answer::Result(result) => {
-                // Input and activation say which app is in front now.
-                if let Some(front) = result.get("front").and_then(Value::as_bool) {
-                    std::fs::write(self.file("front"), front.to_string())?;
-                }
-                Ok(result)
-            }
+            Answer::Result(result) => Ok(result),
         }
     }
 
@@ -277,11 +271,6 @@ impl Session {
                 error.text()
             )),
         }
-    }
-
-    /// Whether another app was in front after the last input.
-    pub fn in_background(&self) -> bool {
-        std::fs::read_to_string(self.file("front")).is_ok_and(|front| front == "false")
     }
 
     pub fn screen(&self, limits: &Limits) -> Result<Screen> {

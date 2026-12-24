@@ -55,14 +55,21 @@ top left corner of the main display.
 | `click` | `x`, `y`, `button`: `left` or `right`, `count`, `modifiers` | `front` |
 | `hover` | `x`, `y` | `front` |
 | `scroll` | `x`, `y`, `dx`, `dy`; a negative `dy` shows what is further down | `front` |
-| `key` | `key`, `modifiers`: `cmd`, `ctrl`, `alt`, `shift` | `front` |
-| `type` | `text` | `front` |
+| `key` | `key`: a character or a name below, `modifiers`: `cmd`, `ctrl`, `alt`, `shift`, and `background` | `front` |
+| `type` | `text`, `background` | `front` |
+| `status` | | `front` |
 | `clipboard` | | `text` that the app copied. An error if nothing was copied in this session |
 
-`front` in a result says whether the tested app is in front now. The core refuses plain keys when it isn't.
+The named keys are `return`, `escape`, `tab`, `space`, `backspace`, `delete` for the one that deletes forward, `up`,
+`down`, `left`, `right`, `home`, `end`, `pageup` and `pagedown`.
+
+`front` in a result says whether the tested app is in front now. `background` allows keys while it isn't, because they
+are its global shortcut or its panel is open. Without it, the driver looks right before the input and answers `error`
+when another app would get the keys.
 
 After `launch`, the driver must compare the program's path of the process it controls with `app`, and answer `fatal` if
-they differ. It repeats this before each later command. The core checks the `pid` from `launch` once more itself.
+they differ. It repeats this before each later command. If the app isn't running any more, that is an `error`, and
+`launch` can start it again. The core checks the `pid` from `launch` once more itself.
 
 ## Elements
 
@@ -77,8 +84,9 @@ they differ. It repeats this before each later command. The core checks the `pid
 
 An element without a `frame` isn't shown, such as an item of a closed menu. The core gives a few roles a meaning. What
 lies outside its `Window`, `Dialog`, `Sheet` or `ScrollView` isn't visible. A `Sheet`, `Dialog`, `Menu` or `Popover`
-covers what lies under it, and a `Sheet` blocks its whole window. Use these names for the same things on another
-platform.
+covers what lies under it, and a `Sheet` blocks its whole window. `tree` leaves out a nameless `Group`, `Other` or
+`Any`. Set `disabled` only where it means something to a user, such as on a button. Use these names for the same things
+on another platform.
 
 ## Other tools
 

@@ -21,7 +21,7 @@ from scripts.swift_muter_tools import terminate_group
 
 DIAGNOSTICS_TIMEOUT = 20
 # The UI tests of every project on a Mac take this lock, because they share its one screen. Merrylights uses the same
-# path in its scripts/screen.py, so change both together.
+# path in its scripts/screen.py, and tools/ui-explorer in core/src/turn.rs, so change all of them together.
 SCREEN_LOCK = Path.home() / "Library/Caches/agent-screen/screen.lock"
 SCREEN_WAIT_SECONDS = 600
 SCREEN_POLL_SECONDS = 5

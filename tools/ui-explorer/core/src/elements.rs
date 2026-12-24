@@ -4,34 +4,9 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-// The roles that decide whether a click reaches an element. PROTOCOL.md lists what a driver uses each role for.
+// The roles that mean something to this program. PROTOCOL.md tells the authors of drivers.
+/// `tree` leaves these out when they have no name.
 const CONTAINERS: &[&str] = &["Other", "Group", "Any"];
-/// Only for these does it mean something to be disabled. Windows and rows may always say so.
-const CONTROLS: &[&str] = &[
-    "Button",
-    "RadioButton",
-    "CheckBox",
-    "DisclosureTriangle",
-    "PopUpButton",
-    "ComboBox",
-    "MenuButton",
-    "ToolbarButton",
-    "Slider",
-    "SegmentedControl",
-    "Switch",
-    "Toggle",
-    "Link",
-    "SearchField",
-    "TextField",
-    "SecureTextField",
-    "DatePicker",
-    "TextView",
-    "MenuItem",
-    "MenuBarItem",
-    "Stepper",
-    "Tab",
-    "StatusItem",
-];
 /// An element that reaches out of one of these isn't on screen there.
 const CLIPS: &[&str] = &["Window", "Dialog", "Sheet", "ScrollView"];
 /// These lie above the rest of their window and take its clicks.
@@ -228,11 +203,10 @@ impl Screen {
 
     fn add(&mut self, node: Node, ancestors: &[usize]) {
         let mut flags = Vec::new();
-        let control = CONTROLS.contains(&node.role.as_str());
         for (flag, set) in [
             (Flag::Focused, node.focused),
             (Flag::Selected, node.selected),
-            (Flag::Disabled, node.disabled && control),
+            (Flag::Disabled, node.disabled),
         ] {
             if set {
                 flags.push(flag);
@@ -492,7 +466,7 @@ mod tests {
         let screen = screen(
             json!({"role": "Window", "frame": [0, 0, 9, 9], "children": [
             {"role": "Button", "id": "save.now", "disabled": true, "frame": [0, 0, 9, 9]},
-            {"role": "Cell", "id": "save.now", "disabled": true, "frame": [0, 0, 9, 9]},
+            {"role": "Cell", "id": "save.now", "frame": [0, 0, 9, 9]},
             {"role": "MenuItem", "id": "save.now"}]}),
         );
         let wanted = Wanted {

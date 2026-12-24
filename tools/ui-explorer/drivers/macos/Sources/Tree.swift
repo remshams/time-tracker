@@ -24,7 +24,8 @@ struct Tree {
         var node: [String: Any] = [
             "role": Self.roles.indices.contains(type) ? Self.roles[type] : "\(type)",
             "id": element.identifier, "label": element.label, "title": element.title,
-            "disabled": !element.isEnabled, "selected": element.isSelected,
+            "disabled": !element.isEnabled && Self.controls.contains(element.elementType),
+            "selected": element.isSelected,
             "children": element.children.map { describe($0, focus: focus) },
         ]
         if let value = element.value { node["value"] = "\(value)" }
@@ -47,6 +48,13 @@ struct Tree {
             .matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
         return focused.exists ? try? focused.snapshot() : nil
     }
+
+    /// XCTest often calls windows, rows and texts disabled, which means nothing.
+    private static let controls: Set<XCUIElement.ElementType> = [
+        .button, .radioButton, .checkBox, .disclosureTriangle, .popUpButton, .comboBox, .menuButton, .toolbarButton,
+        .slider, .segmentedControl, .switch, .toggle, .link, .searchField, .textField, .secureTextField, .datePicker,
+        .textView, .menuItem, .menuBarItem, .stepper, .tab, .statusItem,
+    ]
 
     /// The names of XCUIElement.ElementType, by raw value.
     private static let roles = [
