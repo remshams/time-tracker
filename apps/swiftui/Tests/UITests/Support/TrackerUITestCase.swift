@@ -155,7 +155,10 @@ class TrackerUITestCase: XCTestCase {
 
 @MainActor
 extension TrackerUITestCase {
-    var trackerWindow: XCUIElement { app.windows.containing(.button, identifier: "bulk-archive.open").firstMatch }
+    /// Found by a label that is always in the window, because a narrow toolbar moves its buttons into the overflow menu.
+    var trackerWindow: XCUIElement {
+        app.windows.containing(.staticText, identifier: "tracker.window.appearance").firstMatch
+    }
 
     /// Resizes the tracker window through the app's test hook and waits until it has the width, or the screen's.
     /// macOS saves the window frame for the app, so a test that leaves the window small would start the next test
