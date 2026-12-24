@@ -36,7 +36,7 @@ enum DialogSize {
 }
 
 /// The frame of every dialog sheet, in the macOS settings-sheet style: a header with a glyph badge, the title and a
-/// one-line message, then the grouped content and an optional error, then a footer with the progress at the leading
+/// one-line message, then the content and an optional error, then a footer with the progress at the leading
 /// edge and large capsule buttons at the trailing edge.
 ///
 /// The caller keeps the identifiers, keyboard shortcuts and disabled states on the controls it passes in. `isBusy`
@@ -47,6 +47,9 @@ struct DialogSheet<Content: View, Status: View, Actions: View>: View {
     let systemImage: String
     var tint = DialogTint.accent
     var width = DialogSize.width
+    /// Whether the content has a box around a text field or a list. Content outside the box then lines up with the text
+    /// inside it.
+    var hasBoxes = true
     var error: String? = nil
     var errorIdentifier = ""
     let isBusy: Bool
@@ -68,9 +71,10 @@ struct DialogSheet<Content: View, Status: View, Actions: View>: View {
                         .foregroundStyle(ColorRole.error)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
-                        .padding(.horizontal, Spacing.medium)
+                        .dialogInset()
                 }
             }
+            .environment(\.dialogInset, hasBoxes ? Spacing.medium : 0)
             .padding(.horizontal, Spacing.xLarge)
             .padding(.vertical, Spacing.large)
             Divider()
@@ -171,9 +175,22 @@ extension DialogSection where Footer == EmptyView {
     }
 }
 
+extension EnvironmentValues {
+    /// The horizontal inset of a dialog's content outside its boxes. `DialogSheet` sets it.
+    @Entry fileprivate var dialogInset: CGFloat = 0
+}
+
+private struct DialogInset: ViewModifier {
+    @Environment(\.dialogInset) private var inset
+
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, inset)
+    }
+}
+
 extension View {
-    /// The rounded fill and hairline of a dialog group, for content such as a list that doesn't take the rows of a
-    /// `DialogSection`. `isFocused` draws the outline in the accent color.
+    /// The rounded fill and hairline around what the user types or scrolls: a text field or a list. `isFocused` draws
+    /// the outline in the accent color.
     func dialogGroup(isFocused: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: CornerRadius.medium)
         return background(.fill.quaternary, in: shape)
@@ -185,27 +202,52 @@ extension View {
             }
             .animation(Motion.standard, value: isFocused)
     }
+
+    /// Lines content without a box up with the rest of the dialog: with the text inside its boxes, or with the header
+    /// and the buttons in a dialog that has none.
+    func dialogInset() -> some View {
+        modifier(DialogInset())
+    }
+
+    /// Helper text in a dialog.
+    func dialogNote() -> some View {
+        font(TextRole.detail)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .dialogInset()
+    }
 }
 
-/// A label with its control and no box around them. Its text lines up with the text in the dialog's fields.
-struct DialogRow<Control: View>: View {
+/// A label with its control and no box around them, and an optional detail under the label.
+struct DialogRow<Control: View, Detail: View>: View {
     let title: String
     @ViewBuilder let control: Control
+    @ViewBuilder let detail: Detail
 
-    init(_ title: String, @ViewBuilder control: () -> Control) {
+    init(_ title: String, @ViewBuilder control: () -> Control, @ViewBuilder detail: () -> Detail) {
         self.title = title
         self.control = control()
+        self.detail = detail()
     }
 
     var body: some View {
         LabeledContent {
             control.frame(maxWidth: DialogSize.rowControlMaxWidth, alignment: .trailing)
         } label: {
-            // The control speaks its own label, so VoiceOver reads this one only once.
-            Text(title).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                // The control speaks its own label, so VoiceOver reads this one only once.
+                Text(title).accessibilityHidden(true)
+                detail
+            }
         }
         .labeledContentStyle(DialogRowStyle())
-        .padding(.horizontal, Spacing.medium)
+        .dialogInset()
+    }
+}
+
+extension DialogRow where Detail == EmptyView {
+    init(_ title: String, @ViewBuilder control: () -> Control) {
+        self.init(title, control: control, detail: { EmptyView() })
     }
 }
 
@@ -213,7 +255,8 @@ struct DialogRow<Control: View>: View {
 private struct DialogRowStyle: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: Spacing.medium) {
-            configuration.label
+            // The control may take more width than it needs, so the label gets its share first and wraps only when it must.
+            configuration.label.layoutPriority(1)
             Spacer(minLength: Spacing.medium)
             configuration.content
         }
