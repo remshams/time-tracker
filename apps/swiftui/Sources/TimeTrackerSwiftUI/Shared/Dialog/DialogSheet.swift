@@ -25,7 +25,7 @@ enum DialogSize {
     static let width: CGFloat = 440
     /// A dialog that shows a worklog or a list of tasks.
     static let wideWidth: CGFloat = 480
-    /// The least height of the box around a text field.
+    /// The least height of the box around a text field, and of a row in the Projects list.
     static let field: CGFloat = 40
     /// The least width of a footer button, so a short title such as "Save" still reads as a capsule.
     static let buttonMinWidth: CGFloat = 84
