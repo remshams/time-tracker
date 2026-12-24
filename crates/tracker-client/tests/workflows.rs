@@ -313,6 +313,7 @@ async fn inactivity_confirmation_keeps_the_reviewed_period_and_candidates() {
         let preview = backend.preview_inactive_tasks(now, period).await.unwrap();
         assert_eq!(preview.as_of(), now);
         assert_eq!(preview.days(), 7);
+        assert_eq!(preview.tasks(), std::slice::from_ref(&old));
         assert_eq!(backend.archive_inactive_tasks(preview).await.unwrap(), 1);
         assert!(backend.task(old.id()).unwrap().is_archived());
         assert!(!backend.task(recent.id()).unwrap().is_archived());
