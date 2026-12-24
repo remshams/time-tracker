@@ -100,7 +100,7 @@ The command sends the original timestamps alongside their replacements. The data
 
 ## Move worklogs
 
-Choose Move to task from a worklog's context menu. Search destination tasks by typing part of a name; matching ignores case and accepts non-adjacent characters, like the TUI. Results contain active tasks other than the worklog's source task, ordered by recent activity. Arrow keys select a destination while searching, Return moves, and Escape cancels.
+Choose Move to task from a worklog's context menu. Search destination tasks by typing part of a name; matching ignores case and accepts non-adjacent characters, like the TUI. Results contain active tasks other than the worklog's source task, ordered by recent activity. Each result shows the task's project, because the worklog's time counts towards the project of its task. Arrow keys select a destination while searching, Return moves, and Escape cancels.
 
 Moving preserves the worklog's identity and exact timestamps. A running worklog keeps running on its destination task. The command checks the original task and timestamps before writing, and rejects overlaps or an unavailable destination. Errors stay in the dialog with the search and selection. If the server times out on both attempts, the dialog says that the move could not be confirmed; check the reloaded history before moving again.
 
