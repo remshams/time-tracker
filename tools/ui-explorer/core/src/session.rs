@@ -7,9 +7,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::elements::Screen;
 use crate::{Failure, Limits, Result, processes};
 
 /// The hidden command that runs a session in the background.
@@ -54,7 +53,7 @@ pub struct Options {
 }
 
 /// What the app's `prepare` script prints.
-#[derive(Debug, Default, Deserialize, Serialize)]
+#[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Prepared {
     pub arguments: Vec<String>,
@@ -63,7 +62,7 @@ pub struct Prepared {
 }
 
 /// How the driver resizes the app's window, for apps with a test hook for it.
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Resize {
     /// Only the driver knows what this means.
@@ -149,7 +148,7 @@ impl Session {
         Ok(command.ends_with(&format!("{SUPERVISE} {}", self.folder.display())))
     }
 
-    pub fn require_ready(&self) -> Result<State> {
+    pub fn require_ready(&self) -> Result<()> {
         let state = self.state()?;
         if state.phase != Phase::Ready {
             let phase = format!("{:?}", state.phase).to_lowercase();
@@ -161,8 +160,7 @@ impl Session {
         if !self.supervised()? {
             return Err(self.lost());
         }
-        self.touch()?;
-        Ok(state)
+        self.touch()
     }
 
     fn lost(&self) -> Failure {
@@ -174,11 +172,7 @@ impl Session {
 
     /// Notes that somebody still uses the session.
     pub fn touch(&self) -> Result<()> {
-        let file = OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open(self.file("activity"))?;
-        Ok(file.set_modified(SystemTime::now())?)
+        Ok(self.log("activity")?.set_modified(SystemTime::now())?)
     }
 
     pub fn idle(&self) -> Duration {
@@ -212,7 +206,7 @@ impl Session {
     // --- The driver
 
     /// Sends one command to the driver and returns its result.
-    pub fn drive(&self, action: &str, fields: Value, limits: &Limits) -> Result<Value> {
+    pub fn drive(&self, action: &str, mut fields: Value, limits: &Limits) -> Result<Value> {
         let lock = File::create(self.file("commands.lock"))?;
         lock.lock()?;
         self.touch()?;
@@ -220,11 +214,8 @@ impl Session {
             + (1..)
                 .take_while(|number| self.file(&format!("command-{number}.json")).exists())
                 .count();
-        let mut command = json!({"action": action});
-        if let (Some(command), Value::Object(fields)) = (command.as_object_mut(), fields) {
-            command.extend(fields);
-        }
-        self.write(&format!("command-{number}.json"), &command)?;
+        fields["action"] = action.into();
+        self.write(&format!("command-{number}.json"), &fields)?;
         let answer = self.answer(action, &format!("answer-{number}.json"), limits)?;
         self.touch()?;
         match answer {
@@ -271,14 +262,6 @@ impl Session {
                 error.text()
             )),
         }
-    }
-
-    pub fn screen(&self, limits: &Limits) -> Result<Screen> {
-        Ok(Screen::new(serde_json::from_value(self.drive(
-            "tree",
-            Value::Null,
-            limits,
-        )?)?))
     }
 
     /// A log file in the session's folder, for the output of a process.

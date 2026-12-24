@@ -53,12 +53,8 @@ pub fn stop_started_from(path: &Path, patience: Duration) -> Result<()> {
             // It may have quit meanwhile.
             let _ = kill_process(process_id(pid)?, signal);
         }
-        let deadline = Instant::now() + patience;
-        while Instant::now() < deadline {
-            if started_from(path)?.is_empty() {
-                return Ok(());
-            }
-            std::thread::sleep(POLL);
+        if within(patience, || Ok(started_from(path)?.is_empty()))? {
+            return Ok(());
         }
     }
     Ok(())
@@ -115,17 +111,28 @@ pub fn stop_group(child: &mut Child, patience: Duration) -> Result<()> {
     let group = process_id(child.id())?;
     for signal in [Signal::TERM, Signal::KILL] {
         let _ = kill_process_group(group, signal);
-        let deadline = Instant::now() + patience;
-        while Instant::now() < deadline {
+        let gone = within(patience, || {
             // The group exists as long as nobody asked for the exit status of its first process.
             child.try_wait()?;
-            if test_kill_process_group(group).is_err() {
-                return Ok(());
-            }
-            std::thread::sleep(POLL);
+            Ok(test_kill_process_group(group).is_err())
+        })?;
+        if gone {
+            return Ok(());
         }
     }
     Ok(())
+}
+
+/// Whether the condition comes true in time.
+fn within(patience: Duration, mut condition: impl FnMut() -> Result<bool>) -> Result<bool> {
+    let deadline = Instant::now() + patience;
+    while Instant::now() < deadline {
+        if condition()? {
+            return Ok(true);
+        }
+        std::thread::sleep(POLL);
+    }
+    Ok(false)
 }
 
 fn process_id(pid: u32) -> Result<Pid> {
