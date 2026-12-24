@@ -3,6 +3,7 @@ import TrackerClient
 
 struct WorklogCorrectionSheet: View {
     @Environment(WorklogCorrectionStore.self) private var correction
+    @State private var hasPendingInput = false
 
     var body: some View {
         let taskID = correction.original?.taskId
@@ -21,25 +22,21 @@ struct WorklogCorrectionSheet: View {
 
             DialogSection {
                 LabeledContent("Start") {
-                    DatePicker(
-                        "Start",
-                        selection: Binding(
-                            get: { correction.start }, set: { correction.setStart($0) }
-                        ), displayedComponents: [.date, .hourAndMinute]
+                    DialogDatePicker(
+                        title: "Start",
+                        selection: Binding(get: { correction.start }, set: { correction.setStart($0) }),
+                        hasPendingInput: $hasPendingInput, submit: save
                     )
-                    .labelsHidden()
                     .accessibilityIdentifier("worklog-correction.start")
                 }
                 LabeledContent("End") {
                     if correction.end != nil {
-                        DatePicker(
-                            "End",
+                        DialogDatePicker(
+                            title: "End",
                             selection: Binding(
-                                get: { correction.end ?? correction.start },
-                                set: { correction.setEnd($0) }
-                            ), displayedComponents: [.date, .hourAndMinute]
+                                get: { correction.end ?? correction.start }, set: { correction.setEnd($0) }),
+                            hasPendingInput: $hasPendingInput, submit: save
                         )
-                        .labelsHidden()
                         .accessibilityIdentifier("worklog-correction.end")
                     } else {
                         Label("Still running", systemImage: "timer")
@@ -57,12 +54,18 @@ struct WorklogCorrectionSheet: View {
                 .accessibilityIdentifier("worklog-correction.cancel")
                 .keyboardShortcut(.cancelAction)
                 .disabled(correction.isSubmitting)
-            Button("Save") { correction.submit() }
+            Button("Save", action: save)
                 .accessibilityIdentifier("worklog-correction.save")
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
-                .disabled(!correction.canSubmit)
+                .disabled(!correction.canSubmit && !(hasPendingInput && correction.canEdit))
         }
         .environment(\.timeZone, correction.timezone)
+    }
+
+    private func save() {
+        DialogDatePicker.commitPendingInput()
+        hasPendingInput = false
+        correction.submit()
     }
 }
