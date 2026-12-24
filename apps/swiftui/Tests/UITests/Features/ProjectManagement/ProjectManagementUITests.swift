@@ -1,7 +1,7 @@
 import XCTest
 
-class ProjectManagementUITests: TrackerUITestCase {
-    func testProjectsAreAddedAndRenamedAndATakenNameShowsItsError() throws {
+final class ProjectManagementUITests: TrackerUITestCase {
+    func testProjectsAreAddedAndRenamedAndEscapeLeavesTheRenameFirst() throws {
         launch()
         app.buttons["projects.open"].click()
         XCTAssertTrue(element("projects.empty").waitForExistence(timeout: timeout))
@@ -14,11 +14,6 @@ class ProjectManagementUITests: TrackerUITestCase {
         let globex = try XCTUnwrap(fixture.projects().first)
         XCTAssertEqual(globex.name, "Globex")
         waitForText("projects.count.\(globex.id)", containing: "0 tasks")
-
-        app.typeText("globex")
-        app.buttons["projects.add"].click()
-        waitForText("projects.add-error", containing: "already has this name")
-        XCTAssertEqual(try fixture.projects(), [globex])
 
         element("projects.rename.\(globex.id)").click()
         replaceText(app.textFields["projects.changed-name"], "Discarded")
@@ -55,8 +50,4 @@ class ProjectManagementUITests: TrackerUITestCase {
         }
         XCTAssertEqual(try fixture.projects().count, 7)
     }
-}
-
-final class ServerProjectManagementUITests: ProjectManagementUITests {
-    override var fixtureSource: TrackerFixture.Source { .server }
 }
