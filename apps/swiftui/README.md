@@ -327,6 +327,10 @@ apps/swiftui/check-native-layout.sh
 
 This check compiles the production `TrackerSplitLayout` without the Rust bridge or a server. A SwiftUI `App` and `WindowGroup` create two fixture windows. It checks that task headings and connection footers stay outside the window chrome at two window sizes, with compact and expanded toolbars and changes in toolbar visibility. It also hides and restores one sidebar, checks that detail width follows the change, and confirms that the other window keeps its layout. It requires a macOS desktop session and cannot run on Linux. It checks the shared split layout, not the complete app. Build the app and use the manual checks below to validate commands, Settings, and dialog presentation.
 
+## Exploratory testing
+
+An agent or a person can drive the real app one command at a time, with its own data, and record a bug as a replay file. [explore/README.md](explore/README.md) describes the commands and the test charters.
+
 ## Design snapshots
 
 Design reviews compare screenshots of the tracker window in light and dark with fixed data. On a Mac with Xcode selected, run:

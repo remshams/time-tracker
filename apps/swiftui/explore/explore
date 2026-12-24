@@ -1,0 +1,13 @@
+#!/bin/sh
+# Runs tools/ui-explorer for Time Tracker. README.md describes the commands.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+tool=$here/../../../tools/ui-explorer
+program=$tool/target/debug/ui-explorer
+# `build` brings the tool up to date too. The other commands use it as it is, because each one should be fast.
+case " $* " in
+    *" build "*) cargo build --quiet --locked --manifest-path "$tool/Cargo.toml" ;;
+    *) [ -x "$program" ] || cargo build --quiet --locked --manifest-path "$tool/Cargo.toml" ;;
+esac
+export UI_EXPLORER_SETTINGS="$here/explorer.toml"
+exec "$program" "$@"

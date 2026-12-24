@@ -1,0 +1,23 @@
+# The tool itself: a seed, the tree, clicks, keys, typing, the Quick Track panel, the status menu, a screenshot, an
+# outage and tt-cli.
+start --seed workday --server
+expect --id connection-summary.status --name Connected
+let STATE = cli --field data.state tracking status
+equal $STATE running
+key ctrl+alt+shift+space
+type support
+expect --id quick-track.search --value support
+expect --role Button --contains $WORKDAY_SECOND --value Highlighted
+key escape escape
+expect-gone --id quick-track.search
+key ctrl+alt+shift+t
+expect --role MenuItem --name "Open Time Tracker"
+key escape
+expect-gone --role MenuItem --name "Open Time Tracker"
+expect-fail find --name "No such element" --timeout 1
+shot $SESSION_DIR/selftest.png
+server stop
+expect --id connection-summary.status --name Unavailable --timeout 20
+server start
+click --id connection-summary.retry
+expect --id connection-summary.status --name Connected --timeout 20
