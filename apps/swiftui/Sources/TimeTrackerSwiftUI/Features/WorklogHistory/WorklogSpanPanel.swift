@@ -55,7 +55,6 @@ struct WorklogSpanPanel: View {
         .onAppear {
             if opened == nil { opened = span }
         }
-        .padding(.vertical, Spacing.small)
     }
 
     @ViewBuilder
