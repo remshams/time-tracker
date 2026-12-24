@@ -49,12 +49,11 @@ inline QJsonObject historyJson(const QJsonArray &worklogs, const QString &nextCu
             {QStringLiteral("reset"), reset}};
 }
 
-// The {tasks, tracking, report} object a refresh answers with. A null `running` means
-// tracking is known to be idle; leave a part out of the result by passing `false` for it.
+// The {tasks, active, report} object a refresh answers with. A null `running` means
+// tracking is known to be idle. An empty `reportNow` leaves the report out.
 inline QJsonObject overviewJson(const QJsonArray &tasks, const QJsonValue &running, const QString &reportNow,
                                 const QJsonObject &microsecondsByTask = {}) {
-    QJsonObject overview{{QStringLiteral("tasks"), QJsonObject{{QStringLiteral("value"), tasks}}},
-                         {QStringLiteral("tracking"), QJsonObject{{QStringLiteral("value"), running}}}};
+    QJsonObject overview{{QStringLiteral("tasks"), tasks}, {QStringLiteral("active"), running}};
     if (!reportNow.isEmpty()) {
         QJsonArray rows;
         for (auto it = microsecondsByTask.begin(); it != microsecondsByTask.end(); ++it) {

@@ -106,21 +106,16 @@ void RustTrackerGateway::testConnection(const ConnectionTarget &target, Ticket d
 void RustTrackerGateway::refreshOverview(const QDateTime &dayStart, const QDateTime &dayEnd, const QDateTime &now,
                                          Ticket done) {
     run([start = stamp(dayStart), end = stamp(dayEnd), cutoff = stamp(now)](Bridge *&bridge) {
-        BridgeReply refreshed = takeBridgeAnswer(tt_bridge_refresh_resources(bridge));
-        if (!refreshed.ok) {
-            return refreshed;
+        BridgeReply taskList = takeBridgeAnswer(tt_bridge_refresh_resources(bridge));
+        if (!taskList.ok) {
+            return taskList;
         }
-        const BridgeReply tasks = takeBridgeAnswer(tt_bridge_tasks(bridge));
-        const BridgeReply tracking = takeBridgeAnswer(tt_bridge_tracking(bridge));
-        if (!tasks.ok || !tracking.ok) {
-            return tasks.ok ? tracking : tasks;
-        }
-        QJsonObject overview{{QStringLiteral("tasks"), tasks.data}, {QStringLiteral("tracking"), tracking.data}};
+        QJsonObject overview = taskList.data.toObject();
         // A failed report leaves today's totals unknown but keeps the task list usable.
-        if (takeBridgeAnswer(tt_bridge_refresh_totals(bridge, start.constData(), end.constData(), cutoff.constData()))
-                .ok) {
-            const BridgeReply report = takeBridgeAnswer(tt_bridge_report_observation(bridge));
-            overview.insert(QStringLiteral("report"), report.data);
+        const BridgeReply totals =
+            takeBridgeAnswer(tt_bridge_refresh_totals(bridge, start.constData(), end.constData(), cutoff.constData()));
+        if (totals.ok) {
+            overview.insert(QStringLiteral("report"), totals.data.toObject().value(QStringLiteral("report")));
         }
         return BridgeReply::success(overview);
     }, std::move(done));

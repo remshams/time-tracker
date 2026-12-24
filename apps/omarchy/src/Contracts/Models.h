@@ -39,8 +39,8 @@ struct DailyReport {
     static std::optional<DailyReport> fromJson(const QJsonValue &value);
 };
 
-// One refresh: the task list, the tracking state and today's report. A missing part
-// means the bridge has no confirmed observation for it.
+// One refresh: the task list, the tracking state and today's report. The report is missing
+// when only its read failed. The other parts are missing only in an answer that can't be read.
 struct Overview {
     std::optional<QList<TaskItem>> tasks;
     bool trackingKnown = false;

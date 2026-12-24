@@ -79,19 +79,20 @@ Overview Overview::fromJson(const QJsonValue &value) {
     const QJsonObject object = value.toObject();
     Overview overview;
     const QJsonValue tasks = object.value(QStringLiteral("tasks"));
-    if (tasks.isObject()) {
+    if (tasks.isArray()) {
         QList<TaskItem> items;
-        for (const auto &task : tasks.toObject().value(QStringLiteral("value")).toArray()) {
+        for (const auto &task : tasks.toArray()) {
             if (std::optional<TaskItem> item = TaskItem::fromJson(task)) {
                 items.append(*item);
             }
         }
         overview.tasks = items;
     }
-    const QJsonValue tracking = object.value(QStringLiteral("tracking"));
-    if (tracking.isObject()) {
+    // Null means that no timer runs, while a missing value says nothing about tracking.
+    const QJsonValue active = object.value(QStringLiteral("active"));
+    if (active.isObject() || active.isNull()) {
         overview.trackingKnown = true;
-        overview.running = WorklogItem::fromJson(tracking.toObject().value(QStringLiteral("value")));
+        overview.running = WorklogItem::fromJson(active);
     }
     const QJsonValue report = object.value(QStringLiteral("report"));
     if (report.isObject()) {
