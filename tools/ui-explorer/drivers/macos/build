@@ -1,0 +1,8 @@
+#!/bin/sh
+# Builds the driver in place. A copy of the built runner app in another folder would open a Gatekeeper prompt.
+set -eu
+cd "$(dirname "$0")"
+# Otherwise configurations of older SDKs pile up beside the new one.
+rm -f .build/Build/Products/*.xctestrun
+exec xcodebuild -project UIExplorerDriver.xcodeproj -scheme UIExplorerDriver -destination platform=macOS,arch=arm64 \
+    -derivedDataPath .build -quiet CODE_SIGNING_ALLOWED=NO build-for-testing
