@@ -15,8 +15,7 @@ use tracker_protocol::{
 
 use crate::backend::{Backend, BridgeError};
 use crate::lifecycle::open_fixture;
-use crate::tasks::tasks_json;
-use crate::tracking::tracking_json;
+use crate::task_list::TaskListJson;
 use crate::{Bridge, tt_bridge_refresh_resources, tt_bridge_string_free};
 
 /// Task and tracking resources served by the mock resource routes.
@@ -33,12 +32,21 @@ pub(crate) fn response(pointer: *mut c_char) -> Value {
     }
 }
 
+/// Returns the task list the bridge holds in memory, without a new read. It
+/// has the form that a refresh answers with, and is null before the first read.
+pub(crate) fn cached_task_list(application: &Backend) -> Value {
+    serde_json::to_value(TaskListJson::observed(application)).unwrap()
+}
+
 pub(crate) fn test_task_values(application: &Backend) -> Value {
-    serde_json::to_value(tasks_json(application).map(|resource| resource.value)).unwrap()
+    cached_task_list(application)["tasks"].clone()
 }
 
 pub(crate) fn test_active_value(application: &Backend) -> Value {
-    serde_json::to_value(tracking_json(application).and_then(|resource| resource.value)).unwrap()
+    let task_list = cached_task_list(application);
+    // Null would otherwise read as "no timer runs".
+    assert!(task_list.is_object(), "The task list was never read");
+    task_list["active"].clone()
 }
 
 pub(crate) fn test_resource_values(application: &Backend) -> (Value, Value) {

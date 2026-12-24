@@ -14,7 +14,7 @@ fn report(bridge: &mut Bridge, start: i64, end: i64, now: i64) -> Value {
     unsafe { report_at(bridge, start.as_ptr(), end.as_ptr(), now.as_ptr()) }
 }
 
-/// Refreshes totals and returns the captured report, or the refresh error.
+/// Refreshes totals and returns the whole answer.
 ///
 /// # Safety
 /// `bridge` must be live or null, and the strings must be valid C strings or null.
@@ -25,12 +25,7 @@ unsafe fn report_at(
     now: *const c_char,
 ) -> Value {
     // SAFETY: The caller keeps the bridge and all input strings live for this call.
-    let result = response(unsafe { tt_bridge_refresh_totals(bridge, start, end, now) });
-    if result.get("error").is_some() {
-        return result;
-    }
-    // SAFETY: The refresh succeeded, so the bridge is live.
-    response(unsafe { tt_bridge_report_observation(bridge) })
+    response(unsafe { tt_bridge_refresh_totals(bridge, start, end, now) })
 }
 
 fn completed(
@@ -81,7 +76,7 @@ fn report_aggregates_all_history_and_clips_completed_and_active_work() {
     let value = report(&mut bridge, 1000, 1200, 1190);
     assert!(value.get("error").is_none(), "{value}");
     assert_eq!(
-        value["data"]["rows"],
+        value["data"]["report"]["rows"],
         json!([
             {"taskId": archived.id().to_string(), "durationMicroseconds": 56_000_000},
             {"taskId": finished.id().to_string(), "durationMicroseconds": 20_000_000}
@@ -99,7 +94,7 @@ fn report_aggregates_all_history_and_clips_completed_and_active_work() {
             .any(|task| task["id"] == archived.id().to_string() && task["archived"] == true)
     );
     assert!(
-        !value["data"]["rows"]
+        !value["data"]["report"]["rows"]
             .as_array()
             .unwrap()
             .iter()
@@ -108,7 +103,7 @@ fn report_aggregates_all_history_and_clips_completed_and_active_work() {
 
     let value = report(&mut bridge, 1200, 1300, 1215);
     assert_eq!(
-        value["data"]["rows"],
+        value["data"]["report"]["rows"],
         json!([
             {"taskId": finished.id().to_string(), "durationMicroseconds": 5_000_000},
             {"taskId": active.id().to_string(), "durationMicroseconds": 5_000_000}
@@ -122,9 +117,14 @@ fn report_aggregates_all_history_and_clips_completed_and_active_work() {
         .unwrap()
     );
     let value = report(&mut bridge, 1200, 1212, 1220);
-    assert!(value["data"]["rows"].as_array().unwrap().contains(&json!({
-        "taskId": active.id().to_string(), "durationMicroseconds": 2_000_000
-    })));
+    assert!(
+        value["data"]["report"]["rows"]
+            .as_array()
+            .unwrap()
+            .contains(&json!({
+                "taskId": active.id().to_string(), "durationMicroseconds": 2_000_000
+            }))
+    );
 }
 
 /// Checks that returned report cutoffs describe the precision used to calculate running time.
@@ -173,7 +173,7 @@ fn report_preserves_microseconds_and_accepts_utc_offsets() {
     // SAFETY: The bridge and all strings remain live for this call.
     let value = unsafe { report_at(&mut bridge, start.as_ptr(), end.as_ptr(), now.as_ptr()) };
     assert_eq!(
-        value["data"]["rows"],
+        value["data"]["report"]["rows"],
         json!([
             {"taskId": task.id().to_string(), "durationMicroseconds": 864_198}
         ])
@@ -216,7 +216,10 @@ fn report_rejects_null_malformed_and_invalid_ranges_and_returns_empty_totals() {
         assert!(value.get("data").is_none());
     }
     let value = report(&mut bridge, 1000, 1100, 1050);
-    assert_eq!(value["data"], json!({"rows":[], "now":timestamp(at(1050))}));
+    assert_eq!(
+        value["data"]["report"],
+        json!({"rows":[], "now":timestamp(at(1050))})
+    );
 }
 
 #[test]
@@ -235,7 +238,7 @@ fn remote_report_uses_server_totals_and_composes_task_and_tracking_resources() {
 
     let value = report(&mut bridge, 1000, 1100, 1050);
     assert_eq!(
-        value["data"]["rows"],
+        value["data"]["report"]["rows"],
         json!([
             {"taskId": task_id.to_string(), "durationMicroseconds": 50_000_000}
         ])
@@ -297,9 +300,12 @@ fn remote_selected_report_reads_one_daily_overview_without_reconciliation() {
     let mut bridge = server.client();
     let value = report(&mut bridge, 1000, 1100, 1050);
     assert!(value.get("error").is_none(), "{value}");
-    assert!(tracking_json(&bridge.application).unwrap().value.is_none());
+    assert!(test_active_value(&bridge.application).is_null());
     assert_eq!(requests.load(Ordering::SeqCst), 1);
-    assert_eq!(value["data"]["rows"][0]["durationMicroseconds"], 50_000_000);
+    assert_eq!(
+        value["data"]["report"]["rows"][0]["durationMicroseconds"],
+        50_000_000
+    );
 }
 
 #[test]
@@ -365,34 +371,22 @@ fn connection_check_supports_local_handles_and_rejects_null_handles() {
 }
 
 #[test]
-fn resource_exports_distinguish_unloaded_empty_and_idle_observations() {
+fn a_refresh_answers_with_the_task_list_that_was_unknown_before() {
     let server =
         Server::start(resource_router(resource_dtos(vec![], None)).merge(healthy_router()));
     let mut bridge = server.client();
-    // SAFETY: Each call has exclusive access to the live bridge.
-    unsafe {
-        assert!(response(tt_bridge_tasks(&mut bridge))["data"].is_null());
-        assert!(response(tt_bridge_tracking(&mut bridge))["data"].is_null());
-        assert!(response(tt_bridge_report_observation(&mut bridge))["data"].is_null());
-        assert!(
-            response(tt_bridge_refresh_resources(&mut bridge))
-                .get("error")
-                .is_none()
-        );
-        assert_eq!(
-            response(tt_bridge_tasks(&mut bridge))["data"],
-            json!({"value":[]})
-        );
-        assert_eq!(
-            response(tt_bridge_tracking(&mut bridge))["data"],
-            json!({"value":null})
-        );
-        assert!(response(tt_bridge_report_observation(&mut bridge))["data"].is_null());
-    }
+    assert!(cached_task_list(&bridge.application).is_null());
+    // SAFETY: This test has exclusive access to the live bridge.
+    let refreshed = response(unsafe { tt_bridge_refresh_resources(&mut bridge) });
+    assert_eq!(
+        refreshed,
+        json!({ "data": { "tasks": [], "projects": [], "active": null } })
+    );
+    assert_eq!(cached_task_list(&bridge.application), refreshed["data"]);
 }
 
 #[test]
-fn failed_aggregate_refresh_retains_each_confirmed_resource_observation() {
+fn failed_refresh_retains_the_confirmed_task_list() {
     use axum::{Json, http::StatusCode, response::IntoResponse, routing::get};
     use std::sync::{
         Arc,
@@ -429,31 +423,23 @@ fn failed_aggregate_refresh_retains_each_confirmed_resource_observation() {
     let mut bridge = server.client();
     // SAFETY: Each call has exclusive access to the live bridge.
     unsafe {
-        assert!(
-            response(tt_bridge_refresh_resources(&mut bridge))
-                .get("error")
-                .is_none()
-        );
-        let tasks = response(tt_bridge_tasks(&mut bridge));
-        let tracking = response(tt_bridge_tracking(&mut bridge));
+        let confirmed = response(tt_bridge_refresh_resources(&mut bridge));
+        assert!(confirmed["data"].is_object(), "{confirmed}");
         failing.store(true, Ordering::SeqCst);
 
         let failure = response(tt_bridge_refresh_resources(&mut bridge));
 
         assert_eq!(failure["kind"], "conflict");
-        assert_eq!(response(tt_bridge_tasks(&mut bridge)), tasks);
-        assert_eq!(response(tt_bridge_tracking(&mut bridge)), tracking);
+        assert!(failure.get("data").is_none());
+        assert_eq!(cached_task_list(&bridge.application), confirmed["data"]);
     }
 }
 
 #[test]
-fn resource_exports_and_refreshes_reject_null_handles() {
+fn refreshes_reject_null_handles() {
     // SAFETY: Null handles are supported inputs.
     unsafe {
         for returned in [
-            tt_bridge_tasks(ptr::null_mut()),
-            tt_bridge_tracking(ptr::null_mut()),
-            tt_bridge_report_observation(ptr::null_mut()),
             tt_bridge_refresh_resources(ptr::null_mut()),
             tt_bridge_refresh_totals(ptr::null_mut(), ptr::null(), ptr::null(), ptr::null()),
         ] {
@@ -480,7 +466,7 @@ fn local_totals_refresh_adopts_the_task_list_and_preserves_failed_reads() {
 
     let totals = report(&mut bridge, 1000, 1100, 1050);
     assert_eq!(
-        totals["data"]["rows"],
+        totals["data"]["report"]["rows"],
         json!([
             {"taskId": original[0].task.id().to_string(), "durationMicroseconds": 50_000_000}
         ])
@@ -489,19 +475,12 @@ fn local_totals_refresh_adopts_the_task_list_and_preserves_failed_reads() {
         test_resource_values(&bridge.application),
         test_resource_values(&writer.application)
     );
-    let confirmed_resources = test_resource_values(&bridge.application);
-    let confirmed_report = serde_json::to_value(&bridge.report_observation).unwrap();
+    let confirmed = cached_task_list(&bridge.application);
+    assert_eq!(totals["data"]["taskList"], confirmed);
     let failure = report(&mut bridge, 1100, 1000, 1050);
     assert_eq!(failure["error"], "Report end must be later than start");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(
-        test_resource_values(&bridge.application),
-        confirmed_resources
-    );
-    assert_eq!(
-        serde_json::to_value(&bridge.report_observation).unwrap(),
-        confirmed_report
-    );
+    assert_eq!(cached_task_list(&bridge.application), confirmed);
 }
 
 #[test]
@@ -520,30 +499,18 @@ fn remote_totals_refresh_loads_the_task_list_and_retains_it_after_failure() {
     let totals = report(&mut bridge, 1000, 1100, 1050);
     assert!(totals.get("error").is_none(), "{totals}");
     assert_eq!(
-        totals["data"]["rows"][0]["durationMicroseconds"],
+        totals["data"]["report"]["rows"][0]["durationMicroseconds"],
         50_000_000
     );
     assert_eq!(
         test_resource_values(&bridge.application),
         test_resource_values(&writer.application)
     );
-    let confirmed_tasks = serde_json::to_value(tasks_json(&bridge.application)).unwrap();
-    let confirmed_tracking = serde_json::to_value(tracking_json(&bridge.application)).unwrap();
-    let confirmed_report = serde_json::to_value(&bridge.report_observation).unwrap();
+    let confirmed = cached_task_list(&bridge.application);
+    assert_eq!(totals["data"]["taskList"], confirmed);
     server.stop();
     let failure = report(&mut bridge, 1000, 1100, 1050);
     assert_eq!(failure["kind"], "unavailable");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(
-        serde_json::to_value(tasks_json(&bridge.application)).unwrap(),
-        confirmed_tasks
-    );
-    assert_eq!(
-        serde_json::to_value(tracking_json(&bridge.application)).unwrap(),
-        confirmed_tracking
-    );
-    assert_eq!(
-        serde_json::to_value(&bridge.report_observation).unwrap(),
-        confirmed_report
-    );
+    assert_eq!(cached_task_list(&bridge.application), confirmed);
 }

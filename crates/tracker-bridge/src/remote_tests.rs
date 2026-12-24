@@ -13,15 +13,16 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::sync::oneshot;
 use tracker_application::TrackerApplication;
-use tracker_bridge::{
+use tracker_domain::{TaskName, TrackingState};
+use tracker_storage::SqliteRepository;
+
+use crate::test_support::{cached_task_list, response};
+use crate::{
     Bridge, tt_bridge_archive_task_with_expected_name_at, tt_bridge_close,
     tt_bridge_create_task_at, tt_bridge_history, tt_bridge_open_path, tt_bridge_open_remote,
     tt_bridge_refresh_resources, tt_bridge_rename_task_with_expected_name_at,
     tt_bridge_start_tracking_if_active_at, tt_bridge_stop_tracking_at, tt_bridge_string_free,
-    tt_bridge_tasks, tt_bridge_tracking,
 };
-use tracker_domain::{TaskName, TrackingState};
-use tracker_storage::SqliteRepository;
 
 struct Server {
     directory: TempDir,
@@ -160,20 +161,15 @@ impl Client {
         })
     }
 
-    fn task_list(&mut self, refresh: bool) -> (Value, Value) {
+    /// Reads the task list and returns the bridge's answer.
+    fn refresh(&mut self) -> Value {
         // SAFETY: This client owns and serializes access to its bridge.
-        unsafe {
-            if refresh {
-                let status = response(tt_bridge_refresh_resources(self.0));
-                if status.get("error").is_some() {
-                    return (status.clone(), status);
-                }
-            }
-            (
-                response(tt_bridge_tasks(self.0)),
-                response(tt_bridge_tracking(self.0)),
-            )
-        }
+        response(unsafe { tt_bridge_refresh_resources(self.0) })
+    }
+    /// The task list the bridge holds without a new read, or null before the first one.
+    fn cached(&self) -> Value {
+        // SAFETY: This client owns the live bridge and serializes access to it.
+        cached_task_list(unsafe { &(*self.0).application })
     }
     fn create(&mut self, name: &str, at: Timestamp) -> Value {
         let name = CString::new(name).unwrap();
@@ -183,8 +179,8 @@ impl Client {
     }
     /// Renames under the name this client last read, as the macOS app does.
     fn rename(&mut self, id: &str, name: &str, at: Timestamp) -> Value {
-        let tasks = self.task_list(false).0;
-        let expected = tasks["data"]["value"]
+        let cached = self.cached();
+        let expected = cached["tasks"]
             .as_array()
             .into_iter()
             .flatten()
@@ -209,8 +205,8 @@ impl Client {
     }
     /// Starts or switches from the worklog this client last read, as the macOS app does.
     fn start(&mut self, task: &str, at: Timestamp) -> Value {
-        let tracking = self.task_list(false).1;
-        let expected = tracking["data"]["value"]["id"].as_str();
+        let cached = self.cached();
+        let expected = cached["active"]["id"].as_str();
         self.start_if_active(task, expected, at)
     }
     fn stop(&mut self, id: &str, at: Timestamp) -> Value {
@@ -264,9 +260,6 @@ fn take_string(pointer: *mut c_char) -> String {
     }
 }
 
-fn response(pointer: *mut c_char) -> Value {
-    serde_json::from_str(&take_string(pointer)).unwrap()
-}
 fn at() -> Timestamp {
     "2026-09-20T12:00:00Z".parse().unwrap()
 }
@@ -275,11 +268,9 @@ fn at() -> Timestamp {
 fn remote_mode_uses_only_server_tasks_and_preserves_click_timestamps() {
     let server = Server::start();
     let mut client = Client::open(&server.endpoint());
-    let unloaded = client.task_list(false);
-    assert!(unloaded.0["data"].is_null());
-    assert!(unloaded.1["data"].is_null());
-    let resources = client.task_list(true);
-    let tasks = resources.0["data"]["value"].as_array().unwrap();
+    assert!(client.cached().is_null());
+    let resources = client.refresh();
+    let tasks = resources["data"]["tasks"].as_array().unwrap();
     let first = tasks[0]["id"].as_str().unwrap();
     let second = tasks[1]["id"].as_str().unwrap();
     let started = client.start(first, at());
@@ -307,7 +298,7 @@ fn remote_mode_uses_only_server_tasks_and_preserves_click_timestamps() {
     drop(client);
     let mut reopened = Client::open(&server.endpoint());
     assert_eq!(
-        reopened.task_list(true).1["data"]["value"],
+        reopened.refresh()["data"]["active"],
         stopped["data"]["active"]
     );
     assert!(server.path().exists());
@@ -317,8 +308,8 @@ fn remote_mode_uses_only_server_tasks_and_preserves_click_timestamps() {
 fn remote_creation_persists_client_ids_timestamps_and_preserves_tracking() {
     let server = Server::start();
     let mut client = Client::open(&server.endpoint());
-    let initial = client.task_list(true);
-    let active = client.start(initial.0["data"]["value"][0]["id"].as_str().unwrap(), at());
+    let initial = client.refresh();
+    let active = client.start(initial["data"]["tasks"][0]["id"].as_str().unwrap(), at());
     let created = client.create("  Server project 🛠  ", at() + SignedDuration::from_secs(5));
     assert!(created.get("error").is_none(), "{created}");
     let id: tracker_domain::TaskId = created["data"]["task"]["id"]
@@ -328,19 +319,16 @@ fn remote_creation_persists_client_ids_timestamps_and_preserves_tracking() {
         .unwrap();
     assert_eq!(id.as_uuid().get_version_num(), 7);
     assert!(created["data"].get("snapshot").is_none());
-    assert_eq!(
-        client.task_list(false).1["data"]["value"],
-        active["data"]["active"]
-    );
-    let refreshed = client.task_list(true);
+    assert_eq!(client.cached()["active"], active["data"]["active"]);
+    let refreshed = client.refresh();
     assert!(
-        refreshed.0["data"]["value"]
+        refreshed["data"]["tasks"]
             .as_array()
             .unwrap()
             .iter()
             .any(|task| task["id"] == created["data"]["task"]["id"])
     );
-    assert_eq!(refreshed.1["data"]["value"], active["data"]["active"]);
+    assert_eq!(refreshed["data"]["active"], active["data"]["active"]);
     let stored = TrackerApplication::load(SqliteRepository::open(server.path()).unwrap()).unwrap();
     let task = stored.task(id).unwrap();
     assert_eq!(task.name().as_str(), "Server project 🛠");
@@ -397,8 +385,8 @@ fn an_uncertain_creation_is_reported_and_does_not_block_the_next_one() {
             let mut client = Client::open(&server.endpoint());
             let failed = client.create("Uncertain project", at());
             assert_eq!(failed["uncertain"], true, "{context}: {failed}");
-            let shown = client.task_list(false).0;
-            let shown = shown["data"]["value"].as_array().unwrap();
+            let shown = client.cached();
+            let shown = shown["tasks"].as_array().unwrap();
             assert_eq!(shown.len(), usize::from(committed), "{context}");
 
             let created = client.create("Other project", at() + SignedDuration::from_secs(30));
@@ -418,18 +406,15 @@ fn creation_succeeds_after_another_client_adds_an_unrelated_task() {
     let server = Server::start();
     let mut first = Client::open(&server.endpoint());
     let mut second = Client::open(&server.endpoint());
-    let initial = first.task_list(true);
-    second.task_list(true);
+    let initial = first.refresh();
+    second.refresh();
     let concurrent = second.create("Other client", at());
     assert!(concurrent.get("error").is_none(), "{concurrent}");
     let created = first.create("My project", at());
     assert!(created.get("error").is_none(), "{created}");
     assert_eq!(
-        first.task_list(false).0["data"]["value"]
-            .as_array()
-            .unwrap()
-            .len(),
-        initial.0["data"]["value"].as_array().unwrap().len() + 2
+        first.cached()["tasks"].as_array().unwrap().len(),
+        initial["data"]["tasks"].as_array().unwrap().len() + 2
     );
     let stored = TrackerApplication::load(SqliteRepository::open(server.path()).unwrap()).unwrap();
     assert_eq!(
@@ -446,18 +431,15 @@ fn creation_succeeds_after_another_client_adds_an_unrelated_task() {
 fn remote_rename_preserves_active_and_archived_tasks_and_existing_worklogs() {
     let server = Server::start();
     let mut client = Client::open(&server.endpoint());
-    let initial = client.task_list(true);
-    let id = initial.0["data"]["value"][0]["id"].as_str().unwrap();
-    let archived_id = initial.0["data"]["value"][1]["id"].as_str().unwrap();
+    let initial = client.refresh();
+    let id = initial["data"]["tasks"][0]["id"].as_str().unwrap();
+    let archived_id = initial["data"]["tasks"][1]["id"].as_str().unwrap();
     let started = client.start(id, at());
     let history = client.history(id, None);
     let renamed_at = Timestamp::now() + SignedDuration::from_secs(5);
     let renamed = client.rename(id, "  Shared name 🛠  ", renamed_at);
     assert!(renamed.get("error").is_none(), "{renamed}");
-    assert_eq!(
-        client.task_list(false).1["data"]["value"],
-        started["data"]["active"]
-    );
+    assert_eq!(client.cached()["active"], started["data"]["active"]);
     assert_eq!(client.history(id, None)["data"], history["data"]);
     let repository = SqliteRepository::open(server.path()).unwrap();
     let mut application = TrackerApplication::load(repository).unwrap();
@@ -471,7 +453,7 @@ fn remote_rename_preserves_active_and_archived_tasks_and_existing_worklogs() {
         .archive_task(archived_id.parse().unwrap(), renamed_at)
         .unwrap();
     drop(application);
-    client.task_list(true);
+    client.refresh();
     let renamed_archived = client.rename(archived_id, "Shared name 🛠", renamed_at);
     assert!(
         renamed_archived.get("error").is_none(),
@@ -480,10 +462,7 @@ fn remote_rename_preserves_active_and_archived_tasks_and_existing_worklogs() {
     let task = &renamed_archived["data"]["task"];
     assert_eq!(task["name"], "Shared name 🛠");
     assert_eq!(task["archived"], true);
-    assert_eq!(
-        client.task_list(false).1["data"]["value"],
-        started["data"]["active"]
-    );
+    assert_eq!(client.cached()["active"], started["data"]["active"]);
 }
 
 #[test]
@@ -491,24 +470,24 @@ fn remote_rename_conflicts_and_outages_require_reconciliation_without_changing_c
     let mut server = Server::start();
     let mut first = Client::open(&server.endpoint());
     let mut second = Client::open(&server.endpoint());
-    let initial = first.task_list(true);
-    second.task_list(true);
-    let id = initial.0["data"]["value"][0]["id"].as_str().unwrap();
+    let initial = first.refresh();
+    second.refresh();
+    let id = initial["data"]["tasks"][0]["id"].as_str().unwrap();
     let concurrent = second.rename(id, "Other client name", Timestamp::now());
     assert!(concurrent.get("error").is_none(), "{concurrent}");
     let conflict = first.rename(id, "Updated name", Timestamp::now());
     assert_eq!(conflict["kind"], "conflict", "{conflict}");
     assert_eq!(conflict["uncertain"], false);
-    first.task_list(true);
+    first.refresh();
     let renamed = first.rename(id, "Updated name", Timestamp::now());
     assert!(renamed.get("error").is_none(), "{renamed}");
-    let confirmed = first.task_list(false);
+    let confirmed = first.cached();
     server.stop();
     let offline = first.rename(id, "Offline name", Timestamp::now());
     assert_eq!(offline["kind"], "unavailable");
     assert_eq!(offline["uncertain"], false);
-    assert_eq!(first.task_list(false), confirmed);
-    assert_eq!(first.task_list(true).0["kind"], "unavailable");
+    assert_eq!(first.cached(), confirmed);
+    assert_eq!(first.refresh()["kind"], "unavailable");
 }
 
 /// The bridge keeps no write gate (ADR 0048): after a failed write, the next
@@ -519,9 +498,9 @@ fn after_an_unreachable_server_the_server_refuses_stale_writes_instead_of_the_br
     let address = server.address;
     let mut first = Client::open(&server.endpoint());
     let mut second = Client::open(&server.endpoint());
-    let initial = first.task_list(true);
-    second.task_list(true);
-    let id = initial.0["data"]["value"][0]["id"].as_str().unwrap();
+    let initial = first.refresh();
+    second.refresh();
+    let id = initial["data"]["tasks"][0]["id"].as_str().unwrap();
     server.stop();
     let offline = first.rename(id, "Offline name", Timestamp::now());
     assert_eq!(offline["kind"], "unavailable", "{offline}");
@@ -580,11 +559,11 @@ fn remote_rename_rejects_inconsistent_result_names_and_invalid_receipts() {
             },
         );
         let mut client = Client::open(&server.endpoint());
-        client.task_list(true);
+        client.refresh();
         let rejected = client.rename(&id, "Updated", at());
         assert_eq!(rejected["kind"], "protocol", "{failure}: {rejected}");
         assert_eq!(rejected["uncertain"], true);
-        assert!(client.task_list(true).0.get("error").is_none());
+        assert!(client.refresh().get("error").is_none());
     }
 }
 
@@ -593,11 +572,11 @@ fn stale_remote_writes_never_stop_another_clients_timer() {
     let server = Server::start();
     let mut first = Client::open(&server.endpoint());
     let mut second = Client::open(&server.endpoint());
-    let initial = first.task_list(true);
-    second.task_list(true);
-    let tasks = initial.0["data"]["value"].as_array().unwrap();
+    let initial = first.refresh();
+    second.refresh();
+    let tasks = initial["data"]["tasks"].as_array().unwrap();
     let started = first.start(tasks[0]["id"].as_str().unwrap(), at());
-    second.task_list(true);
+    second.refresh();
     let switched = second.start(
         tasks[1]["id"].as_str().unwrap(),
         at() + SignedDuration::from_secs(5),
@@ -609,7 +588,7 @@ fn stale_remote_writes_never_stop_another_clients_timer() {
     assert_eq!(rejected["kind"], "conflict", "{rejected}");
     assert_eq!(rejected["uncertain"], false);
     assert_eq!(
-        first.task_list(true).1["data"]["value"],
+        first.refresh()["data"]["active"],
         switched["data"]["active"]
     );
     assert!(
@@ -626,20 +605,20 @@ fn start_never_switches_a_timer_learned_from_history_but_not_rendered_yet() {
     let server = Server::start();
     let mut first = Client::open(&server.endpoint());
     let mut second = Client::open(&server.endpoint());
-    let resources = first.task_list(true);
-    second.task_list(true);
-    let first_task = resources.0["data"]["value"][0]["id"].as_str().unwrap();
-    let second_task = resources.0["data"]["value"][1]["id"].as_str().unwrap();
+    let resources = first.refresh();
+    second.refresh();
+    let first_task = resources["data"]["tasks"][0]["id"].as_str().unwrap();
+    let second_task = resources["data"]["tasks"][1]["id"].as_str().unwrap();
     let started = second.start(first_task, at());
     let active_id = started["data"]["active"]["id"].as_str().unwrap();
     first.history(first_task, None);
     let rejected = first.start_if_active(second_task, None, at() + SignedDuration::from_secs(1));
     assert_eq!(rejected["kind"], "conflict", "{rejected}");
     assert_eq!(
-        second.task_list(true).1["data"]["value"],
+        second.refresh()["data"]["active"],
         started["data"]["active"]
     );
-    first.task_list(true);
+    first.refresh();
     let switched = first.start_if_active(
         second_task,
         Some(active_id),
@@ -656,7 +635,7 @@ fn start_never_switches_a_timer_learned_from_history_but_not_rendered_yet() {
         at() + SignedDuration::from_secs(3),
     );
     assert_eq!(stale["kind"], "conflict");
-    first.task_list(true);
+    first.refresh();
     let stopped = first.stop(new_id, at() + SignedDuration::from_secs(4));
     assert!(stopped["data"]["active"].is_null());
     let running_while_idle = first.start_if_active(
@@ -665,7 +644,7 @@ fn start_never_switches_a_timer_learned_from_history_but_not_rendered_yet() {
         at() + SignedDuration::from_secs(5),
     );
     assert_eq!(running_while_idle["kind"], "conflict");
-    first.task_list(true);
+    first.refresh();
     let idle_start = first.start_if_active(first_task, None, at() + SignedDuration::from_secs(6));
     assert_eq!(idle_start["data"]["active"]["taskId"], first_task);
 }
@@ -674,14 +653,14 @@ fn start_never_switches_a_timer_learned_from_history_but_not_rendered_yet() {
 fn unavailable_server_keeps_confirmed_cache_without_local_fallback() {
     let mut server = Server::start();
     let mut client = Client::open(&server.endpoint());
-    let resources = client.task_list(true);
+    let resources = client.refresh();
     server.stop();
-    let task = resources.0["data"]["value"][0]["id"].as_str().unwrap();
+    let task = resources["data"]["tasks"][0]["id"].as_str().unwrap();
     let failure = client.start(task, at());
     assert_eq!(failure["kind"], "unavailable", "{failure}");
     assert_eq!(failure["uncertain"], false);
-    assert_eq!(client.task_list(false), resources);
-    assert_eq!(client.task_list(true).0["kind"], "unavailable");
+    assert_eq!(client.cached(), resources["data"]);
+    assert_eq!(client.refresh()["kind"], "unavailable");
     let repository = SqliteRepository::open(server.path()).unwrap();
     let application = TrackerApplication::load(repository).unwrap();
     assert!(matches!(
@@ -705,10 +684,10 @@ fn incompatible_health_protocol_is_reported_before_loading_resources() {
         },
     );
     let mut client = Client::open(&server.endpoint());
-    let failure = client.task_list(true).0;
+    let failure = client.refresh();
     assert_eq!(failure["kind"], "protocol", "{failure}");
     assert_eq!(failure["uncertain"], false);
-    assert!(client.task_list(false).0["data"].is_null());
+    assert!(client.cached().is_null());
 }
 
 #[test]
@@ -725,7 +704,7 @@ fn failed_write_response_remains_uncertain_after_a_successful_recovery_read() {
         },
     );
     let mut client = Client::open(&server.endpoint());
-    assert!(client.task_list(true).0.get("error").is_none());
+    assert!(client.refresh().get("error").is_none());
     let failure = client.start("00000000-0000-0000-0000-000000000001", at());
     assert_eq!(failure["kind"], "unavailable", "{failure}");
     assert_eq!(failure["uncertain"], true);
@@ -752,7 +731,7 @@ fn remote_history_restarts_when_the_cursor_revision_is_stale() {
     drop(application);
     let server = Server::with_database(directory, "127.0.0.1:0".parse().unwrap());
     let mut client = Client::open(&server.endpoint());
-    client.task_list(true);
+    client.refresh();
     let id = task.id().to_string();
     let first = client.history(&id, None);
     assert_eq!(first["data"]["worklogs"].as_array().unwrap().len(), 50);
@@ -831,8 +810,8 @@ fn invalid_remote_endpoints_and_tracking_timestamps_are_rejected() {
     }
     let server = Server::start();
     let mut client = Client::open(&server.endpoint());
-    let resources = client.task_list(true);
-    let task = CString::new(resources.0["data"]["value"][0]["id"].as_str().unwrap()).unwrap();
+    let resources = client.refresh();
+    let task = CString::new(resources["data"]["tasks"][0]["id"].as_str().unwrap()).unwrap();
     let invalid = CString::new("not a timestamp").unwrap();
     // SAFETY: Inputs are live or null, and bridge access is exclusive.
     let failure = response(unsafe {
@@ -867,7 +846,7 @@ fn invalid_remote_endpoints_and_tracking_timestamps_are_rejected() {
             "Invalid task ID"
         );
     }
-    assert!(client.task_list(false).1["data"]["value"].is_null());
+    assert!(client.cached()["active"].is_null());
 }
 
 #[test]
@@ -882,8 +861,8 @@ fn reviewed_task_names_guard_local_and_remote_c_commands_against_a_second_writer
                     Client::local(&server.path())
                 };
                 let mut writer = Client::local(&server.path());
-                let initial = first.task_list(true);
-                let reviewed = &initial.0["data"]["value"][0];
+                let initial = first.refresh();
+                let reviewed = &initial["data"]["tasks"][0];
                 let id = reviewed["id"].as_str().unwrap();
                 let original_name = reviewed["name"].as_str().unwrap();
                 assert!(
@@ -893,7 +872,7 @@ fn reviewed_task_names_guard_local_and_remote_c_commands_against_a_second_writer
                         .is_none()
                 );
                 if refresh_after_competing_write {
-                    assert!(first.task_list(true).0.get("error").is_none());
+                    assert!(first.refresh().get("error").is_none());
                 }
                 let rejected = first.reviewed_task_command(id, original_name, rename);
                 assert_eq!(
@@ -908,7 +887,7 @@ fn reviewed_task_names_guard_local_and_remote_c_commands_against_a_second_writer
                 assert_eq!(task.name().as_str(), "Competing name");
                 assert!(!task.is_archived());
                 drop(stored);
-                assert!(first.task_list(true).0.get("error").is_none());
+                assert!(first.refresh().get("error").is_none());
                 let applied = first.reviewed_task_command(id, "Competing name", rename);
                 assert!(applied.get("error").is_none(), "{applied}");
                 assert_eq!(applied["data"]["task"]["id"], id);
@@ -980,15 +959,15 @@ fn rejected_reviewed_task_commands_remain_conflicts_when_recovery_reads_fail() {
                 },
             );
             let mut client = Client::open(&server.endpoint());
-            let confirmed = client.task_list(true);
-            assert!(confirmed.0.get("error").is_none());
+            let confirmed = client.refresh();
+            assert!(confirmed.get("error").is_none());
             let failure = client.reviewed_task_command(&id, "Reviewed name", rename);
             assert_eq!(
                 failure["kind"], "conflict",
                 "rename={rename}, unavailable={unavailable}: {failure}"
             );
             assert_eq!(failure["uncertain"], false);
-            assert_eq!(client.task_list(false), confirmed);
+            assert_eq!(client.cached(), confirmed["data"]);
             assert_eq!(requests.lock().unwrap().len(), 1);
             assert_eq!(
                 requests.lock().unwrap()[0]["action"],

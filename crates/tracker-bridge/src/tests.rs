@@ -291,7 +291,7 @@ fn opening_a_database_starts_empty_and_preserves_existing_tasks() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("tt.db");
     let mut first = open_at(&path).unwrap();
-    assert!(tasks_json(&first.application).unwrap().value.is_empty());
+    assert_eq!(test_task_values(&first.application), json!([]));
     let task = first
         .application
         .create_task(TaskName::new("Saved project").unwrap(), Timestamp::now())
@@ -302,7 +302,7 @@ fn opening_a_database_starts_empty_and_preserves_existing_tasks() {
     let second = open_at(&path).unwrap();
     assert_eq!(test_resource_values(&second.application), before);
     assert_eq!(
-        tasks_json(&second.application).unwrap().value[0].id,
+        test_task_values(&second.application)[0]["id"],
         task.id().to_string()
     );
 }
@@ -358,7 +358,7 @@ fn history_bridge_returns_bounded_pages_without_repeating_rows() {
 #[test]
 fn null_bridge_returns_an_error_envelope() {
     // SAFETY: The null pointer is explicitly supported by the function.
-    let response = unsafe { tt_bridge_tasks(ptr::null_mut()) };
+    let response = unsafe { tt_bridge_refresh_resources(ptr::null_mut()) };
     // SAFETY: The bridge returns a valid C string.
     let text = unsafe { CStr::from_ptr(response) }.to_str().unwrap();
     assert!(text.contains("Database is not open"));

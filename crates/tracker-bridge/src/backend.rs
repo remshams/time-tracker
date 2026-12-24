@@ -76,12 +76,10 @@ impl Backend {
         self.application.tracking_observation()
     }
 
-    /// Every project, or `None` before the first read of the task list, which
+    /// Every project. Empty before the first read of the task list, which
     /// brings the projects along.
-    pub fn project_observation(&self) -> Option<&[Project]> {
-        self.application
-            .task_observation()
-            .map(|_| self.application.projects())
+    pub fn projects(&self) -> &[Project] {
+        self.application.projects()
     }
 
     /// Refreshes the task catalog and tracking state together.

@@ -125,20 +125,3 @@ pub unsafe extern "C" fn tt_bridge_check_connection(bridge: *mut Bridge) -> *mut
         })
     }
 }
-
-/// Refreshes the task catalog and tracking state as one coherent task list.
-///
-/// # Safety
-/// `bridge` must be live and uniquely accessed. Free the returned owned string.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tt_bridge_refresh_resources(bridge: *mut Bridge) -> *mut c_char {
-    // SAFETY: The caller supplies exclusive access to a live bridge or null.
-    unsafe {
-        with_bridge(bridge, |bridge| {
-            bridge
-                .application
-                .refresh_resources()
-                .map(|_| json!({ "refreshed": true }))
-        })
-    }
-}

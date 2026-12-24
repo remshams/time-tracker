@@ -1,10 +1,10 @@
 use std::ffi::c_char;
 
 use serde::Serialize;
-use serde_json::json;
 
 use crate::Bridge;
 use crate::ffi::{read_text, with_bridge};
+use crate::task_list::TaskListJson;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,8 +19,16 @@ pub(super) struct ReportJson {
     pub(super) now: String,
 }
 
-/// Refreshes totals together with the task list and tracking state.
-/// The coordinator publishes the remote observations together.
+/// The task list and the report that one refresh read together.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TotalsRefreshJson {
+    task_list: TaskListJson,
+    report: ReportJson,
+}
+
+/// Refreshes totals together with the task list and returns both, the task
+/// list as `tt_bridge_refresh_resources` returns it.
 ///
 /// # Safety
 /// `bridge` must be live and uniquely accessed. Strings must be valid C strings
@@ -40,23 +48,10 @@ pub unsafe extern "C" fn tt_bridge_refresh_totals(
             let end = read_text(end, "Invalid report end")?;
             let now = read_text(now, "Invalid report timestamp")?;
             let report = bridge.application.refresh_totals(start, end, now)?;
-            bridge.report_observation = Some(report);
-            Ok(json!({ "refreshed": true }))
-        })
-    }
-}
-
-/// Returns the report captured by the last successful totals refresh.
-///
-/// # Safety
-/// `bridge` must be live and uniquely accessed. Free the returned owned string.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tt_bridge_report_observation(bridge: *mut Bridge) -> *mut c_char {
-    // SAFETY: The caller supplies exclusive access to a live bridge or null.
-    unsafe {
-        with_bridge(bridge, |bridge| {
-            serde_json::to_value(&bridge.report_observation)
-                .map_err(|error| error.to_string().into())
+            Ok(TotalsRefreshJson {
+                task_list: TaskListJson::refreshed(&bridge.application)?,
+                report,
+            })
         })
     }
 }

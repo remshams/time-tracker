@@ -70,11 +70,7 @@ fn resume(bridge: &mut Bridge, task_id: TaskId, at: &str) -> Value {
 
 fn refresh(bridge: &mut Bridge) -> Value {
     // SAFETY: The bridge is live and uniquely accessed.
-    let result = response(unsafe { tt_bridge_refresh_resources(bridge) });
-    if result.get("error").is_some() {
-        return result;
-    }
-    response(unsafe { tt_bridge_tracking(bridge) })
+    response(unsafe { tt_bridge_refresh_resources(bridge) })
 }
 
 #[test]
@@ -136,7 +132,7 @@ fn local_automation_never_stops_or_switches_a_competing_clients_timer() {
     assert!(rejected.get("data").is_none());
     let rejected = resume(&mut first, tasks[0].task.id(), "2026-10-04T10:30:00Z");
     assert!(rejected.get("error").is_some());
-    assert_eq!(refresh(&mut first)["data"]["value"], foreign);
+    assert_eq!(refresh(&mut first)["data"]["active"], foreign);
     let page = second
         .application
         .worklogs_for_task(tasks[1].task.id(), None)
@@ -156,7 +152,7 @@ fn local_resume_rejects_a_timer_started_after_the_idle_observation() {
     let rejected = resume(&mut first, tasks[0].task.id(), "2026-10-04T10:10:00Z");
     assert!(rejected.get("error").is_some());
     assert_eq!(
-        refresh(&mut first)["data"]["value"],
+        refresh(&mut first)["data"]["active"],
         foreign["data"]["active"]
     );
 }
@@ -183,7 +179,7 @@ fn local_resume_rejects_missing_and_archived_tasks() {
         resume(&mut bridge, TaskId::generate(), "2026-10-04T10:10:00Z")["error"],
         "Task not found"
     );
-    assert!(refresh(&mut bridge)["data"]["value"].is_null());
+    assert!(refresh(&mut bridge)["data"]["active"].is_null());
 }
 
 #[test]
@@ -250,7 +246,7 @@ fn automation_commands_reject_null_bridges_identifiers_and_timestamps() {
             );
         }
     }
-    assert!(refresh(&mut bridge)["data"]["value"].is_null());
+    assert!(refresh(&mut bridge)["data"]["active"].is_null());
 }
 
 #[test]
@@ -309,13 +305,13 @@ fn remote_resume_from_a_stale_idle_cache_preserves_a_competing_clients_timer() {
     assert_eq!(rejected["kind"], "conflict");
     assert_eq!(rejected["uncertain"], false);
     assert_eq!(
-        refresh(&mut first)["data"]["value"],
+        refresh(&mut first)["data"]["active"],
         foreign["data"]["active"]
     );
     let cached_rejection = resume(&mut first, tasks[0].task.id(), "2026-10-04T10:20:00Z");
     assert_eq!(cached_rejection["kind"], "conflict");
     assert_eq!(
-        refresh(&mut second)["data"]["value"],
+        refresh(&mut second)["data"]["active"],
         foreign["data"]["active"]
     );
 }
@@ -336,7 +332,7 @@ fn remote_pause_after_another_clients_stop_reports_idle_without_claiming_the_sto
     assert!(idle.get("error").is_none(), "{idle}");
     assert_eq!(idle["data"]["didStop"], false);
     assert!(idle["data"]["active"].is_null());
-    assert!(refresh(&mut first)["data"]["value"].is_null());
+    assert!(refresh(&mut first)["data"]["active"].is_null());
     let repository = SqliteRepository::open(server.database_path()).unwrap();
     let stopped = repository
         .find_worklog(worklog_id.parse().unwrap())
@@ -354,7 +350,7 @@ fn remote_pause_after_another_clients_stop_reports_idle_without_claiming_the_sto
     assert_eq!(rejected["uncertain"], false);
     assert!(rejected.get("data").is_none());
     assert_eq!(
-        refresh(&mut second)["data"]["value"],
+        refresh(&mut second)["data"]["active"],
         foreign["data"]["active"]
     );
 }

@@ -9,11 +9,6 @@ use serde_json::{Value, json};
 use crate::Bridge;
 use crate::backend::BridgeError;
 
-#[derive(Serialize)]
-pub(super) struct ResourceJson<T> {
-    pub(super) value: T,
-}
-
 pub(super) fn timestamp(value: Timestamp) -> String {
     tracker_protocol::timestamp::format_microseconds(value)
 }

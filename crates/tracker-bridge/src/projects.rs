@@ -6,10 +6,10 @@ use tracker_domain::{Project, ProjectName};
 
 use crate::Bridge;
 use crate::backend::BridgeError;
-use crate::ffi::{ResourceJson, read_text, with_bridge};
+use crate::ffi::{read_text, with_bridge};
 
 #[derive(Serialize)]
-struct ProjectJson {
+pub(super) struct ProjectJson {
     id: String,
     name: String,
     archived: bool,
@@ -36,27 +36,6 @@ unsafe fn read_project_name(
     // SAFETY: The caller supplies a valid C string or null.
     let name = unsafe { read_text::<String>(pointer, message) }?;
     ProjectName::new(&name).map_err(|error| BridgeError::from(error.to_string()))
-}
-
-/// Returns every project, archived ones included, ordered by ID, or null
-/// before the first read of the task list. `tt_bridge_refresh_resources` and
-/// `tt_bridge_refresh_totals` load the projects with the tasks.
-///
-/// # Safety
-/// `bridge` must be live and uniquely accessed. Free the returned owned string.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tt_bridge_projects(bridge: *mut Bridge) -> *mut c_char {
-    // SAFETY: The caller supplies exclusive access to a live bridge or null.
-    unsafe {
-        with_bridge(bridge, |bridge| {
-            Ok(bridge
-                .application
-                .project_observation()
-                .map(|projects| ResourceJson {
-                    value: projects.iter().map(ProjectJson::from).collect::<Vec<_>>(),
-                }))
-        })
-    }
 }
 
 /// Creates a project. Fails when another project, archived or not, has the
