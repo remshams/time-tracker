@@ -1,7 +1,8 @@
 # Security check of agent-device
 
 Checked on 2026-12-24, before anything was installed or run. All downloads were made with `curl`, `git clone` and
-`pnpm install --lockfile-only --ignore-scripts`, so none of the project's code ran during the check.
+`pnpm install --lockfile-only --ignore-scripts`, so none of the project's code ran during the check. The trial afterwards
+corrected one point, where the tool writes its files.
 
 ## Verdict
 
@@ -9,7 +10,8 @@ Checked on 2026-12-24, before anything was installed or run. All downloads were 
 no telemetry. The conditions are:
 
 1. Pin `agent-device` 0.22.11 and `@agent-device/macos` 0.22.11 by hash, and install without scripts.
-2. Keep its state, plugins, claims and build products in a folder of our own, through the variables listed below.
+2. Keep its state, plugins, claims and build products in a folder of our own, through the variables listed below. The
+   macOS helper and some logs go to `~/.agent-device` all the same, so look there when you clean up.
 3. Never run `connect`, `proxy`, `auth`, `settings`, `alert accept`, `alert dismiss` or `plugins add` for anything but the
    checked macOS plugin.
 4. Give the tested app a bundle identifier that no installed app has. The tool finds apps by that identifier, and its
@@ -88,7 +90,8 @@ within the first day. The source is the tag `v0.22.11`, commit `937cb0fea090f484
   dialog the first time. Nothing else changes a setting on macOS.
 - **`osascript`.** Apart from that, one function runs a small JavaScript to read process paths. It calls `proc_pidpath`
   and talks to no other app. On this path only plugins use it.
-- **Files.** By default everything goes to `~/.agent-device`. No login item, no launch agent, nothing in `~/Library` by
+- **Files.** By default everything goes to `~/.agent-device`. The trial showed that the variables below don't move all of
+  it: the built helper in `macos-helper/` and the logs of failed commands in `logs/` still went there. No login item, no launch agent, nothing in `~/Library` by
   its own code. Xcode and SwiftPM write their usual caches.
 - **`~/Library/Developer/XCTestDevices`.** The code does remove a symlink there when the daemon starts, and it moves
   `XCTestDevices.agent-device-backup` back. Neither existed on this Mac before the trial.
