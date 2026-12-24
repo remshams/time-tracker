@@ -11,12 +11,11 @@ struct WorklogMoveSheet: View {
             errorIdentifier: "worklog-move.error", isBusy: move.isSubmitting
         ) {
             if let original = move.original, let start = parseTimestamp(original.start) {
-                DialogSection {
-                    WorklogSpanPanel(start: start, end: parseTimestamp(original.end), taskID: original.taskId)
-                } footer: {
-                    if original.end == nil {
-                        Label("The timer will keep running on the destination task.", systemImage: "timer")
-                    }
+                WorklogSpanPanel(start: start, end: parseTimestamp(original.end), taskID: original.taskId)
+                    .dialogInset()
+                if original.end == nil {
+                    Label("The timer will keep running on the destination task.", systemImage: "timer")
+                        .dialogNote()
                 }
             }
 
