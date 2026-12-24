@@ -8,6 +8,8 @@ final class ServerRecoveryUITests: ConnectionUITestCase {
         fixture.stopServer()
         launch()
         assertConnectionStatus("Unavailable")
+        XCTAssertEqual(element("task-sidebar.unavailable").value as? String, "Unavailable")
+        XCTAssertEqual(element("tracking-pill.empty").value as? String, "Unavailable")
         XCTAssertFalse(taskRow(task).exists)
         XCTAssertFalse(app.buttons["New task"].isEnabled)
         try fixture.startServer()
