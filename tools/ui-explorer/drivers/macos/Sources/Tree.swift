@@ -79,8 +79,8 @@ struct Tree {
         let image = XCUIScreen.main.screenshot().image
         let visible = CGRect(origin: .zero, size: screen.frame.size)
         let frames = shownFrames(snapshot).map { $0.intersection(visible) }.filter { !$0.isEmpty }
-        guard let bounds = frames.reduce(nil, { (union: CGRect?, frame) in union?.union(frame) ?? frame }),
-            let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        let bounds = frames.reduce(CGRect.null) { $0.union($1) }
+        guard !bounds.isNull, let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil)
         else {
             throw DriverError("The app shows no window or menu.")
         }

@@ -53,7 +53,9 @@ Several projects and agents share one screen. No option changes these limits:
 - A session without a command for 150 seconds ends. `start --idle` changes this one.
 
 When the core, its supervisor process or the driver crashes, the others notice, quit the app and free the screen. If
-somebody kills the supervisor, the driver quits the app, and the next session or `end` removes what is left.
+somebody kills the supervisor, the driver quits the app by itself, and `end` removes the session's data. If the driver
+hangs at that moment, the app stays on the screen until the next session stops it. Stopping `start` before the app runs
+ends the session.
 
 ### What the tool refuses
 
@@ -118,7 +120,8 @@ verdicts and what a failed replay saves.
    list means any of its values.
 
 2. Write the four scripts. Each one can read `UI_EXPLORER_FOLDER`, the session's folder, and store its own files there.
-   Their exit codes mean the same as those of the tool.
+   Their exit codes mean the same as those of the tool. The file `launched` there lists the process ID of each launch, for
+   example to find crash reports.
 
    | Script | When it runs | What it does |
    | --- | --- | --- |
@@ -152,7 +155,7 @@ so XCTest launches this very bundle, also while another copy with the same bundl
 
 Its limits:
 
-- `resize` needs a hook in the app. Dragging, tooltips and several displays are untested.
+- `resize` needs a hook in the app. The default size comes back at `end`, but only while the app still runs. Dragging, tooltips and several displays are untested.
 - A screenshot shows the app's windows, menus and status items on gray. Another app's window in front of them is in the
   picture too.
 - The clipboard gets its old content back when the session ends normally, but not when somebody kills the driver.

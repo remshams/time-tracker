@@ -308,6 +308,14 @@ def cmd_requests(session: Session, args) -> None:
         print(f"{request['id']} {request['method']} {request['path']} {request['status']} {request['body']}")
 
 
+def crashed_process(report: Path) -> int | None:
+    """The process ID in a crash report, which is a line of JSON and then a JSON document."""
+    try:
+        return json.loads(report.read_text().split("\n", 1)[1]).get("pid")
+    except (IndexError, ValueError):
+        return None
+
+
 def cmd_log(session: Session, args) -> None:
     """The app's messages in the system log, and the crash reports since the session began."""
     if not session.state:
@@ -321,9 +329,11 @@ def cmd_log(session: Session, args) -> None:
                              f"{datetime.fromtimestamp(began):%Y-%m-%d %H:%M:%S}", "--predicate", predicate],
                             capture_output=True, text=True)
     print("\n".join(result.stdout.splitlines()[-args.lines:]) + result.stderr)
+    # The installed app's reports have the same name, and macOS hides the path of the program in them.
+    launched = {int(line) for line in (session.root / "launched").read_text().split()}
     reports = Path.home() / "Library/Logs/DiagnosticReports"
     for report in sorted(reports.glob("TimeTracker-*.ips")):
-        if report.stat().st_mtime >= began and str(BUILD) in report.read_text(errors="replace"):
+        if report.stat().st_mtime >= began and crashed_process(report) in launched:
             print(f"crash report: {report}")
 
 

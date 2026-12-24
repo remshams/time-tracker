@@ -23,6 +23,8 @@ pub use limits::Limits;
 pub(crate) enum Failure {
     /// The command failed and the session goes on.
     Failed(String),
+    /// The tool or its driver couldn't do it, which says nothing about the app. The session goes on.
+    Blocked(String),
     /// The command itself is wrong, such as an unknown option.
     Usage(String),
     /// No session runs, so no command can.
@@ -32,7 +34,7 @@ pub(crate) enum Failure {
 impl Failure {
     pub(crate) fn code(&self) -> u8 {
         match self {
-            Self::Failed(_) => 1,
+            Self::Failed(_) | Self::Blocked(_) => 1,
             Self::Usage(_) => 2,
             Self::Over(_) => 3,
         }
@@ -40,7 +42,7 @@ impl Failure {
 
     pub(crate) fn text(&self) -> &str {
         match self {
-            Self::Failed(text) | Self::Usage(text) | Self::Over(text) => text,
+            Self::Failed(text) | Self::Blocked(text) | Self::Usage(text) | Self::Over(text) => text,
         }
     }
 }

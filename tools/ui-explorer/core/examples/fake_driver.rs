@@ -2,6 +2,7 @@
 //!
 //! The first argument says how it misbehaves, the second is the session folder.
 
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, SystemTime};
@@ -75,6 +76,8 @@ impl Driver {
                 };
                 let child = Command::new(program)
                     .stdin(Stdio::null())
+                    // The system starts real apps, so they don't belong to the driver's group.
+                    .process_group(0)
                     .spawn()
                     .expect("the app");
                 let pid = child.id();
@@ -116,8 +119,13 @@ impl Driver {
                     .expect("a picture");
                 json!({"result": {}})
             }
-            (_, "tree") => {
-                json!({"result": {"role": "Window", "title": "Notes", "frame": [0, 0, 100, 100], "children": [
+            (mode, "tree") => {
+                let panel = if mode == "panel" && self.text.len() < 2 {
+                    "panel"
+                } else {
+                    ""
+                };
+                json!({"result": {"role": "Window", "title": "Notes", "id": panel, "frame": [0, 0, 100, 100], "children": [
                 {"role": "TextField", "id": "search", "value": self.text, "frame": [10, 10, 20, 20]},
                 {"role": "Button", "id": "hidden", "frame": [10, 200, 20, 20]}]}})
             }
@@ -126,6 +134,10 @@ impl Driver {
     }
 
     fn quit_app(&mut self) {
+        // Another copy of the app belongs to somebody else.
+        if self.mode == "wrong" {
+            return;
+        }
         if let Some(mut app) = self.app.take() {
             app.kill().expect("the app quits");
             app.wait().expect("the app has quit");

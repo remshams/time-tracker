@@ -114,7 +114,7 @@ struct Input {
         if target.isInFront {
             target.app.typeText(text)
         } else {
-            // typeText through Finder times out, single keys reach the key window.
+            // typeText through Finder times out, single keys reach the key window. The core sends one at a time.
             for character in text { finder.typeKey(String(character), modifierFlags: []) }
         }
     }
@@ -145,9 +145,9 @@ struct ResizeHook: Decodable {
 
 @MainActor
 struct WindowSize {
-    private var undo: (hook: ResizeHook, size: [Double])?
+    private var undo: (hook: ResizeHook, size: CGSize)?
 
-    mutating func change(to size: [Double], hook: ResizeHook, standard: [Double]) {
+    mutating func change(to size: CGSize, hook: ResizeHook, standard: CGSize) {
         undo = (hook, standard)
         post(size, hook)
     }
@@ -159,10 +159,10 @@ struct WindowSize {
         post(undo.size, undo.hook)
     }
 
-    private func post(_ size: [Double], _ hook: ResizeHook) {
-        guard size.count == 2 else { return }
+    private func post(_ size: CGSize, _ hook: ResizeHook) {
         DistributedNotificationCenter.default().postNotificationName(
-            Notification.Name(hook.notification), object: nil, userInfo: ["width": size[0], "height": size[1]],
+            Notification.Name(hook.notification), object: nil,
+            userInfo: ["width": Double(size.width), "height": Double(size.height)],
             deliverImmediately: true)
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
     }

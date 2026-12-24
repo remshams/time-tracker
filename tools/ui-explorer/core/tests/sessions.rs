@@ -3,7 +3,7 @@
 
 use std::fs::{File, TryLockError};
 use std::os::unix::fs::symlink;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
@@ -184,7 +184,7 @@ fn example(name: &str) -> PathBuf {
         .map(|folder| folder.join("examples").join(name));
     places
         .find(|place| place.exists())
-        .expect("cargo test builds the examples")
+        .expect("run the tests without a filter once, so that Cargo builds the examples")
 }
 
 #[track_caller]
@@ -483,6 +483,11 @@ fn a_process_from_another_path_gets_no_input_and_keeps_running() {
     assert_eq!(sent[0]["action"], "launch");
     computer.assert_reason("default", "Notes-installed");
     assert!(computer.screen_is_free());
+    let running = computer.running();
+    assert!(
+        matches!(running.as_slice(), [(_, command)] if command.contains("Notes-installed")),
+        "{running:?}"
+    );
 }
 
 #[test]
@@ -533,6 +538,59 @@ fn a_killed_supervisor_frees_the_screen_and_the_next_session_cleans_up_after_it(
     assert_eq!(computer.state("first")["phase"], "ended");
     computer.ok(&["--session", "second", "end"]);
     computer.assert_clean("second");
+}
+
+#[test]
+fn a_new_session_of_the_same_name_also_stops_what_a_killed_supervisor_left() {
+    let computer = Computer::new("deaf");
+    computer.ok(&["start"]);
+    kill("-KILL", &computer.state("default")["supervisor"]);
+    wait_until(|| computer.screen_is_free());
+    let old = computer.running();
+    assert_eq!(old.len(), 2);
+    computer.ok(&["end"]);
+    // The hanging driver of the old session can still write here.
+    computer.ok(&["start"]);
+    let new = computer.running();
+    assert_eq!(new.len(), 2, "{new:?}");
+    assert!(new.iter().all(|process| !old.contains(process)));
+    computer.ok(&["end"]);
+    computer.assert_clean("default");
+}
+
+#[test]
+fn a_session_ends_when_somebody_stops_its_start() {
+    let computer = Computer::new("good");
+    let mut start = computer
+        .command(&["start", "--hang"])
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    wait_until(|| computer.path("left-by-default").exists());
+    start.kill().unwrap();
+    start.wait().unwrap();
+    computer.wait_until_ended("default");
+    computer.assert_reason("default", "`start` was stopped");
+    computer.assert_clean("default");
+}
+
+#[test]
+fn over_another_app_text_goes_out_one_character_at_a_time() {
+    let computer = Computer::new("panel");
+    computer.ok(&["start"]);
+    computer.ok(&["front", "desktop"]);
+    // The app closes its panel after two characters.
+    let ran = computer.run(&["type", "abcd"]);
+    assert_eq!(ran.code, 1);
+    assert!(ran.errors.contains("would get the keys"), "{ran:?}");
+    let sent = computer.sent("default");
+    let typed: Vec<_> = sent
+        .iter()
+        .filter(|command| command["action"] == "type")
+        .map(|command| command["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(typed, ["a", "b"]);
+    computer.ok(&["end"]);
 }
 
 #[test]
@@ -687,6 +745,16 @@ fn replays_tell_a_confirmed_bug_from_a_broken_file() {
 }
 
 #[test]
+fn a_replay_with_help_in_it_is_broken_and_ends_its_session() {
+    let computer = Computer::new("good");
+    let file = write(&computer, "help.replay", "start\nfind --help\n");
+    let ran = computer.run(&["replay", &file]);
+    assert_eq!(ran.code, 3);
+    assert!(ran.output.starts_with("BROKEN"), "{ran:?}");
+    computer.assert_clean("replay-help");
+}
+
+#[test]
 fn a_replay_leaves_a_running_session_of_the_same_name_alone() {
     let computer = Computer::new("good");
     computer.ok(&["--session", "replay-good", "start"]);
@@ -705,7 +773,7 @@ fn a_replay_leaves_a_running_session_of_the_same_name_alone() {
 fn build_builds_the_driver_and_the_app() {
     let computer = Computer::new("good");
     assert_eq!(computer.ok(&["build"]), "built the driver and the app");
-    assert!(Path::new(&computer.path("built")).exists());
+    assert!(computer.path("built").exists());
     std::fs::write(
         computer.path("driver/driver.toml"),
         "build = ['false']\nrun = []\nprograms = '.'\nother_app = 'desktop'\n",

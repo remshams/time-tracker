@@ -22,7 +22,7 @@ can be:
     let NAME = <command>     keeps the command's output as $NAME for later lines
     expect <find options>    waits for an element, like `find`
     expect-gone <options>    waits until no element matches, like `find --gone`
-    expect-fail <command>    passes when the command fails, but not on a usage error or without a session
+    expect-fail <command>    passes when the command fails, but not when the tool can't run it
     equal <a> <b>            compares two words after the $ names are filled in
     proves <line>            marks the step whose failure proves the bug
 
@@ -30,8 +30,9 @@ $SESSION_DIR is the session's folder, and the app's explorer.toml can define mor
 correct behavior: a replay of an open bug fails, and passes once the bug is fixed.
 
 A file with a `proves` line reports the bug only when that step fails. A failure before it means that the file is broken
-and says nothing about the bug. Without such a line, every failure after `start` counts. When a step fails while the
-session runs, the session folder gets a screenshot, failure.png, and the element tree, failure.tree.
+and says nothing about the bug. So does a step that the tool itself can't do, for example because the app crashed or
+another app is in front. Without a `proves` line, every other failure after `start` counts. When a step fails, the
+session folder gets a screenshot, failure.png, and the element tree, failure.tree, unless the step was misspelt.
 
 Each session waits for the screen, takes at most eight minutes and leaves the screen to others for a minute before the
 next one. Exits with 1 when a file failed, and with 3 when a file is broken.";
@@ -161,9 +162,9 @@ fn play(player: &dyn Player, path: &str, steps: &[Step], keep: bool) -> (Verdict
         let Err(failure) = run_step(player, &step.words, &mut names) else {
             continue;
         };
-        let runs = matches!(failure, Failure::Failed(_));
-        // Without a running app, no expectation was tested.
-        let says_something = runs && index > 0 && (step.proves || !marked);
+        // Every other failure means that no expectation was tested.
+        let tested = matches!(failure, Failure::Failed(_));
+        let says_something = tested && index > 0 && (step.proves || !marked);
         let (verdict, word) = match (says_something, step.proves) {
             (true, true) => (Verdict::Failed, "BUG CONFIRMED"),
             (true, false) => (Verdict::Failed, "FAIL"),
@@ -173,7 +174,7 @@ fn play(player: &dyn Player, path: &str, steps: &[Step], keep: bool) -> (Verdict
             format!("{word} {path}:{}: {}", step.number, step.line),
             failure.text().into(),
         ];
-        if runs {
+        if tested || matches!(failure, Failure::Blocked(_)) {
             lines.extend(player.evidence());
         }
         result = (verdict, lines.join("\n").replace('\n', "\n     "));
@@ -397,6 +398,22 @@ mod tests {
             let (verdict, _, calls) = replay(&format!("start\n{line}"), vec![passed(""), over()]);
             assert_eq!(verdict, Verdict::Broken, "{line}");
             assert!(!calls.contains(&"evidence".into()));
+        }
+    }
+
+    #[test]
+    fn a_step_that_the_tool_can_not_do_breaks_the_file() {
+        for line in [
+            "key a",
+            "expect-fail find --name Stop",
+            "proves expect --name Stop",
+        ] {
+            let blocked = Err(Failure::Blocked("the app isn't running".into()));
+            let (verdict, report, calls) =
+                replay(&format!("start\n{line}"), vec![passed(""), blocked]);
+            assert_eq!(verdict, Verdict::Broken, "{line}");
+            assert!(report.contains("isn't running"), "{report}");
+            assert!(calls.contains(&"evidence".into()));
         }
     }
 

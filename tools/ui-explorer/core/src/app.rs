@@ -1,5 +1,6 @@
 //! The app under test: starting it, checking that input can only reach this copy of it, and running its own commands.
 
+use std::io::Write;
 use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -8,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::elements::{Screen, Wanted};
 use crate::keys::Key;
-use crate::session::{Prepared, Session};
+use crate::session::{LAUNCHED, Prepared, Session};
 use crate::settings::{FOLDER_VARIABLE, Settings};
 use crate::{Failure, Limits, Result, processes};
 
@@ -55,7 +56,7 @@ impl App<'_> {
             .unwrap_or_default();
         let command = processes::commands()?.remove(&pid).unwrap_or_default();
         if processes::runs_from(&command, &self.settings.app) {
-            return Ok(());
+            return Ok(writeln!(self.session.log(LAUNCHED)?, "{pid}")?);
         }
         Err(self.session.abort(&format!(
             "the driver would control {command:?}, process {pid}, instead of {}",
@@ -72,11 +73,21 @@ impl App<'_> {
         Ok(Screen::new(serde_json::from_value(root)?))
     }
 
+    /// Reading the elements can fail while the app is busy changing them, so this tries again until the deadline.
+    fn screen_by(&self, deadline: Instant) -> Result<Screen> {
+        loop {
+            match self.screen() {
+                Err(Failure::Blocked(_)) if Instant::now() < deadline => sleep(POLL),
+                result => return result,
+            }
+        }
+    }
+
     /// Waits for the `nth` element that fits. Returns the screen and the element's position on it.
     pub fn wait_for(&self, wanted: &Wanted, nth: usize, seconds: f64) -> Result<(Screen, usize)> {
         let deadline = deadline(seconds);
         loop {
-            let screen = self.screen()?;
+            let screen = self.screen_by(deadline)?;
             let found = screen.matching(wanted);
             if let Some(&position) = found.get(nth) {
                 return Ok((screen, position));
@@ -94,7 +105,7 @@ impl App<'_> {
     pub fn wait_until_gone(&self, wanted: &Wanted, seconds: f64) -> Result<()> {
         let deadline = deadline(seconds);
         loop {
-            let screen = self.screen()?;
+            let screen = self.screen_by(deadline)?;
             let Some(&position) = screen.matching(wanted).first() else {
                 return Ok(());
             };
@@ -112,7 +123,7 @@ impl App<'_> {
     pub fn press(&self, key: &Key) -> Result<Value> {
         let settings = &self.settings.keys;
         if settings.refused.iter().any(|refused| refused.same_as(key)) {
-            return Err(Failure::Failed(format!(
+            return Err(Failure::Blocked(format!(
                 "{} refuses this key, because another program on this computer listens to it.",
                 self.settings.path.display()
             )));
@@ -125,10 +136,18 @@ impl App<'_> {
         self.drive("key", fields)
     }
 
-    /// Types text, unless another app would get it.
+    /// Types text, unless another app would get it. Over another app, each character needs a new look, because the panel
+    /// that takes them can close in between.
     pub fn type_text(&self, text: &str) -> Result<Value> {
-        let background = self.takes_background_keys()?;
-        self.drive("type", json!({"text": text, "background": background}))
+        if !self.takes_background_keys()? {
+            return self.drive("type", json!({"text": text, "background": false}));
+        }
+        let mut result = Value::Null;
+        for character in text.chars() {
+            let background = self.takes_background_keys()?;
+            result = self.drive("type", json!({"text": character, "background": background}))?;
+        }
+        Ok(result)
     }
 
     /// Whether plain keys may go out while another app is in front. An error when that app would get them: Return in a
@@ -141,7 +160,7 @@ impl App<'_> {
         if self.screen()?.shows_one_of(&self.settings.keys.receivers) {
             return Ok(true);
         }
-        Err(Failure::Failed(format!(
+        Err(Failure::Blocked(format!(
             "Another app is in front and would get the keys. Use `front {}` first.",
             self.settings.name
         )))

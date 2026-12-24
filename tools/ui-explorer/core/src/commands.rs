@@ -189,7 +189,15 @@ enum AppAction {
 /// Runs the program with the arguments of this process.
 pub fn main(limits: Limits) -> ExitCode {
     let result = Explorer::from_environment(limits).and_then(|explorer| {
-        let line = explorer.parse(std::env::args_os().skip(1).collect())?;
+        let line = explorer
+            .parse(std::env::args_os().skip(1).collect())
+            .map_err(|error| {
+                if error.use_stderr() {
+                    return usage(&error);
+                }
+                // `--help` isn't a failure.
+                error.exit()
+            })?;
         let session = Session::new(&explorer.sessions, &line.session)?;
         let output = explorer.execute(&session, line.command)?;
         if let Some(left) = seconds_left(&session).filter(|left| *left < LITTLE_TIME) {
@@ -212,6 +220,10 @@ pub fn main(limits: Limits) -> ExitCode {
             ExitCode::from(failure.code())
         }
     }
+}
+
+fn usage(error: &clap::Error) -> Failure {
+    Failure::Usage(error.render().to_string().trim_end().into())
 }
 
 fn seconds_left(session: &Session) -> Option<f64> {
@@ -248,27 +260,20 @@ impl Explorer {
         })
     }
 
-    fn parse(&self, words: Vec<OsString>) -> Result<Line> {
+    fn parse(&self, words: Vec<OsString>) -> std::result::Result<Line, clap::Error> {
         let of_app: Vec<_> = self
             .settings
             .commands
             .iter()
             .map(|(name, command)| format!("  {name:<10} {}", command.help))
             .collect();
-        let parsed = Line::command()
+        Line::command()
             .after_help(format!(
                 "Commands of this app:\n{}\n\nExit codes: 1 the command failed, 2 it is wrong, 3 no session runs.",
                 of_app.join("\n")
             ))
             .try_get_matches_from(std::iter::once("explore".into()).chain(words))
-            .and_then(|matches| Line::from_arg_matches(&matches));
-        parsed.map_err(|error| {
-            if error.use_stderr() {
-                return Failure::Usage(error.render().to_string().trim_end().into());
-            }
-            // `--help` isn't a failure.
-            error.exit()
-        })
+            .and_then(|matches| Line::from_arg_matches(&matches))
     }
 
     /// Plays the steps of a replay file in a session of its own.
@@ -281,7 +286,9 @@ impl Explorer {
 
     /// Runs one command as the command line would, for a step of a replay.
     fn run(&self, session: &Session, words: &[String]) -> Result<String> {
-        let line = self.parse(words.iter().map(OsString::from).collect())?;
+        let line = self
+            .parse(words.iter().map(OsString::from).collect())
+            .map_err(|error| usage(&error))?;
         self.execute(session, line.command)
     }
 
@@ -356,7 +363,7 @@ impl Explorer {
         if session.folder.exists() {
             // Servers and other leftovers of a session whose supervisor somebody killed.
             supervisor::clean(session, &self.settings, &self.limits)?;
-            std::fs::remove_dir_all(&session.folder)?;
+            session.move_away()?;
         }
         std::fs::create_dir_all(&session.folder)?;
         session.write("options.json", &options)?;
@@ -396,7 +403,7 @@ impl Explorer {
             // A killed supervisor can't clean up. The driver notices by itself and quits the app.
             supervisor::clean(session, &self.settings, &self.limits)?;
             if state.phase != Phase::Ended {
-                // The next session on the screen looks for leftovers, so the phase stays.
+                // The next session on the screen stops the app if the driver didn't, so the phase stays.
                 state.reason = "somebody killed the supervisor".into();
             }
         }
@@ -656,16 +663,10 @@ fn target_point(app: &App, target: &Target) -> Result<(f64, f64)> {
     }
     let (screen, position) =
         app.wait_for(&target.query.wanted, target.query.nth, target.query.timeout)?;
-    let element = screen.element(position);
-    if let Some(problem) = screen.click_problem(position) {
-        return Err(Failure::Failed(format!(
-            "Can't reach {element}: {problem}."
-        )));
-    }
-    element
-        .frame
-        .map(|frame| frame.center())
-        .ok_or_else(|| Failure::Failed(format!("{element} isn't shown.")))
+    screen.click_point(position).map_err(|problem| {
+        let element = screen.element(position);
+        Failure::Failed(format!("Can't reach {element}: {problem}."))
+    })
 }
 
 fn pair(text: &str, separator: char) -> Option<(f64, f64)> {

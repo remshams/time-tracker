@@ -38,9 +38,9 @@ final class Driver: XCTestCase {
         var text: String?
         var background: Bool?
         // `resize`
-        var size: [Double]?
+        var size: CGSize?
         var hook: ResizeHook?
-        var `default`: [Double]?
+        var `default`: CGSize?
     }
 
     private var target: Target!

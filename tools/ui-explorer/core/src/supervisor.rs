@@ -1,6 +1,7 @@
 //! The process that owns a session. It waits for the screen, holds it while the app runs, and stops the app, the driver
 //! and what the app's scripts started before it lets go.
 
+use std::os::unix::process::parent_id;
 use std::path::Path;
 use std::process::Child;
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use std::time::{Duration, Instant};
 use jiff::ZonedDateTime;
 use serde_json::json;
 
-use crate::session::{Options, Phase, Prepared, Session, State, now};
+use crate::session::{LAUNCHED, Options, Phase, Prepared, Session, State, now};
 use crate::settings::{Driver, FOLDER_VARIABLE, Settings};
 use crate::turn::{Places, Turn, UNTIL_VARIABLE, Waiting, time_to_start};
 use crate::{Failure, Limits, Result, processes};
@@ -18,7 +19,7 @@ use crate::{Failure, Limits, Result, processes};
 const POLL: Duration = Duration::from_millis(50);
 const DRIVER_DELAY: f64 = 5.0;
 
-pub struct Supervisor<'a> {
+struct Supervisor<'a> {
     session: &'a Session,
     settings: Settings,
     driver: Driver,
@@ -26,6 +27,8 @@ pub struct Supervisor<'a> {
     limits: &'a Limits,
     /// A signal asked this process to stop.
     signalled: Arc<AtomicBool>,
+    /// The `start` command. The session makes no sense when somebody stops it before the app runs.
+    starter: u32,
 }
 
 /// Runs the whole session in this process.
@@ -34,7 +37,7 @@ pub fn supervise(session: &Session, places: &Places, limits: &Limits) -> Result<
     let _ = rustix::process::setsid();
     let mut state = State {
         supervisor: std::process::id(),
-        ..session.state()?
+        ..State::default()
     };
     session.save(&state)?;
     let result =
@@ -66,6 +69,7 @@ impl<'a> Supervisor<'a> {
             options,
             limits,
             signalled,
+            starter: parent_id(),
         })
     }
 
@@ -100,17 +104,15 @@ impl<'a> Supervisor<'a> {
     /// Runs the app until the session is over. Nothing of it runs any more afterwards.
     fn hold(&self, turn: &Turn, started: Instant, state: &mut State) -> Result<String> {
         let mut children = Children::default();
-        let reason = self.serve(turn, started, state, &mut children);
-        let text = match &reason {
-            Ok(reason) => reason,
-            Err(failure) => failure.text(),
-        };
+        let reason = self
+            .serve(turn, started, state, &mut children)
+            .unwrap_or_else(|failure| failure.text().into());
         // The driver quits the app when it sees this.
-        let asked = self.session.request_end(text);
+        let asked = self.session.request_end(&reason);
         self.clean_up(turn, &mut children)?;
         asked?;
         // What a command or the driver found out says more than what the supervisor saw of it.
-        Ok(self.session.end_requested().unwrap_or(reason?))
+        Ok(self.session.end_requested().unwrap_or(reason))
     }
 
     /// Starts the driver and the app's preparation. The caller stops them, also when only one of them started.
@@ -247,7 +249,15 @@ impl Waiting for Supervisor<'_> {
             .signalled
             .load(Ordering::Relaxed)
             .then(|| "the supervisor got a signal".into());
-        self.session.end_requested().or(signalled)
+        let abandoned = || {
+            let launched = self.session.file(LAUNCHED).exists();
+            (!launched && parent_id() != self.starter)
+                .then(|| "`start` was stopped before the app ran".into())
+        };
+        self.session
+            .end_requested()
+            .or(signalled)
+            .or_else(abandoned)
     }
 }
 
@@ -261,7 +271,7 @@ fn sweep(session: &Session, limits: &Limits) -> Result<()> {
     let Ok(mut state) = session.state() else {
         return Ok(());
     };
-    if !matches!(state.phase, Phase::Starting | Phase::Ready) || session.supervised()? {
+    if !state.phase.has_screen() || session.supervised()? {
         return Ok(());
     }
     let settings = Settings::load(&session.options()?.settings)?;
@@ -278,8 +288,9 @@ fn remove_leftovers(
     limits: &Limits,
 ) -> Result<()> {
     // Each step runs even when the one before failed.
-    let app = processes::stop_started_from(&settings.app, limits.signal);
+    // The driver goes first, so it never sends input without the app.
     let programs = processes::stop_started_from(&driver.programs(), limits.signal);
+    let app = processes::stop_started_from(&settings.app, limits.signal);
     clean(session, settings, limits).and(app).and(programs)
 }
 
