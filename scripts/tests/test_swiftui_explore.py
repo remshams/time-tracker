@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from unittest import mock
 
@@ -34,6 +35,13 @@ class ToolTests(unittest.TestCase):
                 if match := own.search(line):
                     found.append(f"{path.relative_to(ROOT)}:{number}: {match[0]}")
         self.assertEqual(found, [])
+
+
+class SettingsTests(unittest.TestCase):
+    def test_the_tool_and_the_script_mean_the_same_app(self):
+        folder = ROOT / "apps/swiftui/explore"
+        app = tomllib.loads((folder / "explorer.toml").read_text())["app"]
+        self.assertEqual((folder / app).resolve(), time_tracker.APP)
 
 
 class SessionTestCase(unittest.TestCase):

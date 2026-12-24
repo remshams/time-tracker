@@ -331,6 +331,7 @@ fn a_failed_command_leaves_the_session_running() {
         (&["click", "--at", "here"], 1, "--at needs"),
         (&["click", "--id", "hidden"], 1, "Can't reach"),
         (&["key", "ctrl+alt+n"], 1, "refuses this key"),
+        (&["front", "notes"], 0, ""),
         (&["key", "a", "hyper+a"], 1, "Unknown modifier"),
         (&["resize", "big"], 1, "900x600"),
         (&["data", "missing"], 1, "no such field"),
@@ -367,9 +368,24 @@ fn plain_keys_never_go_to_another_app_but_global_shortcuts_do() {
         assert_eq!(ran.code, 1);
         assert!(ran.errors.contains("front notes"), "{ran:?}");
     }
+    assert!(!computer.sent("default").iter().any(|command| {
+        let action = &command["action"];
+        action == "key" || action == "type"
+    }));
     assert_eq!(computer.ok(&["key", "ctrl+alt+shift+n"]), "app in front");
     computer.ok(&["key", "return"]);
+    // A failed command can also leave another app in front.
+    assert_eq!(computer.run(&["click", "--at", "0,1"]).code, 1);
+    let ran = computer.run(&["key", "return"]);
+    assert!(ran.errors.contains("front notes"), "{ran:?}");
     computer.ok(&["end"]);
+    let sent = computer.sent("default");
+    let background: Vec<_> = sent
+        .iter()
+        .filter(|command| command["action"] == "key")
+        .map(|command| command["background"] == true)
+        .collect();
+    assert_eq!(background, [true, false]);
 }
 
 #[test]
