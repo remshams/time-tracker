@@ -33,7 +33,7 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0015](0015-use-github-hosted-runners-for-ci.md) | Use GitHub-hosted runners for CI | Partially superseded by ADR 0025, ADR 0058, ADR 0062, ADR 0064 and ADR 0065; all other decisions remain accepted. |
 | [0016](0016-configurable-inactive-task-archiving.md) | Configurable inactive task archiving | Partially superseded by ADR 0017, ADR 0029 and ADR 0031; all other decisions remain accepted. |
 | [0017](0017-separate-http-resources-from-client-refreshes.md) | Separate HTTP resources from client refreshes | Partially superseded by ADR 0019, ADR 0024 and ADR 0031; independent resources and guarded writes remain accepted. |
-| [0018](0018-compose-resource-state-in-client-workflows.md) | Compose resource state in client workflows | Partially superseded by ADR 0019, ADR 0029, ADR 0031 and ADR 0048; observations, command recovery and lifecycle remain accepted. |
+| [0018](0018-compose-resource-state-in-client-workflows.md) | Compose resource state in client workflows | Partially superseded by ADR 0019, ADR 0029, ADR 0031, ADR 0048 and ADR 0068; observations, command recovery and lifecycle remain accepted. |
 | [0019](0019-read-coherent-workflow-state.md) | Read coherent workflow state | Partially superseded by ADR 0031; all other decisions remain accepted. |
 | [0021](0021-share-concrete-client-backend.md) | Share the concrete client backend | Accepted |
 | [0022](0022-consolidate-application-and-repository-contracts.md) | Consolidate application and repository contracts | Accepted |
@@ -82,3 +82,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0065](0065-check-the-macos-app-on-the-mac-mini.md) | Check the macOS app on the Mac mini | Proposed |
 | [0066](0066-check-rules-for-every-input-with-property-tests.md) | Check rules for every input with property tests | Proposed |
 | [0067](0067-test-journeys-in-the-native-ui-suite.md) | Test journeys in the native UI suite | Proposed |
+| [0068](0068-return-the-task-list-from-the-bridge-refresh.md) | Return the task list from the bridge refresh | Proposed |

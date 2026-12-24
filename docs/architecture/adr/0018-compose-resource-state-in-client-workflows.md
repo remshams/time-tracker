@@ -10,6 +10,8 @@ Partially superseded by [ADR 0048](0048-let-the-server-refuse-stale-writes.md), 
 
 Partially superseded by [ADR 0029](0029-send-native-requests-directly.md) for the Swift session's preflight reads, operation states and generation checks; all other decisions remain accepted.
 
+Partially superseded by [ADR 0068](0068-return-the-task-list-from-the-bridge-refresh.md) for the C bridge's separate resource reads and refresh status; all other decisions remain accepted.
+
 Accepted and implemented on 9 October 2026. This implements [issue #18](https://github.com/remshams/time-tracker/issues/18) on top of the validated protocol-3 route refactoring in [PR #17](https://github.com/remshams/time-tracker/pull/17). The implementation request authorizes this stack before the base PR merges.
 
 ## Context
