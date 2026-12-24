@@ -80,7 +80,7 @@ Remote mode requires a server with the app's protocol version under `/v1`. Upgra
 
 Right-click a worklog row and choose Edit times, or double-click the row. The sheet shows local dates and times. Completed worklogs expose Start and End with a duration preview. Running worklogs expose Start only and keep tracking after saving. Archived-task history supports the same editor.
 
-Changed fields use minute precision. Unchanged fields preserve their stored seconds and fractions. Save rejects future timestamps, an end before the start, and overlapping worklogs for the same task. Errors stay in the sheet with the draft. Enter saves and Escape cancels.
+Changed fields use minute precision. Unchanged fields preserve their stored seconds and fractions. Save rejects future timestamps, an end before the start, and overlapping worklogs for the same task. Errors stay in the sheet with the draft. Return saves and Escape cancels. Return also saves while a date field has the focus, and it takes over a digit typed right before; click the field to open its calendar.
 
 The command sends the original timestamps alongside their replacements. The database checks those originals inside the update transaction, so another client's correction or stop cannot be overwritten. A conflict keeps the draft and shows the server's message. If the server times out on both attempts, the sheet says that the change could not be confirmed. After success or failure, the app refreshes the task list, daily totals, and history, and a changed running start resets the elapsed timer.
 
