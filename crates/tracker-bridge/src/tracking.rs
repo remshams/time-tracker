@@ -1,25 +1,13 @@
 use std::ffi::c_char;
 
 use serde_json::{Value, json};
-use tracker_domain::{ActiveWorklog, TrackingState};
+use tracker_domain::ActiveWorklog;
 
 use crate::Bridge;
-use crate::backend::Backend;
-use crate::ffi::{ResourceJson, read_optional_text, read_text, timestamp, with_bridge};
+use crate::ffi::{read_optional_text, read_text, timestamp, with_bridge};
 use crate::worklogs::{WorklogJson, worklog_json};
 
-pub(super) fn tracking_json(application: &Backend) -> Option<ResourceJson<Option<WorklogJson>>> {
-    application
-        .tracking_observation()
-        .map(|tracking| ResourceJson {
-            value: match tracking {
-                TrackingState::Idle => None,
-                TrackingState::Running { worklog } => Some(active_worklog_json(&worklog)),
-            },
-        })
-}
-
-fn active_worklog_json(worklog: &ActiveWorklog) -> WorklogJson {
+pub(super) fn active_worklog_json(worklog: &ActiveWorklog) -> WorklogJson {
     WorklogJson {
         id: worklog.id().to_string(),
         task_id: worklog.task_id().to_string(),
@@ -47,17 +35,6 @@ fn stop_result(outcome: tracker_application::ClearActiveTaskOutcome) -> Value {
         ClearActiveTaskOutcome::AlreadyIdle => (None, false),
     };
     json!({ "active": null, "stopped": stopped, "didStop": did_stop })
-}
-
-/// Returns confirmed tracking, or null before its first read.
-/// A confirmed idle resource has a null value inside the resource observation.
-///
-/// # Safety
-/// `bridge` must be live and uniquely accessed. Free the returned owned string.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tt_bridge_tracking(bridge: *mut Bridge) -> *mut c_char {
-    // SAFETY: The caller supplies exclusive access to a live bridge or null.
-    unsafe { with_bridge(bridge, |bridge| Ok(tracking_json(&bridge.application))) }
 }
 
 /// Stops the expected worklog at the timestamp captured when the user clicked.

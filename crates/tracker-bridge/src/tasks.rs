@@ -6,17 +6,17 @@ use serde_json::{Value, json};
 use tracker_domain::TaskName;
 
 use crate::Bridge;
-use crate::backend::{Backend, BridgeError};
-use crate::ffi::{ResourceJson, read_optional_text, read_text, timestamp, with_bridge};
+use crate::backend::BridgeError;
+use crate::ffi::{read_optional_text, read_text, timestamp, with_bridge};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct TaskJson {
-    pub(super) id: String,
-    pub(super) name: String,
-    pub(super) archived: bool,
-    pub(super) latest_start: Option<String>,
-    pub(super) project_id: Option<String>,
+    id: String,
+    name: String,
+    archived: bool,
+    latest_start: Option<String>,
+    project_id: Option<String>,
 }
 
 pub(super) fn task_json(task: &tracker_domain::Task, latest_start: Option<Timestamp>) -> TaskJson {
@@ -29,27 +29,8 @@ pub(super) fn task_json(task: &tracker_domain::Task, latest_start: Option<Timest
     }
 }
 
-pub(super) fn tasks_json(application: &Backend) -> Option<ResourceJson<Vec<TaskJson>>> {
-    application.task_observation().map(|items| ResourceJson {
-        value: items
-            .iter()
-            .map(|item| task_json(&item.task, item.latest_work_start))
-            .collect(),
-    })
-}
-
 fn task_result(task: &tracker_domain::Task) -> Value {
     json!({ "task": task_json(task, None) })
-}
-
-/// Returns the last confirmed task resource, or null before its first read.
-///
-/// # Safety
-/// `bridge` must be live and uniquely accessed. Free the returned owned string.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tt_bridge_tasks(bridge: *mut Bridge) -> *mut c_char {
-    // SAFETY: The caller supplies exclusive access to a live bridge or null.
-    unsafe { with_bridge(bridge, |bridge| Ok(tasks_json(&bridge.application))) }
 }
 
 /// Creates a task with a permanent Rust-generated ID at the submitted timestamp.

@@ -112,11 +112,7 @@ fn correction_rejects_other_clients_timestamp_changes_and_stopped_timer() {
     assert_eq!(failure["uncertain"], false);
     assert!(failure.get("data").is_none());
     assert_eq!(
-        tracking_json(&first.application)
-            .unwrap()
-            .value
-            .unwrap()
-            .start,
+        test_active_value(&first.application)["start"],
         timestamp(at(80))
     );
     let current = second
@@ -131,7 +127,7 @@ fn correction_rejects_other_clients_timestamp_changes_and_stopped_timer() {
         .unwrap_or_else(|error| panic!("{}", error.message));
     let failure = correct(&mut first, &current, 70, None);
     assert_eq!(failure["kind"], "worklog_changed");
-    assert!(tracking_json(&first.application).unwrap().value.is_none());
+    assert!(test_active_value(&first.application).is_null());
     let stored = first
         .application
         .worklogs_for_task(task, None)
@@ -311,11 +307,7 @@ fn remote_correction_succeeds_after_an_unrelated_write_and_keeps_original_timest
     assert_eq!(failure["kind"], "worklog_changed");
     assert_eq!(failure["uncertain"], false);
     assert_eq!(
-        tracking_json(&second.application)
-            .unwrap()
-            .value
-            .unwrap()
-            .start,
+        test_active_value(&second.application)["start"],
         timestamp(at(90))
     );
     let latest = first

@@ -33,9 +33,9 @@ fn pointer(value: Option<&CString>) -> *const c_char {
     value.map_or(ptr::null(), |value| value.as_ptr())
 }
 
-fn projects(bridge: &mut Bridge) -> Value {
-    // SAFETY: This test owns exclusive bridge access.
-    response(unsafe { tt_bridge_projects(bridge) })
+/// The projects the bridge holds in memory, or null before the first read.
+fn projects(bridge: &Bridge) -> Value {
+    cached_task_list(&bridge.application)["projects"].clone()
 }
 
 fn create_project(bridge: &mut Bridge, name: &str) -> Value {
@@ -142,22 +142,21 @@ fn failure(message: &str, kind: &str) -> Value {
 fn projects_are_null_before_a_server_was_read_and_listed_with_the_tasks_after() {
     let server = FixtureServer::start();
     let mut local = open_at(&server.database_path()).unwrap();
-    assert_eq!(projects(&mut local), json!({ "data": { "value": [] } }));
+    assert_eq!(projects(&local), json!([]));
     let id = new_project(&mut local, "Globex");
     let archived = store_archived_project(&server);
 
     let mut remote = server.unread_client();
-    assert_eq!(projects(&mut remote), json!({ "data": null }));
+    assert_eq!(projects(&remote), Value::Null);
     for bridge in [&mut local, &mut remote] {
         // SAFETY: This test owns exclusive bridge access.
-        response(unsafe { tt_bridge_refresh_resources(bridge) });
-        assert_eq!(
-            projects(bridge),
-            json!({ "data": { "value": [
-                { "id": id, "name": "Globex", "archived": false },
-                { "id": archived, "name": "Initech", "archived": true },
-            ] } })
-        );
+        let refreshed = response(unsafe { tt_bridge_refresh_resources(bridge) });
+        let expected = json!([
+            { "id": id, "name": "Globex", "archived": false },
+            { "id": archived, "name": "Initech", "archived": true },
+        ]);
+        assert_eq!(refreshed["data"]["projects"], expected);
+        assert_eq!(projects(bridge), expected);
     }
 }
 
@@ -169,8 +168,8 @@ fn a_created_project_is_returned_and_listed_and_its_name_stays_unique() {
         let project = &created["data"]["project"];
         assert_eq!(project["name"], "Globex", "remote={remote}: {created}");
         assert_eq!(project["archived"], false);
-        let listed = projects(&mut bridge);
-        assert_eq!(listed["data"]["value"], json!([project]));
+        let listed = projects(&bridge);
+        assert_eq!(listed, json!([project]));
 
         assert_eq!(
             create_project(&mut bridge, "GLOBEX"),
@@ -181,7 +180,7 @@ fn a_created_project_is_returned_and_listed_and_its_name_stays_unique() {
             create_project(&mut bridge, " "),
             failure("project name must not be empty", "general")
         );
-        assert_eq!(projects(&mut bridge), listed);
+        assert_eq!(projects(&bridge), listed);
     }
 }
 
@@ -205,10 +204,7 @@ fn a_project_rename_applies_only_to_the_reviewed_name() {
             "remote={remote}"
         );
         // The refused rename reloaded the projects.
-        assert_eq!(
-            projects(&mut bridge)["data"]["value"][0]["name"],
-            "Globex Ltd"
-        );
+        assert_eq!(projects(&bridge)[0]["name"], "Globex Ltd");
     }
 }
 
@@ -372,16 +368,12 @@ fn project_commands_reject_invalid_c_inputs_without_writes() {
     let (reviewed, name, at) = (reviewed.as_ptr(), name.as_ptr(), at.as_ptr());
     let (invalid, blank) = (text("invalid"), text(" "));
     let (invalid, blank, null) = (invalid.as_ptr(), blank.as_ptr(), ptr::null());
-    let before = (
-        projects(&mut bridge),
-        test_resource_values(&bridge.application),
-    );
+    let before = cached_task_list(&bridge.application);
     let bridge_pointer: *mut Bridge = &mut bridge;
     // SAFETY: Inputs are null or live C strings, and bridge access is exclusive.
     unsafe {
         let closed = ptr::null_mut();
         for (result, message) in [
-            (tt_bridge_projects(closed), "Database is not open"),
             (
                 tt_bridge_create_project_at(closed, name, at),
                 "Database is not open",
@@ -478,11 +470,5 @@ fn project_commands_reject_invalid_c_inputs_without_writes() {
             assert_eq!(response(result), failure(message, "general"));
         }
     }
-    assert_eq!(
-        (
-            projects(&mut bridge),
-            test_resource_values(&bridge.application)
-        ),
-        before
-    );
+    assert_eq!(cached_task_list(&bridge.application), before);
 }
