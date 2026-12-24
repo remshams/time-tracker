@@ -116,7 +116,8 @@ impl Driver {
                 self.front = true;
                 json!({"result": {"front": true}})
             }
-            (_, "clipboard") => json!({"result": {"text": "copied"}}),
+            (_, "clipboard") if self.text.is_empty() => json!({"result": {}}),
+            (_, "clipboard") => json!({"result": {"text": self.text}}),
             (_, "screenshot") => {
                 std::fs::write(command["path"].as_str().expect("a path"), "picture")
                     .expect("a picture");

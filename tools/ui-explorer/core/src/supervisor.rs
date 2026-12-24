@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use jiff::ZonedDateTime;
 use serde_json::json;
 
-use crate::session::{LAUNCHED, Options, Phase, Prepared, Session, State, now};
+use crate::session::{KILLED, LAUNCHED, Options, Phase, Prepared, Session, State, now};
 use crate::settings::{Driver, FOLDER_VARIABLE, Settings};
 use crate::turn::{Places, Turn, UNTIL_VARIABLE, Waiting, time_to_start};
 use crate::{Failure, Limits, Result, processes};
@@ -281,6 +281,9 @@ fn sweep(session: &Session, limits: &Limits) -> Result<()> {
     }
     let settings = Settings::load(&session.options()?.settings)?;
     remove_leftovers(session, &settings, &settings.driver()?, limits)?;
+    if session.name.contains(KILLED) {
+        return Ok(std::fs::remove_dir_all(&session.folder)?);
+    }
     state.phase = Phase::Ended;
     state.reason = "somebody killed the supervisor".into();
     session.save(&state)

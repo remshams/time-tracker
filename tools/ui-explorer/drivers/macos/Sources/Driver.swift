@@ -126,7 +126,7 @@ final class Driver: XCTestCase {
         case "launch":
             return ["pid": Int(try target.launch(command.arguments ?? [], command.environment ?? [:]))]
         case "clipboard":
-            return ["text": try clipboard.copiedText()]
+            return clipboard.copiedText().map { ["text": $0] } ?? [:]
         default:
             try target.check()
         }
