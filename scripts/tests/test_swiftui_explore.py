@@ -160,6 +160,20 @@ class FaultTests(SessionTestCase):
             self.assertIn("start --server", errors)
 
 
+    def test_a_fault_without_a_path_is_a_usage_error(self):
+        self.session.create(server=True)
+        self.assertEqual(self.run_command("fault", "fail", "GET")[0], 2)
+
+
+class CliTests(SessionTestCase):
+    def test_a_refused_command_fails_and_a_misspelt_one_is_a_usage_error(self):
+        self.session.create(server=False)
+        for cli_code, code in ((3, 1), (2, 2)):
+            answer = subprocess.CompletedProcess([], cli_code, stdout='{"ok": false}', stderr="")
+            with mock.patch.object(time_tracker.subprocess, "run", return_value=answer):
+                self.assertEqual(self.run_command("cli", "tasks", "list")[0], code)
+
+
 class LogTests(SessionTestCase):
     def test_log_lists_the_crash_reports_of_this_sessions_launches_only(self):
         self.session.create(server=False)
@@ -182,7 +196,9 @@ class LogTests(SessionTestCase):
         with mock.patch.object(time_tracker.subprocess, "run", return_value=empty), \
                 mock.patch.object(time_tracker.Path, "home", return_value=self.root):
             code, output, _ = self.run_command("log")
-        self.assertEqual((code, output), (0, "a crash\n"))
+        self.assertEqual(code, 0)
+        self.assertIn("a crash\n", output)
+        self.assertIn("crash reports", output)
 
 
 class FieldTests(unittest.TestCase):
