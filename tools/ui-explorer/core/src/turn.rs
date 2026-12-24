@@ -109,9 +109,9 @@ impl Turn {
         if let Some(folder) = places.queue.parent() {
             std::fs::create_dir_all(folder)?;
         }
-        waiting.report("waiting for another exploratory session");
         let queue = lock(
             &places.queue,
+            "waiting for another exploratory session",
             deadline,
             limits.lock_poll.min(Duration::from_secs(1)),
             waiting,
@@ -124,8 +124,13 @@ impl Turn {
             ));
             sleep(pause, waiting)?;
         }
-        waiting.report("waiting for the screen");
-        let mut screen = lock(&places.screen, deadline, limits.lock_poll, waiting)?;
+        let mut screen = lock(
+            &places.screen,
+            "waiting for the screen",
+            deadline,
+            limits.lock_poll,
+            waiting,
+        )?;
         screen.set_len(0)?;
         writeln!(screen, "{owner}, process {}", std::process::id())?;
         let turn = Self {
@@ -162,13 +167,25 @@ fn open(path: &Path) -> std::io::Result<File> {
         .open(path)
 }
 
-fn lock(path: &Path, deadline: Instant, poll: Duration, waiting: &dyn Waiting) -> Result<File> {
+/// Reports `reason` only when somebody else has the lock.
+fn lock(
+    path: &Path,
+    reason: &str,
+    deadline: Instant,
+    poll: Duration,
+    waiting: &dyn Waiting,
+) -> Result<File> {
     let mut file = open(path)?;
+    let mut reported = false;
     loop {
         match file.try_lock() {
             Ok(()) => return Ok(file),
             Err(TryLockError::Error(error)) => return Err(error.into()),
             Err(TryLockError::WouldBlock) => {}
+        }
+        if !reported {
+            waiting.report(reason);
+            reported = true;
         }
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
@@ -343,6 +360,24 @@ mod tests {
     }
 
     #[test]
+    fn a_session_says_what_it_waits_for_only_when_it_waits() {
+        let home = tempfile::tempdir().unwrap();
+        let places = Places::new(home.path());
+        let fake = Fake::default();
+        let take = |patience| {
+            let patience = Duration::from_millis(patience);
+            Turn::take(&places, &limits(), patience, "notes", &fake)
+        };
+        drop(take(0).unwrap());
+        assert!(fake.reports.borrow().is_empty());
+        std::fs::remove_file(&places.held).unwrap();
+        let other = open(&places.screen).unwrap();
+        other.lock().unwrap();
+        assert!(take(100).is_err());
+        assert_eq!(*fake.reports.borrow(), ["waiting for the screen"]);
+    }
+
+    #[test]
     fn a_second_session_does_not_start_while_one_has_its_turn() {
         let home = tempfile::tempdir().unwrap();
         let first = take(home.path(), 0).unwrap();
@@ -365,7 +400,7 @@ mod tests {
         )
         .unwrap();
         assert!(began.elapsed() >= Duration::from_millis(250));
-        assert!(fake.reports.borrow()[1].starts_with("leaving the screen to others"));
+        assert!(fake.reports.borrow()[0].starts_with("leaving the screen to others"));
         drop(turn);
     }
 
@@ -401,6 +436,10 @@ mod tests {
             &fake,
         );
         assert_eq!(result.unwrap_err(), Failure::Over("you ended it".into()));
+        assert_eq!(
+            *fake.reports.borrow(),
+            ["waiting for another exploratory session"]
+        );
         drop(first);
     }
 }
