@@ -46,7 +46,9 @@ struct WorklogDestinationPicker: View {
 
             destinations
         }
-        .onAppear { searchFocused = true }
+        // In a sheet that is already open, the field can't take the focus in the update that adds it, and the request would
+        // be lost. So it waits for the next one.
+        .onAppear { Task { searchFocused = true } }
     }
 
     private var destinations: some View {
