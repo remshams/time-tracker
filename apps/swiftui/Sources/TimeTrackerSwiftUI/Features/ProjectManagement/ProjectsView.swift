@@ -93,13 +93,13 @@ private struct ProjectList: View {
                                     }
                                 }
                                 .padding(.vertical, Spacing.xSmall)
-                                .frame(minHeight: DialogSize.row)
+                                .frame(minHeight: DialogSize.field)
                             }
                             .id(project.id)
                         }
                     }
                     // The names line up with the text in the field above.
-                    .padding(.horizontal, Spacing.medium)
+                    .dialogInset()
                 }
                 // The error makes the row taller, which can push it out of the list's visible part.
                 .onChange(of: management.renameError) {
