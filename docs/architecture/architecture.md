@@ -720,9 +720,10 @@ Rust changes run `cargo fmt --all --check`, Clippy with warnings as errors,
 change runs the Python script tests, `scripts/adr.py check`,
 which keeps the numbers of the decision records unique, `scripts/protocol.py
 check`, which compares the HTTP API with its pinned version,
-`scripts/file-size.py`, which limits the length of source files, and
+`scripts/file-size.py`, which limits the length of source files,
 `scripts/swift-style.py --ui-tests`, which rejects a UI test class that inherits
-another class's tests. Swift changes also
+another class's tests, and `scripts/fixed-waits.py`, which rejects a fixed wait in a
+test without a reason. Swift changes also
 run `scripts/swift-style.py`, whose SwiftLint rules limit the complexity of a function,
 the Swift feature dependency check and the Swift tests with coverage.
 Changes to `tt-desktop`, the Rust crates or `tt-cli` run
