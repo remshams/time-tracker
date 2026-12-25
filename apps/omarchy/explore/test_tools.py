@@ -144,6 +144,7 @@ class SweepTests(unittest.TestCase):
 
 
 APP_DIR = Path(__file__).resolve().parent.parent
+ADVICE = "e2e/ and explore/ must not import each other, and headless/ imports neither. Move shared code to headless/."
 
 
 def imported_modules(folder: Path) -> set[str]:
@@ -171,16 +172,16 @@ class FolderDependencyTests(unittest.TestCase):
 
     def test_the_e2e_suite_does_not_import_the_exploratory_tools(self) -> None:
         crossing = imported_modules(APP_DIR / "e2e") & own_modules(APP_DIR / "explore")
-        self.assertEqual(crossing, set())
+        self.assertEqual(crossing, set(), ADVICE)
 
     def test_the_exploratory_tools_do_not_import_the_e2e_suite(self) -> None:
         crossing = imported_modules(APP_DIR / "explore") & own_modules(APP_DIR / "e2e")
-        self.assertEqual(crossing, set())
+        self.assertEqual(crossing, set(), ADVICE)
 
     def test_the_headless_setup_imports_neither(self) -> None:
         users = own_modules(APP_DIR / "e2e") | own_modules(APP_DIR / "explore")
         crossing = imported_modules(APP_DIR / "headless") & users
-        self.assertEqual(crossing, set())
+        self.assertEqual(crossing, set(), ADVICE)
 
     def test_both_sides_use_the_headless_setup(self) -> None:
         self.assertIn("headless", imported_modules(APP_DIR / "e2e"))
