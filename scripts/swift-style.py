@@ -233,8 +233,9 @@ def check(*, format_files: bool, format_only: bool) -> None:
             raise ValueError("drop superseded replies with LatestRequest instead of a generation or revision "
                              "counter:\n" + "\n".join(violations))
         if violations := owned_state_violations(ROOT):
-            raise ValueError("keep the state private(set) in its owning store and change it through a method:\n" +
-                             "\n".join(violations))
+            raise ValueError("keep the state private(set) in its owning store and change it through a method. If "
+                             "another type must assign it, say why in a comment with \"owned-state-exception: "
+                             "<reason>\" on the line or above it (ADR 0054):\n" + "\n".join(violations))
         check_ui_tests()
 
 
