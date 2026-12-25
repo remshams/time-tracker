@@ -84,7 +84,7 @@ class NativeScopeTests(unittest.TestCase):
         self.write("crates/tracker-bridge/src/archive_tests.rs", "// test\n")
         self.write("crates/tracker-bridge/src/inactive/tests.rs", "// test\n")
         self.write("crates/tracker-storage/src/sqlite/tests/history.rs", "// test\n")
-        self.write("crates/tracker-server/tests/http.rs", "// test\n")
+        self.write("crates/tracker-server/tests/http/tasks.rs", "// test\n")
         self.write("apps/swiftui/TrackerClient/Tests/TrackerClientTests/StoreTests.swift", "// test\n")
         self.commit("Change tests")
         native, reason = self.scope()
