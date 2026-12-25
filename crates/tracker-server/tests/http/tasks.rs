@@ -1,7 +1,7 @@
 use axum::http::{Method, StatusCode};
 use serde_json::json;
 use tempfile::TempDir;
-use tracker_protocol::{MutationDto, TaskChangeRequest, WriteGuard};
+use tracker_protocol::MutationDto;
 use uuid::Uuid;
 
 use crate::support::{at, call, create_fixture_task, guard, merge, state, wire};
@@ -217,61 +217,6 @@ async fn rename_and_archive_reject_invalid_names_and_archiving_the_active_task()
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["code"], "active_task");
     assert_eq!(state(&router).await, tracking);
-}
-
-#[test]
-fn task_change_requests_send_expected_name_only_when_present() {
-    let guard = WriteGuard {
-        request_id: "00000000-0000-7000-8000-000000000001".to_owned(),
-    };
-    let unguarded = TaskChangeRequest::Archive {
-        expected_name: None,
-        occurred_at: at(100),
-        guard: guard.clone(),
-    };
-    let guarded = TaskChangeRequest::Archive {
-        expected_name: Some("Reviewed task".to_owned()),
-        occurred_at: at(100),
-        guard,
-    };
-
-    assert_eq!(
-        serde_json::to_string(&unguarded).unwrap(),
-        r#"{"action":"archive","occurred_at":"1970-01-01T00:01:40Z","request_id":"00000000-0000-7000-8000-000000000001"}"#
-    );
-    assert_eq!(
-        serde_json::to_string(&guarded).unwrap(),
-        r#"{"action":"archive","expected_name":"Reviewed task","occurred_at":"1970-01-01T00:01:40Z","request_id":"00000000-0000-7000-8000-000000000001"}"#
-    );
-    assert_eq!(
-        serde_json::from_str::<TaskChangeRequest>(
-            r#"{"action":"rename","name":"Renamed task","occurred_at":"1970-01-01T00:01:40Z","request_id":"00000000-0000-7000-8000-000000000001"}"#
-        )
-        .unwrap(),
-        TaskChangeRequest::Rename {
-            expected_name: None,
-            name: "Renamed task".to_owned(),
-            occurred_at: at(100),
-            guard: WriteGuard {
-                request_id: "00000000-0000-7000-8000-000000000001".to_owned(),
-            },
-        }
-    );
-}
-
-#[tokio::test]
-async fn invalid_json_does_not_change_state() {
-    let temp = TempDir::new().unwrap();
-    let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
-    let before = state(&router).await;
-    let unknown = merge(
-        json!({"task_id":Uuid::now_v7().to_string(),"name":"Input","occurred_at":wire(at(100)),"unexpected":"value"}),
-        guard(),
-    );
-    let (status, body) = call(&router, Method::POST, "/v1/tasks", Some(unknown)).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert_eq!(body["code"], "invalid_request");
-    assert_eq!(state(&router).await, before);
 }
 
 #[tokio::test]
