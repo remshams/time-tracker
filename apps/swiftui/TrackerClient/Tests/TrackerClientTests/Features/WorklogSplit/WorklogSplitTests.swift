@@ -62,12 +62,6 @@ final class WorklogSplitTests: XCTestCase {
         try await fixture.waitUntil("the search result") { !fixture.worklogSplit.isSearching }
     }
 
-    /// Lets a reply reach the store when the store must drop it, which leaves nothing to wait on.
-    @MainActor
-    private func deliverDroppedReply() async {
-        for _ in 0..<20 { await Task.yield() }
-    }
-
     @MainActor
     private func finishHistory(_ fixture: Fixture, rows: [WorklogItem] = []) async throws {
         let history = try await fixture.client.next()
@@ -601,7 +595,7 @@ final class WorklogSplitTests: XCTestCase {
         let latest = try await fixture.client.next()
         XCTAssertEqual(latest.operation, .candidates(source: firstTask.id, query: "sec"))
         older.candidates([WorklogMoveCandidate(id: "obsolete", name: "Obsolete")])
-        await deliverDroppedReply()
+        try await fixture.replyHandled()
         XCTAssertTrue(split.isSearching)
         XCTAssertEqual(split.candidates, [candidate])
         try await loadCandidates(fixture, latest)
@@ -633,7 +627,7 @@ final class WorklogSplitTests: XCTestCase {
         XCTAssertEqual(fixture.client.operations.count, operations)
 
         first.fail(BridgeFailure(message: "Outdated failure"))
-        await deliverDroppedReply()
+        try await fixture.replyHandled()
         XCTAssertNil(split.searchError)
         XCTAssertTrue(split.isSearching)
         XCTAssertEqual(split.candidates, [candidate])
@@ -744,7 +738,7 @@ final class WorklogSplitTests: XCTestCase {
             } else {
                 stale.candidates([candidate])
             }
-            await deliverDroppedReply()
+            try await fixture.replyHandled()
 
             XCTAssertEqual(split.candidates, [], "failure: \(failure)")
             XCTAssertNil(split.selectedTaskID, "failure: \(failure)")
@@ -990,10 +984,10 @@ final class WorklogSplitTests: XCTestCase {
         split.cancel()
 
         second.candidates([candidate])
-        await deliverDroppedReply()
+        try await fixture.replyHandled()
         XCTAssertEqual(split.candidates, [])
         first.fail(BridgeFailure(message: "Late failure"))
-        await deliverDroppedReply()
+        try await fixture.replyHandled()
         XCTAssertNil(split.searchError)
 
         split.open(worklog: precise)
@@ -1001,7 +995,7 @@ final class WorklogSplitTests: XCTestCase {
         let third = try await fixture.client.next()
         split.cancel()
         third.fail(BridgeFailure(message: "Late failure"))
-        await deliverDroppedReply()
+        try await fixture.replyHandled()
         XCTAssertNil(split.searchError)
         XCTAssertTrue(split.isSearching)
     }
