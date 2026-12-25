@@ -96,7 +96,10 @@ def check_commit(commit: str) -> None:
         report(commit, "success", "Not needed, no change affects the macOS app")
         return
     if sys.platform != "darwin":
-        raise check.CheckError("This change can affect the macOS app. Run the script on the Mac mini.")
+        raise check.CheckError(
+            "This change can affect the macOS app. Run the script on a linked Mac that is set aside for agent work, "
+            "never a personal one. See docs/agents/macos.md."
+        )
     check.require_clean_checkout(commit)
     # Everybody can read the status, so it names no machine.
     report(commit, "pending", "Running on a Mac outside GitHub")

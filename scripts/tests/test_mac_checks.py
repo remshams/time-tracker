@@ -86,7 +86,7 @@ class MacChecksTests(unittest.TestCase):
         with mock.patch.object(mac.sys, "platform", "linux"):
             self.assertEqual(self.main(), 1)
         self.assertEqual(self.statuses, [])
-        self.assertIn("Run the script on the Mac mini", self.errors.getvalue())
+        self.assertIn("Run the script on a linked Mac that is set aside for agent work", self.errors.getvalue())
 
     def test_an_earlier_app_change_of_the_branch_still_needs_the_checks(self):
         self.commit(APP)
