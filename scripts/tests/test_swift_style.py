@@ -244,7 +244,8 @@ class SwiftStyleTests(unittest.TestCase):
                 patch.object(STYLE, "request_counter_violations", return_value=[]), \
                 patch.object(STYLE, "owned_state_violations", return_value=["Store.swift:3: var hook = {}"]):
             with self.assertRaisesRegex(ValueError, r"keep the state private\(set\) in its owning store and change it "
-                                                    r"through a method:\nStore\.swift:3: var hook = \{\}"):
+                                                    r"through a method\. [\s\S]*owned-state-exception: [\s\S]*:\n"
+                                                    r"Store\.swift:3: var hook = \{\}"):
                 STYLE.check(format_files=False, format_only=False)
             STYLE.check(format_files=False, format_only=True)
 
