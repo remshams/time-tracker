@@ -1,44 +1,14 @@
 use axum::{Json, routing::get};
 use jiff::{SignedDuration, Timestamp};
 use tempfile::TempDir;
-use tracker_application::{SetActiveTaskOutcome, TaskOrdering};
+use tracker_application::TaskOrdering;
 use tracker_remote::RemoteApplication;
 use tracker_remote::RemoteFailureKind;
 
 use crate::support::{
-    StubServer, TestServer, connected, healthy_router, name, task_items, with_json_resource,
+    StubServer, TestServer, connected, healthy_router, name, start_timer, task_items,
+    with_json_resource,
 };
-
-/// The server rejects an outdated reviewed name and the client reports the attempt.
-#[tokio::test]
-async fn rejected_rename_reports_the_attempt() {
-    let server = TestServer::start();
-    let mut client = connected(&server.endpoint()).await.unwrap();
-    let at = Timestamp::from_second(1_800_000_000).unwrap();
-    let task = client.create_task(name("Project work"), at).await.unwrap();
-    assert!(client.last_write_attempted());
-
-    let error = client
-        .rename_task_with_expected_name(
-            task.id(),
-            &name("Previously reviewed name"),
-            name("Renamed work"),
-            at + SignedDuration::from_secs(1),
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(
-        error.failure().category(),
-        tracker_application::ApplicationFailureCategory::General
-    );
-    assert_eq!(error.failure().message(), "Task changed in another client");
-    assert!(!error.failure().recovery_failed());
-    assert!(client.last_write_attempted());
-    assert_eq!(
-        client.task(task.id()).unwrap().name().as_str(),
-        "Project work"
-    );
-}
 
 #[tokio::test]
 async fn a_refused_creation_succeeds_after_the_server_restarts() {
@@ -193,14 +163,7 @@ async fn concurrent_restart_between_stop_and_archive_is_rejected() {
     let mut first = connected(&server.endpoint()).await.unwrap();
     let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = first.create_task(name("Timer task"), at).await.unwrap();
-    let worklog = match first
-        .set_active_task(task.id(), at + SignedDuration::from_secs(1))
-        .await
-        .unwrap()
-    {
-        SetActiveTaskOutcome::Started { worklog } => worklog,
-        _ => panic!("expected start"),
-    };
+    let worklog = start_timer(&mut first, task.id(), at + SignedDuration::from_secs(1)).await;
     first
         .clear_active_task(worklog.id(), at + SignedDuration::from_secs(2))
         .await

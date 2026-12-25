@@ -1,104 +1,35 @@
-//! Project reads and writes through a real `tt-server`.
+use std::sync::{Arc, Mutex};
 
-use std::sync::{Arc, Mutex, mpsc};
-use std::{net::SocketAddr, thread};
-
-use axum::routing::{get, patch};
-use axum::{Json, Router};
+use axum::Json;
+use axum::routing::{get, patch, post};
 use jiff::Timestamp;
 use serde_json::{Value, json};
-use tempfile::TempDir;
-use tokio::sync::oneshot;
 use tracker_application::{ApplicationError, ApplicationFailureSource};
-use tracker_domain::{Project, ProjectId, ProjectName, TaskId, TaskName};
-use tracker_protocol::VERSION;
+use tracker_domain::{Project, ProjectId, ProjectName, TaskId};
 use tracker_remote::RemoteApplication;
 use tracker_storage::SqliteRepository;
 
-/// A server on a temporary database that holds one archived project.
-struct Server {
-    _directory: TempDir,
-    address: SocketAddr,
-    shutdown: Option<oneshot::Sender<()>>,
-    thread: Option<thread::JoinHandle<()>>,
-    archived: Project,
-}
+use crate::support::{StubServer, TestServer, connected, healthy_router, name, wire};
 
-impl Server {
-    fn start() -> Self {
-        let directory = TempDir::new().unwrap();
-        let database = directory.path().join("projects.sqlite3");
-        let archived = Project::rehydrate(
-            ProjectId::generate(),
-            project_name("Initech"),
-            true,
-            at(1),
-            at(2),
-        )
+/// Stores an archived project directly in the database, because no route archives a project.
+fn store_archived_project(server: &TestServer) -> Project {
+    let archived = Project::rehydrate(
+        ProjectId::generate(),
+        project_name("Initech"),
+        true,
+        at(1),
+        at(2),
+    )
+    .unwrap();
+    SqliteRepository::open(server.database())
+        .unwrap()
+        .create_project(&archived)
         .unwrap();
-        SqliteRepository::open(&database)
-            .unwrap()
-            .create_project(&archived)
-            .unwrap();
-        let (address, shutdown, thread) =
-            launch(tracker_server::router_for_database(&database).unwrap());
-        Self {
-            _directory: directory,
-            address,
-            shutdown: Some(shutdown),
-            thread: Some(thread),
-            archived,
-        }
-    }
-
-    async fn client(&self) -> RemoteApplication {
-        let mut client = RemoteApplication::connect(&format!("http://{}/", self.address))
-            .await
-            .unwrap();
-        client.refresh_task_list().await.unwrap();
-        client
-    }
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        if let Some(shutdown) = self.shutdown.take() {
-            let _ = shutdown.send(());
-        }
-        if let Some(thread) = self.thread.take() {
-            thread.join().unwrap();
-        }
-    }
-}
-
-fn launch(router: Router) -> (SocketAddr, oneshot::Sender<()>, thread::JoinHandle<()>) {
-    let (address_tx, address_rx) = mpsc::channel();
-    let (shutdown_tx, shutdown_rx) = oneshot::channel();
-    let thread = thread::spawn(move || {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
-        runtime.block_on(async move {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-            address_tx.send(listener.local_addr().unwrap()).unwrap();
-            axum::serve(listener, router)
-                .with_graceful_shutdown(async {
-                    let _ = shutdown_rx.await;
-                })
-                .await
-                .unwrap();
-        });
-    });
-    (address_rx.recv().unwrap(), shutdown_tx, thread)
+    archived
 }
 
 fn at(seconds: i64) -> Timestamp {
     Timestamp::from_second(seconds).unwrap()
-}
-
-fn wire(at: Timestamp) -> Value {
-    json!(tracker_protocol::timestamp::format(at))
 }
 
 fn project_name(raw: &str) -> ProjectName {
@@ -119,9 +50,10 @@ fn message(error: &ApplicationError) -> String {
 
 #[tokio::test]
 async fn projects_are_created_renamed_and_assigned_and_every_read_returns_them() {
-    let server = Server::start();
-    let mut client = server.client().await;
-    assert_eq!(client.projects(), std::slice::from_ref(&server.archived));
+    let server = TestServer::start();
+    let archived_project = store_archived_project(&server);
+    let mut client = connected(&server.endpoint()).await.unwrap();
+    assert_eq!(client.projects(), std::slice::from_ref(&archived_project));
 
     let globex = client
         .create_project(project_name("Globex"), at(10))
@@ -142,7 +74,7 @@ async fn projects_are_created_renamed_and_assigned_and_every_read_returns_them()
     assert!(client.projects().contains(&renamed));
 
     let task = client
-        .create_task_in_project(TaskName::new("Review").unwrap(), Some(globex.id()), at(30))
+        .create_task_in_project(name("Review"), Some(globex.id()), at(30))
         .await
         .unwrap();
     assert_eq!(task.project_id(), Some(globex.id()));
@@ -161,10 +93,10 @@ async fn projects_are_created_renamed_and_assigned_and_every_read_returns_them()
         .await
         .unwrap();
 
-    let mut other = server.client().await;
+    let mut other = connected(&server.endpoint()).await.unwrap();
     assert_eq!(other.projects(), client.projects());
     let mut expected = vec!["Initech", "Globex Corp"];
-    if globex.id() < server.archived.id() {
+    if globex.id() < archived_project.id() {
         expected.reverse();
     }
     assert_eq!(names(&other), expected);
@@ -177,7 +109,7 @@ async fn projects_are_created_renamed_and_assigned_and_every_read_returns_them()
         .await
         .unwrap();
     assert_eq!(client.projects(), other.projects());
-    let mut third = RemoteApplication::connect(&format!("http://{}/", server.address))
+    let mut third = RemoteApplication::connect(&server.endpoint())
         .await
         .unwrap();
     assert!(third.projects().is_empty());
@@ -187,15 +119,16 @@ async fn projects_are_created_renamed_and_assigned_and_every_read_returns_them()
 
 #[tokio::test]
 async fn stale_and_refused_project_writes_change_nothing_and_reload_the_projects() {
-    let server = Server::start();
-    let mut client = server.client().await;
-    let mut other = server.client().await;
+    let server = TestServer::start();
+    let archived_project = store_archived_project(&server);
+    let mut client = connected(&server.endpoint()).await.unwrap();
+    let mut other = connected(&server.endpoint()).await.unwrap();
     let globex = client
         .create_project(project_name("Globex"), at(10))
         .await
         .unwrap();
     let task = client
-        .create_task_in_project(TaskName::new("Review").unwrap(), Some(globex.id()), at(20))
+        .create_task_in_project(name("Review"), Some(globex.id()), at(20))
         .await
         .unwrap();
     other
@@ -236,18 +169,14 @@ async fn stale_and_refused_project_writes_change_nothing_and_reload_the_projects
         .move_task_to_project(
             task.id(),
             Some(globex.id()),
-            Some(server.archived.id()),
+            Some(archived_project.id()),
             at(60),
         )
         .await
         .unwrap_err();
     assert_eq!(message(&archived), "Project is archived");
     let missing = client
-        .create_task_in_project(
-            TaskName::new("Other").unwrap(),
-            Some(ProjectId::generate()),
-            at(60),
-        )
+        .create_task_in_project(name("Other"), Some(ProjectId::generate()), at(60))
         .await
         .unwrap_err();
     assert_eq!(message(&missing), "Project not found");
@@ -264,8 +193,7 @@ async fn stale_and_refused_project_writes_change_nothing_and_reload_the_projects
 /// A stub server with one task and one project. It answers each write with
 /// `reply(body)` and records the write bodies.
 struct Stub {
-    address: SocketAddr,
-    _shutdown: oneshot::Sender<()>,
+    server: StubServer,
     bodies: Arc<Mutex<Vec<Value>>>,
 }
 
@@ -289,32 +217,18 @@ impl Stub {
                 }))
             }
         };
-        let router = Router::new()
-            .route(
-                "/v1/health",
-                get(|| async { Json(json!({"status": "ok", "protocol_version": VERSION})) }),
-            )
+        let router = healthy_router()
             .route(
                 "/v1/tasks",
                 get(move || async move { Json(list) }).post(write.clone()),
             )
             .route("/v1/tasks/{id}", patch(write.clone()))
-            .route("/v1/projects", axum::routing::post(write.clone()))
+            .route("/v1/projects", post(write.clone()))
             .route("/v1/projects/{id}", patch(write));
-        let (address, shutdown, _) = launch(router);
         Self {
-            address,
-            _shutdown: shutdown,
+            server: StubServer::from_router(router),
             bodies,
         }
-    }
-
-    async fn client(&self) -> RemoteApplication {
-        let mut client = RemoteApplication::connect(&format!("http://{}/", self.address))
-            .await
-            .unwrap();
-        client.refresh_task_list().await.unwrap();
-        client
     }
 }
 
@@ -365,7 +279,7 @@ async fn project_write_results_that_contradict_the_command_are_protocol_failures
             let project = project_json(&json!(project_id.to_string()), "Globex", &start);
             let (stored_task, stored_project) = (task.clone(), project.clone());
             let field = altered.clone();
-            let server = Stub::start(&task, &project, move |body| {
+            let stub = Stub::start(&task, &project, move |body| {
                 let name = body["name"].as_str().unwrap_or_default();
                 let (kind, mut value) = match command {
                     "create project" => (
@@ -397,7 +311,7 @@ async fn project_write_results_that_contradict_the_command_are_protocol_failures
                 }
                 json!({"kind": kind, "value": value})
             });
-            let mut client = server.client().await;
+            let mut client = connected(&stub.server.endpoint()).await.unwrap();
             let result = match command {
                 "create project" => client
                     .create_project(project_name("Umbrella"), at(10))
@@ -413,11 +327,7 @@ async fn project_write_results_that_contradict_the_command_are_protocol_failures
                     .await
                     .map(|_| ()),
                 "create task" => client
-                    .create_task_in_project(
-                        TaskName::new("Research").unwrap(),
-                        Some(project_id),
-                        at(10),
-                    )
+                    .create_task_in_project(name("Research"), Some(project_id), at(10))
                     .await
                     .map(|_| ()),
                 _ => client
@@ -425,7 +335,7 @@ async fn project_write_results_that_contradict_the_command_are_protocol_failures
                     .await
                     .map(|_| ()),
             };
-            assert_eq!(server.bodies.lock().unwrap().len(), 1, "{context}");
+            assert_eq!(stub.bodies.lock().unwrap().len(), 1, "{context}");
             assert_eq!(
                 result.err().map(|error| error.failure().source()),
                 altered.map(|_| ApplicationFailureSource::RemoteProtocol),

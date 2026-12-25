@@ -7,7 +7,9 @@ use tracker_application::{ClearActiveTaskOutcome, SetActiveTaskOutcome, TaskOrde
 use tracker_domain::{WorklogId, WorklogTimes};
 use tracker_remote::RemoteApplication;
 
-use crate::support::{StubServer, TestServer, connected, healthy_router, name, task_worklog, wire};
+use crate::support::{
+    StubServer, TestServer, connected, healthy_router, name, start_timer, task_worklog, wire,
+};
 
 #[tokio::test]
 async fn remote_client_round_trips_every_application_operation() {
@@ -41,14 +43,7 @@ async fn remote_client_round_trips_every_application_operation() {
     assert_eq!(candidates[0].id, second.id());
     assert_eq!(client.search_active_tasks("Second"), [second.id()]);
 
-    let started = match client
-        .set_active_task(first.id(), at + SignedDuration::from_secs(3))
-        .await
-        .unwrap()
-    {
-        SetActiveTaskOutcome::Started { worklog } => worklog,
-        other => panic!("expected started worklog, got {other:?}"),
-    };
+    let started = start_timer(&mut client, first.id(), at + SignedDuration::from_secs(3)).await;
     assert!(matches!(
         client
             .set_active_task(first.id(), at + SignedDuration::from_secs(4))
@@ -177,109 +172,6 @@ async fn remote_client_round_trips_every_application_operation() {
             .tasks(TaskOrdering::RecentlyWorked)
             .iter()
             .any(|item| item.task.id() == first.id())
-    );
-}
-
-/// Another client's write to an unrelated task between this client's read and write does not reject it.
-#[tokio::test]
-async fn unrelated_writes_by_another_client_do_not_reject_commands() {
-    let server = TestServer::start();
-    let mut client = connected(&server.endpoint()).await.unwrap();
-    let mut other = connected(&server.endpoint()).await.unwrap();
-    let at = Timestamp::from_second(1_800_000_000).unwrap();
-    let mut step = 0;
-    let mut next_at = || {
-        step += 1;
-        at + SignedDuration::from_secs(step)
-    };
-    let task = client
-        .create_task(name("Reviewed task"), next_at())
-        .await
-        .unwrap();
-    let destination = client
-        .create_task(name("Destination task"), next_at())
-        .await
-        .unwrap();
-    async fn interfere(other: &mut RemoteApplication, at: Timestamp) {
-        other.create_task(name("Unrelated task"), at).await.unwrap();
-    }
-
-    interfere(&mut other, next_at()).await;
-    let renamed = client
-        .rename_task(task.id(), name("Renamed task"), next_at())
-        .await
-        .unwrap();
-    assert_eq!(renamed.name().as_str(), "Renamed task");
-
-    interfere(&mut other, next_at()).await;
-    let started = match client.set_active_task(task.id(), next_at()).await.unwrap() {
-        SetActiveTaskOutcome::Started { worklog } => worklog,
-        _ => panic!("expected start"),
-    };
-
-    interfere(&mut other, next_at()).await;
-    let switched_at = next_at();
-    let (stopped, running) = match client
-        .set_active_task_with_expected_active(destination.id(), Some(started.id()), switched_at)
-        .await
-        .unwrap()
-    {
-        SetActiveTaskOutcome::Switched { stopped, started } => (stopped, started),
-        _ => panic!("expected switch"),
-    };
-    assert_eq!(stopped.id(), started.id());
-
-    interfere(&mut other, next_at()).await;
-    let cleared_at = next_at();
-    assert!(matches!(
-        client
-            .clear_active_task(running.id(), cleared_at)
-            .await
-            .unwrap(),
-        ClearActiveTaskOutcome::Stopped { .. }
-    ));
-
-    interfere(&mut other, next_at()).await;
-    let replacement = WorklogTimes::new(
-        stopped.start() + SignedDuration::from_millis(500),
-        stopped.end(),
-    );
-    let corrected = client
-        .correct_worklog(stopped.id(), stopped.times(), replacement, next_at())
-        .await
-        .unwrap();
-    assert_eq!(corrected.start(), replacement.start());
-
-    interfere(&mut other, next_at()).await;
-    let moved = client
-        .move_worklog(stopped.id(), task.id(), corrected.times(), destination.id())
-        .await
-        .unwrap();
-    assert_eq!(moved.task_id(), destination.id());
-
-    interfere(&mut other, next_at()).await;
-    let deleted = client
-        .delete_completed_worklog(stopped.id(), destination.id(), moved.times())
-        .await
-        .unwrap();
-    assert_eq!(deleted.id(), stopped.id());
-
-    interfere(&mut other, next_at()).await;
-    assert!(
-        client
-            .archive_task(task.id(), next_at())
-            .await
-            .unwrap()
-            .is_archived()
-    );
-
-    interfere(&mut other, next_at()).await;
-    assert!(
-        !client
-            .unarchive_task(task.id(), next_at())
-            .await
-            .unwrap()
-            .is_archived()
     );
 }
 

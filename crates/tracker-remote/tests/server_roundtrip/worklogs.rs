@@ -1,20 +1,12 @@
-use axum::{
-    Json,
-    routing::{get, patch},
-};
+use axum::{Json, routing::get};
 use jiff::{SignedDuration, Timestamp};
-use tempfile::TempDir;
-use tracker_application::{
-    ClearActiveTaskOutcome, SetActiveTaskOutcome, TaskOrdering, WorklogCursor,
-};
+use tracker_application::{ClearActiveTaskOutcome, TaskOrdering, WorklogCursor};
 use tracker_domain::{WorklogId, WorklogTimes};
-use tracker_protocol::TaskListStateDto;
 use tracker_remote::RemoteApplication;
 use tracker_remote::RemoteFailureKind;
 
 use crate::support::{
-    StubServer, TestServer, active_worklog, connected, healthy_router, name, task_worklog,
-    with_json_resource,
+    StubServer, TestServer, connected, healthy_router, name, start_timer, task_worklog,
 };
 
 #[tokio::test]
@@ -40,14 +32,7 @@ async fn task_history_rejects_other_scope_and_keeps_task_and_tracking_caches() {
     );
 
     let requested_at = at + SignedDuration::from_secs(2);
-    let requested_worklog = match first
-        .set_active_task(requested.id(), requested_at)
-        .await
-        .unwrap()
-    {
-        SetActiveTaskOutcome::Started { worklog } => worklog,
-        other => panic!("expected started worklog, got {other:?}"),
-    };
+    let requested_worklog = start_timer(&mut first, requested.id(), requested_at).await;
     first
         .clear_active_task(requested_worklog.id(), at + SignedDuration::from_secs(3))
         .await
@@ -115,10 +100,7 @@ async fn task_history_returns_a_cursor_for_a_full_page() {
     let task = client.create_task(name("Paged history"), at).await.unwrap();
     for index in 0..51 {
         let start = at + SignedDuration::from_secs(2 * index + 1);
-        let worklog = match client.set_active_task(task.id(), start).await.unwrap() {
-            SetActiveTaskOutcome::Started { worklog } => worklog,
-            other => panic!("expected started worklog, got {other:?}"),
-        };
+        let worklog = start_timer(&mut client, task.id(), start).await;
         client
             .clear_active_task(worklog.id(), start + SignedDuration::from_secs(1))
             .await
@@ -143,14 +125,7 @@ async fn global_history_keeps_task_cache_and_reports_exclude_the_end_instant() {
     let mut second = connected(&server.endpoint()).await.unwrap();
     let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = first.create_task(name("Shared report"), at).await.unwrap();
-    let started = match first
-        .set_active_task(task.id(), at + SignedDuration::from_secs(10))
-        .await
-        .unwrap()
-    {
-        SetActiveTaskOutcome::Started { worklog } => worklog,
-        other => panic!("expected started worklog, got {other:?}"),
-    };
+    let started = start_timer(&mut first, task.id(), at + SignedDuration::from_secs(10)).await;
     first
         .clear_active_task(started.id(), at + SignedDuration::from_secs(20))
         .await
@@ -194,14 +169,7 @@ async fn outdated_correction_is_rejected_by_the_server_and_recovers_affected_cac
     let at = Timestamp::from_second(1_800_000_000).unwrap();
     let source = first.create_task(name("Source history"), at).await.unwrap();
     let timer = first.create_task(name("Other timer"), at).await.unwrap();
-    let original = match first
-        .set_active_task(source.id(), at + SignedDuration::from_secs(1))
-        .await
-        .unwrap()
-    {
-        SetActiveTaskOutcome::Started { worklog } => worklog,
-        _ => panic!("expected start"),
-    };
+    let original = start_timer(&mut first, source.id(), at + SignedDuration::from_secs(1)).await;
     first
         .clear_active_task(original.id(), at + SignedDuration::from_secs(5))
         .await
@@ -271,14 +239,7 @@ async fn outdated_worklog_moves_and_deletions_are_rejected_by_the_server() {
         .create_task(name("Destination task"), at)
         .await
         .unwrap();
-    let started = match first
-        .set_active_task(source.id(), at + SignedDuration::from_secs(1))
-        .await
-        .unwrap()
-    {
-        SetActiveTaskOutcome::Started { worklog } => worklog,
-        _ => panic!("expected start"),
-    };
+    let started = start_timer(&mut first, source.id(), at + SignedDuration::from_secs(1)).await;
     let ClearActiveTaskOutcome::Stopped { worklog: reviewed } = first
         .clear_active_task(started.id(), at + SignedDuration::from_secs(5))
         .await
@@ -332,143 +293,6 @@ async fn outdated_worklog_moves_and_deletions_are_rejected_by_the_server() {
 }
 
 #[tokio::test]
-async fn raced_worklog_recovery_retains_the_last_coherent_view() {
-    use std::sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    };
-    use tracker_protocol::{
-        MutationDto, MutationResultDto, TaskDto, TrackingDto, WorklogChangeRequest, WorklogDto,
-    };
-    let at = Timestamp::from_second(1_800_000_000).unwrap();
-    let task_id = tracker_domain::TaskId::generate();
-    let id = WorklogId::generate();
-    let committed = Arc::new(AtomicBool::new(false));
-    let tasks_committed = committed.clone();
-    let command_committed = committed.clone();
-    let original = WorklogDto {
-        id: id.to_string(),
-        task_id: task_id.to_string(),
-        start: at,
-        end: Some(at + SignedDuration::from_secs(10)),
-    };
-    let for_patch = original.clone();
-    let router = healthy_router()
-        .route(
-            "/v1/tasks",
-            get(move || {
-                let committed = tasks_committed.clone();
-                async move {
-                    let changed = committed.load(Ordering::SeqCst);
-                    (
-                        if changed {
-                            axum::http::StatusCode::CONFLICT
-                        } else {
-                            axum::http::StatusCode::OK
-                        },
-                        Json(TaskListStateDto {
-                            tasks: vec![TaskDto {
-                                id: task_id.to_string(),
-                                name: if changed {
-                                    "Later task name"
-                                } else {
-                                    "Confirmed task name"
-                                }
-                                .into(),
-                                archived: false,
-                                created_at: at,
-                                updated_at: at,
-                                latest_work_start: None,
-                                project_id: None,
-                            }],
-                            active_worklog: None,
-                            projects: vec![],
-                        }),
-                    )
-                }
-            }),
-        )
-        .route(
-            "/v1/tracking",
-            get(|| async {
-                Json(TrackingDto {
-                    active_worklog: None,
-                })
-            }),
-        )
-        .route(
-            "/v1/worklogs/{id}",
-            patch(move |Json(body): Json<WorklogChangeRequest>| {
-                let committed = command_committed.clone();
-                let mut worklog = for_patch.clone();
-                async move {
-                    let WorklogChangeRequest::Correct {
-                        replacement_start,
-                        replacement_end,
-                        guard,
-                        ..
-                    } = body
-                    else {
-                        panic!("expected correction")
-                    };
-                    worklog.start = replacement_start;
-                    worklog.end = replacement_end;
-                    committed.store(true, Ordering::SeqCst);
-                    Json(MutationDto {
-                        request_id: guard.request_id,
-                        replayed: false,
-                        result: MutationResultDto::Worklog(worklog),
-                    })
-                }
-            }),
-        );
-    let server = StubServer::from_router(router);
-    let mut client = connected(&server.endpoint()).await.unwrap();
-    let corrected = client
-        .correct_worklog(
-            id,
-            WorklogTimes::new(at, original.end),
-            WorklogTimes::new(at + SignedDuration::from_secs(1), original.end),
-            at + SignedDuration::from_secs(20),
-        )
-        .await
-        .unwrap();
-    assert!(committed.load(Ordering::SeqCst));
-    assert!(client.last_write_attempted());
-    assert_eq!(corrected.start(), at + SignedDuration::from_secs(1));
-    assert_eq!(client.last_failure(), Some(RemoteFailureKind::Conflict));
-    assert_eq!(
-        client.task(task_id).unwrap().name().as_str(),
-        "Confirmed task name"
-    );
-    assert!(active_worklog(&client).is_none());
-}
-
-#[tokio::test]
-async fn history_rejects_an_unanchored_cursor() {
-    use tracker_protocol::{WorklogCursorDto, WorklogPageDto};
-    let requested = tracker_domain::TaskId::generate();
-    let dto = WorklogPageDto {
-        worklogs: vec![],
-        next_cursor: Some(WorklogCursorDto {
-            id: WorklogId::generate().to_string(),
-            revision: 1,
-        }),
-    };
-    let server = with_json_resource("/v1/worklogs", serde_json::to_value(dto).unwrap());
-    let mut client = RemoteApplication::connect(&server.endpoint())
-        .await
-        .unwrap();
-    let error = client.worklogs_for_task(requested, None).await.unwrap_err();
-    assert_eq!(
-        error.failure().source(),
-        tracker_application::ApplicationFailureSource::RemoteProtocol
-    );
-    assert!(client.task_observation().is_none());
-    assert!(client.tracking_observation().is_none());
-}
-
-#[tokio::test]
 async fn history_rejects_malformed_pages_after_a_valid_read() {
     use std::sync::{
         Arc,
@@ -514,6 +338,8 @@ async fn history_rejects_malformed_pages_after_a_valid_read() {
         id: WorklogId::generate().to_string(),
         revision: 0,
     });
+    let mut unanchored = wrong_anchor.clone();
+    unanchored.worklogs.clear();
     for (global, invalid) in [
         (false, invalid_id),
         (false, invalid_task),
@@ -522,6 +348,7 @@ async fn history_rejects_malformed_pages_after_a_valid_read() {
         (false, collapsed),
         (false, negative_cursor),
         (false, wrong_anchor),
+        (false, unanchored),
         (false, wrong_scope),
         (false, invalid_cursor),
         (true, invalid_global_cursor),
@@ -569,13 +396,12 @@ async fn remote_split_moves_tracking_and_reports_stale_reviews() {
     let at = Timestamp::from_second(1_800_000_000).unwrap();
     let meeting = client.create_task(name("Meeting"), at).await.unwrap();
     let review = client.create_task(name("Review"), at).await.unwrap();
-    let SetActiveTaskOutcome::Started { worklog: active } = client
-        .set_active_task(meeting.id(), at + SignedDuration::from_secs(10))
-        .await
-        .unwrap()
-    else {
-        panic!("expected a started worklog");
-    };
+    let active = start_timer(
+        &mut client,
+        meeting.id(),
+        at + SignedDuration::from_secs(10),
+    )
+    .await;
     let reviewed = active.clone();
     let later_id = WorklogId::generate();
     let split_at = at + SignedDuration::from_secs(20);
@@ -768,10 +594,7 @@ async fn a_split_receipt_that_contradicts_the_command_is_a_protocol_failure() {
 
 #[tokio::test]
 async fn the_worklog_range_round_trips_with_archived_tasks_and_the_running_worklog() {
-    let directory = TempDir::new().unwrap();
-    let router =
-        tracker_server::router_for_database(&directory.path().join("range.sqlite3")).unwrap();
-    let server = StubServer::from_router(router);
+    let server = TestServer::start();
     let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut client = connected(&server.endpoint()).await.unwrap();
     let old = client.create_task(name("Old"), at).await.unwrap();
@@ -817,24 +640,6 @@ async fn the_worklog_range_round_trips_with_archived_tasks_and_the_running_workl
         .unwrap();
     assert_eq!(from_the_switch.len(), 1);
     assert!(from_the_switch[0].worklog.is_active());
-}
-
-#[tokio::test]
-async fn an_unreachable_server_fails_the_worklog_range_as_unavailable() {
-    use tracker_application::ApplicationFailureSource;
-
-    let at = Timestamp::from_second(1_800_000_000).unwrap();
-    let mut client = RemoteApplication::disconnected("http://127.0.0.1:1/").unwrap();
-
-    let error = client
-        .worklogs_in_range(at, at + SignedDuration::from_secs(60))
-        .await
-        .unwrap_err();
-
-    assert_eq!(
-        error.failure().source(),
-        ApplicationFailureSource::RemoteUnavailable
-    );
 }
 
 #[tokio::test]

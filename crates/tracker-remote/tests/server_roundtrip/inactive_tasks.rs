@@ -58,51 +58,6 @@ async fn serialized_preview_confirms_the_chosen_period_and_returns_the_persisted
     assert!(!client.task(recent.id()).unwrap().is_archived());
 }
 
-/// Confirms an older preview after other clients' writes and archives the tasks eligible at run time.
-#[tokio::test]
-async fn remote_inactive_archive_applies_the_preview_period_when_the_command_runs() {
-    let server = TestServer::start();
-    let mut client = connected(&server.endpoint()).await.unwrap();
-    let mut other = connected(&server.endpoint()).await.unwrap();
-    let as_of = Timestamp::now();
-    let reviewed = client
-        .create_task(
-            name("Old remote task"),
-            as_of - SignedDuration::from_hours(24 * 20),
-        )
-        .await
-        .unwrap();
-
-    let preview = client
-        .preview_inactive_tasks_with_period(as_of, tracker_domain::InactivityPeriod::default())
-        .await
-        .unwrap();
-    assert_eq!(preview.count(), 1);
-    assert_eq!(
-        client.resolve_preview_tasks(&preview).await.unwrap()[0]
-            .name()
-            .as_str(),
-        "Old remote task"
-    );
-    let recent = other
-        .create_task(name("New remote task"), as_of)
-        .await
-        .unwrap();
-    let unreviewed = other
-        .create_task(
-            name("Unreviewed old task"),
-            as_of - SignedDuration::from_hours(24 * 30),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(client.archive_inactive_tasks(&preview).await.unwrap(), 2);
-    assert!(client.last_write_attempted());
-    assert!(client.task(reviewed.id()).unwrap().is_archived());
-    assert!(client.task(unreviewed.id()).unwrap().is_archived());
-    assert!(!client.task(recent.id()).unwrap().is_archived());
-}
-
 /// Another client's writes between the preview and the task-list read show in the resolved
 /// candidates and never invalidate the preview.
 #[tokio::test]

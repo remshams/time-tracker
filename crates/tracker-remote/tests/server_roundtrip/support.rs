@@ -1,85 +1,50 @@
 use axum::{Json, Router, routing::get};
+use jiff::Timestamp;
 use std::{net::SocketAddr, path::PathBuf, sync::mpsc, thread};
 use tempfile::TempDir;
 use tokio::sync::oneshot;
-use tracker_domain::{TaskName, WorklogId};
+use tracker_application::SetActiveTaskOutcome;
+use tracker_domain::{TaskId, TaskName, WorklogId};
 use tracker_protocol::{HealthDto, VERSION};
 use tracker_remote::RemoteApplication;
 
+/// A `tt-server` on a temporary database.
 pub(crate) struct TestServer {
-    _directory: TempDir,
-    address: SocketAddr,
-    shutdown: Option<oneshot::Sender<()>>,
-    thread: Option<thread::JoinHandle<()>>,
+    server: StubServer,
+    directory: TempDir,
 }
 
 impl TestServer {
     pub(crate) fn start() -> Self {
         let directory = TempDir::new().unwrap();
-        let database = directory.path().join("remote.sqlite3");
-        let (address, shutdown, thread) = Self::launch(database, "127.0.0.1:0".parse().unwrap());
+        let router = tracker_server::router_for_database(&database_in(&directory)).unwrap();
         Self {
-            _directory: directory,
-            address,
-            shutdown: Some(shutdown),
-            thread: Some(thread),
+            server: StubServer::from_router(router),
+            directory,
         }
     }
 
-    fn launch(
-        database: PathBuf,
-        bind: SocketAddr,
-    ) -> (SocketAddr, oneshot::Sender<()>, thread::JoinHandle<()>) {
-        let (address_tx, address_rx) = mpsc::channel();
-        let (shutdown_tx, shutdown_rx) = oneshot::channel();
-        let thread = thread::spawn(move || {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap();
-            runtime.block_on(async move {
-                let router = tracker_server::router_for_database(&database).unwrap();
-                let listener = tokio::net::TcpListener::bind(bind).await.unwrap();
-                address_tx.send(listener.local_addr().unwrap()).unwrap();
-                axum::serve(listener, router)
-                    .with_graceful_shutdown(async {
-                        let _ = shutdown_rx.await;
-                    })
-                    .await
-                    .unwrap();
-            });
-        });
-        let address = address_rx.recv().unwrap();
-        (address, shutdown_tx, thread)
+    pub(crate) fn database(&self) -> PathBuf {
+        database_in(&self.directory)
     }
 
     pub(crate) fn endpoint(&self) -> String {
-        format!("http://{}/", self.address)
+        self.server.endpoint()
     }
 
     pub(crate) fn stop(&mut self) {
-        if let Some(shutdown) = self.shutdown.take() {
-            let _ = shutdown.send(());
-        }
-        if let Some(thread) = self.thread.take() {
-            thread.join().unwrap();
-        }
+        self.server.stop();
     }
 
     pub(crate) fn restart(&mut self) {
         self.stop();
-        let database = self._directory.path().join("remote.sqlite3");
-        let (address, shutdown, thread) = Self::launch(database, self.address);
-        self.address = address;
-        self.shutdown = Some(shutdown);
-        self.thread = Some(thread);
+        let router = tracker_server::router_for_database(&self.database()).unwrap();
+        self.server = StubServer::launch(router, self.server.address);
     }
 }
 
-impl Drop for TestServer {
-    fn drop(&mut self) {
-        self.stop();
-    }
+fn database_in(directory: &TempDir) -> PathBuf {
+    directory.path().join("remote.sqlite3")
 }
 
 /// A stub router whose `/v1/health` reports the current protocol.
@@ -100,6 +65,7 @@ pub(crate) fn task_items(client: &RemoteApplication) -> &[tracker_application::T
     client.task_observation().unwrap_or(&[])
 }
 
+/// Serves a router on a loopback port. `TestServer` uses it for the router of `tt-server`.
 pub(crate) struct StubServer {
     address: SocketAddr,
     shutdown: Option<oneshot::Sender<()>>,
@@ -119,6 +85,10 @@ impl StubServer {
     }
 
     pub(crate) fn from_router(router: Router) -> Self {
+        Self::launch(router, "127.0.0.1:0".parse().unwrap())
+    }
+
+    fn launch(router: Router, bind: SocketAddr) -> Self {
         let (address_tx, address_rx) = mpsc::channel();
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
         let thread = thread::spawn(move || {
@@ -127,7 +97,7 @@ impl StubServer {
                 .build()
                 .unwrap();
             runtime.block_on(async move {
-                let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+                let listener = tokio::net::TcpListener::bind(bind).await.unwrap();
                 address_tx.send(listener.local_addr().unwrap()).unwrap();
                 axum::serve(listener, router)
                     .with_graceful_shutdown(async {
@@ -147,16 +117,20 @@ impl StubServer {
     pub(crate) fn endpoint(&self) -> String {
         format!("http://{}/", self.address)
     }
-}
 
-impl Drop for StubServer {
-    fn drop(&mut self) {
+    fn stop(&mut self) {
         if let Some(shutdown) = self.shutdown.take() {
             let _ = shutdown.send(());
         }
         if let Some(thread) = self.thread.take() {
             thread.join().unwrap();
         }
+    }
+}
+
+impl Drop for StubServer {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -172,6 +146,18 @@ pub(crate) fn name(raw: &str) -> TaskName {
     TaskName::new(raw).unwrap()
 }
 
+/// Starts a timer while none runs.
+pub(crate) async fn start_timer(
+    client: &mut RemoteApplication,
+    task_id: TaskId,
+    at: Timestamp,
+) -> tracker_domain::Worklog {
+    match client.set_active_task(task_id, at).await.unwrap() {
+        SetActiveTaskOutcome::Started { worklog } => worklog,
+        other => panic!("expected a started worklog, got {other:?}"),
+    }
+}
+
 /// Returns the active worklog in the client's confirmed tracking state.
 pub(crate) fn active_worklog(client: &RemoteApplication) -> Option<tracker_domain::Worklog> {
     match client.current_tracking() {
@@ -183,7 +169,7 @@ pub(crate) fn active_worklog(client: &RemoteApplication) -> Option<tracker_domai
 /// Finds one worklog in the first history page of its task.
 pub(crate) async fn task_worklog(
     client: &mut RemoteApplication,
-    task_id: tracker_domain::TaskId,
+    task_id: TaskId,
     id: WorklogId,
 ) -> Option<tracker_domain::Worklog> {
     client
@@ -205,6 +191,6 @@ pub(crate) fn with_json_resource(path: &str, response: serde_json::Value) -> Stu
     ))
 }
 
-pub(crate) fn wire(at: jiff::Timestamp) -> serde_json::Value {
+pub(crate) fn wire(at: Timestamp) -> serde_json::Value {
     serde_json::Value::String(tracker_protocol::timestamp::format(at))
 }
