@@ -31,25 +31,20 @@ def measure(path: str, text: str) -> tuple[int, int]:
     return len(text.splitlines()), PRODUCTION_LIMIT
 
 
-def violations(sizes: dict[str, tuple[int, int]]) -> list[str]:
-    return [f"{path} has {lines} lines, {limit} are allowed. Split it by feature or responsibility. "
-            "Don't move lines into a file such as helpers2 to get below the limit."
-            for path, (lines, limit) in sizes.items() if lines > limit]
-
-
-def source_sizes(root: Path) -> dict[str, tuple[int, int]]:
-    listed = subprocess.run(["git", "ls-files", "-z", "--", *SOURCES], cwd=root, capture_output=True, text=True,
-                            check=True).stdout
-    # Git still lists a file that was deleted without staging it.
-    return {path: measure(path, (root / path).read_text(encoding="utf-8"))
-            for path in listed.split("\0") if path and (root / path).is_file()}
-
-
 def main() -> int:
-    found = violations(source_sizes(ROOT))
-    for violation in found:
-        print(violation, file=sys.stderr)
-    return 1 if found else 0
+    listed = subprocess.run(["git", "ls-files", "-z", "--", *SOURCES], cwd=ROOT, capture_output=True, text=True,
+                            check=True).stdout
+    failed = False
+    for path in listed.split("\0"):
+        # Git still lists a file that was deleted without staging it, and the list ends with an empty name.
+        if not (ROOT / path).is_file():
+            continue
+        lines, limit = measure(path, (ROOT / path).read_text(encoding="utf-8"))
+        if lines > limit:
+            print(f"{path} has {lines} lines, {limit} are allowed. Split it by feature or responsibility. "
+                  "Don't move lines into a file such as helpers2 to get below the limit.", file=sys.stderr)
+            failed = True
+    return int(failed)
 
 
 if __name__ == "__main__":
