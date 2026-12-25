@@ -200,9 +200,9 @@ final class MenuBarUITests: TrackerUITestCase {
         let initialRunningLabel = menuTask(first).label
         menuTask(first).hover()
         XCTAssertTrue(menuTask(first).menuItems["Stop tracking"].waitForExistence(timeout: timeout))
-        let deadline = Date().addingTimeInterval(2)
-        waitUntil("A real display tick passes while the submenu remains open") { Date() >= deadline }
-        XCTAssertNotEqual(menuTask(first).label, initialRunningLabel)
+        waitUntil("A real display tick changes the running time while the submenu remains open") {
+            self.menuTask(first).label != initialRunningLabel
+        }
         XCTAssertEqual(menuTask(first).frame, firstFrame)
         XCTAssertEqual(menuTask(second).frame, secondFrame)
         XCTAssertTrue(menuTask(first).isEnabled)
