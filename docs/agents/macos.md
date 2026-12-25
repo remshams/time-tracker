@@ -26,4 +26,4 @@ All projects on a Mac share one screen and pointer, so UI tests that run at the 
 
 1. Run it last. A new commit needs a new status.
 2. If the script says that it must run on a Mac, have a delegate on one check out the commit in its own clean worktree and run it.
-3. If the status is `error`, the checks didn't finish, for example because another project kept the screen. Run the script again.
+3. If the status is `error`, the checks didn't finish, for example because another project kept the screen or Time Tracker was running. The output names the reason. Remove it and run the script again.
