@@ -155,12 +155,10 @@ rolled out.
 ## Modules and dependencies
 
 Arrows show permitted dependencies. For Rust crates, the Cargo manifests are the
-rule: a crate can only use the workspace crates it declares. CI runs
-`scripts/crate-dependencies.py`, which checks that the core crate diagram and the
-application table below match the Cargo manifests. The `TrackerClient`
-Swift package declares no Rust, network or UI dependency.
+rule: a crate can only use the workspace crates it declares. Nothing checks the core
+crate diagram and the application table below against them, so update both when a
+crate dependency changes. The `TrackerClient` Swift package declares no Rust, network or UI dependency.
 
-<!-- crate-dependencies: core -->
 ```mermaid
 ---
 title: Rust core crates
@@ -180,7 +178,6 @@ flowchart TD
     protocol --> application & domain
     application --> domain
 ```
-<!-- /crate-dependencies: core -->
 
 ```mermaid
 ---
@@ -202,21 +199,21 @@ flowchart TD
 
 Which core crates each application may use:
 
-<!-- crate-dependencies: applications -->
 | Application | Rust core crates |
 | --- | --- |
 | `tracker-tui` | client, application, domain, remote, storage |
 | `tracker-cli` | client, application, domain, protocol, remote, storage |
 | `tracker-bridge` | client, application, domain, protocol, remote, storage |
 | `tracker-server-app` | server, storage |
-<!-- /crate-dependencies: applications -->
 
 Inside a crate or app, code is split by feature. Features may depend on other
 features but not in a cycle. The compiler doesn't catch dependencies between
 folders, so in the Omarchy and Swift apps `scripts/feature-dependencies.py`
-checks them against `feature-dependencies.toml` next to each app. Review still
-checks the modules inside a Rust crate
-([ADR 0045](adr/0045-enforce-feature-dependencies-with-a-checked-graph.md)).
+checks them against `feature-dependencies.toml` next to each app. A comment
+above a feature's section there says why a new dependency on another feature is
+needed. Review still checks the modules inside a Rust crate
+([ADR 0045](adr/0045-enforce-feature-dependencies-with-a-checked-graph.md),
+[ADR 0069](adr/0069-drop-the-crate-diagram-check.md)).
 
 In the Swift app and package, folders in a target must not form a cycle, and
 `App/` counts as an ordinary folder. The check covers each target separately, and
@@ -720,7 +717,7 @@ E2E tests and the focused Swift mutation check before a pull request is marked r
 [ADR 0062](adr/0062-run-every-mutation-test-at-night.md)).
 Rust changes run `cargo fmt --all --check`, Clippy with warnings as errors,
 `cargo llvm-cov` for the full test suite with coverage and `cargo crap`. Every
-change runs the Python script tests, the crate graph check, `scripts/adr.py check`,
+change runs the Python script tests, `scripts/adr.py check`,
 which keeps the numbers of the decision records unique, `scripts/protocol.py
 check`, which compares the HTTP API with its pinned version,
 `scripts/file-size.py`, which limits the length of source files, and
@@ -740,7 +737,7 @@ and `scripts/swift-mutations.py` cover the files a task changed
 [ADR 0064](adr/0064-mutate-only-the-production-files-a-swift-branch-changed.md)).
 
 CI starts when a pull request is ready for review. It runs formatting, lint, the
-crate graph check, the file size check, the UI test class check and Python tests, Rust
+file size check, the UI test class check and Python tests, Rust
 tests with coverage and CRAP, the Swift
 feature dependency check, Swift style, tests and coverage on Linux, a focused Swift
 mutation check on pull requests, and the `tt-desktop` lint, tests, release build and E2E tests in an Arch
