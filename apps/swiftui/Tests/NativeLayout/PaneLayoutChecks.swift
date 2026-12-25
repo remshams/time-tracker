@@ -269,6 +269,7 @@ private final class LayoutChecks: ObservableObject {
     }
 
     private func settle() async throws {
+        // fixed-wait: one step of the bounded loops that call it, in which SwiftUI lays out the windows.
         try await Task.sleep(nanoseconds: 100_000_000)
     }
 }
