@@ -202,7 +202,7 @@ final class SettingsUITests: TrackerUITestCase {
         XCTAssertFalse(app.menuItems["Open Time Tracker"].waitForExistence(timeout: 2),
                        "The Open menu key does nothing \(step).")
         app.typeKey(quickTrack, modifierFlags: [.control, .option])
-        // fixed-wait: the same as above.
+        // fixed-wait: no later key shows when macOS has handled this one either.
         XCTAssertFalse(quickTrackSearch.waitForExistence(timeout: 2), "The Quick Track key does nothing \(step).")
     }
 }
