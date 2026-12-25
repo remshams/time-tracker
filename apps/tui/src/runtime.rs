@@ -336,8 +336,11 @@ fn busy_label(request: &ApplicationRequest) -> &'static str {
 #[cfg(test)]
 mod tests {
     use jiff::Timestamp;
+    use std::future::Future;
     use std::io::{BufRead, BufReader, Read, Write};
     use std::net::TcpListener;
+    use std::pin::pin;
+    use std::task::{Context, Waker};
     use std::thread;
     use std::time::{Duration, Instant};
 
@@ -1001,14 +1004,15 @@ mod tests {
 
     #[tokio::test]
     async fn busy_deadline_waits_and_an_unarmed_deadline_never_fires() {
-        let started = Instant::now();
-        wait_until(Some(started + Duration::from_millis(25))).await;
-        assert!(started.elapsed() >= Duration::from_millis(25));
-        assert!(
-            tokio::time::timeout(Duration::from_millis(20), wait_until(None))
-                .await
-                .is_err()
-        );
+        let now = Instant::now();
+        let mut context = Context::from_waker(Waker::noop());
+        let later = pin!(wait_until(Some(now + Duration::from_secs(3600))));
+        assert!(later.poll(&mut context).is_pending());
+        let never = pin!(wait_until(None));
+        assert!(never.poll(&mut context).is_pending());
+        tokio::time::timeout(Duration::from_secs(5), wait_until(Some(now)))
+            .await
+            .expect("a passed deadline should fire");
     }
 
     #[test]
