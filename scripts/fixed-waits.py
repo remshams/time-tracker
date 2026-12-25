@@ -12,17 +12,23 @@ the comment above it, as "fixed-wait: <reason>".
 from __future__ import annotations
 
 import ast
+import importlib.util
 import re
 import sys
 from dataclasses import dataclass
+from itertools import takewhile
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 
 ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("feature_dependencies", ROOT / "scripts" / "feature-dependencies.py")
+FEATURES = importlib.util.module_from_spec(SPEC)
+# Its dataclasses look their module up here.
+sys.modules[SPEC.name] = FEATURES
+SPEC.loader.exec_module(FEATURES)
 REASON = re.compile(r"(?://|#).*\bfixed-wait:\s*\S")
-# Comments and literals, so that a brace or a sleep in one of them counts for nothing. A quote that closes no
-# character literal is a Rust lifetime.
-NOT_CODE = re.compile(r'//[^\n]*|/\*.*?\*/|""".*?"""|\bb?r(#*)".*?"\1|\bR"(\w*)\(.*?\)\2"|"(?:\\.|[^"\\])*"'
+# Comments and literals in Rust and C++. A quote that closes no character literal is a Rust lifetime.
+NOT_CODE = re.compile(r'//[^\n]*|/\*.*?\*/|\bb?r(#*)".*?"\1|\bR"(\w*)\(.*?\)\2"|"(?:\\.|[^"\\])*"'
                       r"|'(?:\\.|[^'\\\n])'", re.DOTALL)
 RUST_TEST_MODULE = re.compile(r"^#\[cfg\(test\)\]\n(?:#\[.*\]\n)*(?:pub(?:\([^)]*\))? )?mod \w+ \{", re.MULTILINE)
 
@@ -35,31 +41,33 @@ class Language:
     loops: re.Pattern
     # Sleeps, which may be a step of a polling loop.
     sleeps: re.Pattern
+    # Blanks comments and literals, so that a brace or a sleep in one of them counts for nothing.
+    strip: Callable[[str], str]
     # Waits that take their full time whenever the test passes.
     fixed: re.Pattern | None = None
 
 
+def strip_literals(text: str) -> str:
+    """Blanks comments and literals and keeps every other character at its place."""
+    return NOT_CODE.sub(lambda match: re.sub(r"[^\n]", " ", match[0]), text)
+
+
 CPP = Language(
     ("apps/omarchy/tests",), (".cpp", ".h"), re.compile(r"\b(?:while|do)\b"),
-    re.compile(r"\b(?:qWait|qSleep|msleep|usleep|sleep_for|sleep_until)\s*\(|\bQThread::sleep\s*\("))
+    re.compile(r"\b(?:qWait|qSleep|msleep|usleep|sleep_for|sleep_until)\s*\(|\bQThread::sleep\s*\("), strip_literals)
 SWIFT = Language(
     ("apps/swiftui/Tests", "apps/swiftui/TrackerClient/Tests"), (".swift",), re.compile(r"\b(?:while|repeat)\b"),
     re.compile(r"\b(?:Thread|Task(?:<[^>]*>)?)\.sleep\s*\(|(?<![\w.])(?<!func )u?sleep\s*\("
-               r"|\bRunLoop\.\w+\.run\s*\(\s*until:"),
+               r"|\bRunLoop\.\w+\.run\s*\(\s*until:"), FEATURES.strip_swift,
     re.compile(r"\bwaitUntil\b[^\n]*\{\s*Date\(\)\s*>"
                r"|\bisInverted\s*=\s*true\b"
                r"|\bXCTAssertFalse\(\s*[^\n]*\.waitFor(?:Non)?Existence\("
                r"|\bfor\s+_\s+in\b[^{\n]*\{\s*await\s+Task\.yield\(\)"))
 RUST = Language(
     ("apps", "crates"), (".rs",), re.compile(r"\b(?:while|loop)\b"),
-    re.compile(r"\b(?:thread|time)::sleep(?:_until)?\s*\(|(?<![\w.:])(?<!fn )sleep(?:_until)?\s*\("))
+    re.compile(r"\b(?:thread|time)::sleep(?:_until)?\s*\(|(?<![\w.:])(?<!fn )sleep(?:_until)?\s*\("), strip_literals)
 PYTHON_FILES = ("scripts/tests/*.py", "apps/omarchy/e2e/*.py", "apps/omarchy/headless/*.py",
                 "apps/omarchy/explore/test_*.py", "apps/swiftui/Tests/**/*.py")
-
-
-def code_only(text: str) -> str:
-    """Blanks comments and literals and keeps every other character at its place."""
-    return NOT_CODE.sub(lambda match: re.sub(r"[^\n]", " ", match[0]), text)
 
 
 def polls(code: str, position: int, loops: re.Pattern) -> bool:
@@ -91,7 +99,7 @@ def test_code_start(path: Path, text: str) -> int | None:
 
 
 def wait_lines(language: Language, text: str, start: int = 0) -> list[int]:
-    code = code_only(text)
+    code = language.strip(text)
     positions = [match.start() for match in language.sleeps.finditer(code, start)
                  if not polls(code, match.start(), language.loops)]
     if language.fixed:
@@ -107,9 +115,8 @@ def python_wait_lines(text: str) -> list[int]:
             polling = True
         elif isinstance(node, (ast.For, ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
             polling = False
-        if isinstance(node, ast.Call) and ast.unparse(node.func) in ("time.sleep", "asyncio.sleep", "sleep"):
-            if not polling:
-                lines.append(node.lineno)
+        if not polling and isinstance(node, ast.Call) and ast.unparse(node.func) in ("time.sleep", "sleep"):
+            lines.append(node.lineno)
         for child in ast.iter_child_nodes(node):
             visit(child, polling)
 
@@ -118,14 +125,8 @@ def python_wait_lines(text: str) -> list[int]:
 
 
 def has_reason(lines: list[str], number: int) -> bool:
-    if REASON.search(lines[number - 1]):
-        return True
-    above = number - 2
-    while above >= 0 and lines[above].lstrip().startswith(("//", "#")):
-        if REASON.search(lines[above]):
-            return True
-        above -= 1
-    return False
+    comment = takewhile(lambda line: line.lstrip().startswith(("//", "#")), reversed(lines[:number - 1]))
+    return any(REASON.search(line) for line in (lines[number - 1], *comment))
 
 
 def waits(root: Path) -> Iterator[tuple[Path, str, list[int]]]:

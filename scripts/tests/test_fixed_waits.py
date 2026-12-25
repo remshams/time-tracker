@@ -94,6 +94,9 @@ class FixedWaitTests(unittest.TestCase):
     def test_comments_and_literals_are_not_code(self):
         self.assertEqual(found(RUST, 'let a = "thread::sleep(PAUSE)";\n// thread::sleep(PAUSE)\n'), [])
         self.assertEqual(found(RUST, 'let script = r#"loop { "#;\nlet open = \'{\';\nthread::sleep(PAUSE);\n'), [3])
+        for literal in ('#"a " while { "#', '"\\(p("while {"))"', '"" /* a /* b */ while { */'):
+            with self.subTest(literal):
+                self.assertEqual(found(SWIFT, f"let s = {literal}\nThread.sleep(forTimeInterval: 1)\n"), [2])
         self.assertEqual(found(PYTHON, 'script = "import time; time.sleep(9)"\n'), [])
 
     def test_only_the_unit_tests_of_a_rust_source_file_count(self):
