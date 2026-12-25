@@ -183,6 +183,7 @@ mod tests {
         collections::HashMap,
         io::{Read, Write},
         net::{TcpListener, TcpStream},
+        sync::mpsc,
         thread,
         time::Instant,
     };
@@ -423,31 +424,35 @@ mod tests {
     async fn a_read_with_a_lost_response_is_not_retried() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let endpoint = format!("http://{}/", listener.local_addr().unwrap());
+        let (answered, client_done) = mpsc::channel();
         let server = thread::spawn(move || {
             let mut first = accept_with_deadline(&listener).expect("expected one read");
             let mut request = [0_u8; 1024];
             assert!(first.read(&mut request).unwrap() > 0);
             drop(first);
             listener.set_nonblocking(true).unwrap();
-            let deadline = std::time::Instant::now() + Duration::from_millis(500);
-            while std::time::Instant::now() < deadline {
+            // A retry would connect before the client has its result, so the wait ends with the result.
+            loop {
                 match listener.accept() {
                     Ok((mut second, _)) => {
                         second.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4\r\nConnection: close\r\n\r\ntrue").unwrap();
                         return true;
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        if client_done.try_recv().is_ok() {
+                            return false;
+                        }
                         thread::sleep(Duration::from_millis(10));
                     }
                     Err(error) => panic!("listener failed: {error}"),
                 }
             }
-            false
         });
         let transport = Transport::new(&endpoint).unwrap();
         let result: Result<bool, _> = transport.get(transport.url("v1/tasks")).await;
+        let _ = answered.send(());
+        assert!(!server.join().unwrap(), "the read was sent twice");
         assert!(result.is_err());
-        assert!(!server.join().unwrap());
     }
 
     #[tokio::test]
