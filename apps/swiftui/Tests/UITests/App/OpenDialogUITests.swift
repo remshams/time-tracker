@@ -63,6 +63,8 @@ final class OpenDialogUITests: TrackerUITestCase {
         openCreation()
 
         window.buttons[XCUIIdentifierCloseWindow].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        // A closed window takes the sheet along, so check it before the steps that need the sheet.
+        XCTAssertTrue(window.exists, "The close button closed the window behind the sheet.")
         // The app handles input in order, so text that reaches the sheet shows that the click before it had its effect.
         let name = app.textFields["task-name.input"]
         name.typeText("a")
@@ -73,8 +75,9 @@ final class OpenDialogUITests: TrackerUITestCase {
         // Command-W may close the sheet, but not the window behind it.
         let cancel = app.buttons["task-name.cancel"]
         if cancel.exists { cancel.click() }
+        waitUntil("The sheet closes") { self.openDialogCount == 0 }
+        XCTAssertTrue(window.exists, "The window behind the sheet closed.")
         assertNoDialogRemains()
-        XCTAssertTrue(window.exists, "Command-W closed the window behind the sheet.")
     }
 
     func testTrackingFailureAlertBlocksTaskAndWorklogMenus() throws {
@@ -109,10 +112,13 @@ final class OpenDialogUITests: TrackerUITestCase {
 
         let window = app.windows.containing(.button, identifier: "bulk-archive.open").firstMatch
         window.buttons[XCUIIdentifierCloseWindow].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        // A closed window takes the alert along, so check it before the steps that need the alert.
+        XCTAssertTrue(window.exists, "The close button closed the window behind the alert.")
         // The app handles clicks in order, so once OK has closed the alert, the click before it had its effect.
         dismissTrackingFailure(containing: "changed")
-        assertNoDialogRemains()
+        waitUntil("The alert closes") { self.openDialogCount == 0 }
         XCTAssertTrue(window.exists, "The close button closed the window behind the alert.")
+        assertNoDialogRemains()
     }
 
     private func seedTaskWithCompletedWorklog() throws -> (FixtureTask, FixtureWorklog) {
