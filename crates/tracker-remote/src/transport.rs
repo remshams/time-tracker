@@ -261,9 +261,24 @@ mod tests {
     }
 
     #[test]
-    fn endpoint_rejects_credentials_and_path_prefixes() {
-        assert!(Transport::new("http://user:pass@localhost:8118/").is_err());
-        assert!(Transport::new("http://localhost:8118/other").is_err());
+    fn endpoint_rejects_every_part_beyond_an_http_host_and_port() {
+        // Each address breaks exactly one rule, so no other check can hide a missing one.
+        for endpoint in [
+            "ftp://localhost:8118/",
+            "http://user@localhost:8118/",
+            "http://:pass@localhost:8118/",
+            "http://localhost:8118/?key=value",
+            "http://localhost:8118/#section",
+            "http://localhost:8118/other",
+        ] {
+            assert!(
+                matches!(
+                    Transport::new(endpoint),
+                    Err(RemoteError::InvalidEndpoint(_))
+                ),
+                "accepted {endpoint}"
+            );
+        }
     }
 
     #[tokio::test]
