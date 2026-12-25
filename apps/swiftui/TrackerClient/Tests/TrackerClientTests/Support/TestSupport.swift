@@ -73,15 +73,7 @@ final class FakeClient {
                 var task =
                     resources.tasks.first { $0.id == id }
                     ?? TaskItem(id: "", name: "Missing task", archived: false, latestStart: nil)
-                let desiredName: String?
-                let desiredArchived: Bool?
-                switch operation {
-                case .rename(_, _, let name, _):
-                    desiredName = TaskNameEditingPolicy.normalized(name); desiredArchived = nil
-                case .archive: desiredName = nil; desiredArchived = true
-                case .unarchive: desiredName = nil; desiredArchived = false
-                default: desiredName = nil; desiredArchived = nil
-                }
+                let (desiredName, desiredArchived) = requestedTaskValues
                 if applyingTaskCommand {
                     task = TaskItem(
                         id: id, name: desiredName ?? task.name,
@@ -97,6 +89,15 @@ final class FakeClient {
                 publishAfterCommand(resources)
                 complete(.success(.tracking(TrackingCommandResult(active: resources.active))))
             default: complete(.success(.taskList(resources)))
+            }
+        }
+        /// The name and archived state that a task command asks for, or nil for a value it leaves alone.
+        private var requestedTaskValues: (name: String?, archived: Bool?) {
+            switch operation {
+            case .rename(_, _, let name, _): (TaskNameEditingPolicy.normalized(name), nil)
+            case .archive: (nil, true)
+            case .unarchive: (nil, false)
+            default: (nil, nil)
             }
         }
         func succeed(_ page: HistoryPage) { complete(.success(.history(page))) }
