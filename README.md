@@ -190,15 +190,7 @@ Some Rust tests check a rule for many generated inputs with [proptest](https://d
 PROPTEST_RNG_SEED=7 PROPTEST_CASES=100000 cargo test --release -p tracker-application
 ```
 
-Run mutation checks on the production files affected by the task:
-
-```sh
-cargo mutants --workspace --file crates/tracker-domain/src/task.rs
-```
-
-Repeat `--file` for multiple files, or use `--package <name>` for an affected crate. Add `--test-workspace true` when selected mutants rely on tests in other crates. Include production code exercised by changed tests and widen the scope for shared code or build input changes. Documentation-only changes skip mutation checks. The scope rules in `AGENTS.md` also cover the portable Swift client. Pull requests run the focused Swift mutation check; the full Rust and Swift mutation runs happen every night.
-
-Missed and timed-out mutants fail the check, as do CRAP scores above 12. The pinned tool versions and full rules live in `AGENTS.md`.
+Neither `check.py` nor a pull request's CI runs the Rust mutation tests. `check.py` prints the `cargo mutants` command for the production files that the branch changed. [Tests and tools](docs/agents/testing.md) says which files to test, how to handle a surviving mutant, and how to install the tools.
 
 ## Continuous integration
 
@@ -233,8 +225,8 @@ Each major update gets its own pull request. Dependabot counts a 0.x bump such a
 0.43 to 0.44 as minor, so a breaking update of a 0.x crate still lands in the grouped
 pull request. Dependabot skips releases younger than seven days. Update the rest by
 hand: the Swift toolchain and swiftly, Xcode, Muter, arbitre, cargo-audit in
-`dependencies.yml`, the versions in `AGENTS.md` and their pins in the workflows,
-`setup-rust` and `check.py`, and the `rust_image` in the server's `deploy.json`.
+`dependencies.yml`, the tool versions in `check.py` and `docs/agents/testing.md` and their pins in the workflows
+and `setup-rust`, and the `rust_image` in the server's `deploy.json`.
 
 The focused Swift job always runs `python3 scripts/swift-muter-regressions.py`. It then mutates the production files of the Swift package that the pull request changed, and runs the package's whole test suite against each mutant:
 
@@ -248,7 +240,7 @@ CI pins Rust 1.100.1 in the [shared Rust setup action](.github/actions/setup-rus
 Swift 6.4.4 for Linux through the
 [swiftly setup action](.github/actions/setup-swift/action.yml), and Xcode 27.1,
 which ships Swift 6.4, for the native app. Coverage and mutation tool
-versions follow `AGENTS.md`. The workflows' macOS jobs use
+versions follow `scripts/check.py` and [Tests and tools](docs/agents/testing.md). The workflows' macOS jobs use
 GitHub's `xcode-27` image, which includes macOS 27, Xcode 27.1,
 and the macOS 27 SDK. The nightly native UI tests need three macOS runners, and GitHub allows this
 personal account five concurrent macOS jobs.
@@ -321,7 +313,7 @@ To enable these workflows:
 
 Full mutation testing runs at night when `main` has an untested commit. To run it for another branch,
 open Actions > Mutation tests > Run workflow and select the branch. The Swift job in regular CI runs only its selected PR scope. This CI
-policy does not change the local before-handoff checks in `AGENTS.md`.
+policy does not change the local mutation checks in [Tests and tools](docs/agents/testing.md).
 
 ## Hooks
 
