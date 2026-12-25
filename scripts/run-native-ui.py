@@ -72,8 +72,9 @@ def require_no_running_app():
     copies = [line.strip() for line in processes.splitlines() if line.endswith(APP_EXECUTABLE)]
     if copies:
         raise ScreenError("Time Tracker already runs on this Mac. It would react to the tests' shortcuts too, and their "
-                          "keys could change its data. Quit it and run the tests again. If you are an agent and didn't "
-                          f"start it, ask the user first. Process: {', '.join(copies)}")
+                          "keys could change its data. Quit it and run the tests again. A copy in .build/native-debug is "
+                          "usually left over from stopped UI tests. If you are an agent, ask the user before you quit any "
+                          f"other copy that you didn't start. Process: {', '.join(copies)}")
 
 
 def collect_diagnostics(directory, process_id):
