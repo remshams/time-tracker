@@ -1,6 +1,8 @@
 # The folders of each Swift target and the folders each one uses. The Swift quality job runs
 # scripts/feature-dependencies.py, which fails when the code and this file disagree or the
 # folders in a target form a cycle. The targets are checked separately. See ADR 0045.
+# When you add a dependency between two features, say why it is needed in a comment above
+# the feature's section.
 
 [targets.TimeTrackerSwiftUI]
 # Every folder may use these without listing them.
