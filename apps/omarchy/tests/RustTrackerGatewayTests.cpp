@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include <QDirIterator>
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -170,14 +171,15 @@ private slots:
 
     void destroyingTheGatewayWithOpenCallsIsSafe() {
         auto gateway = std::make_unique<RustTrackerGateway>();
+        QVERIFY(await([&](const Done &done) { gateway->connectTo({false, QString()}, done); }).ok);
         bool answered = false;
-        gateway->connectTo({false, QString()}, [&answered](const BridgeReply &) { answered = true; });
+        gateway->createTask("Created while quitting", ago(600), [&answered](const BridgeReply &) { answered = true; });
         gateway->refreshOverview(ago(86400), ago(-86400), ago(0),
                                  alwaysAnswered([&answered](const BridgeReply &) { answered = true; }));
+        // The destructor lets the write finish, which queues its answer, and the answer dies with the gateway.
         gateway.reset();
-        QTest::qWait(20);
-        // The answers died with the gateway; what matters is that nothing crashed.
-        Q_UNUSED(answered);
+        QCoreApplication::processEvents();
+        QVERIFY(!answered);
     }
 
     // Tasks
