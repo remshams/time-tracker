@@ -50,7 +50,7 @@ Measured on 11 October 2026 against an isolated debug-build server over loopback
 | 3 | Independent daily overview | 3 | 19,541 | 2.203 | 2.413 |
 | 4 | Aggregate daily overview | 1 | 19,431 | 1.636 | 1.706 |
 
-Run the reproducible fixture with `cargo test -p tracker-remote --test server_roundtrip measure_aggregate_reads_and_intervening_writes -- --ignored --nocapture`. It uses temporary storage and starts its own loopback server. This compares the retained independent routes with the new aggregates in the same implementation. It is not a historical before-and-after benchmark or a CI latency threshold.
+A manual test, `measure_aggregate_reads_and_intervening_writes`, took these measurements. It never ran in CI and was removed on 25 December 2026. Commit `28ea3fc3` has the version with all four workflows. It compared the retained independent routes with the new aggregates in the same implementation. It is not a historical before-and-after benchmark or a CI latency threshold.
 
 An injected rename between the independent task and tracking requests produced differing revisions. The next aggregate returned the renamed task and tracking at one revision. The ordinary integration suite also runs 20 tracking switches concurrently with 40 task-list and daily-overview reads. Each read keeps the active task's latest-work timestamp equal to the active worklog's start; daily totals and both observations share one revision. Existing SQLite concurrent-writer tests verify that the reused repository reads hold one read version across their queries.
 
