@@ -17,7 +17,7 @@ PRODUCTION = "crates/tracker-domain/src/task.rs"
 
 class MeasureTests(unittest.TestCase):
     def test_test_code_has_the_higher_limit(self):
-        for path in ("crates/tracker-server/tests/http.rs", "crates/tracker-bridge/src/tests.rs",
+        for path in ("crates/tracker-server/tests/http/tasks.rs", "crates/tracker-bridge/src/tests.rs",
                      "crates/tracker-bridge/src/move_tests.rs", "crates/tracker-application/src/test_support.rs",
                      "apps/tui/src/test_support/render.rs", "apps/swiftui/Tests/UITests/App/LaunchUITests.swift",
                      "apps/omarchy/tests/ViewSupport.h", "apps/omarchy/e2e/harness.py",
@@ -41,26 +41,16 @@ class MeasureTests(unittest.TestCase):
 
 
 class ViolationTests(unittest.TestCase):
-    def found(self, lines, exceptions=()):
-        return "\n".join(SIZE.violations({"a.rs": (lines, 800)}, dict(exceptions)))
-
     def test_a_file_may_reach_its_limit_but_not_pass_it(self):
-        self.assertEqual(self.found(800), "")
-        self.assertRegex(self.found(801), "a.rs has 801 lines, 800 are allowed. Split it by feature or responsibility")
-
-    def test_an_exception_must_match_the_file_and_be_needed(self):
-        self.assertEqual(self.found(900, {"a.rs": 900}), "")
-        self.assertIn("901 lines, 900 are allowed", self.found(901, {"a.rs": 900}))
-        self.assertIn("shrank to 899 lines. Lower its entry", self.found(899, {"a.rs": 900}))
-        self.assertIn("within its limit of 800 lines. Remove it", self.found(800, {"a.rs": 900}))
-        self.assertIn("gone.rs is no source file anymore", self.found(1, {"gone.rs": 900}))
+        self.assertEqual(SIZE.violations({"a.rs": (800, 800)}), [])
+        [violation] = SIZE.violations({"a.rs": (801, 800)})
+        self.assertRegex(violation, "a.rs has 801 lines, 800 are allowed. Split it by feature or responsibility")
 
 
 class CommandTests(unittest.TestCase):
     def test_the_check_fails_for_a_long_tracked_file_of_every_language(self):
         names = ["a.cpp", "a.h", "a.py", "a.qml", "a.rs", "a.swift"]
-        with tempfile.TemporaryDirectory() as directory, mock.patch.object(SIZE, "ROOT", Path(directory)), \
-                mock.patch.object(SIZE, "EXCEPTIONS", {}):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(SIZE, "ROOT", Path(directory)):
             for name in (*names, "a.md", "untracked.rs"):
                 Path(directory, name).write_text("x\n" * 801, encoding="utf-8")
             subprocess.run(["git", "init", "--quiet"], cwd=directory, check=True)
