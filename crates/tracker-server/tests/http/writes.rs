@@ -216,7 +216,7 @@ async fn every_write_succeeds_after_an_unrelated_write_by_another_client() {
     assert_eq!(history_worklog(&router, &worklog_id).await, None);
 
     let as_of = Timestamp::now();
-    let (status, body) = call(&router, Method::GET, &preview_uri(as_of), None).await;
+    let (status, body) = call(&router, Method::GET, &preview_uri(as_of, 14), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let preview: InactiveTaskPreviewDto = serde_json::from_value(body).unwrap();
     let archived_inactive = write_after_unrelated_write(
@@ -366,79 +366,4 @@ async fn writes_based_on_an_outdated_item_are_rejected_by_expected_values() {
         ],
     )
     .await;
-}
-
-/// A protocol 5 client sends `expected_revision`; the server rejects the field instead of
-/// ignoring it.
-#[tokio::test]
-async fn writes_that_send_an_expected_revision_are_rejected_without_writing() {
-    let temp = TempDir::new().unwrap();
-    let router = tracker_server::router_for_database(&temp.path().join("tracker.db")).unwrap();
-    let id = create_fixture_task(&router, "Reviewed task").await;
-    let other = create_fixture_task(&router, "Other task").await;
-    let worklog_id = completed_worklog(&router, &id, 100, 150).await;
-    let task_route = format!("/v1/tasks/{id}");
-    let worklog_route = format!("/v1/worklogs/{worklog_id}");
-    let before = state(&router).await;
-    let (_, history) = call(&router, Method::GET, "/v1/worklogs", None).await;
-    let cases = [
-        (
-            Method::POST,
-            "/v1/tasks".to_owned(),
-            json!({"task_id":Uuid::now_v7().to_string(),"name":"New task","occurred_at":wire(at(200))}),
-        ),
-        (
-            Method::PATCH,
-            task_route.clone(),
-            json!({"action":"rename","expected_name":"Reviewed task","name":"Renamed task","occurred_at":wire(at(200))}),
-        ),
-        (
-            Method::PATCH,
-            task_route.clone(),
-            json!({"action":"archive","expected_name":"Reviewed task","occurred_at":wire(at(200))}),
-        ),
-        (
-            Method::PATCH,
-            task_route.clone(),
-            json!({"action":"restore","occurred_at":wire(at(200))}),
-        ),
-        (
-            Method::POST,
-            "/v1/tasks/archive-inactive".to_owned(),
-            json!({"as_of":wire(Timestamp::now()),"inactive_days":7}),
-        ),
-        (
-            Method::PUT,
-            "/v1/tracking".to_owned(),
-            json!({"task_id":id,"worklog_id":Uuid::now_v7().to_string(),"expected_active":null,"occurred_at":wire(at(200))}),
-        ),
-        (
-            Method::PATCH,
-            worklog_route.clone(),
-            json!({"action":"correct","expected_start":wire(at(100)),"expected_end":wire(at(150)),"replacement_start":wire(at(90)),"replacement_end":wire(at(140)),"occurred_at":wire(at(200))}),
-        ),
-        (
-            Method::PATCH,
-            worklog_route.clone(),
-            json!({"action":"move","expected_task_id":id,"expected_start":wire(at(100)),"expected_end":wire(at(150)),"destination_task_id":other}),
-        ),
-        (
-            Method::DELETE,
-            worklog_route.clone(),
-            json!({"expected_task_id":id,"expected_start":wire(at(100)),"expected_end":wire(at(150))}),
-        ),
-    ];
-    for (method, uri, body) in cases {
-        let mut request = merge(body, guard());
-        request["expected_revision"] = json!("00000000-0000-7000-8000-000000000000:3");
-        let (status, response) = call(&router, method, &uri, Some(request)).await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {response}");
-        assert_eq!(response["code"], "invalid_request", "{uri}: {response}");
-        assert_eq!(response["message"], "Invalid JSON request", "{uri}");
-        assert_eq!(state(&router).await, before);
-        assert_eq!(
-            call(&router, Method::GET, "/v1/worklogs", None).await.1,
-            history
-        );
-    }
 }

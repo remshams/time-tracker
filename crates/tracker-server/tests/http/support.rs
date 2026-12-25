@@ -65,9 +65,9 @@ pub(crate) async fn create_fixture_task(router: &axum::Router, name: &str) -> St
     id
 }
 
-pub(crate) fn preview_uri(as_of: Timestamp) -> String {
+pub(crate) fn preview_uri(as_of: Timestamp, inactive_days: u32) -> String {
     format!(
-        "/v1/tasks/inactive-preview?as_of={}&inactive_days=14",
+        "/v1/tasks/inactive-preview?as_of={}&inactive_days={inactive_days}",
         whole_seconds_text(as_of)
     )
 }

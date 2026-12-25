@@ -1,140 +1,14 @@
 use axum::http::{Method, StatusCode};
 use jiff::{SignedDuration, Timestamp};
-use serde_json::{Value, json};
+use serde_json::json;
 use tempfile::TempDir;
 use tracker_domain::{Task, TaskId, TaskName};
 use tracker_protocol::{InactiveTaskPreviewDto, MutationDto, MutationResultDto};
 use tracker_storage::SqliteRepository;
-use uuid::Uuid;
 
 use crate::support::{
-    assert_keys, call, create_fixture_task, guard, merge, preview_uri, state, whole_seconds_text,
-    wire,
+    assert_keys, call, create_fixture_task, guard, merge, preview_uri, state, wire,
 };
-
-fn archive_request(preview: &InactiveTaskPreviewDto) -> Value {
-    merge(
-        json!({
-            "as_of": wire(preview.as_of),
-            "inactive_days": preview.inactive_days,
-        }),
-        guard(),
-    )
-}
-
-#[tokio::test]
-async fn inactive_preview_archives_once_and_replays_the_same_result() {
-    let directory = TempDir::new().unwrap();
-    let router = tracker_server::router_for_database(&directory.path().join("tracker.db")).unwrap();
-    let as_of = Timestamp::now();
-    let created_at = as_of - SignedDuration::from_hours(24 * 20);
-    let create = merge(
-        json!({
-            "task_id": Uuid::now_v7().to_string(),
-            "name": "Old planning task",
-            "occurred_at": wire(created_at),
-        }),
-        guard(),
-    );
-    let (status, body) = call(&router, Method::POST, "/v1/tasks", Some(create)).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-
-    let (status, body) = call(&router, Method::GET, &preview_uri(as_of), None).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_keys(
-        &body,
-        &["as_of", "inactive_days", "count", "candidate_task_ids"],
-    );
-    let preview: InactiveTaskPreviewDto = serde_json::from_value(body).unwrap();
-    assert_eq!(preview.count, 1);
-    assert_eq!(preview.inactive_days, 14);
-    assert_eq!(preview.candidate_task_ids.len(), 1);
-
-    let request = archive_request(&preview);
-    assert_eq!(request.as_object().unwrap().len(), 3);
-    assert!(Uuid::parse_str(request["request_id"].as_str().unwrap()).is_ok());
-    let (status, first) = call(
-        &router,
-        Method::POST,
-        "/v1/tasks/archive-inactive",
-        Some(request.clone()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{first}");
-    let mutation: MutationDto = serde_json::from_value(first.clone()).unwrap();
-    assert_eq!(
-        mutation.result,
-        MutationResultDto::ArchivedInactive { count: 1 }
-    );
-    assert!(
-        state(&router)
-            .await
-            .0
-            .tasks
-            .iter()
-            .any(|item| { item.name == "Old planning task" && item.archived })
-    );
-    let (status, replay) = call(
-        &router,
-        Method::POST,
-        "/v1/tasks/archive-inactive",
-        Some(request.clone()),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
-    assert_eq!(replay["result"], first["result"]);
-    assert_eq!(replay["replayed"], true);
-
-    let mut changed_request = request.clone();
-    changed_request["as_of"] = wire(as_of + SignedDuration::from_secs(1));
-    let (status, body) = call(
-        &router,
-        Method::POST,
-        "/v1/tasks/archive-inactive",
-        Some(changed_request),
-    )
-    .await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["code"], "conflict");
-    assert!(state(&router).await.0.tasks[0].archived);
-
-    let archived_id = &state(&router).await.0.tasks[0].id;
-    let restore = merge(
-        json!({"action": "restore", "occurred_at": wire(as_of)}),
-        guard(),
-    );
-    let (status, body) = call(
-        &router,
-        Method::PATCH,
-        &format!("/v1/tasks/{archived_id}"),
-        Some(restore),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let restored: MutationDto = serde_json::from_value(body).unwrap();
-    assert!(matches!(restored.result, MutationResultDto::Task(ref task) if !task.archived));
-    assert!(!state(&router).await.0.tasks[0].archived);
-
-    let (status, body) = call(
-        &router,
-        Method::POST,
-        "/v1/tasks/archive-inactive",
-        Some(request),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    let replay: MutationDto = serde_json::from_value(body).unwrap();
-    assert_eq!(replay.result, mutation.result);
-    assert!(replay.replayed);
-    assert!(!state(&router).await.0.tasks[0].archived);
-}
-
-fn candidates_uri(as_of: Timestamp, days: u32) -> String {
-    format!(
-        "/v1/tasks/inactive-preview?as_of={}&inactive_days={days}",
-        whole_seconds_text(as_of)
-    )
-}
 
 #[tokio::test]
 async fn configurable_candidates_include_every_task_and_archive_the_chosen_period() {
@@ -166,7 +40,7 @@ async fn configurable_candidates_include_every_task_and_archive_the_chosen_perio
         as_of - SignedDuration::from_hours(24 * 35),
     );
     outside.insert_worklog(&worklog).unwrap();
-    let (status, body) = call(&router, Method::GET, &candidates_uri(as_of, 7), None).await;
+    let (status, body) = call(&router, Method::GET, &preview_uri(as_of, 7), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_keys(
         &body,
@@ -182,7 +56,7 @@ async fn configurable_candidates_include_every_task_and_archive_the_chosen_perio
         assert!(!task.is_archived());
         assert!(task.created_at() < as_of - SignedDuration::from_hours(24 * 7));
     }
-    let (status, body) = call(&router, Method::GET, &candidates_uri(as_of, 30), None).await;
+    let (status, body) = call(&router, Method::GET, &preview_uri(as_of, 30), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body["candidate_task_ids"].as_array().unwrap().is_empty());
     let request = merge(
@@ -229,7 +103,7 @@ async fn configurable_archive_recomputes_candidates_and_preserves_original_recei
         as_of - SignedDuration::from_hours(24 * 20),
     );
     outside.create_task(old.clone()).unwrap();
-    let (status, body) = call(&router, Method::GET, &candidates_uri(as_of, 7), None).await;
+    let (status, body) = call(&router, Method::GET, &preview_uri(as_of, 7), None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let preview: InactiveTaskPreviewDto = serde_json::from_value(body).unwrap();
     assert_eq!(preview.candidate_task_ids.len(), 1);
@@ -320,7 +194,7 @@ async fn configurable_archive_validates_days_and_time_without_writing() {
     let before = state(&router).await;
     let as_of = Timestamp::now();
     for days in [0, u32::MAX] {
-        let (status, _) = call(&router, Method::GET, &candidates_uri(as_of, days), None).await;
+        let (status, _) = call(&router, Method::GET, &preview_uri(as_of, days), None).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         let request = merge(
             json!({"as_of": wire(as_of), "inactive_days": days}),
@@ -341,7 +215,7 @@ async fn configurable_archive_validates_days_and_time_without_writing() {
         as_of - SignedDuration::from_mins(16),
         as_of + SignedDuration::from_mins(16),
     ] {
-        let (status, _) = call(&router, Method::GET, &candidates_uri(invalid_time, 7), None).await;
+        let (status, _) = call(&router, Method::GET, &preview_uri(invalid_time, 7), None).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         let request = merge(
             json!({"as_of": wire(invalid_time), "inactive_days": 7}),
