@@ -1,6 +1,8 @@
 # The folders under src/ and the folders each one uses. bin/lint runs
 # scripts/feature-dependencies.py, which fails when the code and this file disagree or the
 # folders form a cycle. See ADR 0045.
+# When you add a dependency between two features, say why it is needed in a comment above
+# the feature's section.
 
 # Every folder may use these without listing them.
 implicit = ["Shared", "Contracts"]
