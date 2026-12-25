@@ -27,7 +27,8 @@ from gi.repository import Atspi  # noqa: E402
 # The headless session setup lives in apps/omarchy/headless, shared with the exploratory tools.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "headless"))
 from headless import (APP_BINARY, APP_ENV, ATSPI_BUS, ATSPI_REGISTRY, CLI_BINARY, KEY_DELAY_MS,
-                      POINTER_BINARY, SWAY_ENV, build_pointer, click_at, sway_config, window_origin)
+                      POINTER_BINARY, SWAY_ENV, build_pointer, click_at, sway_config,
+                      wait_for_accessibility_bus, window_origin)
 
 TIMEOUT = float(os.environ.get("TT_E2E_TIMEOUT", "10"))
 
@@ -44,7 +45,7 @@ class Desktop:
         self.processes.append(
             subprocess.Popen(ATSPI_BUS, stdout=log, stderr=log)
         )
-        time.sleep(0.5)
+        wait_for_accessibility_bus(dict(os.environ))
         self.processes.append(subprocess.Popen(ATSPI_REGISTRY, stdout=log, stderr=log))
         config = self.runtime / "sway.conf"
         config.write_text(sway_config())

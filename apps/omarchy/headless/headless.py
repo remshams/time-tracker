@@ -24,6 +24,11 @@ SWAY_ENV = {"WLR_BACKENDS": "headless", "WLR_LIBINPUT_NO_DEVICES": "1", "WLR_REN
 APP_ENV = {"QT_QPA_PLATFORM": "wayland", "QT_LINUX_ACCESSIBILITY_ALWAYS_ON": "1"}
 
 
+def wait_for_accessibility_bus(env: dict) -> None:
+    """Returns once ATSPI_BUS answers, which the registry needs to find the accessibility bus."""
+    subprocess.run(["gdbus", "wait", "--session", "--timeout", "10", "org.a11y.Bus"], check=True, env=env)
+
+
 def sway_config(size: str = "1280x800") -> str:
     return f"output HEADLESS-1 resolution {size}\ndefault_border none\nxwayland disable\n"
 
@@ -75,4 +80,4 @@ def click_at(env: dict, x: int, y: int, button: str = "left", presses: int = 1) 
     for _ in range(presses):
         subprocess.run(cursor + ["press", code], check=True, env=env, capture_output=True)
         subprocess.run(cursor + ["release", code], check=True, env=env, capture_output=True)
-        time.sleep(0.05)
+        time.sleep(0.05)  # fixed-wait: the time between the clicks of a double click.

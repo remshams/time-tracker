@@ -39,7 +39,8 @@ from pathlib import Path
 # The headless session setup lives in apps/omarchy/headless, shared with the E2E harness.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "headless"))
 from headless import (APP_BINARY, APP_ENV, ATSPI_BUS, ATSPI_REGISTRY, CLI_BINARY, KEY_DELAY_MS, POINTER_BINARY,
-                      SERVER_BINARY, SWAY_ENV, build_pointer, click_at, sway_config, window_origin)
+                      SERVER_BINARY, SWAY_ENV, build_pointer, click_at, sway_config,
+                      wait_for_accessibility_bus, window_origin)
 
 HERE = Path(__file__).resolve().parent
 SESSIONS = Path(os.environ.get("TT_EXPLORE_HOME", Path(os.environ.get("TMPDIR", "/tmp")) / "tt-explore"))
@@ -186,7 +187,7 @@ def start_desktop(session: Session, state: dict) -> None:
     env = session.env(state)
     log = session.logs / "desktop.log"
     state["pids"]["atspi"] = spawn(ATSPI_BUS, log, env)
-    time.sleep(0.5)
+    wait_for_accessibility_bus(env)
     state["pids"]["registry"] = spawn(ATSPI_REGISTRY, log, env)
     config = session.root / "sway.conf"
     config.write_text(sway_config(state["size"]))
