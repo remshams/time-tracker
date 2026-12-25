@@ -51,9 +51,7 @@ struct Fixture {
         QTimer later;
         QSignalSpy fired(&later, &QTimer::timeout);
         later.start(pollMilliseconds);
-        while (fired.count() < 2) {
-            QVERIFY(fired.wait());
-        }
+        QTRY_VERIFY(fired.count() >= 2);
     }
 
 private:
