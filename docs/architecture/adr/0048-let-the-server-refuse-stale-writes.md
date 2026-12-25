@@ -14,7 +14,7 @@ Accepted. Supersedes the write gate in [ADR 0018](0018-compose-resource-state-in
 
 [ADR 0029](0029-send-native-requests-directly.md) already moved the native clients to "the server checks, clients don't guard". Most gated writes send the values the user reviewed: the expected task name or the expected active worklog. The server compares them in the same transaction as the write and refuses a stale one. The gate added a second, client-side check on top.
 
-The gate also grew with each feature. The daily notes work spent five commits (3621a16e, b2a168b4, 7a4852be, 07a17119, 717d8af5) deciding which note results set or clear it. The same pattern shows up elsewhere: agents add or extend client-side guards for rare cases with several devices, which [AGENTS.md](../../../AGENTS.md#project-context) asks us not to optimize for.
+The gate also grew with each feature. The daily notes work spent five commits (3621a16e, b2a168b4, 7a4852be, 07a17119, 717d8af5) deciding which note results set or clear it. The same pattern shows up elsewhere: agents add or extend client-side guards for rare cases with several devices, which [AGENTS.md](../../../AGENTS.md#design) asks us not to optimize for.
 
 ## Decision
 
