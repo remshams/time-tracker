@@ -2,7 +2,7 @@
 
 Time Tracker is a Rust core with four clients: a terminal UI (`tt`), a CLI (`tt-cli`), a macOS app (`apps/swiftui`) and an Omarchy app (`tt-desktop`, `apps/omarchy`). They use local SQLite storage or connect to `tt-server`.
 
-Read [macOS work](docs/agents/macos.md) before you change `apps/swiftui` or use the Mac mini, and [Tests and tools](docs/agents/testing.md) before you run mutation checks or write a property test. The [architecture document](docs/architecture/architecture.md) and the [decision records](docs/architecture/adr/README.md) explain why the code is the way it is.
+Read [macOS work](docs/agents/macos.md) before you change `apps/swiftui` or run anything on a Mac, and [Tests and tools](docs/agents/testing.md) before you run mutation checks or write a property test. The [architecture document](docs/architecture/architecture.md) and the [decision records](docs/architecture/adr/README.md) explain why the code is the way it is.
 
 ## Design
 
