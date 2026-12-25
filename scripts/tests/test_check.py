@@ -102,6 +102,7 @@ class CheckTests(RepositoryTestCase):
         self.commit("crates/a/src/test_support.rs")
         self.commit("crates/a/src/test_support/render.rs")
         self.commit("apps/omarchy/src/main.cpp")
+        self.commit("tools/ui-explorer/core/src/lib.rs")
         self.commit("crates/a/src/gone.rs")
         self.git("rm", "--quiet", "crates/a/src/gone.rs")
         commit = self.commit("apps/tui/src/main.rs")
