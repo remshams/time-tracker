@@ -191,6 +191,17 @@ def needed(commit: str, base: str) -> list[Check]:
     return found
 
 
+def mutation_hint(commit: str, base: str) -> str | None:
+    """The mutation test command for the Rust production files that the branch changed. CI only runs it at night."""
+    changed = git("diff", "--name-only", "--no-renames", "--diff-filter=d", base, commit, "--", "*.rs")
+    # cargo-mutants finds nothing in test support and would pass without testing anything.
+    files = [path for path in changed.splitlines() if not CI_SCOPE.rust_test(path) and "/test_support" not in path]
+    if not files:
+        return None
+    return (f"Neither these checks nor CI run the Rust mutation tests for {commit[:12]}. Read docs/agents/testing.md, "
+            f"then run `cargo mutants --workspace {' '.join(f'--file {path}' for path in files)}` if you haven't yet.")
+
+
 def skip_reason(check: Check) -> str | None:
     """Why this machine leaves the check to CI."""
     if check.platform and check.platform != sys.platform:
@@ -265,6 +276,8 @@ def run(commit: str, *, full: bool) -> None:
     print("\n" + "\n".join(f"check: {line}" for line in lines))
     if failed:
         raise CheckError("Some checks failed.")
+    if hint := mutation_hint(commit, base):
+        print(f"check: {hint}")
     if not full and any(check.full and not skip_reason(check) for check in everything):
         print("check: Run `python3 scripts/check.py --full` before you mark the pull request ready.")
 

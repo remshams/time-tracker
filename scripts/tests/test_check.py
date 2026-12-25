@@ -96,6 +96,25 @@ class CheckTests(RepositoryTestCase):
         self.assertEqual(self.run_checks(commit, full=True), ["mutants"])
         self.assertNotIn("check.py --full", self.output.getvalue())
 
+    def test_the_mutation_tests_are_named_for_the_rust_production_files_the_branch_changed(self):
+        self.commit("crates/a/src/lib.rs")
+        self.commit("crates/a/src/lib_tests.rs")
+        self.commit("crates/a/src/test_support.rs")
+        self.commit("crates/a/src/test_support/render.rs")
+        self.commit("apps/omarchy/src/main.cpp")
+        self.commit("crates/a/src/gone.rs")
+        self.git("rm", "--quiet", "crates/a/src/gone.rs")
+        commit = self.commit("apps/tui/src/main.rs")
+        command = "`cargo mutants --workspace --file apps/tui/src/main.rs --file crates/a/src/lib.rs`"
+        for state in ("the checks run", "the commit passed before"):
+            with self.subTest(state):
+                self.run_checks(commit)
+                self.assertIn(command, self.output.getvalue())
+
+    def test_a_branch_without_rust_production_changes_gets_no_mutation_command(self):
+        self.run_checks(self.commit("crates/a/tests/api.rs"))
+        self.assertNotIn("cargo mutants", self.output.getvalue())
+
     def test_a_later_commit_runs_the_checks_whose_files_changed_since_they_passed(self):
         self.run_checks(self.commit("crates/a/src/lib.rs"), full=True)
         self.assertEqual(self.run_checks(self.commit("docs/guide.html"), full=True), ["all"])
