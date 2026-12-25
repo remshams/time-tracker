@@ -15,6 +15,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from scripts.tests.processes import stops
+
 
 SCRIPT = Path(__file__).resolve().parents[1] / "swift-mutations.py"
 SPEC = importlib.util.spec_from_file_location("swift_mutations", SCRIPT)
@@ -409,15 +411,7 @@ class SwiftMutationTests(unittest.TestCase):
                 pass
 
         self.addCleanup(stop_if_needed)
-        deadline = time.monotonic() + 2
-        while time.monotonic() < deadline:
-            result = subprocess.run(["ps", "-p", str(pid), "-o", "stat="], text=True,
-                                    stdout=subprocess.PIPE, check=False)
-            state = result.stdout.strip()
-            if not state or state.startswith("Z"):
-                return
-            time.sleep(0.02)
-        self.fail(f"Child process {pid} is still running after cleanup")
+        self.assertTrue(stops(pid), f"Child process {pid} is still running after cleanup")
 
     @unittest.skipUnless(os.name == "posix", "Process groups require POSIX")
     def test_timeout_kills_descendant_that_ignores_sigterm(self) -> None:
