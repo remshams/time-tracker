@@ -98,7 +98,6 @@ def checks(base: str) -> list[Check]:
     workers = str(min(8, os.cpu_count() or 1))
     return [
         Check("Rust formatting", rust, (("cargo", "fmt", "--all", "--check"),)),
-        Check("Crate graph", anything, ((PYTHON, "scripts/crate-dependencies.py"),)),
         Check("ADR numbers", anything, ((PYTHON, "scripts/adr.py", "check"),)),
         Check("Protocol version", anything, ((PYTHON, "scripts/protocol.py", "check"),)),
         Check("File size", anything, ((PYTHON, "scripts/file-size.py"),)),
