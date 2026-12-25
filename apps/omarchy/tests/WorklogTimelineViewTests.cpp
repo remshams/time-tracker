@@ -1,3 +1,4 @@
+#include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -11,6 +12,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -80,6 +82,15 @@ struct TimelineView {
         timeline->setSize(QSizeF(width, 600));
         window.show();
     }
+
+    // Returns after the view has shown the model's changes: ListView lays its rows out before a frame, and a delegate
+    // it drops is deleted when its deferred deletion runs.
+    void showNextFrame() {
+        QSignalSpy shown(&window, &QQuickWindow::frameSwapped);
+        window.update();
+        QVERIFY(shown.wait());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    }
 };
 
 // The hour labels of the axis that are shown, left to right, as scene rectangles.
@@ -127,10 +138,10 @@ private slots:
         const double runningEnd = running->property("to").toDouble();
 
         // One minute later the running bar grows, which updates the timeline model. A view
-        // that recreated its rows would delete the old delegates on the next event loop pass.
+        // that recreated its rows would delete the old delegates.
         f.now = f.now.addSecs(60);
         f.clock.tick();
-        QTest::qWait(50);
+        view.showNextFrame();
 
         QVERIFY(closed);
         QVERIFY(menu);
@@ -181,12 +192,12 @@ private slots:
         f.gateway.respond(
             QStringLiteral("history"),
             page({WorklogFixture::worklog(w2, "2026-11-20T11:59:00.000Z", "2026-11-20T11:59:30.000Z"), older}));
-        QTest::qWait(50);
+        view.showNextFrame();
 
         // The other task has no worklogs, so none of the rows above may stay.
         f.catalog.select(QStringLiteral("task-b"));
         f.gateway.respond(QStringLiteral("history"), page({}));
-        QTest::qWait(50);
+        view.showNextFrame();
 
         QCOMPARE(rowItem(view.timeline, olderKey), nullptr);
         QCOMPARE(rowItem(view.timeline, w2 + QStringLiteral("@2026-11-20")), nullptr);
