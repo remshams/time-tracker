@@ -40,13 +40,6 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(SIZE.measure(PRODUCTION, text)[0], 8)
 
 
-class ViolationTests(unittest.TestCase):
-    def test_a_file_may_reach_its_limit_but_not_pass_it(self):
-        self.assertEqual(SIZE.violations({"a.rs": (800, 800)}), [])
-        [violation] = SIZE.violations({"a.rs": (801, 800)})
-        self.assertRegex(violation, "a.rs has 801 lines, 800 are allowed. Split it by feature or responsibility")
-
-
 class CommandTests(unittest.TestCase):
     def test_the_check_fails_for_a_long_tracked_file_of_every_language(self):
         names = ["a.cpp", "a.h", "a.py", "a.qml", "a.rs", "a.swift"]
@@ -58,6 +51,7 @@ class CommandTests(unittest.TestCase):
             errors = io.StringIO()
             with contextlib.redirect_stderr(errors):
                 self.assertEqual(SIZE.main(), 1)
+            self.assertIn("a.rs has 801 lines, 800 are allowed. Split it by feature", errors.getvalue())
             self.assertEqual([line.split()[0] for line in errors.getvalue().splitlines()], names)
             for name in names:
                 Path(directory, name).write_text("x\n" * 800, encoding="utf-8")
