@@ -67,7 +67,7 @@ def run(*command: str) -> None:
         # A stopped run must not leave a build or UI test behind that keeps using the screen.
         NATIVE_UI.terminate_group(process)
     if status == NATIVE_UI.SCREEN_TAKEN_STATUS:
-        raise NATIVE_UI.ScreenError("Another project's UI tests kept the screen.")
+        raise NATIVE_UI.ScreenError("The UI tests didn't start. The output above says why.")
     if status:
         raise check.CheckError(f"{Path(command[0]).name} exited with {status}")
 
@@ -112,7 +112,7 @@ def check_commit(commit: str) -> None:
         check.require_clean_checkout(commit)
         state, description = "success", f"Passed in {time.monotonic() - started:.0f}s"
     except NATIVE_UI.ScreenError as error:
-        description = "The screen was taken, so not every check ran"
+        description = "The screen wasn't free, so not every check ran"
         raise check.CheckError(f"{description}. {error}") from None
     except check.CheckError as error:
         state, description = "failure", str(error)[:140]
