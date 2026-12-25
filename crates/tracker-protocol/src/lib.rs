@@ -790,6 +790,43 @@ mod tests {
     }
 
     #[test]
+    fn task_change_requests_send_expected_name_only_when_present() {
+        let archive = |expected_name: Option<&str>| TaskChangeRequest::Archive {
+            expected_name: expected_name.map(str::to_owned),
+            occurred_at: instant(100, 0),
+            guard: WriteGuard {
+                request_id: ID.to_owned(),
+            },
+        };
+        assert_eq!(
+            serde_json::to_value(archive(None)).unwrap(),
+            serde_json::json!({
+                "action": "archive", "occurred_at": "1970-01-01T00:01:40Z", "request_id": ID,
+            })
+        );
+        assert_eq!(
+            serde_json::to_value(archive(Some("Reviewed task"))).unwrap(),
+            serde_json::json!({
+                "action": "archive", "expected_name": "Reviewed task",
+                "occurred_at": "1970-01-01T00:01:40Z", "request_id": ID,
+            })
+        );
+        let renamed: TaskChangeRequest = serde_json::from_value(serde_json::json!({
+            "action": "rename", "name": "Renamed task",
+            "occurred_at": "1970-01-01T00:01:40Z", "request_id": ID,
+        }))
+        .unwrap();
+        assert!(matches!(
+            renamed,
+            TaskChangeRequest::Rename {
+                expected_name: None,
+                name,
+                ..
+            } if name == "Renamed task"
+        ));
+    }
+
+    #[test]
     fn daily_notes_and_saves_use_the_documented_wire_form() {
         let task_id = tracker_domain::TaskId::generate();
         let note = DailyNote::new(
