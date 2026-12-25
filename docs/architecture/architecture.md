@@ -738,8 +738,7 @@ and `scripts/swift-mutations.py` cover the files a task changed
 [ADR 0064](adr/0064-mutate-only-the-production-files-a-swift-branch-changed.md)).
 
 CI starts when a pull request is ready for review. It runs formatting, lint, the
-file size check, the UI test class check and Python tests, Rust
-tests with coverage and CRAP, the Swift
+checks that every change runs, Rust tests with coverage and CRAP, the Swift
 feature dependency check, Swift style, tests and coverage on Linux, a focused Swift
 mutation check on pull requests, and the `tt-desktop` lint, tests, release build and E2E tests in an Arch
 Linux container
