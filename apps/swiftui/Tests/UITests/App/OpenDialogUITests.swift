@@ -45,11 +45,11 @@ final class OpenDialogUITests: TrackerUITestCase {
             openDialogElements.contains { $0.frame.contains(target.screenPoint) },
             "Start tracking lies under the sheet, so this click cannot reach it.")
         target.click()
-        XCTAssertFalse(app.buttons["Stop tracking"].waitForExistence(timeout: 2), "Tracking started behind the sheet.")
-        XCTAssertTrue(element("task-name.input").exists, "The click replaced the open sheet.")
+        // The app handles clicks in order, so once Cancel has closed the sheet, the click behind it had its effect.
         app.buttons["task-name.cancel"].click()
         assertNoDialogRemains()
-        XCTAssertFalse(app.buttons["Stop tracking"].waitForExistence(timeout: 2), "Tracking started after the sheet.")
+        waitUntil("Start tracking is still available") { start.exists && start.isEnabled }
+        XCTAssertNil(try fixture.activeWorklog(), "Tracking started behind the sheet.")
 
         // The same click starts tracking without a sheet, or the blocked click proves nothing.
         target.click()
@@ -63,15 +63,18 @@ final class OpenDialogUITests: TrackerUITestCase {
         openCreation()
 
         window.buttons[XCUIIdentifierCloseWindow].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-        XCTAssertFalse(window.waitForNonExistence(timeout: 2), "The close button closed the window behind the sheet.")
-        XCTAssertTrue(element("task-name.input").exists, "The close button dismissed the sheet.")
+        // The app handles input in order, so text that reaches the sheet shows that the click before it had its effect.
+        let name = app.textFields["task-name.input"]
+        name.typeText("a")
+        waitUntil("The sheet takes text after the click") { name.exists && name.value as? String == "a" }
+        XCTAssertTrue(window.exists, "The close button closed the window behind the sheet.")
 
         app.typeKey("w", modifierFlags: .command)
-        XCTAssertFalse(window.waitForNonExistence(timeout: 2), "Command-W closed the window behind the sheet.")
-
+        // Command-W may close the sheet, but not the window behind it.
         let cancel = app.buttons["task-name.cancel"]
         if cancel.exists { cancel.click() }
         assertNoDialogRemains()
+        XCTAssertTrue(window.exists, "Command-W closed the window behind the sheet.")
     }
 
     func testTrackingFailureAlertBlocksTaskAndWorklogMenus() throws {
@@ -106,10 +109,10 @@ final class OpenDialogUITests: TrackerUITestCase {
 
         let window = app.windows.containing(.button, identifier: "bulk-archive.open").firstMatch
         window.buttons[XCUIIdentifierCloseWindow].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-        XCTAssertFalse(window.waitForNonExistence(timeout: 2), "The close button closed the window behind the alert.")
-
+        // The app handles clicks in order, so once OK has closed the alert, the click before it had its effect.
         dismissTrackingFailure(containing: "changed")
         assertNoDialogRemains()
+        XCTAssertTrue(window.exists, "The close button closed the window behind the alert.")
     }
 
     private func seedTaskWithCompletedWorklog() throws -> (FixtureTask, FixtureWorklog) {
@@ -159,8 +162,9 @@ final class OpenDialogUITests: TrackerUITestCase {
             openDialogElements.contains { $0.frame.contains(entry.target.screenPoint) },
             "\(entry.name) lies under the dialog, so this click cannot reach it.")
         entry.target.rightClick()
-        let opened = app.menuItems[entry.item].waitForExistence(timeout: 2)
-        XCTAssertFalse(opened, "\(entry.name) opened behind the dialog.")
+        // fixed-wait: every later event that shows the click was handled would also close the sheet or the alert.
+        XCTAssertFalse(
+            app.menuItems[entry.item].waitForExistence(timeout: 2), "\(entry.name) opened behind the dialog.")
         XCTAssertEqual(openDialogCount, 1, "\(entry.name) opened a second dialog.")
     }
 
