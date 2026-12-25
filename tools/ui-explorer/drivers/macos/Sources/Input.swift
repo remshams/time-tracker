@@ -10,6 +10,22 @@ struct Input {
     /// global shortcuts behave over another app.
     private var front: XCUIApplication { target.isInFront ? target.app : finder }
 
+    /// After each press and each release, XCTest waits up to 5 seconds until the app it sent them to confirms them. While
+    /// another app is in front, that is Finder, and it never confirms what the tested app takes, such as a global
+    /// shortcut. This changes the 5 seconds through a setting that Apple doesn't document. If an Xcode lacks it, input
+    /// still works, with the long wait.
+    static func shortenConfirmation() {
+        let setter = NSSelectorFromString("setImplicitEventConfirmationIntervalForCurrentContext:")
+        guard let sessions = NSClassFromString("XCTRunnerDaemonSession") as? NSObject.Type,
+            sessions.responds(to: NSSelectorFromString("sharedSession")),
+            let session = sessions.value(forKey: "sharedSession") as? NSObject, session.responds(to: setter)
+        else {
+            print("This Xcode can't shorten the wait for the confirmation of input. Input over another app is slow.")
+            return
+        }
+        session.setValue(0.2, forKey: "implicitEventConfirmationIntervalForCurrentContext")
+    }
+
     // MARK: - Pointer
 
     func point(_ x: Double?, _ y: Double?) throws -> XCUICoordinate {

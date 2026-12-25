@@ -64,10 +64,10 @@ top left corner of the main display.
 The named keys are `return`, `escape`, `tab`, `space`, `backspace`, `delete` for the one that deletes forward, `up`,
 `down`, `left`, `right`, `home`, `end`, `pageup` and `pagedown`.
 
-`front` in a result says whether the tested app is in front now. `background` allows keys while it isn't, because they
-are its global shortcut or its panel is open. Even then, the driver answers `error` while another copy of the tested
-app is in front. Without `background`, the driver looks right before the input and answers `error`
-when another app would get the keys.
+`front` in a result says whether the tested app is in front now. The `front` command answers once the switch is over.
+`background` allows keys while it isn't, because they are its global shortcut or its panel is open. Even then, the
+driver answers `error` while another copy of the tested app is in front. Without `background`, the driver looks right
+before the input and answers `error` when another app would get the keys.
 
 After `launch`, the driver must compare the program's path of the process it controls with `app`, and answer `fatal` if
 they differ. It repeats this before each later command. If the app isn't running any more, that is an `error`, and
