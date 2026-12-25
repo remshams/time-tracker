@@ -77,6 +77,7 @@ final class Driver: XCTestCase {
         _ = NSScreen.screens
         target = try Target(bundle: URL(fileURLWithPath: session.app))
         input = Input(target: target)
+        Input.shortenConfirmation()
         let clipboard = Clipboard()
         defer { clipboard.restore() }
         serveCommands(folder: folder, session: session, clipboard: clipboard)
@@ -145,7 +146,13 @@ final class Driver: XCTestCase {
             try Tree(target.app).screenshot(to: path)
             return [:]
         case "front":
-            (command.other == true ? input.finder : target.app).activate()
+            let other = command.other == true
+            (other ? input.finder : target.app).activate()
+            // macOS may still be switching, and the next key would go to the wrong app.
+            let deadline = Date().addingTimeInterval(2)
+            while target.isInFront == other, Date() < deadline {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+            }
         case "menu":
             input.choose(command.items ?? [])
         case "resize":
