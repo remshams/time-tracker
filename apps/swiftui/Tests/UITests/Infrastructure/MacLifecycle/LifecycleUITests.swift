@@ -51,10 +51,14 @@ final class LifecycleUITests: TrackerUITestCase {
         _ = try fixture.start(task)
         launch()
         let original = try XCTUnwrap(fixture.activeWorklog())
+        // Without polling, only waking up shows the new task. The app handles its notifications in order, so by then it
+        // has handled the lock and the unlock.
+        postScreenEvent("sleep")
+        let added = try fixture.create("Created during controlled sleep")
         postScreenEvent("lock")
         postScreenEvent("unlock")
-        let deadline = Date().addingTimeInterval(1)
-        waitUntil("The lifecycle notification queue drains") { Date() >= deadline }
+        postScreenEvent("wake")
+        XCTAssertTrue(taskRow(added).waitForExistence(timeout: timeout))
         XCTAssertEqual(try fixture.activeWorklog(), original)
     }
 
@@ -161,6 +165,7 @@ final class ServerLifecycleUITests: TrackerUITestCase {
         waitUntil("Closing the window removes the visible UI") { !self.trackerWindow.exists }
         let baseline = try proxy.requests(method: "GET", path: "/v1/state/daily-overview").count
         let deadline = Date().addingTimeInterval(6)
+        // fixed-wait: a visible window polls every five seconds, and the test shows that no poll comes in that time.
         waitUntil("A visible polling interval passes while the window is closed") { Date() >= deadline }
         XCTAssertEqual(try proxy.requests(method: "GET", path: "/v1/state/daily-overview").count, baseline)
         let added = try fixture.create("Added while the window was closed")
@@ -176,10 +181,12 @@ final class ServerLifecycleUITests: TrackerUITestCase {
         launch()
         postScreenEvent("sleep")
         let delivery = Date().addingTimeInterval(1)
+        // fixed-wait: nothing outside the app shows that it handled the sleep notification.
         waitUntil("The controlled sleep notification is delivered") { Date() >= delivery }
         let baseline = try proxy.requests(method: "GET", path: "/v1/state/daily-overview").count
         let added = try fixture.create("Created during controlled sleep")
         let deadline = Date().addingTimeInterval(6)
+        // fixed-wait: an awake app polls every five seconds, and the test shows that no poll comes in that time.
         waitUntil("A visible polling interval passes during controlled sleep") { Date() >= deadline }
         XCTAssertEqual(try proxy.requests(method: "GET", path: "/v1/state/daily-overview").count, baseline)
         postScreenEvent("wake")
