@@ -258,7 +258,7 @@ class CheckTests(unittest.TestCase):
         problems = check(found, self.CONFIG.replace('[nodes."Features/A"]', '[nodes."Features/C"]\nuses = []\n\n[nodes."Features/A"]'))
         missing = [problem for problem in problems if "doesn't list" in problem]
         self.assertEqual(len(missing), 1)
-        self.assertIn('Add "Features/A" to uses in [nodes."Features/B"]', missing[0])
+        self.assertIn('If it is right, add "Features/A" to uses in [nodes."Features/B"]', missing[0])
         self.assertIn("Features/B.cpp:1", missing[0])
 
     def test_examples_are_capped(self):
@@ -390,8 +390,21 @@ class MainTests(unittest.TestCase):
     def test_mismatch_exits_one_with_a_summary(self):
         code, _, errors = self.run_main(self.FILES, '[nodes."App"]\nuses = []\n[nodes."Features/A"]\nuses = []')
         self.assertEqual(code, 1)
-        self.assertIn('Add "Features/A" to uses in [nodes."App"]', errors)
+        self.assertIn('add "Features/A" to uses in [nodes."App"]', errors)
+        self.assertEqual(errors.count(DEPENDENCIES.ADVICE), 1)
         self.assertIn("1 feature dependency problem(s)", errors)
+
+    def test_a_new_folder_with_dependencies_gets_the_advice(self):
+        _, _, errors = self.run_main(self.FILES, '[nodes."Features/A"]\nuses = []')
+        self.assertIn("no section for the folder App", errors)
+        self.assertIn(DEPENDENCIES.ADVICE, errors)
+
+    def test_a_stale_entry_gets_no_advice_about_new_dependencies(self):
+        code, _, errors = self.run_main(
+            self.FILES, '[nodes."App"]\nuses = ["Features/A"]\n[nodes."Features/A"]\nuses = ["App"]')
+        self.assertEqual(code, 1)
+        self.assertIn('lists "App", but no file in Features/A uses it', errors)
+        self.assertNotIn(DEPENDENCIES.ADVICE, errors)
 
     def test_unreadable_config_exits_one(self):
         code, _, errors = self.run_main(self.FILES, "nodes = [")
