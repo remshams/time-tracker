@@ -3,6 +3,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 
 #include "App/TrackerSync.h"
 #include "FakeTrackerGateway.h"
@@ -38,10 +39,25 @@ struct Fixture {
     TrackerSync sync;
 
     explicit Fixture(int pollMilliseconds = 3600000)
-        : sync(&gateway, test.clock(), {&connection, &catalog, &tracking, &totals, &history}, pollMilliseconds) {}
+        : sync(&gateway, test.clock(), {&connection, &catalog, &tracking, &totals, &history}, pollMilliseconds),
+          pollMilliseconds(pollMilliseconds) {}
 
     // Answers the open refresh with `reply`.
     void answer(const BridgeReply &reply) { QVERIFY(gateway.respond("refreshOverview", reply)); }
+
+    // Returns after a running poll has fired at least twice. Qt fires timers in the order they are due, so a timer
+    // with the same interval that starts later fires after the poll each time, however slow the machine is.
+    void letThePollFire() const {
+        QTimer later;
+        QSignalSpy fired(&later, &QTimer::timeout);
+        later.start(pollMilliseconds);
+        while (fired.count() < 2) {
+            QVERIFY(fired.wait());
+        }
+    }
+
+private:
+    int pollMilliseconds;
 };
 
 } // namespace
@@ -419,7 +435,7 @@ private slots:
         f.connection.setDraftServerUrl("http://a:1");
         f.connection.applyDraft();
         const int before = f.gateway.count("connectTo");
-        QTest::qWait(100);
+        f.letThePollFire();
         QCOMPARE(f.gateway.count("connectTo"), before);
         QVERIFY(f.connection.draftPending());
     }
@@ -443,7 +459,7 @@ private slots:
     void thePollSkipsReadsWhileTheFirstConnectionOpens() {
         Fixture f(20);
         f.sync.start();
-        QTest::qWait(100);
+        f.letThePollFire();
         QCOMPARE(f.gateway.count("refreshOverview"), 0);
         QCOMPARE(f.gateway.count("connectTo"), 1);
     }
@@ -460,7 +476,9 @@ private slots:
 
     void thePollDoesNotRunBeforeStart() {
         Fixture f(10);
-        QTest::qWait(60);
+        // A poll that ran would read, because only an open connection attempt stops it.
+        f.connection.markReachable();
+        f.letThePollFire();
         QVERIFY(f.gateway.calls.isEmpty());
     }
 };
