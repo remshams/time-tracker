@@ -201,7 +201,9 @@ def needed(commit: str, base: str) -> list[Check]:
 
 def mutation_hint(commit: str, base: str) -> str | None:
     """The mutation test command for the Rust production files that the branch changed. CI only runs it at night."""
-    changed = git("diff", "--name-only", "--no-renames", "--diff-filter=d", base, commit, "--", "*.rs")
+    changed = git("diff", "--name-only", "--no-renames", "--diff-filter=d", base, commit, "--", "*.rs",
+                  # A workspace of its own, where some mutants can stop unrelated processes. testing.md says how.
+                  ":!tools/ui-explorer")
     # cargo-mutants finds nothing in test support and would pass without testing anything.
     files = [path for path in changed.splitlines() if not CI_SCOPE.rust_test(path) and "/test_support" not in path]
     if not files:
