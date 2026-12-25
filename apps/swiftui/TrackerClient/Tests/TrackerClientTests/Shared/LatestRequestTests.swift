@@ -85,7 +85,9 @@ final class LatestRequestTests: XCTestCase {
         requests.reset()
         try await replies.waitUntilSent(1)
         replies.answer(0, with: "dropped")
-        requests.start({ try await replies.reply() }) { delivered.append((try? $0.get()) ?? "failure") }
+        // From another `LatestRequest`, because a later `start` on this one would drop the reply too.
+        let others = LatestRequest()
+        others.start({ try await replies.reply() }) { delivered.append((try? $0.get()) ?? "failure") }
         try await replies.waitUntilSent(2)
         replies.answer(1, with: "next")
         try await waitUntil { delivered.contains("next") }
