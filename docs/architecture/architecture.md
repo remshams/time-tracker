@@ -747,9 +747,10 @@ Linux container
 Swift mutation jobs run only when a change touches the paths they read
 ([ADR 0051](adr/0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)).
 
-CI has no macOS job for a pull request. An agent runs `scripts/mac-checks.py` on the
-Mac mini before the merge. It builds the app, runs three UI smoke tests and the layout
-check, and reports the commit status `Mac checks`, which `main` requires
+CI has no macOS job for a pull request. Before the merge, an agent runs
+`scripts/mac-checks.py` on a linked Mac that is set aside for agent work. It builds the
+app, runs three UI smoke tests and the layout check, and reports the commit status
+`Mac checks`, which `main` requires
 ([ADR 0065](adr/0065-check-the-macos-app-on-the-mac-mini.md)). A change that can't
 affect the app gets the status without a run.
 
