@@ -80,7 +80,7 @@ final class QuickTrackStoreTests: XCTestCase {
         let newer = try await fixture.client.next()
         XCTAssertEqual(newer.operation, .search(query: "sec"))
         older.found([firstTask.id])
-        for _ in 0..<20 { await Task.yield() }
+        try await fixture.replyHandled()
         XCTAssertTrue(store.isSearching)
         XCTAssertEqual(store.content.tasks.map(\.id), [firstTask.id, secondTask.id])
         try await fixture.update("the newer result") {
@@ -218,7 +218,7 @@ final class QuickTrackStoreTests: XCTestCase {
         store.close()
         XCTAssertFalse(store.isSearching)
         late.found([secondTask.id])
-        for _ in 0..<20 { await Task.yield() }
+        try await fixture.replyHandled()
         XCTAssertEqual(store.results, [firstTask.id, secondTask.id], "A result after closing is dropped.")
         store.setQuery("ignored")
         store.moveHighlight(down: true)
