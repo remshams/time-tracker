@@ -48,17 +48,20 @@ final class QuickTrackUITests: TrackerUITestCase {
     func testArrowKeysSwitchTasksAndTheHeaderStopsTracking() throws {
         let running = try fixture.create("Running task")
         let other = try fixture.create("Other task")
-        _ = try fixture.start(running)
+        let original = try fixture.start(running)
         launch()
         openQuickTrack()
         XCTAssertFalse(quickTrackRow(running).exists, "The running task shows only in the header.")
-        XCTAssertTrue(quickTrackRow(other).waitForExistence(timeout: timeout))
+        let row = quickTrackRow(other)
+        XCTAssertTrue(row.waitForExistence(timeout: timeout))
+        // Return does nothing while no row is highlighted. The dialog handles its keys in order, and a Return that did
+        // something would have closed it before the arrow key could highlight a row.
         app.typeKey(.return, modifierFlags: [])
-        // Give a wrongly handled Return time to act before checking that nothing changed.
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertTrue(quickTrackSearch.exists, "Return does nothing while no row is highlighted.")
-        XCTAssertEqual(try fixture.activeWorklog()?.taskID, running.id)
         app.typeKey(.downArrow, modifierFlags: [])
+        waitUntil("The dialog stays open and highlights the other task") {
+            row.exists && (row.value as? String) == "Highlighted"
+        }
+        XCTAssertEqual(try fixture.activeWorklog(), original)
         app.typeKey(.return, modifierFlags: [])
         assertRunning(other)
         waitForQuickTrackToClose()
