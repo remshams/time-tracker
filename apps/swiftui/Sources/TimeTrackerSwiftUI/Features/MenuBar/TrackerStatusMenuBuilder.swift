@@ -31,6 +31,24 @@ struct TrackerStatusMenuBuilder {
         let menu = NSMenu()
         menu.appearance = appearance
         menu.autoenablesItems = false
+        let elapsedField = addStatus(content, to: menu)
+        menu.addItem(.separator())
+        addText(content.dailyTotalsStatus == .cached ? "Today, cached" : "Today", to: menu)
+        let totalField = addText(
+            "Total", value: content.totalText.text, to: menu,
+            help: content.totalsExplanation, liveValue: true)
+        totalField?.show(content.totalText)
+        menu.addItem(.separator())
+        let taskRows = addTodayTasks(content, appearance: appearance, to: menu)
+        addOtherTasks(content, appearance: appearance, to: menu)
+        menu.addItem(.separator())
+        addAction("Open Time Tracker", action: .openWindow, to: menu)
+        addAction("Quit Time Tracker", action: .quit, to: menu)
+        return TrackerStatusMenu(menu: menu, elapsedField: elapsedField, totalField: totalField, taskRows: taskRows)
+    }
+
+    /// The connection, the running task and any problems. Returns the running task's elapsed time field.
+    private func addStatus(_ content: TrackerMenuContent, to menu: NSMenu) -> MenuValueField? {
         let serverURL =
             connection.mode == .server
             ? connection.serverURL.trimmingCharacters(in: .whitespacesAndNewlines) : nil
@@ -40,13 +58,13 @@ struct TrackerStatusMenuBuilder {
         if let elapsed = content.elapsedText { elapsedField?.show(elapsed) }
         if let status = content.autoPauseStatusText { addText(status, to: menu) }
         if let error = content.trackingError { addText(error, to: menu) }
-        menu.addItem(.separator())
-        addText(content.dailyTotalsStatus == .cached ? "Today, cached" : "Today", to: menu)
-        let totalField = addText(
-            "Total", value: content.totalText.text, to: menu,
-            help: content.totalsExplanation, liveValue: true)
-        totalField?.show(content.totalText)
-        menu.addItem(.separator())
+        return elapsedField
+    }
+
+    /// A row for each task tracked today, or a text that says why there is none.
+    private func addTodayTasks(
+        _ content: TrackerMenuContent, appearance: NSAppearance, to menu: NSMenu
+    ) -> [String: MenuTaskRow] {
         var taskRows: [String: MenuTaskRow] = [:]
         for entry in content.todayTasks {
             let item = addTask(
@@ -67,22 +85,22 @@ struct TrackerStatusMenuBuilder {
             }
             addText(empty, to: menu)
         }
-        if !content.otherTasks.isEmpty {
-            let submenu = NSMenu(title: "Start tracking")
-            submenu.appearance = appearance
-            submenu.autoenablesItems = false
-            for entry in content.otherTasks {
-                addTask(entry, duration: nil, help: nil, content: content, appearance: appearance, to: submenu)
-            }
-            let parent = NSMenuItem(title: "Start tracking", action: nil, keyEquivalent: "")
-            parent.submenu = submenu
-            parent.isEnabled = true
-            menu.addItem(parent)
+        return taskRows
+    }
+
+    /// The submenu that starts a task without time today.
+    private func addOtherTasks(_ content: TrackerMenuContent, appearance: NSAppearance, to menu: NSMenu) {
+        guard !content.otherTasks.isEmpty else { return }
+        let submenu = NSMenu(title: "Start tracking")
+        submenu.appearance = appearance
+        submenu.autoenablesItems = false
+        for entry in content.otherTasks {
+            addTask(entry, duration: nil, help: nil, content: content, appearance: appearance, to: submenu)
         }
-        menu.addItem(.separator())
-        addAction("Open Time Tracker", action: .openWindow, to: menu)
-        addAction("Quit Time Tracker", action: .quit, to: menu)
-        return TrackerStatusMenu(menu: menu, elapsedField: elapsedField, totalField: totalField, taskRows: taskRows)
+        let parent = NSMenuItem(title: "Start tracking", action: nil, keyEquivalent: "")
+        parent.submenu = submenu
+        parent.isEnabled = true
+        menu.addItem(parent)
     }
 
     @discardableResult
