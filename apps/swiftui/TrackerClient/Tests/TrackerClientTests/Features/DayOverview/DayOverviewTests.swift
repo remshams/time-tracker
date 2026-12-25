@@ -216,7 +216,6 @@ final class DayOverviewTests: XCTestCase {
         fixture.sync.start()
         let open = try await fixture.client.next()
         XCTAssertEqual(open.operation, .open(.local))
-        for _ in 0..<5 { await Task.yield() }
         XCTAssertEqual(fixture.client.operations, [.open(.local)])
 
         open.succeed(resources)
@@ -715,7 +714,6 @@ final class DayOverviewTests: XCTestCase {
         XCTAssertFalse(overviewStore.isLoading, "The dropped reply can't end the loading.")
         old.succeed(overview(worklogs: ["2025-01-01": ["old"]]))
         try await fixture.settled()
-        for _ in 0..<5 { await Task.yield() }
         XCTAssertTrue(overviewStore.days.isEmpty, "The old connection's reply is dropped.")
     }
 
@@ -751,7 +749,6 @@ final class DayOverviewTests: XCTestCase {
         try await answer(fixture, newer, with: current)
         older.succeed(overview(worklogs: ["2024-12-30": ["superseded"]]))
         try await fixture.settled()
-        for _ in 0..<5 { await Task.yield() }
 
         XCTAssertEqual(overviewStore.days, current.days)
         XCTAssertNil(overviewStore.error)
@@ -778,7 +775,7 @@ final class DayOverviewTests: XCTestCase {
         XCTAssertTrue(overviewStore.isLoading)
         let fresh = try await nextLoad(fixture)
         old.succeed(overview(worklogs: ["2024-12-31": ["old"]]))
-        for _ in 0..<5 { await Task.yield() }
+        try await fixture.replyHandled()
         XCTAssertTrue(overviewStore.days.isEmpty, "The old connection's reply is dropped.")
 
         try await answer(fixture, fresh, with: overview(worklogs: ["2025-01-01": ["remote"]]))
