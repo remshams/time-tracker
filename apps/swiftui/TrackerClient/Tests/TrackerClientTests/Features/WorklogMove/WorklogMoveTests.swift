@@ -44,12 +44,6 @@ final class WorklogMoveTests: XCTestCase {
         try await searchFinished(fixture)
     }
 
-    /// Lets a reply reach the store when the store must drop it, which leaves nothing to wait on.
-    @MainActor
-    private func deliverDroppedReply() async {
-        for _ in 0..<20 { await Task.yield() }
-    }
-
     @MainActor
     private func finishHistory(_ fixture: Fixture, rows: [WorklogItem] = []) async throws {
         let history = try await fixture.client.next()
@@ -196,7 +190,7 @@ final class WorklogMoveTests: XCTestCase {
         XCTAssertFalse(fixture.worklogMove.canSubmit)
 
         first.candidates([WorklogMoveCandidate(id: "obsolete", name: "Obsolete")])
-        await deliverDroppedReply()
+        try await fixture.replyHandled()
         XCTAssertTrue(fixture.worklogMove.isSearching)
         XCTAssertEqual(fixture.worklogMove.candidates, [candidate])
         XCTAssertNil(fixture.worklogMove.selectedTaskID)
@@ -204,7 +198,7 @@ final class WorklogMoveTests: XCTestCase {
         try await loadCandidates(fixture, latest)
         XCTAssertEqual(fixture.worklogMove.selectedTaskID, secondTask.id)
         second.candidates([WorklogMoveCandidate(id: "late", name: "Late")])
-        await deliverDroppedReply()
+        try await fixture.replyHandled()
         XCTAssertEqual(fixture.worklogMove.candidates, [candidate])
         XCTAssertEqual(fixture.worklogMove.selectedTaskID, secondTask.id)
         XCTAssertNil(fixture.worklogMove.error)
@@ -224,7 +218,7 @@ final class WorklogMoveTests: XCTestCase {
         let search = try await fixture.client.next()
         XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: "latest"))
         opening.fail(BridgeFailure(message: "Outdated failure"))
-        await deliverDroppedReply()
+        try await fixture.replyHandled()
         XCTAssertNil(fixture.worklogMove.error)
         XCTAssertTrue(fixture.worklogMove.isSearching)
         search.fail(BridgeFailure(message: "Search failed"))
@@ -682,7 +676,7 @@ final class WorklogMoveTests: XCTestCase {
         let opening = try await fixture.client.next()
         fixture.worklogMove.cancel()
         opening.candidates([candidate])
-        await deliverDroppedReply()
+        try await fixture.replyHandled()
         XCTAssertFalse(fixture.worklogMove.isPresented)
         XCTAssertEqual(fixture.worklogMove.candidates, [])
         fixture.worklogMove.open(worklog: activeWorklog)
@@ -704,7 +698,7 @@ final class WorklogMoveTests: XCTestCase {
         let second = try await fixture.client.next()
 
         first.candidates([WorklogMoveCandidate(id: "obsolete", name: "Obsolete")])
-        await deliverDroppedReply()
+        try await fixture.replyHandled()
 
         XCTAssertTrue(fixture.worklogMove.isSearching)
         XCTAssertEqual(fixture.worklogMove.candidates, [])
@@ -722,7 +716,7 @@ final class WorklogMoveTests: XCTestCase {
         let opening = try await fixture.client.next()
         fixture.worklogMove.cancel()
         opening.fail(BridgeFailure(message: "Late failure"))
-        await deliverDroppedReply()
+        try await fixture.replyHandled()
         XCTAssertFalse(fixture.worklogMove.isPresented)
         XCTAssertNil(fixture.worklogMove.error)
     }
