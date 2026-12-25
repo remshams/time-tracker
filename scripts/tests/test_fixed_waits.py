@@ -54,12 +54,22 @@ class FixedWaitTests(unittest.TestCase):
             with self.subTest(line):
                 self.assertEqual(found(SWIFT, line + "\n"), [1])
 
+    def test_expecting_a_timeout_is_rejected(self):
+        for path, line in ((CPP, "QVERIFY(!spy.wait(100));"), (CPP, 'QVERIFY2(!spy->wait(100), "It fired.");'),
+                           (RUST, "assert!(receiver.recv_timeout(PAUSE).is_err());"),
+                           (RUST, "assert!(\n    timeout(PAUSE, next())\n        .await\n        .is_err()\n);"),
+                           (PYTHON, "self.assertFalse(done.wait(0.2))")):
+            with self.subTest(line):
+                self.assertEqual(len(found(path, line + "\n")), 1)
+
     def test_waiting_for_a_condition_passes(self):
         cases = {
-            CPP: ("QVERIFY(QTest::qWaitFor([&] { return done; }));", "QTRY_COMPARE(ticks, 2);"),
+            CPP: ("QVERIFY(QTest::qWaitFor([&] { return done; }));", "QTRY_COMPARE(ticks, 2);", "QVERIFY(spy.wait());"),
             SWIFT: ('waitUntil("The row shows") { row.exists }', "XCTAssertTrue(row.waitForExistence(timeout: 5))",
                     "await clock.sleep(for: .seconds(1))", "sync.sleep()", "func sleep(for duration: Duration) {}"),
-            RUST: ("receiver.recv_timeout(LIMIT).unwrap();", "fn sleep(duration: Duration) {}"),
+            RUST: ("receiver.recv_timeout(LIMIT).unwrap();", "fn sleep(duration: Duration) {}",
+                   "timeout(LIMIT, next()).await.unwrap();\nassert!(other.is_err());",
+                   "let late = release.recv_timeout(LIMIT).is_err();"),
             PYTHON: ("done.wait(timeout=5)",),
         }
         for path, lines in cases.items():

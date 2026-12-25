@@ -54,7 +54,8 @@ def strip_literals(text: str) -> str:
 
 CPP = Language(
     ("apps/omarchy/tests",), (".cpp", ".h"), re.compile(r"\b(?:while|do)\b"),
-    re.compile(r"\b(?:qWait|qSleep|msleep|usleep|sleep_for|sleep_until)\s*\(|\bQThread::sleep\s*\("), strip_literals)
+    re.compile(r"\b(?:qWait|qSleep|msleep|usleep|sleep_for|sleep_until)\s*\(|\bQThread::sleep\s*\("), strip_literals,
+    re.compile(r"\bQVERIFY2?\(\s*![^;]*?\bwait\s*\("))
 SWIFT = Language(
     ("apps/swiftui/Tests", "apps/swiftui/TrackerClient/Tests"), (".swift",), re.compile(r"\b(?:while|repeat)\b"),
     re.compile(r"\b(?:Thread|Task(?:<[^>]*>)?)\.sleep\s*\(|(?<![\w.])(?<!func )u?sleep\s*\("
@@ -65,7 +66,8 @@ SWIFT = Language(
                r"|\bfor\s+_\s+in\b[^{\n]*\{\s*await\s+Task\.yield\(\)"))
 RUST = Language(
     ("apps", "crates"), (".rs",), re.compile(r"\b(?:while|loop)\b"),
-    re.compile(r"\b(?:thread|time)::sleep(?:_until)?\s*\(|(?<![\w.:])(?<!fn )sleep(?:_until)?\s*\("), strip_literals)
+    re.compile(r"\b(?:thread|time)::sleep(?:_until)?\s*\(|(?<![\w.:])(?<!fn )sleep(?:_until)?\s*\("), strip_literals,
+    re.compile(r"\bassert!\([^;]*?\b(?:recv_timeout|timeout)\s*\([^;]*?\)\s*(?:\.await\s*)?\.is_err\(\)"))
 PYTHON_FILES = ("scripts/tests/*.py", "apps/omarchy/e2e/*.py", "apps/omarchy/headless/*.py",
                 "apps/omarchy/explore/test_*.py", "apps/swiftui/Tests/**/*.py")
 
@@ -107,6 +109,13 @@ def wait_lines(language: Language, text: str, start: int = 0) -> list[int]:
     return sorted({code.count("\n", 0, position) + 1 for position in positions})
 
 
+def expects_a_timeout(call: ast.Call) -> bool:
+    """Whether it is `assertFalse(something.wait(...))`."""
+    return ast.unparse(call.func) == "self.assertFalse" and any(
+        isinstance(argument, ast.Call) and isinstance(argument.func, ast.Attribute) and argument.func.attr == "wait"
+        for argument in call.args)
+
+
 def python_wait_lines(text: str) -> list[int]:
     lines = []
 
@@ -115,8 +124,10 @@ def python_wait_lines(text: str) -> list[int]:
             polling = True
         elif isinstance(node, (ast.For, ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
             polling = False
-        if not polling and isinstance(node, ast.Call) and ast.unparse(node.func) in ("time.sleep", "sleep"):
-            lines.append(node.lineno)
+        if isinstance(node, ast.Call):
+            sleeps = ast.unparse(node.func) in ("time.sleep", "sleep")
+            if sleeps and not polling or expects_a_timeout(node):
+                lines.append(node.lineno)
         for child in ast.iter_child_nodes(node):
             visit(child, polling)
 
