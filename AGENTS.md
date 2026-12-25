@@ -17,6 +17,7 @@ Read [macOS work](docs/agents/macos.md) before you change `apps/swiftui` or run 
 
 - E2E and UI tests cover user journeys and platform behavior, only through the CLI, HTTP API or UI. A single rule, validation or message belongs in a unit test ([ADR 0067](docs/architecture/adr/0067-test-journeys-in-the-native-ui-suite.md)).
 - A rule of the Rust core that must hold for every input gets a property test.
+- Before you add a test, name the realistic bug it catches that no existing check does. If there is none, don't add it, unless a rule in this file asks for it. A surviving mutant counts as such a bug, unless no test can observe it.
 
 ## Pull requests
 
