@@ -30,6 +30,8 @@ REASON = re.compile(r"(?://|#).*\bfixed-wait:\s*\S")
 # Comments and literals in Rust and C++. A quote that closes no character literal is a Rust lifetime.
 NOT_CODE = re.compile(r'//[^\n]*|/\*.*?\*/|\bb?r(#*)".*?"\1|\bR"(\w*)\(.*?\)\2"|"(?:\\.|[^"\\])*"'
                       r"|'(?:\\.|[^'\\\n])'", re.DOTALL)
+# The parentheses of a call, with calls up to two levels deep inside.
+ARGUMENTS = r"\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)"
 RUST_TEST_MODULE = re.compile(r"^#\[cfg\(test\)\]\n(?:#\[.*\]\n)*(?:pub(?:\([^)]*\))? )?mod \w+ \{", re.MULTILINE)
 
 
@@ -55,7 +57,7 @@ def strip_literals(text: str) -> str:
 CPP = Language(
     ("apps/omarchy/tests",), (".cpp", ".h"), re.compile(r"\b(?:while|do)\b"),
     re.compile(r"\b(?:qWait|qSleep|msleep|usleep|sleep_for|sleep_until)\s*\(|\bQThread::sleep\s*\("), strip_literals,
-    re.compile(r"\bQVERIFY2?\(\s*![^;]*?\bwait\s*\("))
+    re.compile(r"\bQVERIFY2?\(\s*!\s*[\w.:>()-]*\b(?:wait|qWaitFor)\s*\("))
 SWIFT = Language(
     ("apps/swiftui/Tests", "apps/swiftui/TrackerClient/Tests"), (".swift",), re.compile(r"\b(?:while|repeat)\b"),
     re.compile(r"\b(?:Thread|Task(?:<[^>]*>)?)\.sleep\s*\(|(?<![\w.])(?<!func )u?sleep\s*\("
@@ -67,7 +69,7 @@ SWIFT = Language(
 RUST = Language(
     ("apps", "crates"), (".rs",), re.compile(r"\b(?:while|loop)\b"),
     re.compile(r"\b(?:thread|time)::sleep(?:_until)?\s*\(|(?<![\w.:])(?<!fn )sleep(?:_until)?\s*\("), strip_literals,
-    re.compile(r"\bassert!\([^;]*?\b(?:recv_timeout|timeout)\s*\([^;]*?\)\s*(?:\.await\s*)?\.is_err\(\)"))
+    re.compile(r"\bassert!\(\s*[\w.:]*\b(?:recv_timeout|timeout)" + ARGUMENTS + r"\s*(?:\.await\s*)?\.is_err\(\)"))
 PYTHON_FILES = ("scripts/tests/*.py", "apps/omarchy/e2e/*.py", "apps/omarchy/headless/*.py",
                 "apps/omarchy/explore/test_*.py", "apps/swiftui/Tests/**/*.py")
 
