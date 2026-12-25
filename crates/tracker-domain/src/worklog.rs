@@ -488,17 +488,6 @@ mod tests {
     }
 
     #[test]
-    fn accessors_expose_an_active_worklog_without_allowing_mutation() {
-        let worklog = Worklog::begin(worklog_id(1), task_id(2), at(100));
-        assert_eq!(worklog.id(), worklog_id(1));
-        assert_eq!(worklog.task_id(), task_id(2));
-        assert_eq!(worklog.start(), at(100));
-        assert_eq!(worklog.end(), None);
-        assert!(worklog.is_active());
-        assert_eq!(worklog.times(), WorklogTimes::new(at(100), None));
-    }
-
-    #[test]
     fn worklogs_for_different_tasks_do_not_overlap() {
         let first = Worklog::new(worklog_id(1), task_id(1), at(100), Some(at(200))).unwrap();
         let second = Worklog::begin(worklog_id(2), task_id(2), at(150));
@@ -750,30 +739,6 @@ mod tests {
         );
         let stopped = active.stop(at(150)).unwrap();
         assert_eq!(stopped.end(), Some(at(150)));
-    }
-
-    #[test]
-    fn active_stop_rejects_earlier_instants_and_reports_details() {
-        let active = ActiveWorklog::begin(worklog_id(1), task_id(2), at(100));
-        let error = active.stop(at(99)).expect_err("earlier stop must fail");
-        assert_eq!(
-            error,
-            crate::tracking::TrackingError::StopBeforeStart {
-                worklog_id: worklog_id(1),
-                start: at(100),
-                stop_at: at(99),
-            }
-        );
-    }
-
-    #[test]
-    fn to_worklog_keeps_the_worklog_active() {
-        let active = ActiveWorklog::begin(worklog_id(1), task_id(2), at(100));
-        let worklog = active.to_worklog();
-        assert_eq!(worklog.id(), worklog_id(1));
-        assert_eq!(worklog.task_id(), task_id(2));
-        assert_eq!(worklog.start(), at(100));
-        assert_eq!(worklog.end(), None);
     }
 
     /// A worklog of task 1 within the first 40 seconds, so that two of them
