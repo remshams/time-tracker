@@ -548,6 +548,7 @@ final class TrackerAppRuntime {
 }
 
 private func spinRunLoop(_ seconds: TimeInterval) {
+    // fixed-wait: SwiftUI has no signal for a finished animation, and a picture taken too early only looks wrong.
     RunLoop.main.run(until: Date().addingTimeInterval(seconds))
 }
 
