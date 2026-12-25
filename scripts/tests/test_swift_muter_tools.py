@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 from scripts import swift_muter_tools as TOOLS
+from scripts.tests.processes import stops
 
 
 class MuterToolProcessTests(unittest.TestCase):
@@ -67,23 +68,17 @@ class MuterToolProcessTests(unittest.TestCase):
                 self.assertIsNotNone(started)
                 self.assertLess(time.monotonic() - started, 4)
                 descendant = int(failure.exception.output.strip())
-                state = subprocess.run(["ps", "-p", str(descendant), "-o", "stat="],
-                                       capture_output=True, text=True, timeout=5).stdout.strip()
-                self.assertTrue(not state or state.startswith("Z"),
-                                "A timed-out compiler/test descendant kept running")
+                self.assertTrue(stops(descendant), "A timed-out compiler/test descendant kept running")
             finally:
                 for process in processes:
                     stop_fixture(process)
 
     def test_completed_parent_still_stops_its_descendants(self):
-        with tempfile.TemporaryDirectory() as directory:
-            marker = Path(directory) / "descendant-finished"
-            child = f"import pathlib, time; time.sleep(0.5); pathlib.Path({str(marker)!r}).write_text('still running')"
-            parent = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {child!r}]); print('done')"
-            result = TOOLS.run_tool([sys.executable, "-c", parent])
-            self.assertEqual(result.returncode, 0)
-            time.sleep(0.6)
-            self.assertFalse(marker.exists(), "Tool completion left a compiler/test descendant running")
+        parent = ("import subprocess, sys; "
+                  "child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)']); print(child.pid)")
+        result = TOOLS.run_tool([sys.executable, "-c", parent])
+        self.assertEqual(result.returncode, 0)
+        self.assertTrue(stops(int(result.stdout)), "Tool completion left a compiler/test descendant running")
 
     def test_interruption_also_cleans_process_group(self):
         process = mock.Mock(pid=123)
