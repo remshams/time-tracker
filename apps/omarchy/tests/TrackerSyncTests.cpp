@@ -45,8 +45,8 @@ struct Fixture {
     // Answers the open refresh with `reply`.
     void answer(const BridgeReply &reply) { QVERIFY(gateway.respond("refreshOverview", reply)); }
 
-    // Returns after a running poll has fired at least twice. Qt fires timers in the order they are due, so a timer
-    // with the same interval that starts later fires after the poll each time, however slow the machine is.
+    // Returns after a running poll has fired at least once. Qt fires timers in the order they are due, so the poll
+    // fires before a timer with the same interval that starts later. The second time covers Qt's rounding of the first.
     void letThePollFire() const {
         QTimer later;
         QSignalSpy fired(&later, &QTimer::timeout);
