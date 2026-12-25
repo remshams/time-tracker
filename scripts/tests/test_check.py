@@ -222,7 +222,7 @@ class CheckListTests(unittest.TestCase):
                 ("docs/guide.html", every),
                 ("apps/tui/src/main.rs", every | rust),
                 ("crates/tracker-domain/src/lib.rs", every | rust | omarchy),
-                ("crates/tracker-server/tests/http.rs", every | rust),
+                ("crates/tracker-server/tests/http/tasks.rs", every | rust),
                 ("apps/omarchy/src/main.cpp", every | omarchy),
                 ("apps/swiftui/Sources/TimeTrackerSwiftUI/App.swift", every | swift),
                 ("apps/swiftui/TrackerClient/Sources/TrackerClient/Store.swift", every | swift | mutations),
