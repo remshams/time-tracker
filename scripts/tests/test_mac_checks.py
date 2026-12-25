@@ -13,6 +13,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from scripts.tests.processes import stops
+
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("mac_checks", SCRIPTS / "mac-checks.py")
@@ -20,11 +22,6 @@ mac = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(mac)
 check = mac.check
 APP = "apps/swiftui/Sources/TimeTrackerSwiftUI/App.swift"
-
-
-def is_running(pid):
-    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
-    return state[:1] not in ("", "Z")
 
 
 class MacChecksTests(unittest.TestCase):
@@ -152,7 +149,7 @@ class MacChecksTests(unittest.TestCase):
         with mock.patch.object(mac.NATIVE_UI, "terminate_group", interrupted_cleanup), self.assertRaises(SystemExit):
             self.main()
         self.assertEqual(self.states(), ["pending", "error"])
-        self.assertFalse(is_running(int(started.read_text())), "the grandchild still runs")
+        self.assertTrue(stops(int(started.read_text())), "the grandchild still runs")
 
     def test_a_run_under_nohup_ignores_the_closed_terminal(self):
         self.commit(APP)
@@ -207,7 +204,7 @@ class CommandTests(unittest.TestCase):
                     self.assertRaisesRegex(check.CheckError, "sh took longer than 1 seconds"):
                 mac.run("sh", "-c", f"sleep 60 & echo $! > '{started}'; wait")
             grandchild = int(started.read_text())
-        self.assertFalse(is_running(grandchild), "the grandchild still runs")
+        self.assertTrue(stops(grandchild), "the grandchild still runs")
 
     def test_a_release_app_with_an_intel_slice_fails(self):
         for architectures, passes in (("arm64\n", True), ("x86_64 arm64\n", False), ("", False)):
