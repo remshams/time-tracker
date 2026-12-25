@@ -30,9 +30,21 @@ class NativeUIRunnerTests(unittest.TestCase):
         # The runner takes the Mac's screen lock in the home folder. With the real one, the tests would wait for another
         # project's UI tests.
         self.enterContext(mock.patch.dict(os.environ, HOME=str(self.directory)))
+        # The runner starts no tests while the app runs. The real process list would fail the tests on a Mac that uses it.
+        self.real_ps = shutil.which("ps")
+        self.fake_ps = self.directory / "processes/ps"
+        self.fake_ps.parent.mkdir()
+        self.set_processes("")
+        self.enterContext(mock.patch.dict(os.environ, PATH=f"{self.fake_ps.parent}{os.pathsep}{os.environ['PATH']}"))
         spec = importlib.util.spec_from_file_location("native_ui_runner", SCRIPT)
         self.runner = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.runner)
+
+    def set_processes(self, listing):
+        # Stopping a process group lists processes too, with other columns.
+        self.fake_ps.write_text(f'#!/bin/sh\n[ "$2" = pid=,comm= ] || exec {self.real_ps} "$@"\n'
+                                f"cat <<'END'\n{listing}\nEND\n")
+        self.fake_ps.chmod(0o755)
 
     def run_command(self, source, *, idle_timeout=1, timeout=3):
         output = io.StringIO()
@@ -161,6 +173,20 @@ class NativeUIRunnerTests(unittest.TestCase):
             with mock.patch.object(sys, "platform", "linux"), redirect_stdout(io.StringIO()):
                 self.assertEqual(self.runner.main(), 0)
         self.assertIn("taken", output.getvalue())
+        self.assertTrue(started.exists())
+
+    def test_a_running_copy_of_the_app_starts_no_tests_on_a_mac(self):
+        started = self.directory / "started"
+        arguments = ["runner", "--log", str(self.directory / "native-ui.log"), "--", "touch", str(started)]
+        self.set_processes("  501 /bin/zsh\n96408 /Users/me/Applications/TimeTracker.app/Contents/MacOS/TimeTracker")
+        with mock.patch.object(sys, "argv", arguments), mock.patch.object(sys, "platform", "darwin"), \
+                mock.patch.object(signal, "signal"), redirect_stderr(io.StringIO()) as output:
+            self.assertEqual(self.runner.main(), 75)
+            self.assertFalse(started.exists())
+            self.assertIn("Process: 96408 /Users/me/Applications/TimeTracker.app", output.getvalue())
+            self.set_processes("  501 /bin/zsh")
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(self.runner.main(), 0)
         self.assertTrue(started.exists())
 
     def test_diagnostics_share_one_deadline_across_process_listing_and_samples(self):
