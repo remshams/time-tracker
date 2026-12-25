@@ -722,11 +722,13 @@ Rust changes run `cargo fmt --all --check`, Clippy with warnings as errors,
 `cargo llvm-cov` for the full test suite with coverage and `cargo crap`. Every
 change runs the Python script tests, the crate graph check, `scripts/adr.py check`,
 which keeps the numbers of the decision records unique, `scripts/protocol.py
-check`, which compares the HTTP API with its pinned version, and
+check`, which compares the HTTP API with its pinned version,
+`scripts/file-size.py`, which limits the length of source files, and
 `scripts/swift-style.py --ui-tests`, which rejects a UI test class that inherits
 another class's tests. Swift changes also
-run `scripts/swift-style.py`, the Swift feature dependency check and the Swift tests
-with coverage. Changes to `tt-desktop`, the Rust crates or `tt-cli` run
+run `scripts/swift-style.py`, whose SwiftLint rules limit the complexity of a function,
+the Swift feature dependency check and the Swift tests with coverage.
+Changes to `tt-desktop`, the Rust crates or `tt-cli` run
 `apps/omarchy/bin/lint` (clang-format, the QML design tokens, the list model check,
 the feature dependency check and clang-tidy), `apps/omarchy/bin/test --coverage`
 (Qt Test, then the unit tests of the exploratory test tools in
@@ -738,7 +740,8 @@ and `scripts/swift-mutations.py` cover the files a task changed
 [ADR 0064](adr/0064-mutate-only-the-production-files-a-swift-branch-changed.md)).
 
 CI starts when a pull request is ready for review. It runs formatting, lint, the
-crate graph check, the UI test class check and Python tests, Rust tests with coverage and CRAP, the Swift
+crate graph check, the file size check, the UI test class check and Python tests, Rust
+tests with coverage and CRAP, the Swift
 feature dependency check, Swift style, tests and coverage on Linux, a focused Swift
 mutation check on pull requests, and the `tt-desktop` lint, tests, release build and E2E tests in an Arch
 Linux container
