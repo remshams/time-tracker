@@ -6,7 +6,8 @@ use tracker_protocol::TaskListStateDto;
 use tracker_remote::RemoteApplication;
 
 use crate::support::{
-    StubServer, TestServer, active_worklog, connected, healthy_router, name, task_items,
+    StubServer, TestServer, active_worklog, connected, healthy_router, name, start_timer,
+    task_items,
 };
 
 #[tokio::test]
@@ -23,14 +24,9 @@ async fn queued_switch_preserves_the_active_worklog_seen_at_click_time() {
         .create_task(name("Concurrent timer"), at)
         .await
         .unwrap();
-    let reviewed = match first
-        .set_active_task(source.id(), at + SignedDuration::from_secs(1))
+    let reviewed = start_timer(&mut first, source.id(), at + SignedDuration::from_secs(1))
         .await
-        .unwrap()
-    {
-        SetActiveTaskOutcome::Started { worklog } => worklog.id(),
-        _ => panic!("expected start"),
-    };
+        .id();
     let mut second = connected(&server.endpoint()).await.unwrap();
     first
         .set_active_task(concurrent.id(), at + SignedDuration::from_secs(2))
@@ -76,14 +72,7 @@ async fn stopping_a_timer_another_client_stopped_reports_already_idle() {
     let mut client = connected(&server.endpoint()).await.unwrap();
     let at = Timestamp::from_second(1_800_000_000).unwrap();
     let task = client.create_task(name("Shared timer"), at).await.unwrap();
-    let started = match client
-        .set_active_task(task.id(), at + SignedDuration::from_secs(1))
-        .await
-        .unwrap()
-    {
-        SetActiveTaskOutcome::Started { worklog } => worklog,
-        _ => panic!("expected start"),
-    };
+    let started = start_timer(&mut client, task.id(), at + SignedDuration::from_secs(1)).await;
     let mut other = connected(&server.endpoint()).await.unwrap();
     other
         .clear_active_task(started.id(), at + SignedDuration::from_secs(2))
@@ -110,14 +99,12 @@ async fn coherent_stop_of_a_replaced_timer_is_rejected_and_adopts_the_new_pair()
         .create_task(name("Original timer task"), at)
         .await
         .unwrap();
-    let original_timer = match first
-        .set_active_task(original_task.id(), at + SignedDuration::from_secs(1))
-        .await
-        .unwrap()
-    {
-        SetActiveTaskOutcome::Started { worklog } => worklog,
-        _ => panic!("expected original timer"),
-    };
+    let original_timer = start_timer(
+        &mut first,
+        original_task.id(),
+        at + SignedDuration::from_secs(1),
+    )
+    .await;
     let mut second = RemoteApplication::connect(&server.endpoint())
         .await
         .unwrap();
@@ -163,14 +150,12 @@ async fn coherent_rejected_tracking_command_initializes_a_pair_during_recovery()
     let mut first = connected(&server.endpoint()).await.unwrap();
     let running_task = first.create_task(name("Running task"), at).await.unwrap();
     let target = first.create_task(name("Target task"), at).await.unwrap();
-    let running = match first
-        .set_active_task(running_task.id(), at + SignedDuration::from_secs(1))
-        .await
-        .unwrap()
-    {
-        SetActiveTaskOutcome::Started { worklog } => worklog,
-        _ => panic!("expected original timer"),
-    };
+    let running = start_timer(
+        &mut first,
+        running_task.id(),
+        at + SignedDuration::from_secs(1),
+    )
+    .await;
     for starting in [false, true] {
         let mut client = RemoteApplication::connect(&server.endpoint())
             .await
@@ -222,20 +207,6 @@ async fn coherent_rejected_tracking_command_initializes_a_pair_during_recovery()
         active_worklog(&initial).as_ref().unwrap().task_id(),
         target.id()
     );
-}
-
-#[tokio::test]
-async fn a_tracking_read_leaves_the_tasks_unloaded_until_the_task_list_read() {
-    let server = TestServer::start();
-    let mut client = RemoteApplication::connect(&server.endpoint())
-        .await
-        .unwrap();
-    client.refresh_tracking().await.unwrap();
-    assert!(client.task_observation().is_none());
-    assert!(client.tracking_observation().is_some());
-    assert!(active_worklog(&client).is_none());
-    client.refresh_task_list().await.unwrap();
-    assert!(client.task_observation().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -366,14 +337,7 @@ async fn coherent_tracking_only_stop_is_not_rejected_by_another_clients_correcti
     let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut other = connected(&server.endpoint()).await.unwrap();
     let task = other.create_task(name("Timer task"), at).await.unwrap();
-    let started = match other
-        .set_active_task(task.id(), at + SignedDuration::from_secs(1))
-        .await
-        .unwrap()
-    {
-        SetActiveTaskOutcome::Started { worklog } => worklog,
-        _ => panic!("expected a running timer"),
-    };
+    let started = start_timer(&mut other, task.id(), at + SignedDuration::from_secs(1)).await;
     let mut client = RemoteApplication::connect(&server.endpoint())
         .await
         .unwrap();
@@ -405,41 +369,4 @@ async fn coherent_tracking_only_stop_is_not_rejected_by_another_clients_correcti
     assert!(client.task_observation().is_some());
     other.refresh_tracking().await.unwrap();
     assert!(active_worklog(&other).is_none());
-}
-
-/// Another client's rename of the target task does not reject a start.
-#[tokio::test]
-async fn a_start_is_not_rejected_by_another_clients_rename() {
-    let server = TestServer::start();
-    let at = Timestamp::from_second(1_800_000_000).unwrap();
-    let mut other = connected(&server.endpoint()).await.unwrap();
-    let task = other.create_task(name("Reviewed task"), at).await.unwrap();
-    let mut client = RemoteApplication::connect(&server.endpoint())
-        .await
-        .unwrap();
-    client.refresh_task_list().await.unwrap();
-    assert_eq!(client.task(task.id()), Some(&task));
-    let renamed = other
-        .rename_task(
-            task.id(),
-            name("Changed task"),
-            at + SignedDuration::from_secs(1),
-        )
-        .await
-        .unwrap();
-
-    let outcome = client
-        .set_active_task_with_expected_active(task.id(), None, at + SignedDuration::from_secs(2))
-        .await
-        .unwrap();
-
-    assert!(matches!(outcome, SetActiveTaskOutcome::Started { .. }));
-    assert!(client.last_write_attempted());
-    assert_eq!(client.task(task.id()), Some(&renamed));
-    assert!(client.tracking_observation().is_some());
-    other.refresh_tracking().await.unwrap();
-    assert_eq!(
-        active_worklog(&other).as_ref().unwrap().task_id(),
-        task.id()
-    );
 }

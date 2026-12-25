@@ -4,6 +4,7 @@
 mod connection;
 mod daily_notes;
 mod inactive_tasks;
+mod projects;
 mod reports;
 mod support;
 mod task_list;

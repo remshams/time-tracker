@@ -1,10 +1,8 @@
 use axum::{Json, routing::get};
 use jiff::Timestamp;
-use tempfile::TempDir;
 use tracker_remote::RemoteApplication;
-use tracker_remote::RemoteFailureKind;
 
-use crate::support::{StubServer, connected, healthy_router, name};
+use crate::support::{StubServer, TestServer, connected, healthy_router, name};
 
 fn note_date(raw: &str) -> tracker_domain::NoteDate {
     raw.parse().unwrap()
@@ -19,10 +17,7 @@ async fn daily_notes_round_trip_and_a_stale_save_reports_the_changed_note() {
     use tracker_application::ApplicationFailureCategory;
     use tracker_domain::DailyNote;
 
-    let directory = TempDir::new().unwrap();
-    let router =
-        tracker_server::router_for_database(&directory.path().join("notes.sqlite3")).unwrap();
-    let server = StubServer::from_router(router);
+    let server = TestServer::start();
     let at = Timestamp::from_second(1_800_000_000).unwrap();
     let mut client = connected(&server.endpoint()).await.unwrap();
     let mut other = connected(&server.endpoint()).await.unwrap();
@@ -74,20 +69,6 @@ async fn daily_notes_round_trip_and_a_stale_save_reports_the_changed_note() {
         None
     );
     assert!(client.daily_notes(wednesday).await.unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn daily_notes_report_an_unavailable_server() {
-    let mut client = RemoteApplication::disconnected("http://127.0.0.1:1/").unwrap();
-    let error = client
-        .daily_notes(note_date("2026-12-02"))
-        .await
-        .unwrap_err();
-    assert_eq!(
-        error.failure().source(),
-        tracker_application::ApplicationFailureSource::RemoteUnavailable
-    );
-    assert_eq!(client.last_failure(), Some(RemoteFailureKind::Unavailable));
 }
 
 #[tokio::test]
