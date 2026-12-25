@@ -158,7 +158,7 @@ final class SettingsUITests: TrackerUITestCase {
 
         // Each shortcut now needs the key that the other one had in the US layout.
         try selectKeyboardLayout(.german)
-        // Nothing on screen tells when the app has moved the shortcuts, so give it a moment.
+        // fixed-wait: nothing on screen tells when the app has moved the shortcuts.
         XCTAssertFalse(element("global-shortcut.error").waitForExistence(timeout: 2), "Both keys can be registered.")
         assertShortcutsWork(openMenu: "y", quickTrack: "z")
     }
@@ -198,9 +198,11 @@ final class SettingsUITests: TrackerUITestCase {
 
     private func assertShortcutsDoNothing(openMenu: String, quickTrack: String, _ step: String) {
         app.typeKey(openMenu, modifierFlags: [.control, .option])
+        // fixed-wait: both shortcuts are off, so no later key shows when macOS has handled this one.
         XCTAssertFalse(app.menuItems["Open Time Tracker"].waitForExistence(timeout: 2),
                        "The Open menu key does nothing \(step).")
         app.typeKey(quickTrack, modifierFlags: [.control, .option])
+        // fixed-wait: the same as above.
         XCTAssertFalse(quickTrackSearch.waitForExistence(timeout: 2), "The Quick Track key does nothing \(step).")
     }
 }
