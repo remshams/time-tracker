@@ -66,6 +66,8 @@ jobs:
         run: python3 scripts/crate-dependencies.py
       - name: Check the numbers of the architecture decision records
         run: python3 scripts/adr.py check
+      - name: Check the length of the source files
+        run: python3 scripts/file-size.py
       - name: Check that UI test classes don't repeat another class's tests
         run: python3 scripts/swift-style.py --ui-tests
       # The check compares the API with main's. On a push that is the commit before it, because two pull requests can
