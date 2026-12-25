@@ -233,7 +233,8 @@ python3 scripts/swift-style.py
 The first command applies formatting. The second checks formatting and lint rules without
 editing files; either tool's violations fail the command. `.swift-format` sets four-space
 indentation and a 120-column target. `.swiftlint.yml` selects code-pattern checks, including
-forced casts, forced `try`, identical operands, unused closure parameters, and strong delegates.
+forced casts, forced `try`, identical operands, unused closure parameters, strong delegates,
+and functions with a cyclomatic complexity above 8.
 The selected SwiftLint rules use syntax rather than SourceKit, so they can check SwiftUI source
 on Linux without Apple's SDKs. Native compilation and UI tests still require macOS.
 

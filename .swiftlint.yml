@@ -6,6 +6,7 @@ included:
 
 # Formatting belongs to swift-format. These rules check code patterns.
 only_rules:
+  - cyclomatic_complexity
   - duplicate_imports
   - force_cast
   - force_try
@@ -15,5 +16,8 @@ only_rules:
   - unused_closure_parameter
   - unused_optional_binding
   - weak_delegate
+
+cyclomatic_complexity:
+  warning: 8
 
 strict: true
