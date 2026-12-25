@@ -56,6 +56,13 @@ class CommandTests(unittest.TestCase):
             for name in names:
                 Path(directory, name).write_text("x\n" * 800, encoding="utf-8")
             self.assertEqual(SIZE.main(), 0)
+            Path(directory, "tests").mkdir()
+            Path(directory, "tests/a.rs").write_text("x\n" * (SIZE.TEST_LIMIT + 1), encoding="utf-8")
+            subprocess.run(["git", "add", "tests"], cwd=directory, check=True)
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                self.assertEqual(SIZE.main(), 1)
+            self.assertIn("If it covers only one, raise TEST_LIMIT", errors.getvalue())
 
 
 if __name__ == "__main__":
