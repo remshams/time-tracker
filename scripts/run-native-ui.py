@@ -25,8 +25,9 @@ DIAGNOSTICS_TIMEOUT = 20
 SCREEN_LOCK = Path.home() / "Library/Caches/agent-screen/screen.lock"
 SCREEN_WAIT_SECONDS = 600
 SCREEN_POLL_SECONDS = 5
-# Tells a taken screen, where no test ran, from failed tests.
+# Tells a screen that wasn't free, where no test ran, from failed tests.
 SCREEN_TAKEN_STATUS = os.EX_TEMPFAIL
+APP_EXECUTABLE = "/TimeTracker.app/Contents/MacOS/TimeTracker"
 
 
 class ScreenError(Exception):
@@ -62,6 +63,17 @@ def screen_lock(path=SCREEN_LOCK, *, wait=SCREEN_WAIT_SECONDS, poll=SCREEN_POLL_
             yield
         finally:
             file.truncate(0)
+
+
+def require_no_running_app():
+    """Fails while a copy of Time Tracker runs. macOS sends the default shortcuts to every copy, so it would react too."""
+    # comm holds only the executable's path, so a shell whose arguments contain that path doesn't match.
+    processes = subprocess.run(["ps", "-axo", "pid=,comm="], capture_output=True, text=True, check=True).stdout
+    copies = [line.strip() for line in processes.splitlines() if line.endswith(APP_EXECUTABLE)]
+    if copies:
+        raise ScreenError("Time Tracker already runs on this Mac. It would react to the tests' shortcuts too, and their "
+                          "keys could change its data. Quit it and run the tests again. If you are an agent and didn't "
+                          f"start it, ask the user first. Process: {', '.join(copies)}")
 
 
 def collect_diagnostics(directory, process_id):
@@ -203,6 +215,9 @@ def main():
     signal.signal(signal.SIGTERM, interrupted)
     try:
         with screen_lock() if sys.platform == "darwin" else contextlib.nullcontext():
+            # Another worktree's tests run their own copy until they release the screen.
+            if sys.platform == "darwin":
+                require_no_running_app()
             started = time.monotonic()
             status = run(command, arguments.log, idle_timeout=arguments.idle_timeout, timeout=arguments.timeout)
     except ScreenError as error:
