@@ -81,17 +81,14 @@ private slots:
         QCOMPARE(order, QStringList({"ticked", "dayChanged"}));
     }
 
-    void aTickingClockTicksOnItsOwn() {
-        DisplayClock clock({}, true);
-        QSignalSpy ticked(&clock, &DisplayClock::ticked);
+    void onlyATickingClockTicksOnItsOwn() {
+        DisplayClock quiet({}, false);
+        QSignalSpy quietTicked(&quiet, &DisplayClock::ticked);
+        DisplayClock ticking({}, true);
+        QSignalSpy ticked(&ticking, &DisplayClock::ticked);
         QTRY_VERIFY_WITH_TIMEOUT(ticked.count() >= 1, 3000);
-    }
-
-    void aClockWithoutTickingStaysQuiet() {
-        DisplayClock clock({}, false);
-        QSignalSpy ticked(&clock, &DisplayClock::ticked);
-        QTest::qWait(1300);
-        QCOMPARE(ticked.count(), 0);
+        // The quiet clock is older, so its tick would have come first.
+        QCOMPARE(quietTicked.count(), 0);
     }
 };
 
