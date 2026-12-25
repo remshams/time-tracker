@@ -7,17 +7,13 @@ final class DelayedProgressPresentationTests: XCTestCase {
         let clock = ProgressClock()
         let progress = DelayedProgressPresentation(sleep: { try await clock.sleep($0) })
         var values: [Bool] = []
-        let shown = expectation(description: "Fast operation stays hidden")
-        shown.isInverted = true
-        progress.update(isBusy: true) {
-            values.append($0); if $0 { shown.fulfill() }
-        }
+        progress.update(isBusy: true) { values.append($0) }
         await clock.waitForRequests(1)
         XCTAssertFalse(values.contains(true))
         progress.update(isBusy: false) { values.append($0) }
         await clock.release(0)
         XCTAssertEqual(clock.cancelled[0], true)
-        await fulfillment(of: [shown], timeout: 0.1)
+        await showLaterProgress(clock)
         XCTAssertFalse(values.contains(true))
     }
 
@@ -43,12 +39,8 @@ final class DelayedProgressPresentationTests: XCTestCase {
         let clock = ProgressClock()
         let progress = DelayedProgressPresentation(sleep: { try await clock.sleep($0) })
         var visible = false
-        let stale = expectation(description: "Replaced request stays hidden")
-        stale.isInverted = true
         let shown = expectation(description: "Replacement request becomes visible")
-        progress.update(isBusy: true) {
-            visible = $0; if $0 { stale.fulfill() }
-        }
+        progress.update(isBusy: true) { visible = $0 }
         await clock.waitForRequests(1)
         progress.update(isBusy: false) { visible = $0 }
         progress.update(isBusy: true) {
@@ -57,7 +49,7 @@ final class DelayedProgressPresentationTests: XCTestCase {
         await clock.waitForRequests(2)
         await clock.release(0)
         XCTAssertEqual(clock.cancelled[0], true)
-        await fulfillment(of: [stale], timeout: 0.1)
+        await showLaterProgress(clock)
         XCTAssertFalse(visible)
         await clock.release(1)
         await fulfillment(of: [shown], timeout: 1)
@@ -86,24 +78,20 @@ final class DelayedProgressPresentationTests: XCTestCase {
         let clock = ProgressClock()
         let progress = DelayedProgressPresentation(sleep: { try await clock.sleep($0) })
         var visible = false
-        let cancelled = expectation(description: "Dismissed request stays hidden")
-        cancelled.isInverted = true
         let shown = expectation(description: "Reopened request becomes visible")
-        progress.update(isBusy: true) {
-            visible = $0; if $0 { cancelled.fulfill() }
-        }
+        progress.update(isBusy: true) { visible = $0 }
         await clock.waitForRequests(1)
         progress.cancel()
         await clock.release(0)
         XCTAssertEqual(clock.cancelled[0], true)
-        await fulfillment(of: [cancelled], timeout: 0.1)
+        await showLaterProgress(clock)
         XCTAssertFalse(visible)
         progress.update(isBusy: true) {
             visible = $0; if $0 { shown.fulfill() }
         }
-        await clock.waitForRequests(2)
+        await clock.waitForRequests(3)
         XCTAssertFalse(visible)
-        await clock.release(1)
+        await clock.release(2)
         await fulfillment(of: [shown], timeout: 1)
         XCTAssertTrue(visible)
         progress.cancel()
@@ -114,18 +102,26 @@ final class DelayedProgressPresentationTests: XCTestCase {
         var progress: DelayedProgressPresentation? = DelayedProgressPresentation(sleep: { try await clock.sleep($0) })
         weak let weakProgress = progress
         var visible = false
-        let shown = expectation(description: "Disposed presentation stays hidden")
-        shown.isInverted = true
-        progress?.update(isBusy: true) {
-            visible = $0; if $0 { shown.fulfill() }
-        }
+        progress?.update(isBusy: true) { visible = $0 }
         await clock.waitForRequests(1)
         progress = nil
         XCTAssertNil(weakProgress)
         await clock.release(0)
         XCTAssertEqual(clock.cancelled[0], true)
-        await fulfillment(of: [shown], timeout: 0.1)
+        await showLaterProgress(clock)
         XCTAssertFalse(visible)
+    }
+
+    /// Shows the progress of another operation. An indicator that a test expects to stay hidden, but whose delay ended
+    /// before, would have shown first.
+    private func showLaterProgress(_ clock: ProgressClock) async {
+        let index = clock.delays.count
+        let progress = DelayedProgressPresentation(sleep: { try await clock.sleep($0) })
+        let shown = expectation(description: "The later operation becomes visible")
+        progress.update(isBusy: true) { if $0 { shown.fulfill() } }
+        await clock.waitForRequests(index + 1)
+        await clock.release(index)
+        await fulfillment(of: [shown], timeout: 1)
     }
 }
 
