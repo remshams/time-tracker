@@ -193,7 +193,8 @@ class CheckListTests(unittest.TestCase):
         return {item.name for item in check.checks("base") if item.reads(path)}
 
     def test_each_part_of_the_repository_runs_its_checks(self):
-        every = {"ADR numbers", "File size", "Protocol version", "Python tests", "UI test classes"}
+        every = {"ADR numbers", "File size", "Fixed waits in tests", "Protocol version", "Python tests",
+                 "UI test classes"}
         rust = {"Rust formatting", "Rust lint", "Rust tests, coverage and CRAP"}
         omarchy = {"Omarchy lint", "Omarchy tests", "Omarchy release build", "Omarchy E2E tests"}
         swift = {"Swift style", "Swift tests and coverage"}
