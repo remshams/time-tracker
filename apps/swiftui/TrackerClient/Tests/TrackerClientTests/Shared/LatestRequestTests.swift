@@ -30,12 +30,7 @@ private final class PendingReplies {
     }
 }
 
-/// Gives a reply that the test expects not to arrive a chance to arrive anyway.
-private func settle() async {
-    for _ in 0..<20 { await Task.yield() }
-}
-
-/// Waits for a reply that the test expects. A fixed number of yields isn't always enough when many test workers run.
+/// Waits for a reply that the test expects. For a reply that must not arrive, wait for one that was sent after it.
 @MainActor
 private func waitUntil(
     _ condition: @MainActor () -> Bool, file: StaticString = #filePath, line: UInt = #line
@@ -60,8 +55,11 @@ final class LatestRequestTests: XCTestCase {
         replies.answer(1, with: "newer")
         try await waitUntil { !delivered.isEmpty }
         replies.answer(0, with: "older")
-        await settle()
-        XCTAssertEqual(delivered, ["newer"])
+        requests.start({ try await replies.reply() }) { delivered.append((try? $0.get()) ?? "failure") }
+        try await replies.waitUntilSent(3)
+        replies.answer(2, with: "last")
+        try await waitUntil { delivered.contains("last") }
+        XCTAssertEqual(delivered, ["newer", "last"])
     }
 
     @MainActor
@@ -87,8 +85,11 @@ final class LatestRequestTests: XCTestCase {
         requests.reset()
         try await replies.waitUntilSent(1)
         replies.answer(0, with: "dropped")
-        await settle()
-        XCTAssertEqual(delivered, [])
+        requests.start({ try await replies.reply() }) { delivered.append((try? $0.get()) ?? "failure") }
+        try await replies.waitUntilSent(2)
+        replies.answer(1, with: "next")
+        try await waitUntil { delivered.contains("next") }
+        XCTAssertEqual(delivered, ["next"])
     }
 
     @MainActor
