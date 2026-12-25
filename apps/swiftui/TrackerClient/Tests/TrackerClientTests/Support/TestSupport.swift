@@ -668,6 +668,12 @@ final class Fixture {
         await Task.yield()
     }
 
+    /// Waits until the code that sent a request has handled its reply. Call it after a reply that the store must drop,
+    /// which leaves no other change to wait for.
+    func replyHandled(file: StaticString = #filePath, line: UInt = #line) async throws {
+        try await waitUntil("the handled reply", file: file, line: line) { !client.hasReplyInFlight }
+    }
+
     func waitUntil(
         _ description: String, file: StaticString = #filePath, line: UInt = #line,
         _ condition: @MainActor () -> Bool
