@@ -15,12 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCES = ("*.rs", "*.swift", "*.cpp", "*.h", "*.qml", "*.py")
 PRODUCTION_LIMIT = 800
 TEST_LIMIT = 1500
-# Files that were over the limit when the check came, with their length. They may shrink but not grow, so an entry is
-# only ever lowered or removed.
-EXCEPTIONS = {
-    "crates/tracker-remote/tests/server_roundtrip.rs": 4010,
-    "crates/tracker-server/tests/http.rs": 2680,
-}
 # Test files, test support, and the Omarchy app's E2E suite and exploratory tools with the module they share.
 TEST_PATH = re.compile(r"(?:^|/)(?:(?:[Tt]ests|test_support|e2e|explore|headless)/|(?:\w+_)?(?:tests|test_support)\.rs$)")
 # An inline test module of a Rust file. rustfmt puts its closing brace in the first column.
@@ -37,21 +31,10 @@ def measure(path: str, text: str) -> tuple[int, int]:
     return len(text.splitlines()), PRODUCTION_LIMIT
 
 
-def violations(sizes: dict[str, tuple[int, int]], exceptions: dict[str, int]) -> list[str]:
-    found = []
-    for path, (lines, limit) in sizes.items():
-        allowed = exceptions.get(path, limit)
-        if lines > allowed:
-            found.append(f"{path} has {lines} lines, {allowed} are allowed. Split it by feature or responsibility. "
-                         "Don't move lines into a file such as helpers2 to get below the limit.")
-        elif path in exceptions and lines <= limit:
-            found.append(f"{path} is within its limit of {limit} lines. Remove it from EXCEPTIONS in "
-                         "scripts/file-size.py.")
-        elif lines < allowed and path in exceptions:
-            found.append(f"{path} shrank to {lines} lines. Lower its entry in EXCEPTIONS in scripts/file-size.py.")
-    found.extend(f"{path} is no source file anymore. Remove it from EXCEPTIONS in scripts/file-size.py."
-                 for path in exceptions if path not in sizes)
-    return found
+def violations(sizes: dict[str, tuple[int, int]]) -> list[str]:
+    return [f"{path} has {lines} lines, {limit} are allowed. Split it by feature or responsibility. "
+            "Don't move lines into a file such as helpers2 to get below the limit."
+            for path, (lines, limit) in sizes.items() if lines > limit]
 
 
 def source_sizes(root: Path) -> dict[str, tuple[int, int]]:
@@ -63,7 +46,7 @@ def source_sizes(root: Path) -> dict[str, tuple[int, int]]:
 
 
 def main() -> int:
-    found = violations(source_sizes(ROOT), EXCEPTIONS)
+    found = violations(source_sizes(ROOT))
     for violation in found:
         print(violation, file=sys.stderr)
     return 1 if found else 0
