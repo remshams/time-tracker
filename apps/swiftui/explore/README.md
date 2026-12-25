@@ -87,7 +87,7 @@ Good to know:
   with an immediate `cli`.
 - `click` goes to the center of the element's frame. On a wide row the center can hit something else than you meant. Use
   `--at` then, with the numbers after @ in the tree.
-- With Finder in front, each click and key can take 10 seconds, and `type` sends single keys.
+- With Finder in front, each click and key takes about a second, and `type` sends single keys.
 - Some things are only in the screenshot: a date picker's date and time, the hour labels, folds without a gap length,
   colors and anything cut off. Check the picker with a screenshot before you save.
 - Times are in the en_US format with AM and PM, whatever the Mac uses. `cli` prints and takes UTC.
