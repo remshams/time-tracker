@@ -16,6 +16,8 @@ import time
 import unittest
 from unittest import mock
 
+from scripts.tests.processes import stops
+
 
 SCRIPT = Path(__file__).resolve().parents[1] / "run-native-ui.py"
 
@@ -76,9 +78,7 @@ class NativeUIRunnerTests(unittest.TestCase):
         self.assertEqual(output.count("Test progress"), 4)
 
     def test_timeout_kills_descendants_even_when_the_parent_ignores_termination(self):
-        marker = self.directory / "child-finished"
-        child = ('import pathlib, signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); '
-                 f'time.sleep(3); pathlib.Path({str(marker)!r}).write_text("still running")')
+        child = 'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(30)'
         parent = ('import signal, subprocess, sys, time; '
                   'signal.signal(signal.SIGTERM, signal.SIG_IGN); '
                   f'child = subprocess.Popen([sys.executable, "-c", {child!r}]); '
@@ -86,19 +86,16 @@ class NativeUIRunnerTests(unittest.TestCase):
         result, output = self.run_command(parent, idle_timeout=0.2)
         self.assertEqual(result, 124)
         pid = int(output.splitlines()[0])
-        state = subprocess.run(["ps", "-p", str(pid), "-o", "stat="],
-                               capture_output=True, text=True, timeout=5).stdout.strip()
-        self.assertTrue(not state or state.startswith("Z"), "The stalled UI child kept running")
-        self.assertFalse(marker.exists())
+        self.assertTrue(stops(pid), "The stalled UI child kept running")
 
     def test_completed_parent_does_not_leave_a_descendant_holding_output_open(self):
-        marker = self.directory / "child-finished"
-        child = f'import pathlib, time; time.sleep(0.5); pathlib.Path({str(marker)!r}).write_text("still running")'
-        parent = f'import subprocess, sys; subprocess.Popen([sys.executable, "-c", {child!r}]); print("done")'
-        result, _ = self.run_command(parent)
+        parent = ('import subprocess, sys; '
+                  'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"]); print(child.pid)')
+        started = time.monotonic()
+        result, output = self.run_command(parent, idle_timeout=20, timeout=20)
         self.assertEqual(result, 0)
-        time.sleep(0.6)
-        self.assertFalse(marker.exists())
+        self.assertLess(time.monotonic() - started, 10, "The runner waited for the descendant")
+        self.assertTrue(stops(int(output)), "The descendant kept running")
 
     def test_invalid_deadlines_fail_before_starting_a_process(self):
         for value in (0, -1, float("inf"), float("nan")):
@@ -121,9 +118,7 @@ class NativeUIRunnerTests(unittest.TestCase):
             pid = int(log.read_text().strip())
             wrapper.send_signal(signal.SIGTERM)
             self.assertEqual(wrapper.wait(timeout=5), 143)
-            state = subprocess.run(["ps", "-p", str(pid), "-o", "stat="],
-                                   capture_output=True, text=True, timeout=5).stdout.strip()
-            self.assertTrue(not state or state.startswith("Z"), "CI cancellation left the UI process running")
+            self.assertTrue(stops(pid), "CI cancellation left the UI process running")
         finally:
             if wrapper.poll() is None:
                 wrapper.send_signal(signal.SIGTERM)
