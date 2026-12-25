@@ -186,19 +186,10 @@ mod tests {
     }
 
     #[test]
-    fn a_timed_out_helper_cannot_continue_after_copy_returns() {
-        let directory = tempfile::tempdir().unwrap();
-        let marker = directory.path().join("late-write");
-        let helper = helper(
-            directory.path(),
-            &format!(
-                "#!/bin/sh\ncat >/dev/null\nsleep 0.25\nprintf done > '{}'\n",
-                marker.display()
-            ),
-        );
-        let error = copy_with_helper(&helper, "hello", Duration::from_millis(50)).unwrap_err();
+    fn a_helper_that_misses_the_deadline_is_terminated_and_reaped() {
+        let mut child = Command::new("sleep").arg("10").spawn().unwrap();
+        let error = wait_for_exit(&mut child, Instant::now()).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-        thread::sleep(Duration::from_millis(350));
-        assert!(!marker.exists());
+        assert!(child.try_wait().unwrap().is_some());
     }
 }
