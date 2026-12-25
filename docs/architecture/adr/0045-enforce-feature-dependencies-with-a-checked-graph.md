@@ -4,6 +4,8 @@
 
 Proposed. It partially supersedes ADR 0034 for the clause listed under [Superseded clauses](#superseded-clauses).
 
+Partially superseded by [ADR 0069](0069-drop-the-crate-diagram-check.md); all other decisions remain accepted.
+
 ## Date
 
 2026-11-25

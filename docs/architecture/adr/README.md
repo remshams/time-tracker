@@ -59,7 +59,7 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0042](0042-build-the-omarchy-client-with-qt-quick-on-the-shared-c-bridge.md) | Build the Omarchy client with Qt Quick on the shared C bridge | Proposed |
 | [0043](0043-use-design-tokens-for-spacing-type-and-opacity-in-the-omarchy-app.md) | Use design tokens for spacing, type and opacity in the Omarchy app | Proposed |
 | [0044](0044-show-quick-track-in-a-non-activating-panel.md) | Show Quick Track in a non-activating panel | Accepted |
-| [0045](0045-enforce-feature-dependencies-with-a-checked-graph.md) | Enforce feature dependencies with a checked graph | Proposed |
+| [0045](0045-enforce-feature-dependencies-with-a-checked-graph.md) | Enforce feature dependencies with a checked graph | Proposed; partially superseded by ADR 0069. |
 | [0046](0046-split-a-worklog-in-one-write.md) | Split a worklog in one write | Accepted; partially superseded by ADR 0063. |
 | [0047](0047-keep-a-daily-note-per-task-and-local-date.md) | Keep a daily note per task and local date | Accepted; partially superseded by ADR 0048 and ADR 0063. |
 | [0048](0048-let-the-server-refuse-stale-writes.md) | Let the server refuse stale writes instead of a bridge write gate | Accepted |
@@ -83,3 +83,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0066](0066-check-rules-for-every-input-with-property-tests.md) | Check rules for every input with property tests | Proposed |
 | [0067](0067-test-journeys-in-the-native-ui-suite.md) | Test journeys in the native UI suite | Proposed |
 | [0068](0068-return-the-task-list-from-the-bridge-refresh.md) | Return the task list from the bridge refresh | Proposed |
+| [0069](0069-drop-the-crate-diagram-check.md) | Drop the crate diagram check and ask for reasons in the feature list | Proposed |
