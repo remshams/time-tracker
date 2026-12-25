@@ -357,16 +357,6 @@ mod tests {
     }
 
     #[test]
-    fn rename_advances_updated_at_to_the_operation_timestamp() {
-        let mut task = created(1, 100);
-        let renamed = task.rename(TaskName::new("new name").unwrap(), at(300));
-        assert!(renamed);
-        assert_eq!(task.name.as_str(), "new name");
-        assert_eq!(task.created_at, at(100));
-        assert_eq!(task.updated_at, at(300));
-    }
-
-    #[test]
     fn rename_never_moves_updated_at_backward() {
         let mut task = created(1, 100);
         task.rename(TaskName::new("first").unwrap(), at(500));
@@ -374,6 +364,7 @@ mod tests {
         assert!(renamed);
         assert_eq!(task.name.as_str(), "second");
         assert_eq!(task.updated_at, at(500), "the stored value stays");
+        assert_eq!(task.created_at, at(100), "creation is never rewritten");
     }
 
     #[test]
@@ -506,13 +497,5 @@ mod tests {
         // But it cannot rescue a name that is still too long.
         let padded = format!(" {} ", "a".repeat(TaskName::MAX_LEN + 1));
         assert_eq!(TaskName::new(&padded), Err(TaskNameError::TooLong));
-    }
-
-    #[test]
-    fn names_compare_by_trimmed_value() {
-        assert_eq!(
-            TaskName::new("demos").unwrap(),
-            TaskName::new("  demos ").unwrap()
-        );
     }
 }

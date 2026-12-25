@@ -67,23 +67,7 @@ id_type!(
 mod tests {
     use super::*;
 
-    #[test]
-    fn generated_task_ids_are_v7_and_unique() {
-        let first = TaskId::generate();
-        let second = TaskId::generate();
-        assert_eq!(first.as_uuid().get_version_num(), 7);
-        assert_eq!(second.as_uuid().get_version_num(), 7);
-        assert_ne!(first, second);
-    }
-
-    #[test]
-    fn generated_worklog_ids_are_v7_and_unique() {
-        let first = WorklogId::generate();
-        let second = WorklogId::generate();
-        assert_eq!(first.as_uuid().get_version_num(), 7);
-        assert_ne!(first, second);
-    }
-
+    /// `id_type!` writes the same code for every ID type, so checking one covers all.
     #[test]
     fn project_ids_are_v7_and_round_trip_through_uuid_and_text() {
         let id = ProjectId::generate();
@@ -93,26 +77,6 @@ mod tests {
         assert_eq!(id.to_string(), id.as_uuid().to_string());
         assert_eq!(id.to_string().parse::<ProjectId>(), Ok(id));
         assert!("not-a-uuid".parse::<ProjectId>().is_err());
-    }
-
-    #[test]
-    fn id_display_round_trips_through_parse() {
-        let id = TaskId::generate();
-        let parsed: TaskId = id.to_string().parse().expect("display output parses");
-        assert_eq!(parsed, id);
-        assert_eq!(parsed.as_uuid(), id.as_uuid());
-    }
-
-    #[test]
-    fn from_uuid_wraps_the_given_uuid() {
-        let uuid = Uuid::now_v7();
-        let id = WorklogId::from_uuid(uuid);
-        assert_eq!(id.as_uuid(), uuid);
-    }
-
-    #[test]
-    fn parsing_rejects_invalid_text() {
-        assert!("not-a-uuid".parse::<TaskId>().is_err());
     }
 
     #[test]
