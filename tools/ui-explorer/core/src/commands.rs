@@ -15,9 +15,10 @@ use serde_json::{Value, json};
 use crate::app::{self, App};
 use crate::elements::Wanted;
 use crate::keys::{Key, modifiers};
+use crate::machine::Machine;
 use crate::replay::Player;
 use crate::session::{Options, Phase, SUPERVISE, Session, State, now};
-use crate::settings::Settings;
+use crate::settings::{Settings, expand_home};
 use crate::turn::{Places, UNTIL_VARIABLE, time_to_start};
 use crate::{Failure, Limits, Result, replay, supervisor};
 
@@ -29,8 +30,8 @@ const POLL: Duration = Duration::from_millis(100);
 
 /// Drive a real app step by step, for exploratory testing.
 ///
-/// `start` waits for the screen, launches the app with its own data and keeps it running between commands. A session
-/// ends by itself after eight minutes at most, because other jobs wait for the same screen.
+/// `start` waits for the screen, launches the app with its own data and keeps it running between commands. It prints how
+/// long the session may last on this computer.
 #[derive(Debug, Parser)]
 #[command(name = "explore", disable_help_subcommand = true)]
 struct Line {
@@ -202,10 +203,7 @@ pub fn main(limits: Limits) -> ExitCode {
         let output = explorer.execute(&session, line.command)?;
         if let Some(left) = seconds_left(&session).filter(|left| (0.0..LITTLE_TIME).contains(left))
         {
-            eprintln!(
-                "{left:.0} of {} seconds left in this session",
-                explorer.limits.hold.as_secs()
-            );
+            eprintln!("{left:.0} seconds left in this session");
         }
         Ok(output)
     });
@@ -232,7 +230,7 @@ fn seconds_left(session: &Session) -> Option<f64> {
         .state()
         .ok()
         .filter(|state| state.phase == Phase::Ready)?;
-    Some((state.ends_at - now()).max(0.0))
+    Some((state.ends_at? - now()).max(0.0))
 }
 
 struct Explorer {
@@ -240,6 +238,7 @@ struct Explorer {
     /// The folder of the app's sessions.
     sessions: PathBuf,
     places: Places,
+    machine: Machine,
     limits: Limits,
 }
 
@@ -253,10 +252,12 @@ impl Explorer {
             ))
         })?;
         let settings = Settings::load(Path::new(&settings))?;
+        let machine = Machine::load(&home)?;
         Ok(Self {
             sessions: home.join(".cache/ui-explorer").join(&settings.name),
             settings,
-            places: Places::new(&home),
+            places: Places::new(&home, &machine),
+            machine,
             limits,
         })
     }
@@ -310,7 +311,7 @@ impl Explorer {
             Command::Status => status(session),
             Command::Replay { files, keep } => replay::run(&files, keep, &|stem| self.player(stem)),
             Command::Supervise { .. } => {
-                supervisor::supervise(session, &self.places, &self.limits)?;
+                supervisor::supervise(session, &self.places, &self.machine, &self.limits)?;
                 Ok(String::new())
             }
             Command::OfApp(words) => app.run_command(&words),
@@ -349,6 +350,7 @@ impl Explorer {
         time_to_start(
             &jiff::ZonedDateTime::now(),
             std::env::var(UNTIL_VARIABLE).ok().as_deref(),
+            &self.machine,
             &self.limits,
         )?;
         let mut check = self.settings.script(&self.settings.scripts.check)?;
@@ -387,13 +389,17 @@ impl Explorer {
         // The system may give the window the size that it had in the last session.
         app.resize(None)?;
         Ok(format!(
-            "ready after {:.0} s, {} of them waiting for the screen. The session ends at {} at the latest, or after {} s \
-             without a command. Folder: {}",
+            "ready after {:.0} s, {} of them waiting for the screen. The session ends {}after {} s without a command. \
+             Folder: {}\n{}",
             began.elapsed().as_secs_f64(),
             state.waited,
-            clock(state.ends_at),
+            state.ends_at.map_or(String::new(), |ends_at| format!(
+                "at {} at the latest, or ",
+                clock(ends_at)
+            )),
             options.idle,
-            session.folder.display()
+            session.folder.display(),
+            self.machine
         ))
     }
 
@@ -697,14 +703,6 @@ fn in_front(result: &Value) -> String {
     .into()
 }
 
-/// A replay's steps don't go through a shell, which would replace the tilde.
-fn expand_home(path: &Path) -> PathBuf {
-    match (path.strip_prefix("~"), std::env::home_dir()) {
-        (Ok(rest), Some(home)) => home.join(rest),
-        _ => path.into(),
-    }
-}
-
 fn clock(seconds: f64) -> String {
     Timestamp::from_millisecond((seconds * 1000.0) as i64)
         .map(|moment| {
@@ -761,15 +759,5 @@ mod tests {
         for text in ["900", "x600", "axb", "1xinf"] {
             assert_eq!(pair(text, 'x'), None, "{text}");
         }
-    }
-
-    #[test]
-    fn only_a_leading_tilde_means_the_home_folder() {
-        let home = std::env::home_dir().unwrap();
-        assert_eq!(expand_home(Path::new("~/a.png")), home.join("a.png"));
-        assert_eq!(
-            expand_home(Path::new("/x/~/a.png")),
-            Path::new("/x/~/a.png")
-        );
     }
 }

@@ -31,13 +31,14 @@ A session is one run of the app, from `start` to `end`. The core runs in two way
 - **The supervisor** is the same program in the background. `start` launches it. It holds the screen, starts the driver,
   and cleans up at the end.
 
-Three files describe the parts:
+Four files describe the parts:
 
 | File | Says | One per |
 | --- | --- | --- |
 | [PROTOCOL.md](PROTOCOL.md) | What the core and a driver say to each other | tool |
 | `driver.toml` | How to build, start and clean up a driver | platform |
 | `explorer.toml` | Which app to test, its scripts, when it is ready, and which keys are safe | app |
+| `machine.toml` | How sessions share the screen with other jobs, see [Limits](#limits) | computer, optional |
 
 For example, `explore click --name New` does this:
 
@@ -79,15 +80,27 @@ messages of the last session with that name.
 
 ### Limits
 
-Several projects and agents share one screen. No option changes these limits:
+Sessions take turns, whatever app or checkout they belong to. A session without a command for 150 seconds ends.
+`start --idle` changes that time. By default there is no other limit, which fits a computer that shares its screen with
+nobody.
 
-- A session takes `~/Library/Caches/agent-screen/screen.lock` with `flock` before the launch and keeps it until the app
-  and the driver have quit.
-- It ends 480 seconds after it got the screen, and its cleanup is over within 540.
-- The tool stays off the screen for 60 seconds between two sessions, whatever app or checkout they belong to. Sessions
-  queue behind each other.
-- With `UI_EXPLORER_UNTIL=04:00`, no session starts that could still hold the screen after 04:00.
-- A session without a command for 150 seconds ends. `start --idle` changes this one.
+If other jobs use the same screen, such as UI tests, tell the tool about them in `~/.config/ui-explorer/machine.toml`:
+
+```toml
+[screen]
+break_seconds = 15          # stay off the screen between two sessions; default: 0
+max_session_seconds = 480   # default: no limit
+lock = "~/Library/Caches/agent-screen/screen.lock"   # the file that the other jobs lock with flock; default: none
+```
+
+- The screen lock has no waiting line. A job that asks for it every 5 seconds gets its chance in a break of 15.
+- The cleanup takes up to 60 seconds more than `max_session_seconds`. Both together should be shorter than the time after
+  which the other jobs give up.
+- The file belongs to the computer. No option or variable overrides it, because an agent can't see who else waits.
+- `start` prints the limits that apply, so a missing file gets noticed.
+
+With `UI_EXPLORER_UNTIL=04:00`, the screen is free at 04:00. No session starts that could last longer. Without
+`max_session_seconds`, a session ends in time for its cleanup.
 
 When the core, its supervisor process or the driver crashes, the others notice, quit the app and free the screen. If
 somebody kills the supervisor, the driver quits the app by itself, and `end` removes the session's data. If the driver
@@ -98,7 +111,10 @@ ends the session.
 
 - **Input to another copy of the app.** After each launch, the driver and then the core compare the path of the
   controlled process with `app` in `explorer.toml`. The driver repeats this before each command. If the path differs,
-  the session ends and sends no input. That is why an installed copy can keep running with its own data.
+  the session ends and sends no input. That is why an installed copy can keep running with its own data, unless the app
+  has `only_copy`.
+- **Global shortcuts that another copy gets too.** With `only_copy` in `explorer.toml`, no session starts while another
+  copy of the app runs. The driver looks again right before it sends a key from `keys.global`.
 - **Clicks that would hit something else.** The element must be visible, in the window's scrolled area, and not under a
   sheet, menu or dialog. The driver also refuses a point where another app's window is on top.
 - **Keys for another app.** When another app is in front, plain keys work only while the tested app shows an element from
@@ -136,13 +152,16 @@ verdicts and what a failed replay saves.
    clean = ["./notes-data", "clean"]
 
    [launch]                                       # all optional
+   only_copy = true                               # for an app whose global shortcuts would reach every copy
    menus = [["Window", "Notes"]]                  # menus to choose after each launch
    wait_for = [{ id = "status", name = ["Ready", "Offline"] }]
+   ready_seconds = 15                             # raise it for an app that needs longer until then
+   prepare_seconds = 60                           # raise it for a slow `prepare` script
 
    [keys]                                         # all optional
    receivers = [{ id_prefix = "panel." }, { role = "Menu" }]
    global = "ctrl+alt"                            # keys with these modifiers work over another app
-   refused = ["ctrl+alt+n"]                       # keys that the installed copy listens to
+   refused = ["cmd+shift+5"]                      # keys that another program listens to
 
    [commands.data]                                # commands that only this app has: `explore data list`
    run = ["./notes-data", "data"]

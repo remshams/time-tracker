@@ -44,8 +44,8 @@ pub struct State {
     pub supervisor: u32,
     /// Seconds until it got the screen.
     pub waited: f64,
-    /// Seconds since 1970.
-    pub ends_at: f64,
+    /// Seconds since 1970. None when only a missing command or `end` ends the session.
+    pub ends_at: Option<f64>,
     /// Seconds for which it had the screen.
     pub held: f64,
 }

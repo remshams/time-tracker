@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use serde::de::{DeserializeOwned, Error};
 use serde::{Deserialize, Deserializer};
@@ -53,13 +54,33 @@ pub struct Scripts {
     pub clean: Vec<String>,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Launch {
+    /// The app never runs beside another copy of it, because its global shortcuts reach every copy.
+    pub only_copy: bool,
     /// Menus to choose after each launch, such as `["Window", "Main window"]`.
     pub menus: Vec<Vec<String>>,
     /// The app is ready when it shows each of these.
     pub wait_for: Vec<Wanted>,
+    /// How long the app may take until then.
+    #[serde(rename = "ready_seconds", deserialize_with = "read_seconds")]
+    pub ready: Duration,
+    /// How long the `prepare` script may take.
+    #[serde(rename = "prepare_seconds", deserialize_with = "read_seconds")]
+    pub prepare: Duration,
+}
+
+impl Default for Launch {
+    fn default() -> Self {
+        Self {
+            only_copy: false,
+            menus: Vec::new(),
+            wait_for: Vec::new(),
+            ready: Duration::from_secs(15),
+            prepare: Duration::from_secs(60),
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -85,6 +106,19 @@ fn read_keys<'de, D: Deserializer<'de>>(source: D) -> std::result::Result<Vec<Ke
     let keys = Vec::<String>::deserialize(source)?;
     let keys: Result<_> = keys.iter().map(|key| Key::parse(key)).collect();
     keys.map_err(|failure| D::Error::custom(failure.text()))
+}
+
+/// At most a day, so nobody gets an overflow from adding it to the time.
+pub fn read_seconds<'de, D: Deserializer<'de>>(
+    source: D,
+) -> std::result::Result<Duration, D::Error> {
+    let seconds = f64::deserialize(source)?;
+    if (0.0..=86_400.0).contains(&seconds) {
+        return Ok(Duration::from_secs_f64(seconds));
+    }
+    Err(D::Error::custom(format!(
+        "{seconds} is no number of seconds from 0 to 86400"
+    )))
 }
 
 #[derive(Debug, Deserialize)]
@@ -148,10 +182,18 @@ fn folder(path: &Path) -> &Path {
     path.parent().unwrap_or(Path::new("/"))
 }
 
-fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
+pub fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
     let text = std::fs::read_to_string(path)
         .map_err(|error| Failure::Over(format!("Can't read {}: {error}", path.display())))?;
     toml::from_str(&text).map_err(|error| Failure::Over(format!("{}: {error}", path.display())))
+}
+
+/// Replaces a leading tilde, which no shell did in a settings file or a replay.
+pub fn expand_home(path: &Path) -> PathBuf {
+    match (path.strip_prefix("~"), std::env::home_dir()) {
+        (Ok(rest), Some(home)) => home.join(rest),
+        _ => path.into(),
+    }
 }
 
 /// The path without `..`, as the process list shows it. Its folders may not exist yet, and links stay links.
@@ -258,6 +300,27 @@ mod tests {
         );
         assert!(load(&EXAMPLE.replace("\"ctrl+alt\"", "\"hyper\"")).is_err());
         assert!(load(&EXAMPLE.replace("ctrl+alt+n", "hyper+n")).is_err());
+    }
+
+    #[test]
+    fn a_slow_app_can_get_more_time() {
+        let settings = load(EXAMPLE).unwrap();
+        let times = |launch: &Launch| (launch.ready.as_secs(), launch.prepare.as_secs());
+        assert_eq!(times(&settings.launch), (15, 60));
+        let slow = "[launch]\nready_seconds = 40\nprepare_seconds = 300";
+        let settings = load(&EXAMPLE.replace("[launch]", slow)).unwrap();
+        assert_eq!(times(&settings.launch), (40, 300));
+        assert!(load(&EXAMPLE.replace("[launch]", "[launch]\nready_seconds = -1")).is_err());
+    }
+
+    #[test]
+    fn only_a_leading_tilde_means_the_home_folder() {
+        let home = std::env::home_dir().unwrap();
+        assert_eq!(expand_home(Path::new("~/a.png")), home.join("a.png"));
+        assert_eq!(
+            expand_home(Path::new("/x/~/a.png")),
+            Path::new("/x/~/a.png")
+        );
     }
 
     #[test]

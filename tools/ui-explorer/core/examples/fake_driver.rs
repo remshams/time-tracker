@@ -43,7 +43,7 @@ struct Driver {
 impl Driver {
     fn run(mut self) {
         let settings = read(&self.folder.join("driver.json")).expect("driver.json");
-        let deadline = settings["deadline"].as_f64().expect("a deadline");
+        let deadline = settings["deadline"].as_f64().unwrap_or(f64::INFINITY);
         let supervisor = settings["supervisor"].as_u64().expect("a supervisor");
         for number in 1.. {
             let command = loop {
@@ -71,6 +71,13 @@ impl Driver {
             command["action"].as_str().expect("an action"),
         ) {
             ("unsafe", "launch") => json!({"fatal": "the installed app would get the input"}),
+            ("copy", "launch") if command["alone"] == true => {
+                json!({"fatal": "another copy of the app runs"})
+            }
+            // The copy starts after the session.
+            ("late copy", "key") if command["alone"] == true => {
+                json!({"error": "another copy of the app would get this key too"})
+            }
             (mode, "launch") => {
                 let program = if mode == "wrong" {
                     format!("{app}-installed")

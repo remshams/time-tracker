@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use jiff::ZonedDateTime;
 use serde_json::json;
 
+use crate::machine::Machine;
 use crate::session::{KILLED, LAUNCHED, Options, Phase, Prepared, Session, State, now};
 use crate::settings::{Driver, FOLDER_VARIABLE, Settings};
 use crate::turn::{Places, Turn, UNTIL_VARIABLE, Waiting, time_to_start};
@@ -24,6 +25,7 @@ struct Supervisor<'a> {
     settings: Settings,
     driver: Driver,
     options: Options,
+    machine: &'a Machine,
     limits: &'a Limits,
     /// A signal asked this process to stop.
     signalled: Arc<AtomicBool>,
@@ -32,7 +34,12 @@ struct Supervisor<'a> {
 }
 
 /// Runs the whole session in this process.
-pub fn supervise(session: &Session, places: &Places, limits: &Limits) -> Result<()> {
+pub fn supervise(
+    session: &Session,
+    places: &Places,
+    machine: &Machine,
+    limits: &Limits,
+) -> Result<()> {
     // The session outlives the shell that started it.
     let _ = rustix::process::setsid();
     let mut state = State {
@@ -40,8 +47,8 @@ pub fn supervise(session: &Session, places: &Places, limits: &Limits) -> Result<
         ..State::default()
     };
     session.save(&state)?;
-    let result =
-        Supervisor::new(session, limits).and_then(|supervisor| supervisor.run(places, &mut state));
+    let result = Supervisor::new(session, machine, limits)
+        .and_then(|supervisor| supervisor.run(places, &mut state));
     state.reason = match result {
         Ok(reason) => reason,
         Err(failure) => failure.text().into(),
@@ -51,7 +58,7 @@ pub fn supervise(session: &Session, places: &Places, limits: &Limits) -> Result<
 }
 
 impl<'a> Supervisor<'a> {
-    fn new(session: &'a Session, limits: &'a Limits) -> Result<Self> {
+    fn new(session: &'a Session, machine: &'a Machine, limits: &'a Limits) -> Result<Self> {
         let signalled = Arc::new(AtomicBool::new(false));
         for signal in [
             signal_hook::consts::SIGTERM,
@@ -67,6 +74,7 @@ impl<'a> Supervisor<'a> {
             driver: settings.driver()?,
             settings,
             options,
+            machine,
             limits,
             signalled,
             starter: parent_id(),
@@ -78,7 +86,15 @@ impl<'a> Supervisor<'a> {
         let asked = Instant::now();
         let until = std::env::var(UNTIL_VARIABLE).ok();
         let mut patience = Duration::try_from_secs_f64(self.options.wait).unwrap_or_default();
-        if let Some(left) = time_to_start(&ZonedDateTime::now(), until.as_deref(), self.limits)? {
+        let time_to_start = || {
+            time_to_start(
+                &ZonedDateTime::now(),
+                until.as_deref(),
+                self.machine,
+                self.limits,
+            )
+        };
+        if let Some(left) = time_to_start()? {
             patience = patience.min(left);
         }
         let owner = format!(
@@ -86,26 +102,34 @@ impl<'a> Supervisor<'a> {
             self.session.name,
             self.settings.path.display()
         );
-        let turn = Turn::take(places, self.limits, patience, &owner, self)?;
+        let turn = Turn::take(places, self.limits.lock_poll, patience, &owner, self)?;
         let started = Instant::now();
         // The wait can end late, for example when the computer slept.
-        time_to_start(&ZonedDateTime::now(), until.as_deref(), self.limits)?;
+        let left = time_to_start()?;
+        // Without a limit, the session can't outlast the end time either.
+        let hold = self.machine.screen.max_session().or(left);
         state.phase = Phase::Starting;
         state.reason.clear();
         state.waited = asked.elapsed().as_secs_f64().round();
-        state.ends_at = now() + self.limits.hold.as_secs_f64();
+        state.ends_at = hold.map(|hold| now() + hold.as_secs_f64());
         self.session.save(state)?;
         self.sweep();
-        let reason = self.hold(&turn, started, state);
+        let reason = self.hold(&turn, started, hold, state);
         state.held = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
         reason
     }
 
     /// Runs the app until the session is over. Nothing of it runs any more afterwards.
-    fn hold(&self, turn: &Turn, started: Instant, state: &mut State) -> Result<String> {
+    fn hold(
+        &self,
+        turn: &Turn,
+        started: Instant,
+        hold: Option<Duration>,
+        state: &mut State,
+    ) -> Result<String> {
         let mut children = Children::default();
         let reason = self
-            .serve(turn, started, state, &mut children)
+            .serve(turn, started, hold, state, &mut children)
             .unwrap_or_else(|failure| failure.text().into());
         // The driver quits the app when it sees this.
         let asked = self.session.request_end(&reason);
@@ -116,10 +140,9 @@ impl<'a> Supervisor<'a> {
     }
 
     /// Starts the driver and the app's preparation. The caller stops them, also when only one of them started.
-    fn start_children(&self, ends_at: f64, children: &mut Children) -> Result<()> {
-        self.session.touch()?;
+    fn start_children(&self, ends_at: Option<f64>, children: &mut Children) -> Result<()> {
         // The driver's own deadline matters only when this process can't stop it, so it comes a little later.
-        let deadline = ends_at + DRIVER_DELAY;
+        let deadline = ends_at.map(|ends_at| ends_at + DRIVER_DELAY);
         self.session.write(
             "driver.json",
             &json!({"app": self.settings.app, "deadline": deadline, "supervisor": std::process::id()}),
@@ -145,6 +168,7 @@ impl<'a> Supervisor<'a> {
         &self,
         turn: &Turn,
         started: Instant,
+        hold: Option<Duration>,
         state: &mut State,
         children: &mut Children,
     ) -> Result<String> {
@@ -154,10 +178,12 @@ impl<'a> Supervisor<'a> {
             if let Some(reason) = self.stop() {
                 return Ok(reason);
             }
-            if time_is_up(started.elapsed(), self.limits.hold, now(), state.ends_at) {
+            if let (Some(hold), Some(ends_at)) = (hold, state.ends_at)
+                && time_is_up(started.elapsed(), hold, now(), ends_at)
+            {
                 return Ok(format!(
                     "it held the screen for {} seconds",
-                    self.limits.hold.as_secs_f64()
+                    hold.as_secs_f64()
                 ));
             }
             if let Some(driver) = &mut children.driver
@@ -167,9 +193,6 @@ impl<'a> Supervisor<'a> {
                     "the driver ended by itself, see {}",
                     self.session.file("driver.log").display()
                 ));
-            }
-            if self.session.idle().as_secs_f64() >= self.options.idle {
-                return Ok(format!("no command came for {} seconds", self.options.idle));
             }
             if let Some(preparation) = &mut children.preparation {
                 if let Some(status) = preparation.try_wait()? {
@@ -186,11 +209,14 @@ impl<'a> Supervisor<'a> {
                                 error.text()
                             ))
                         })?;
+                    self.session.touch()?;
                     state.phase = Phase::Ready;
                     self.session.save(state)?;
-                } else if started.elapsed() >= self.limits.prepare {
+                } else if started.elapsed() >= self.settings.launch.prepare {
                     return Ok(self.failed_preparation());
                 }
+            } else if self.session.idle().as_secs_f64() >= self.options.idle {
+                return Ok(format!("no command came for {} seconds", self.options.idle));
             }
             std::thread::sleep(POLL);
         }

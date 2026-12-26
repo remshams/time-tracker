@@ -26,7 +26,7 @@ other_app = "files"      # the name of the app that `front` can put in front of 
 2. The core writes `command-1.json`, waits for `answer-1.json`, writes `command-2.json`, and so on. Both sides write each
    file under another name first and then rename it, so nobody reads half a file.
 3. The driver quits the app and itself when the file `end` appears, when the process `supervisor` is gone, or at
-   `deadline`, in seconds since 1970. `end` holds the reason as text. If the driver didn't check the path of the running
+   `deadline`, in seconds since 1970, or null if the session has no limit. `end` holds the reason as text. If the driver didn't check the path of the running
    copy, it leaves that copy alone.
 
 An answer is one of these:
@@ -46,7 +46,7 @@ top left corner of the main display.
 
 | Action | Fields | Result |
 | --- | --- | --- |
-| `launch` | `arguments`, `environment` | `pid` of the app |
+| `launch` | `arguments`, `environment`, `alone` | `pid` of the app |
 | `terminate` | | |
 | `front` | `other`: true for the other app | `front` |
 | `menu` | `items`: the names from the menu bar on | `front` |
@@ -56,7 +56,7 @@ top left corner of the main display.
 | `click` | `x`, `y`, `button`: `left` or `right`, `count`, `modifiers` | `front` |
 | `hover` | `x`, `y` | `front` |
 | `scroll` | `x`, `y`, `dx`, `dy`; a negative `dy` shows what is further down | `front` |
-| `key` | `key`: a character or a name below, `modifiers`: `cmd`, `ctrl`, `alt`, `shift`, and `background` | `front` |
+| `key` | `key`: a character or a name below, `modifiers`: `cmd`, `ctrl`, `alt`, `shift`, `background` and `alone` | `front` |
 | `type` | `text`, `background` | `front` |
 | `status` | | `front` |
 | `clipboard` | | `text`, if the app copied something in this session. An error if it copied nothing and no longer runs |
@@ -68,6 +68,9 @@ The named keys are `return`, `escape`, `tab`, `space`, `backspace`, `delete` for
 `background` allows keys while it isn't, because they are its global shortcut or its panel is open. Even then, the
 driver answers `error` while another copy of the tested app is in front. Without `background`, the driver looks right
 before the input and answers `error` when another app would get the keys.
+
+`alone` is true when global shortcuts of the app would reach another copy of it too. If one runs, the driver answers
+`launch` with `fatal` before it starts anything, and `key` with `error`. It looks right before it sends the key.
 
 After `launch`, the driver must compare the program's path of the process it controls with `app`, and answer `fatal` if
 they differ. It repeats this before each later command. If the app isn't running any more, that is an `error`, and
