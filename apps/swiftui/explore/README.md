@@ -86,7 +86,8 @@ Good to know:
 - After `click` or `key` the app may still work, so read the result with `find`, which waits up to 10 seconds, and not
   with an immediate `cli`.
 - If several elements match a `click`, `hover` or `scroll`, it fails and lists them. An open task's name, for example, is
-  in the sidebar and in the header. Add `--id` or `--role`, or choose one with `--nth`.
+  in the sidebar and in the header, and some buttons contain a text with their own name. Add `--id` or `--role`, or
+  choose one with `--nth`.
 - `click` goes to the center of the element's frame. On a wide row the center can hit something else than you meant. Use
   `--at` then, with the numbers after @ in the tree.
 - With Finder in front, each click and key takes about a second, and `type` sends single keys.
