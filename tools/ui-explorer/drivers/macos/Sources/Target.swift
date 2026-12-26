@@ -12,12 +12,14 @@ final class Target {
     /// The app that `UITargetAppPath` names in the test configuration.
     let app = XCUIApplication()
     private let executable: String
+    private let identifier: String?
     private(set) var pid: pid_t?
 
     init(bundle: URL) throws {
-        guard let executable = Bundle(url: bundle)?.executableURL else {
+        guard let app = Bundle(url: bundle), let executable = app.executableURL else {
             throw DriverError("\(bundle.path) is no app.")
         }
+        identifier = app.bundleIdentifier
         self.executable = executable.resolvingSymlinksInPath().path
     }
 
@@ -61,6 +63,14 @@ final class Target {
         guard isRunning, app.state != .notRunning else {
             throw DriverError("The app isn't running. If you didn't quit it, it crashed: look at its log.")
         }
+    }
+
+    /// Another running copy of the app, wherever it lies. After `terminate`, the old process may still be in the list.
+    func otherCopy() -> String? {
+        guard let identifier else { return nil }
+        let copy = NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+            .first { $0.processIdentifier != pid && !$0.isTerminated }
+        return copy.map { "process \($0.processIdentifier), \($0.bundleURL?.path ?? "unknown path")" }
     }
 
     /// The first line of an application's description is `Application, 0x…, pid: 123, label: 'Notes'`.
