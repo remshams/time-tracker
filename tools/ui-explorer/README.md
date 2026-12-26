@@ -27,9 +27,12 @@ flowchart LR
 
 A session is one run of the app, from `start` to `end`. The core runs in two ways during that time:
 
-- **A command**, such as `click`, does one thing, prints the result and exits.
+- **A command**, such as `click`, does one thing, prints the result and exits. `steps` does several things.
 - **The supervisor** is the same program in the background. `start` launches it. It holds the screen, starts the driver,
   and cleans up at the end.
+
+A turn is the time in which a supervisor holds the screen. It has one session, or the sessions of several
+[replays](#replays).
 
 Four files describe the parts:
 
@@ -71,8 +74,12 @@ explore click --role Button --name New
 explore type "a new note"
 explore find --id status --field value  # waits up to 10 seconds
 explore shot /tmp/a.png
+explore steps "key cmd+f" "type groc" "expect --role Button --contains Groceries"
 explore end
 ```
+
+`steps` runs several steps in one command and stops at the first one that fails, which it names. Each step is one
+argument, written like a line of a [replay](#replays), so `expect`, `let` and `equal` work too.
 
 `explore --help` lists every command, and `explore <command> --help` its options. Run `start` in the background if your
 shell has a time limit, because it can wait long.
@@ -93,8 +100,8 @@ If other jobs use the same screen, such as UI tests, tell the tool about them in
 
 ```toml
 [screen]
-break_seconds = 15          # stay off the screen between two sessions; default: 0
-max_session_seconds = 480   # default: no limit
+break_seconds = 15          # stay off the screen between two turns; default: 0
+max_session_seconds = 480   # how long a turn may last; default: no limit
 lock = "~/Library/Caches/agent-screen/screen.lock"   # the file that the other jobs lock with flock; default: none
 ```
 
@@ -128,7 +135,7 @@ ends the session.
 
 ## Replays
 
-`explore replay FILE...` runs each file in a session of its own:
+`explore replay FILE...` runs each file in a session of its own, with a new driver, app and data:
 
 ```sh
 # The search finds a note by a part of its title.
@@ -142,6 +149,17 @@ Write the expectations for the correct behavior, and put `proves` before the ste
 prints `BUG CONFIRMED`, and one before it prints `BROKEN`. A click that several elements match is always `BROKEN`,
 because it says nothing about the app. `explore replay --help` describes all kinds of lines, the verdicts and what a
 failed replay saves.
+
+Give one command all the files you want to run. Their sessions share turns on the screen, so the break comes after each
+turn and not after each file:
+
+- With `max_session_seconds`, a turn lasts that long. When the time is over in the middle of a file, the file starts
+  again in the next turn, because its result would say nothing. Only a file that has a whole turn and still needs longer
+  is `BROKEN`.
+- Without a limit, all files share one turn. Sessions of other apps and checkouts wait until it is over.
+- When the app, the driver or the supervisor crashes, the next file still runs, if necessary in a new turn.
+- Each file keeps its session folder, `replay-` and the file's name, until a replay of that name runs again. If several
+  files of one command have the same name, the later ones get a number, such as `replay-search-2`.
 
 ## Connect an app
 

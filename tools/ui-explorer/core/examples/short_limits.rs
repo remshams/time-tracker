@@ -14,6 +14,7 @@ fn main() -> ExitCode {
         signal: Duration::from_millis(500),
         clean: Duration::from_secs(10),
         answer: Duration::from_millis(answer),
+        handover: Duration::from_secs(2),
         lock_poll: Duration::from_millis(20),
     })
 }

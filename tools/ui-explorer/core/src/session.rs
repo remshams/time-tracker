@@ -11,6 +11,8 @@ use serde_json::Value;
 use crate::limits::is_over;
 use crate::{Failure, Limits, Result, processes};
 
+/// Names the session, for the commands and for its supervisor.
+pub const SESSION_VARIABLE: &str = "UI_EXPLORER_SESSION";
 /// The hidden command that runs a session in the background.
 pub const SUPERVISE: &str = "_supervise";
 /// The file with the process ID of each launch, one per line.
@@ -48,6 +50,8 @@ pub struct State {
     pub ends_at: Option<f64>,
     /// Seconds for which it had the screen.
     pub held: f64,
+    /// It ended because the time of its turn on the screen was over.
+    pub out_of_time: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -58,6 +62,8 @@ pub struct Options {
     pub wait: f64,
     /// Seconds without a command after which the session ends.
     pub idle: f64,
+    /// After the session, the supervisor keeps the screen for the one that `pass_on` names.
+    pub shares_turn: bool,
     /// What `start` hands to the app's scripts.
     pub app_options: Vec<String>,
 }
@@ -160,15 +166,25 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the session's supervisor still runs. Its process ID alone could belong to another process by now.
+    /// Another session of the same app.
+    pub fn sibling(&self, name: &str) -> Result<Self> {
+        Self::new(self.folder.parent().unwrap_or(Path::new("/")), name)
+    }
+
+    /// Whether a supervisor still runs this session. Its process ID alone could belong to another process by now, and it
+    /// can already run the next session of the same turn. The command line names the first session of the turn.
     pub fn supervised(&self) -> Result<bool> {
         let Ok(state) = self.state() else {
             return Ok(false);
         };
+        if state.phase == Phase::Ended {
+            return Ok(false);
+        }
         let command = processes::commands()?
             .remove(&state.supervisor)
             .unwrap_or_default();
-        Ok(command.ends_with(&format!("{SUPERVISE} {}", self.folder.display())))
+        let sessions = self.folder.with_file_name("");
+        Ok(command.contains(&format!("{SUPERVISE} {}", sessions.display())))
     }
 
     pub fn require_ready(&self) -> Result<()> {
@@ -211,15 +227,29 @@ impl Session {
 
     /// Asks the supervisor and the driver to end the session. The first reason counts.
     pub fn request_end(&self, reason: &str) -> Result<()> {
-        // The driver looks for the file `end`, so that one appears last and complete.
-        let temporary = self.file(&format!("end.{}.tmp", std::process::id()));
-        std::fs::write(&temporary, reason)?;
-        let linked = std::fs::hard_link(&temporary, self.file("end"));
+        self.write_once("end", reason).map(drop)
+    }
+
+    /// Names the session that follows in the same turn, or nobody with an empty name. The first call counts, and all of
+    /// them return its name. So the supervisor can't give up waiting while a session relies on it.
+    pub fn pass_on(&self, next: &str) -> Result<String> {
+        self.write_once("next", next)
+    }
+
+    pub fn passed_on(&self) -> bool {
+        self.file("next").exists()
+    }
+
+    /// Creates a file that nobody replaces, and returns the text of whoever came first. It appears complete.
+    fn write_once(&self, name: &str, text: &str) -> Result<String> {
+        let temporary = self.file(&format!("{name}.{}.tmp", std::process::id()));
+        std::fs::write(&temporary, text)?;
+        let linked = std::fs::hard_link(&temporary, self.file(name));
         std::fs::remove_file(&temporary)?;
-        if self.end_requested().is_none() {
-            linked?;
+        match std::fs::read_to_string(self.file(name)) {
+            Ok(first) => Ok(first),
+            Err(error) => Err(linked.err().unwrap_or(error).into()),
         }
-        Ok(())
     }
 
     pub fn end_requested(&self) -> Option<String> {

@@ -1,16 +1,19 @@
-//! The process that owns a session. It waits for the screen, holds it while the app runs, and stops the app, the driver
-//! and what the app's scripts started before it lets go.
+//! The process that owns a turn on the screen. It waits for the screen, runs one session or several after each other, and
+//! stops the app, the driver and what the app's scripts started after each of them.
 
 use std::os::unix::process::parent_id;
-use std::process::Child;
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::json;
 
+use crate::limits::is_over;
 use crate::machine::Machine;
-use crate::session::{KILLED, LAUNCHED, Options, Phase, Prepared, Session, State, now};
+use crate::session::{
+    KILLED, LAUNCHED, Options, Phase, Prepared, SESSION_VARIABLE, SUPERVISE, Session, State, now,
+};
 use crate::settings::{Driver, FOLDER_VARIABLE, Settings};
 use crate::turn::{Places, Time, Turn, Waiting};
 use crate::{Failure, Limits, Result, processes};
@@ -18,6 +21,27 @@ use crate::{Failure, Limits, Result, processes};
 const POLL: Duration = Duration::from_millis(50);
 const DRIVER_DELAY: f64 = 5.0;
 
+/// The screen, as long as this process has it.
+struct Stage {
+    turn: Turn,
+    since: Instant,
+    /// How long the turn may last. None is no limit.
+    length: Option<Duration>,
+    /// Seconds since 1970.
+    ends_at: Option<f64>,
+}
+
+impl Stage {
+    fn is_over(&self) -> bool {
+        self.length
+            .zip(self.ends_at)
+            .is_some_and(|(length, ends_at)| {
+                time_is_up(self.since.elapsed(), length, now(), ends_at)
+            })
+    }
+}
+
+/// Runs one session.
 struct Supervisor<'a> {
     session: &'a Session,
     settings: Settings,
@@ -26,45 +50,110 @@ struct Supervisor<'a> {
     machine: &'a Machine,
     limits: &'a Limits,
     /// A signal asked this process to stop.
-    signalled: Arc<AtomicBool>,
-    /// The `start` command. The session makes no sense when somebody stops it before the app runs.
+    signalled: &'a AtomicBool,
+    /// The `start` or `replay` command. The session makes no sense when somebody stops it before the app runs.
     starter: u32,
 }
 
-/// Runs the whole session in this process.
+/// Starts the background process that runs the session, and returns its process ID.
+pub fn spawn(session: &Session) -> Result<u32> {
+    let log = session.log("supervisor.log")?;
+    let mut supervisor = Command::new(std::env::current_exe()?)
+        .arg(SUPERVISE)
+        .arg(&session.folder)
+        .env(SESSION_VARIABLE, &session.name)
+        .stdin(Stdio::null())
+        .stdout(log.try_clone()?)
+        .stderr(log)
+        .spawn()?;
+    let pid = supervisor.id();
+    // Without this, a supervisor that is gone would look as if it still ran.
+    std::thread::spawn(move || supervisor.wait());
+    Ok(pid)
+}
+
+/// Runs the session in this process, and then those that share its turn.
 pub fn supervise(
-    session: &Session,
+    first: &Session,
     places: &Places,
     machine: &Machine,
     limits: &Limits,
 ) -> Result<()> {
     // The session outlives the shell that started it.
     let _ = rustix::process::setsid();
-    let mut state = State {
-        supervisor: std::process::id(),
-        ..State::default()
-    };
-    session.save(&state)?;
-    let result = Supervisor::new(session, machine, limits)
-        .and_then(|supervisor| supervisor.run(places, &mut state));
-    state.reason = match result {
-        Ok(reason) => reason,
-        Err(failure) => failure.text().into(),
-    };
-    state.phase = Phase::Ended;
-    session.save(&state)
+    let starter = parent_id();
+    let signalled = Arc::new(AtomicBool::new(false));
+    for signal in [
+        signal_hook::consts::SIGTERM,
+        signal_hook::consts::SIGINT,
+        signal_hook::consts::SIGHUP,
+    ] {
+        signal_hook::flag::register(signal, Arc::clone(&signalled))?;
+    }
+    let mut stage = None;
+    let mut session = first.clone();
+    loop {
+        let mut state = State {
+            supervisor: std::process::id(),
+            ..State::default()
+        };
+        session.save(&state)?;
+        let mut shares_turn = false;
+        let result = Supervisor::new(&session, machine, limits, &signalled, starter).and_then(
+            |supervisor| {
+                shares_turn = supervisor.options.shares_turn;
+                supervisor.run(places, &mut stage, &mut state)
+            },
+        );
+        state.reason = match result {
+            Ok(reason) => reason,
+            Err(failure) => failure.text().into(),
+        };
+        state.phase = Phase::Ended;
+        if !shares_turn {
+            // Whoever sees the end of the session can rely on a free screen.
+            stage = None;
+        }
+        session.save(&state)?;
+        let Some(stage) = &stage else {
+            return Ok(());
+        };
+        let stop = || signalled.load(Ordering::Relaxed) || parent_id() != starter;
+        match next_session(&session, stage, limits.handover, &stop)? {
+            Some(next) => session = next,
+            None => return Ok(()),
+        }
+    }
+}
+
+/// Keeps the screen until the next session of the turn comes. None when nobody needs the screen any more or the turn is
+/// over.
+fn next_session(
+    session: &Session,
+    stage: &Stage,
+    patience: Duration,
+    stop: &dyn Fn() -> bool,
+) -> Result<Option<Session>> {
+    let deadline = Instant::now() + patience;
+    while !session.passed_on() && !is_over(deadline) && !stage.is_over() && !stop() {
+        stage.turn.still_held();
+        std::thread::sleep(POLL);
+    }
+    // A session that came at the last moment relies on this process. Its own checks end it if the time is over.
+    match session.pass_on("")?.as_str() {
+        "" => Ok(None),
+        name => session.sibling(name).map(Some),
+    }
 }
 
 impl<'a> Supervisor<'a> {
-    fn new(session: &'a Session, machine: &'a Machine, limits: &'a Limits) -> Result<Self> {
-        let signalled = Arc::new(AtomicBool::new(false));
-        for signal in [
-            signal_hook::consts::SIGTERM,
-            signal_hook::consts::SIGINT,
-            signal_hook::consts::SIGHUP,
-        ] {
-            signal_hook::flag::register(signal, Arc::clone(&signalled))?;
-        }
+    fn new(
+        session: &'a Session,
+        machine: &'a Machine,
+        limits: &'a Limits,
+        signalled: &'a AtomicBool,
+        starter: u32,
+    ) -> Result<Self> {
         let options = session.options()?;
         let settings = Settings::load(&options.settings)?;
         Ok(Self {
@@ -75,13 +164,29 @@ impl<'a> Supervisor<'a> {
             machine,
             limits,
             signalled,
-            starter: parent_id(),
+            starter,
         })
     }
 
-    /// Returns why the session is over.
-    fn run(&self, places: &Places, state: &mut State) -> Result<String> {
+    /// Returns why the session is over. Takes the screen unless an earlier session of the turn did.
+    fn run(&self, places: &Places, stage: &mut Option<Stage>, state: &mut State) -> Result<String> {
         let asked = Instant::now();
+        let stage = match stage {
+            Some(stage) => stage,
+            None => stage.insert(self.take_screen(places)?),
+        };
+        let started = Instant::now();
+        state.phase = Phase::Starting;
+        state.waited = asked.elapsed().as_secs_f64().round();
+        state.ends_at = stage.ends_at;
+        self.session.save(state)?;
+        self.sweep(places);
+        let reason = self.hold(stage, state);
+        state.held = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
+        reason
+    }
+
+    fn take_screen(&self, places: &Places) -> Result<Stage> {
         let mut patience = Duration::try_from_secs_f64(self.options.wait).unwrap_or_default();
         if let Some(left) = Time::left(self.machine, self.limits)?.to_wait {
             patience = patience.min(left);
@@ -92,35 +197,25 @@ impl<'a> Supervisor<'a> {
             self.settings.path.display()
         );
         let turn = Turn::take(places, self.limits.lock_poll, patience, &owner, self)?;
-        let started = Instant::now();
         // The wait can end late, for example when the computer slept.
-        let hold = Time::left(self.machine, self.limits)?.to_run;
-        state.phase = Phase::Starting;
-        state.reason.clear();
-        state.waited = asked.elapsed().as_secs_f64().round();
-        state.ends_at = hold.map(|hold| now() + hold.as_secs_f64());
-        self.session.save(state)?;
-        self.sweep(places);
-        let reason = self.hold(&turn, started, hold, state);
-        state.held = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
-        reason
+        let length = Time::left(self.machine, self.limits)?.to_run;
+        Ok(Stage {
+            turn,
+            since: Instant::now(),
+            length,
+            ends_at: length.map(|length| now() + length.as_secs_f64()),
+        })
     }
 
     /// Runs the app until the session is over. Nothing of it runs any more afterwards.
-    fn hold(
-        &self,
-        turn: &Turn,
-        started: Instant,
-        hold: Option<Duration>,
-        state: &mut State,
-    ) -> Result<String> {
+    fn hold(&self, stage: &Stage, state: &mut State) -> Result<String> {
         let mut children = Children::default();
         let reason = self
-            .serve(turn, started, hold, state, &mut children)
+            .serve(stage, state, &mut children)
             .unwrap_or_else(|failure| failure.text().into());
         // The driver quits the app when it sees this.
         let asked = self.session.request_end(&reason);
-        self.clean_up(turn, &mut children)?;
+        self.clean_up(&stage.turn, &mut children)?;
         asked?;
         // What a command or the driver found out says more than what the supervisor saw of it.
         Ok(self.session.end_requested().unwrap_or(reason))
@@ -151,28 +246,20 @@ impl<'a> Supervisor<'a> {
     }
 
     /// Watches the session until something ends it.
-    fn serve(
-        &self,
-        turn: &Turn,
-        started: Instant,
-        hold: Option<Duration>,
-        state: &mut State,
-        children: &mut Children,
-    ) -> Result<String> {
+    fn serve(&self, stage: &Stage, state: &mut State, children: &mut Children) -> Result<String> {
         self.start_children(state.ends_at, children)?;
         // Cleaning up after older sessions can take long, and it comes before this.
         let preparing = Instant::now();
         loop {
-            turn.still_held();
+            stage.turn.still_held();
             if let Some(reason) = self.stop() {
                 return Ok(reason);
             }
-            if let (Some(hold), Some(ends_at)) = (hold, state.ends_at)
-                && time_is_up(started.elapsed(), hold, now(), ends_at)
-            {
+            if stage.is_over() {
+                state.out_of_time = true;
                 return Ok(format!(
-                    "it held the screen for {} seconds",
-                    hold.as_secs_f64()
+                    "its turn on the screen is over after {:.0} seconds",
+                    stage.since.elapsed().as_secs_f64()
                 ));
             }
             if let Some(driver) = &mut children.driver
