@@ -37,26 +37,17 @@ fn process_routes_json_results_to_stdout_and_errors_to_stderr() {
     assert_eq!(result["ok"], false);
     assert_eq!(result["error"]["code"], "invalid_input");
     assert_eq!(result["error"]["recovery_failed"], false);
-    assert!(
-        result["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("bad-command")
-    );
+    assert!(result["error"].get("exit_code").is_none());
+    let message = result["error"]["message"].as_str().unwrap();
+    assert!(message.contains("bad-command"));
     // apps/swiftui/explore/time_tracker.py tells a misspelt command from a refused one by this hint.
-    assert!(
-        result["error"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("'--help'")
-    );
+    assert!(message.contains("'--help'"));
     // A missing subcommand prints the help itself.
     stderr.clear();
     assert_eq!(process(["tt-cli", "tasks"], &mut stdout, &mut stderr), 2);
     let result: Value = serde_json::from_slice(&stderr).unwrap();
     let message = result["error"]["message"].as_str().unwrap();
     assert!(message.contains("Usage: tt-cli"), "{message}");
-    assert!(result["error"].get("exit_code").is_none());
 }
 
 #[test]
