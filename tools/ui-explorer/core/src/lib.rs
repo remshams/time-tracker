@@ -48,16 +48,30 @@ impl Failure {
     }
 }
 
+/// A full disk or an answer that nobody can read says nothing about the app, so no replay may take it for a bug.
 impl From<std::io::Error> for Failure {
     fn from(error: std::io::Error) -> Self {
-        Self::Failed(error.to_string())
+        Self::Blocked(error.to_string())
     }
 }
 
 impl From<serde_json::Error> for Failure {
     fn from(error: serde_json::Error) -> Self {
-        Self::Failed(error.to_string())
+        Self::Blocked(error.to_string())
     }
 }
 
 pub(crate) type Result<T> = std::result::Result<T, Failure>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn broken_files_of_the_tool_do_not_count_as_a_failure_of_the_app() {
+        let file = std::fs::read("/nowhere").unwrap_err();
+        assert!(matches!(Failure::from(file), Failure::Blocked(_)));
+        let json = serde_json::from_str::<u8>("no JSON").unwrap_err();
+        assert!(matches!(Failure::from(json), Failure::Blocked(_)));
+    }
+}
