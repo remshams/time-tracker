@@ -91,8 +91,8 @@ they differ. It repeats this before each later command. If the app isn't running
 An element without a `frame` isn't shown, such as an item of a closed menu. The core gives a few roles a meaning. What
 lies outside its `Window`, `Dialog`, `Sheet` or `ScrollView` isn't visible. A `Sheet`, `Dialog`, `Menu` or `Popover`
 covers what lies under it, and a `Sheet` blocks its whole window. `tree` leaves out a nameless `Group`, `Other` or
-`Any`. Set `disabled` only where it means something to a user, such as on a button. Use these names for the same things
-on another platform.
+`Any`. Set `disabled` only where it means something to a user, such as on a button, because the core refuses to click
+such an element. Use these names for the same things on another platform.
 
 ## Other tools
 

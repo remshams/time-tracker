@@ -1039,12 +1039,22 @@ fn a_supervisor_that_somebody_kills_during_a_replay_breaks_the_file() {
 }
 
 #[test]
-fn a_misspelt_step_can_not_confirm_a_bug() {
-    let computer = Computer::new("good");
-    let file = write(&computer, "typo.replay", "start\nproves key cmdd+n\n");
-    let ran = computer.run(&["replay", &file]);
-    assert_eq!(ran.code, 3);
-    assert!(ran.output.contains("BROKEN"), "{ran:?}");
+fn a_misspelt_or_ambiguous_step_can_not_confirm_a_bug() {
+    let computer = Computer::new("obstacles");
+    for step in [
+        "key cmdd+n",
+        "click --id save --hold comand",
+        "click --name Delete",
+    ] {
+        let file = write(
+            &computer,
+            "unclear.replay",
+            &format!("start\nproves {step}\n"),
+        );
+        let ran = computer.run(&["replay", &file]);
+        assert_eq!(ran.code, 3, "{step}");
+        assert!(ran.output.contains("BROKEN"), "{step}: {ran:?}");
+    }
 }
 
 #[test]

@@ -283,9 +283,6 @@ impl Screen {
         aim: Aim,
     ) -> std::result::Result<(f64, f64), String> {
         let element = &self.0[position];
-        if aim == Aim::Click && element.is(Flag::Disabled) {
-            return Err("it is disabled. Click with --at if you want to try it anyway".into());
-        }
         if element.is(Flag::Offscreen) {
             return Err(
                 "it is scrolled or cut off, so its center isn't visible. Use `scroll` or `resize` first".into(),
@@ -301,7 +298,7 @@ impl Screen {
             }
             if overlay.contains(center) {
                 return Err(format!(
-                    "{overlay} covers it. Click with --at if you want to hit what is on top"
+                    "{overlay} covers it. Use --at if you want to hit what is on top"
                 ));
             }
             // An open sheet blocks its whole window, also beside the sheet. The window ignores such a click.
@@ -311,6 +308,10 @@ impl Screen {
             {
                 return Err(format!("its window waits for {overlay} to close"));
             }
+        }
+        // Last, because --at would hit something else at an element that is also covered or out of sight.
+        if aim == Aim::Click && element.is(Flag::Disabled) {
+            return Err("it is disabled. Click with --at if you want to try it anyway".into());
         }
         Ok(center)
     }
@@ -580,11 +581,13 @@ mod tests {
     }
 
     #[test]
-    fn a_disabled_element_takes_no_click_but_the_pointer_and_scrolling() {
-        let screen = screen(json!({"role": "Button", "label": "save", "disabled": true,
-            "frame": [0, 0, 10, 10]}));
-        assert!(problem(&screen, "save").unwrap().contains("is disabled"));
-        assert_eq!(screen.target_point(0, Aim::Point), Ok((5.0, 5.0)));
+    fn a_covered_element_that_is_also_disabled_gets_no_advice_to_click_its_point() {
+        let screen = screen(
+            json!({"role": "Window", "frame": [0, 0, 100, 100], "children": [
+            {"role": "Button", "label": "save", "disabled": true, "frame": [0, 0, 10, 10]},
+            {"role": "Popover", "frame": [0, 0, 20, 20]}]}),
+        );
+        assert!(problem(&screen, "save").unwrap().contains("covers it"));
     }
 
     #[test]

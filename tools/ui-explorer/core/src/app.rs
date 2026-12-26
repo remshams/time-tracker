@@ -14,7 +14,7 @@ use crate::session::{LAUNCHED, Prepared, Session};
 use crate::settings::{FOLDER_VARIABLE, Settings};
 use crate::{Failure, Limits, Result, processes};
 
-/// How long an element may stay covered or disabled, for example under a dialog that is just closing.
+/// How long an element may stay covered, out of sight or disabled, for example under a dialog that is just closing.
 const FREE: f64 = 2.0;
 /// How many elements an error lists.
 const LISTED: usize = 20;
@@ -111,10 +111,7 @@ impl App<'_> {
                 return Ok((screen, position));
             }
             if is_over(deadline) {
-                return Err(Failure::Failed(format!(
-                    "No such element after {seconds} seconds; {} match.",
-                    found.len()
-                )));
+                return Err(missing(seconds, found.len()));
             }
             sleep(POLL);
         }
@@ -129,22 +126,32 @@ impl App<'_> {
         seconds: f64,
         aim: Aim,
     ) -> Result<(f64, f64)> {
-        let mut free_by = None;
+        let deadline_to_exist = deadline(seconds);
+        let mut deadline_to_be_free = None;
         loop {
-            let (screen, position) = self.wait_for(wanted, nth.unwrap_or(0), seconds)?;
+            let screen = self.screen_by(deadline_to_exist)?;
             let found = screen.matching(wanted);
             if nth.is_none() && found.len() > 1 {
+                // Not `Failed`, because this says nothing about the app.
                 return Err(Failure::Blocked(several(&screen, &found)));
             }
-            let problem = match screen.target_point(position, aim) {
-                Ok(point) => return Ok(point),
-                Err(problem) => problem,
-            };
-            if is_over(*free_by.get_or_insert_with(|| deadline(FREE.min(seconds)))) {
-                return Err(Failure::Failed(format!(
-                    "Can't reach {}: {problem}.",
-                    screen.element(position)
-                )));
+            if let Some(&position) = found.get(nth.unwrap_or(0)) {
+                let problem = match screen.target_point(position, aim) {
+                    Ok(point) => return Ok(point),
+                    Err(problem) => problem,
+                };
+                let until = deadline_to_be_free.get_or_insert_with(|| deadline(FREE.min(seconds)));
+                if is_over(*until) {
+                    return Err(Failure::Failed(format!(
+                        "Can't reach {}: {problem}.",
+                        screen.element(position)
+                    )));
+                }
+            } else {
+                if is_over(deadline_to_exist) {
+                    return Err(missing(seconds, found.len()));
+                }
+                deadline_to_be_free = None;
             }
             sleep(POLL);
         }
@@ -260,6 +267,12 @@ pub fn output(mut script: Command) -> Result<String> {
         Some(3) => Failure::Over(text),
         _ => Failure::Failed(text),
     })
+}
+
+fn missing(seconds: f64, matches: usize) -> Failure {
+    Failure::Failed(format!(
+        "No such element after {seconds} seconds; {matches} match."
+    ))
 }
 
 /// Lists the elements with the numbers that `--nth` takes.
