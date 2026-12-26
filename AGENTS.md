@@ -27,7 +27,7 @@ Read [macOS work](docs/agents/macos.md) before you change `apps/swiftui` or run 
 
 ## Install
 
-To install the current version on this machine, run `scripts/install-macos-app.py` or `scripts/install-omarchy-app.py` and report its output.
+To install the current version on this machine, run `scripts/install-macos-app.py` or `scripts/install-omarchy-app.py` and report its output. On a machine set aside for agent work, add `--no-launch`, because nothing there needs the app to stay open.
 
 ## Corrections
 
