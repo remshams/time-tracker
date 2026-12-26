@@ -60,7 +60,7 @@ struct Input {
             if app.bundleIdentifier == Self.finderID { return }
             // Parts of the system, such as the Dock, cover the whole screen with windows that let clicks through. A
             // smaller one is a dialog or a panel, and nobody but the user may answer a system dialog.
-            guard frame.width < screenWidth || app.activationPolicy == .regular || app.bundleIdentifier == targetID
+            guard frame.width < screenWidth || app.activationPolicy == .regular || app.bundleIdentifier == target.identifier
             else { continue }
             throw DriverError(
                 "A window of \(app.localizedName ?? "another app") lies at \(Int(point.x)),\(Int(point.y)) and would "
@@ -78,10 +78,6 @@ struct Input {
     }
 
     private static let finderID = "com.apple.finder"
-
-    private var targetID: String? {
-        target.pid.flatMap(NSRunningApplication.init(processIdentifier:))?.bundleIdentifier
-    }
 
     func click(_ point: XCUICoordinate, button: String?, count: Int?, modifiers: [String]) throws {
         XCUIElement.perform(withKeyModifiers: try flags(modifiers)) {
