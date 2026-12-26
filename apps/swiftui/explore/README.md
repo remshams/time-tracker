@@ -12,8 +12,8 @@ sessions, their limits, what the tool refuses, and replays. This folder holds Ti
 
 The tool enforces the time limits. These rules are up to you:
 
-- Start the app, `tt-server` and `tt-cli` only through `explore`. The installed Time Tracker on the Mac belongs to the
-  user, and so do its data and server. Leave it running.
+- Start the app, `tt-server` and `tt-cli` only through `explore`. An installed Time Tracker on the Mac belongs to the
+  user, and so do its data and server. If it runs, leave it alone.
 - If a system dialog is open, don't start a session and don't answer the dialog. Tell the user.
 - Don't type a server URL other than the session's own into Settings, except an invalid one such as `http://` or
   `ftp://x`, or `http://127.0.0.1:1` for an unreachable server.
@@ -72,7 +72,7 @@ $E cli tracking stop --expected-active <worklog-id> --at 2026-12-22T06:40:00Z
 Starting a task in the past stops a task that runs, so stop the running one first. `$E cli worklogs --help` lists the
 corrections, moves, splits and deletions that another client can make.
 
-The session's shortcuts are ⌃⌥⇧T for the menu and ⌃⌥⇧Space for Quick Track, because the installed app owns the
+The session's shortcuts are ⌃⌥⇧T for the menu and ⌃⌥⇧Space for Quick Track, because an installed copy may own the
 defaults ⌃⌥T and ⌃⌥Space. The tool refuses those two. The app reads its data every 5 seconds while a window shows, so a
 change made with `cli` appears after that.
 
@@ -110,24 +110,33 @@ What they leave open, and what you should look at:
 
 ## Charters
 
-Each charter is a mission for about an hour of work in several sessions. The ideas are a start, not a script. Follow
-what looks odd. Compare the screen with `cli` after each write.
+Each charter is a mission for about an hour of work in several sessions. It names the goal, the rules and the risks, and
+leaves the steps to you. Two runs of the same charter should try different things:
+
+- Before you start, choose an angle of your own, such as a kind of user, an unusual day, a risk from the list or a
+  mix of two features. Write it into your log.
+- If you know what earlier runs tried, choose something else.
+- Drop your plan when something looks odd, and follow that.
+- Compare the screen with `cli` after each write.
+
+Exact steps belong in replay files, not in a charter.
 
 - [Quick Track, the menu bar and the global shortcuts](charters/quick-track-and-menu-bar.md)
 - [The day overview and its worklog actions](charters/day-overview.md)
 - [Editing worklogs](charters/editing-worklogs.md)
 - [Server outages, recovery and other clients](charters/server-outages.md)
 
-No charter covers tasks and the sidebar, archiving in bulk, Settings, appearance and layout, or the automatic pause when
-the screen locks. The pause needs a real lock of the screen, which would stop the other jobs on the Mac.
+Nobody has written a charter yet for tasks and the sidebar, archiving in bulk, Settings, or appearance and layout. The
+tool can test all of them, so choose your own mission there. Only the automatic pause when the screen locks is out of
+reach, because a locked screen would stop the other jobs on the Mac.
 
 ## Reporting
 
 Keep a log of what you tried, so the gaps are visible as well as the findings. For each finding give:
 
 - a title that names the wrong behavior;
-- the charter, and a severity: `bug` (wrong data, lost work, a crash, a stuck state), `ux` (confusing but correct) or
-  `docs`;
+- the charter and your angle, and a severity: `bug` (wrong data, lost work, a crash, a stuck state), `ux` (confusing
+  but correct) or `docs`;
 - the path of a replay file that shows it;
 - what you expected, with the README section or ADR that says so, and what happened, with tree lines, `cli` output and
   a screenshot path;
