@@ -491,6 +491,11 @@ impl Player for StepPlayer<'_> {
     }
 
     fn run(&self, words: &[String]) -> Result<String> {
+        if words.iter().take(1).any(|word| word.starts_with('-')) {
+            return Err(Failure::Usage(
+                "A step begins with its command. All steps use the same session.".into(),
+            ));
+        }
         let line = self
             .explorer
             .parse(words.iter().map(OsString::from).collect())
