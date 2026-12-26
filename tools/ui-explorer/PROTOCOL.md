@@ -65,10 +65,10 @@ The named keys are `return`, `escape`, `tab`, `space`, `backspace`, `delete` for
 `down`, `left`, `right`, `home`, `end`, `pageup` and `pagedown`.
 
 `front` in a result says whether the tested app is in front now. The `front` command answers once the switch is over, or
-with `error` if it takes too long.
-`background` allows keys while it isn't, because they are its global shortcut or its panel is open. Even then, the
-driver answers `error` while an app other than the one of `front` is in front, such as another copy of the tested one. Without `background`, the driver looks right
-before the input and answers `error` when another app would get the keys.
+with `error` if it takes too long. `background` allows keys while it isn't, because they are its global shortcut or its
+panel is open. Even then, the driver answers `error` while an app other than the one of `front` is in front, such as
+another copy of the tested one. Without `background`, the driver looks right before the input and answers `error` when
+another app would get the keys.
 
 `alone` is true when global shortcuts of the app would reach another copy of it too. If one runs, the driver answers
 `launch` with `fatal` before it starts anything, and `key` with `error`. It looks right before it sends the key.

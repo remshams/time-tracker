@@ -709,6 +709,17 @@ fn a_killed_supervisor_frees_the_screen_and_the_next_session_cleans_up_after_it(
 }
 
 #[test]
+fn a_session_of_another_app_also_stops_what_a_killed_supervisor_left() {
+    let computer = Computer::new("deaf");
+    computer.ok(&["start"]);
+    kill("-KILL", &computer.state("default")["supervisor"]);
+    computer.change_settings("name = 'notes'", "name = 'mail'");
+    computer.ok(&["start"]);
+    assert_eq!(computer.state("default")["phase"], "ended");
+    computer.ok(&["end"]);
+}
+
+#[test]
 fn a_new_session_of_the_same_name_also_stops_what_a_killed_supervisor_left() {
     let computer = Computer::new("deaf");
     computer.ok(&["start"]);
