@@ -1013,6 +1013,9 @@ fn replays_tell_a_confirmed_bug_from_a_broken_file() {
     }
 }
 
+/// Milliseconds that a supervisor would wait for the next file, longer than any test does.
+const LONG: &str = "60000";
+
 /// The process that ran each session. Files that shared a turn have the same one.
 fn supervisors<const COUNT: usize>(computer: &Computer, names: [&str; COUNT]) -> [Value; COUNT] {
     names.map(|name| computer.state(name)["supervisor"].clone())
@@ -1036,7 +1039,11 @@ fn several_replays_share_one_turn_but_neither_the_app_nor_its_data() {
     let first = write(&computer, "a.replay", &text("one"));
     let same_name = write(&computer, "other/a.replay", &text("two"));
     let last = write(&computer, "b.replay", &text("three"));
-    let ran = computer.run(&["replay", &first, &same_name, &last]);
+    let began = Instant::now();
+    let mut replay = computer.command(&["replay", &first, &same_name, &last]);
+    let ran: Ran = replay.env("TEST_HANDOVER", LONG).output().unwrap().into();
+    // Nobody waits for the next file longer than it takes to come.
+    assert!(began.elapsed() < Duration::from_secs(30));
     assert_eq!(
         (ran.code, ran.errors.as_str()),
         (1, "0 passed, 3 failed, 0 broken")
@@ -1171,19 +1178,46 @@ fn a_replay_that_somebody_stops_ends_its_session() {
     computer.assert_clean("replay-long");
 }
 
-#[test]
-fn two_replay_commands_with_the_same_file_do_not_mix_their_turns() {
-    let computer = Computer::new("good");
-    // The slow check keeps the first command between its two files.
-    let script = std::fs::read_to_string(computer.path("app/script")).unwrap();
-    let script = script.replace(
+/// A file whose check takes a while, which keeps `replay` between this file and the one before.
+fn slow_to_come(computer: &Computer) -> String {
+    let path = computer.path("app/script");
+    let script = std::fs::read_to_string(&path).unwrap();
+    let slow = script.replace(
         "esac ;;\n    prepare)",
         "*--late*) sleep 1.5 ;; esac ;;\n    prepare)",
     );
-    assert!(script.contains("--late"));
-    std::fs::write(computer.path("app/script"), script).unwrap();
+    assert_ne!(script, slow);
+    std::fs::write(path, slow).unwrap();
+    write(computer, "late.replay", "start --late\n")
+}
+
+#[test]
+fn a_replay_that_somebody_stops_between_two_files_frees_the_screen_at_once() {
+    let computer = Computer::new("good");
+    computer.limit_sessions(120);
+    let late = slow_to_come(&computer);
+    let first = write(&computer, "first.replay", "start\n");
+    let mut replay = computer
+        .command(&["replay", &first, &late])
+        .env("TEST_HANDOVER", LONG)
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    wait_until(|| {
+        computer.session("replay-first").join("state.json").exists()
+            && computer.state("replay-first")["phase"] == "ended"
+    });
+    replay.kill().unwrap();
+    replay.wait().unwrap();
+    wait_until(|| computer.screen_is_free());
+    computer.assert_clean("replay-first");
+}
+
+#[test]
+fn two_replay_commands_with_the_same_file_do_not_mix_their_turns() {
+    let computer = Computer::new("good");
+    let late = slow_to_come(&computer);
     let same = write(&computer, "same.replay", "start\n");
-    let late = write(&computer, "late.replay", "start --late\n");
     let other = write(&computer, "other.replay", "start\n");
     let first = computer
         .command(&["replay", &same, &late])
