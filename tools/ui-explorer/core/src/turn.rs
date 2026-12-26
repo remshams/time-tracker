@@ -92,8 +92,15 @@ fn out_of_range(error: jiff::Error) -> Failure {
     Failure::Failed(error.to_string())
 }
 
+/// Where every checkout keeps the sessions of its apps.
+pub fn tool_folder(home: &Path) -> PathBuf {
+    home.join(".cache/ui-explorer")
+}
+
 /// How sessions of every checkout and app share the screen.
 pub struct Places {
+    /// Holds a folder for each app, with its sessions.
+    pub apps: PathBuf,
     /// Sessions of this tool queue here first.
     queue: PathBuf,
     /// Its modification time is the last sign of a session on the screen.
@@ -106,12 +113,13 @@ pub struct Places {
 
 impl Places {
     pub fn new(home: &Path, machine: &Machine) -> Self {
-        let folder = home.join(".cache/ui-explorer");
+        let folder = tool_folder(home);
         Self {
             queue: folder.join("queue.lock"),
             held: folder.join("last-held"),
             screen: machine.screen.lock.clone(),
             pause: machine.screen.pause,
+            apps: folder,
         }
     }
 }
