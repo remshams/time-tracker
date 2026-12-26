@@ -8,6 +8,7 @@ mod commands;
 mod elements;
 mod keys;
 mod limits;
+mod machine;
 mod processes;
 mod replay;
 mod session;

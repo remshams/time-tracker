@@ -21,12 +21,14 @@ case $command in
     check) case "$*" in *--misspelt*) echo "unknown option --misspelt" >&2; exit 2 ;; esac ;;
     prepare)
         echo "$*" > "$left"
-        case "$*" in *--fail*) echo "no data" >&2; exit 1 ;; *--hang*) sleep 60 ;; esac
+        case "$*" in *--fail*) echo "no data" >&2; exit 1 ;; *--hang*) sleep 60 ;; *--slow*) sleep 2.5 ;; esac
         echo '{"arguments": ["-test"], "environment": {"DATA": "1"}, "resize": {"hook": "h", "default": [9, 8]}}' ;;
     clean) if grep -qs unclean "$left"; then exit 1; fi; rm -f "$left" ;;
     data) if [ "$1" = missing ]; then echo "no such field"; exit 1; fi; echo "data: $*" ;;
 esac
 "#;
+
+const MACHINE: &str = ".config/ui-explorer/machine.toml";
 
 struct Computer {
     home: TempDir,
@@ -44,6 +46,7 @@ impl Computer {
             symlink(&fake, folder.join(name)).unwrap();
         }
         std::fs::write(folder.join("app/script"), SCRIPT).unwrap();
+        std::fs::create_dir_all(folder.join(".config/ui-explorer")).unwrap();
         let script = |name: &str| format!("{name} = ['sh', 'script', '{name}']");
         let scripts = ["build", "check", "prepare", "clean"]
             .map(script)
@@ -61,7 +64,26 @@ impl Computer {
             "build = ['true']\nrun = ['../programs/fake', '{mode}']\nprograms = '../programs'\nother_app = 'desktop'\n"
         );
         std::fs::write(folder.join("driver/driver.toml"), driver).unwrap();
-        Self { home }
+        let computer = Self { home };
+        computer.limit_sessions(20);
+        computer
+    }
+
+    /// A computer whose screen others use too.
+    fn limit_sessions(&self, seconds: u32) {
+        let settings = format!(
+            "[screen]\nmax_session_seconds = {seconds}\nlock = '{}'\n",
+            self.path("shared/screen.lock").display()
+        );
+        std::fs::write(self.path(MACHINE), settings).unwrap();
+    }
+
+    /// Replaces a part of the app's settings.
+    fn change_settings(&self, old: &str, new: &str) {
+        let path = self.path("app/explorer.toml");
+        let settings = std::fs::read_to_string(&path).unwrap();
+        assert!(settings.contains(old));
+        std::fs::write(path, settings.replace(old, new)).unwrap();
     }
 
     fn command(&self, words: &[&str]) -> Command {
@@ -129,7 +151,7 @@ impl Computer {
     }
 
     fn screen_is_free(&self) -> bool {
-        let file = File::open(self.path("Library/Caches/agent-screen/screen.lock")).unwrap();
+        let file = File::open(self.path("shared/screen.lock")).unwrap();
         !matches!(file.try_lock(), Err(TryLockError::WouldBlock))
     }
 
@@ -449,14 +471,8 @@ fn a_driver_that_hangs_and_ignores_the_end_is_stopped() {
 #[test]
 fn a_session_gives_the_screen_back_when_its_time_is_over() {
     let computer = Computer::new("good");
-    assert!(
-        computer
-            .command(&["start"])
-            .env("TEST_HOLD", "3000")
-            .status()
-            .unwrap()
-            .success()
-    );
+    computer.limit_sessions(3);
+    computer.ok(&["start"]);
     computer.wait_until_ended("default");
     computer.assert_clean("default");
     computer.assert_reason("default", "it held the screen for 3 seconds");
@@ -476,12 +492,8 @@ fn a_session_gives_the_screen_back_when_its_time_is_over() {
 #[test]
 fn a_command_warns_only_when_little_time_is_left() {
     let computer = Computer::new("good");
-    let start = computer
-        .command(&["start"])
-        .env("TEST_HOLD", "200000")
-        .output()
-        .unwrap();
-    let start: Ran = start.into();
+    computer.limit_sessions(200);
+    let start = computer.run(&["start"]);
     let ends_at = computer.state("default")["ends_at"].as_f64().unwrap();
     let clock = Timestamp::from_second(ends_at as i64)
         .unwrap()
@@ -495,10 +507,100 @@ fn a_command_warns_only_when_little_time_is_left() {
     assert!(!start.errors.contains("seconds left"), "{start:?}");
     assert_eq!(computer.run(&["tree"]).errors, "");
     computer.ok(&["end"]);
+    computer.limit_sessions(20);
     computer.ok(&["start"]);
     let ran = computer.run(&["tree"]);
-    assert!(ran.errors.contains("of 20 seconds left"), "{ran:?}");
+    assert!(ran.errors.contains("seconds left"), "{ran:?}");
     computer.ok(&["end"]);
+}
+
+#[test]
+fn without_settings_for_the_computer_a_session_has_no_limit() {
+    let computer = Computer::new("good");
+    std::fs::remove_file(computer.path(MACHINE)).unwrap();
+    let start = computer.ok(&["start"]);
+    assert!(start.contains("The session ends after 150 s"), "{start}");
+    assert!(start.contains("machine.toml doesn't exist"), "{start}");
+    assert_eq!(computer.run(&["tree"]).errors, "");
+    assert_eq!(computer.state("default")["ends_at"], Value::Null);
+    let driver = std::fs::read(computer.session("default").join("driver.json")).unwrap();
+    let driver: Value = serde_json::from_slice(&driver).unwrap();
+    assert_eq!(driver["deadline"], Value::Null);
+    computer.ok(&["end"]);
+    // Nothing of another project was touched.
+    assert!(!computer.path("shared").exists());
+}
+
+#[test]
+fn a_session_without_a_limit_still_ends_before_the_end_time() {
+    let computer = Computer::new("good");
+    std::fs::remove_file(computer.path(MACHINE)).unwrap();
+    let until = Timestamp::now().as_second() / 60 * 60 + 2 * 3600;
+    let clock = Timestamp::from_second(until)
+        .unwrap()
+        .to_zoned_datetime(TimeZone::system())
+        .strftime("%H:%M")
+        .to_string();
+    let mut start = computer.command(&["start"]);
+    let ran: Ran = start
+        .env("UI_EXPLORER_UNTIL", clock)
+        .output()
+        .unwrap()
+        .into();
+    assert_eq!(ran.code, 0, "{ran:?}");
+    let ends_at = computer.state("default")["ends_at"].as_f64().unwrap();
+    // The cleanup needs a minute.
+    assert!(
+        (58.0..=61.0).contains(&(until as f64 - ends_at)),
+        "{ends_at}"
+    );
+    computer.ok(&["end"]);
+}
+
+#[test]
+fn a_wrong_setting_of_the_computer_stops_every_command() {
+    let computer = Computer::new("good");
+    std::fs::write(computer.path(MACHINE), "[screen]\nbreaks = 1\n").unwrap();
+    let ran = computer.run(&["start"]);
+    assert_eq!(ran.code, 3);
+    assert!(ran.errors.contains("machine.toml"), "{ran:?}");
+}
+
+#[test]
+fn an_app_that_must_be_the_only_copy_does_not_start_beside_another() {
+    let computer = Computer::new("copy");
+    computer.ok(&["start"]);
+    computer.ok(&["end"]);
+    computer.change_settings("[launch]", "[launch]\nonly_copy = true");
+    let ran = computer.run(&["start"]);
+    assert_eq!(ran.code, 3);
+    assert!(
+        ran.errors.contains("another copy of the app runs"),
+        "{ran:?}"
+    );
+    computer.wait_until_ended("default");
+    computer.assert_clean("default");
+}
+
+#[test]
+fn a_copy_that_starts_later_never_gets_a_global_shortcut() {
+    let computer = Computer::new("late copy");
+    computer.change_settings("[launch]", "[launch]\nonly_copy = true");
+    computer.ok(&["start"]);
+    let ran = computer.run(&["key", "ctrl+alt+shift+n"]);
+    assert_eq!(ran.code, 1);
+    assert!(ran.errors.contains("another copy"), "{ran:?}");
+    // Only the shortcuts reach every copy.
+    computer.ok(&["key", "a"]);
+    computer.ok(&["end"]);
+}
+
+#[test]
+fn slow_test_data_does_not_count_as_a_session_that_nobody_uses() {
+    let computer = Computer::new("good");
+    computer.ok(&["start", "--slow", "--idle", "1.5"]);
+    computer.ok(&["end"]);
+    computer.assert_reason("default", "you ended it");
 }
 
 #[test]
@@ -716,13 +818,9 @@ fn no_session_starts_too_close_to_the_end_time() {
 #[test]
 fn data_that_can_not_be_created_ends_the_session() {
     let computer = Computer::new("good");
-    for (option, limit) in [("--fail", "20000"), ("--hang", "500")] {
-        let ran: Ran = computer
-            .command(&["start", option])
-            .env("TEST_PREPARE", limit)
-            .output()
-            .unwrap()
-            .into();
+    computer.change_settings("[launch]", "[launch]\nprepare_seconds = 1.5");
+    for option in ["--fail", "--hang"] {
+        let ran = computer.run(&["start", option]);
         assert_eq!(ran.code, 3);
         assert!(ran.errors.contains("prepare script failed"), "{ran:?}");
         computer.assert_clean("default");

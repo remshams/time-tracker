@@ -8,15 +8,18 @@ use std::time::{Duration, Instant, SystemTime};
 use jiff::civil::Time;
 use jiff::{ToSpan, ZonedDateTime};
 
+use crate::machine::Machine;
 use crate::{Failure, Limits, Result};
 
 /// No session starts that could still hold the screen after this time, such as 04:00.
 pub const UNTIL_VARIABLE: &str = "UI_EXPLORER_UNTIL";
 
-/// How long a session may still wait for the screen and let go of it before the end time. None is no limit.
+/// How long a session may still wait for the screen and let go of it before the end time. Without a session limit, this
+/// is also how long it may last. None when there is no end time.
 pub fn time_to_start(
     now: &ZonedDateTime,
     until: Option<&str>,
+    machine: &Machine,
     limits: &Limits,
 ) -> Result<Option<Duration>> {
     let Some(text) = until.filter(|text| !text.is_empty()) else {
@@ -46,7 +49,7 @@ pub fn time_to_start(
     let left = u64::try_from(end)
         .map(Duration::from_secs)
         .unwrap_or_default()
-        .saturating_sub(limits.release);
+        .saturating_sub(machine.screen.max_session().unwrap_or_default() + limits.cleanup);
     if left.is_zero() {
         return Err(Failure::Over(format!(
             "No session starts now, because it could keep the screen after {text} ({UNTIL_VARIABLE})."
@@ -59,23 +62,26 @@ fn out_of_range(error: jiff::Error) -> Failure {
     Failure::Failed(error.to_string())
 }
 
-/// The files that sessions of every checkout and app share.
+/// How sessions of every checkout and app share the screen.
 pub struct Places {
-    /// The UI tests of every project on this computer lock this file with `flock`.
-    screen: PathBuf,
     /// Sessions of this tool queue here first.
     queue: PathBuf,
     /// Its modification time is the last sign of a session on the screen.
     held: PathBuf,
+    /// Other programs on this computer lock this file with `flock`.
+    screen: Option<PathBuf>,
+    /// How long the tool stays off the screen between two sessions.
+    pause: Duration,
 }
 
 impl Places {
-    pub fn new(home: &Path) -> Self {
-        let folder = home.join("Library/Caches/agent-screen");
+    pub fn new(home: &Path, machine: &Machine) -> Self {
+        let folder = home.join(".cache/ui-explorer");
         Self {
-            screen: folder.join("screen.lock"),
-            queue: folder.join("ui-explorer-queue.lock"),
-            held: folder.join("ui-explorer-last-held"),
+            queue: folder.join("queue.lock"),
+            held: folder.join("last-held"),
+            screen: machine.screen.lock.clone(),
+            pause: machine.screen.pause,
         }
     }
 }
@@ -90,33 +96,30 @@ pub trait Waiting {
 /// The screen is taken until this value goes away.
 #[derive(Debug)]
 pub struct Turn {
-    screen: File,
+    /// In the order in which the session took them.
+    locks: Vec<File>,
     held: PathBuf,
-    queue: File,
 }
 
 impl Turn {
-    /// Sessions of this tool queue behind each other first, and leave the screen to other jobs for a minute between two
-    /// of them.
+    /// Sessions of this tool queue behind each other first, and leave the screen to other jobs between two of them.
     pub fn take(
         places: &Places,
-        limits: &Limits,
+        poll: Duration,
         patience: Duration,
         owner: &str,
         waiting: &dyn Waiting,
     ) -> Result<Self> {
         let deadline = Instant::now() + patience;
-        if let Some(folder) = places.queue.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
-        let queue = lock(
+        let mut locks = vec![lock(
             &places.queue,
+            owner,
             "waiting for another exploratory session",
             deadline,
-            limits.lock_poll.min(Duration::from_secs(1)),
+            poll.min(Duration::from_secs(1)),
             waiting,
-        )?;
-        let pause = pause(&places.held, SystemTime::now(), limits.gap);
+        )?];
+        let pause = pause(&places.held, SystemTime::now(), places.pause);
         if !pause.is_zero() {
             waiting.report(&format!(
                 "leaving the screen to others for {} seconds",
@@ -124,19 +127,13 @@ impl Turn {
             ));
             sleep(pause, waiting)?;
         }
-        let mut screen = lock(
-            &places.screen,
-            "waiting for the screen",
-            deadline,
-            limits.lock_poll,
-            waiting,
-        )?;
-        screen.set_len(0)?;
-        writeln!(screen, "{owner}, process {}", std::process::id())?;
+        if let Some(screen) = &places.screen {
+            let reason = "waiting for the screen";
+            locks.push(lock(screen, owner, reason, deadline, poll, waiting)?);
+        }
         let turn = Self {
-            screen,
+            locks,
             held: places.held.clone(),
-            queue,
         };
         turn.still_held();
         Ok(turn)
@@ -152,10 +149,11 @@ impl Turn {
 impl Drop for Turn {
     fn drop(&mut self) {
         self.still_held();
-        let _ = self.screen.set_len(0);
-        // Closing the files would leave the locks to a child process that is just starting and has copies of them.
-        let _ = self.screen.unlock();
-        let _ = self.queue.unlock();
+        for file in self.locks.iter().rev() {
+            let _ = file.set_len(0);
+            // Closing the file would leave the lock to a child process that is just starting and has a copy of it.
+            let _ = file.unlock();
+        }
     }
 }
 
@@ -167,19 +165,27 @@ fn open(path: &Path) -> std::io::Result<File> {
         .open(path)
 }
 
-/// Reports `reason` only when somebody else has the lock.
+/// Locks the file and writes the owner into it. Reports `reason` only when somebody else has the lock.
 fn lock(
     path: &Path,
+    owner: &str,
     reason: &str,
     deadline: Instant,
     poll: Duration,
     waiting: &dyn Waiting,
 ) -> Result<File> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
     let mut file = open(path)?;
     let mut reported = false;
     loop {
         match file.try_lock() {
-            Ok(()) => return Ok(file),
+            Ok(()) => {
+                file.set_len(0)?;
+                writeln!(file, "{owner}, process {}", std::process::id())?;
+                return Ok(file);
+            }
             Err(TryLockError::Error(error)) => return Err(error.into()),
             Err(TryLockError::WouldBlock) => {}
         }
@@ -202,13 +208,13 @@ fn lock(
     }
 }
 
-/// What is left of the minute after the last session.
-fn pause(held: &Path, now: SystemTime, gap: Duration) -> Duration {
+/// What is left of the break after the last session.
+fn pause(held: &Path, now: SystemTime, whole: Duration) -> Duration {
     let Ok(last) = held.metadata().and_then(|metadata| metadata.modified()) else {
         return Duration::ZERO;
     };
     // A clock that was set back must not make the pause longer.
-    gap.saturating_sub(now.duration_since(last).unwrap_or_default())
+    whole.saturating_sub(now.duration_since(last).unwrap_or_default())
 }
 
 fn sleep(duration: Duration, waiting: &dyn Waiting) -> Result<()> {
@@ -246,27 +252,33 @@ mod tests {
         }
     }
 
-    fn limits() -> Limits {
-        Limits {
-            gap: Duration::from_millis(300),
-            lock_poll: Duration::from_millis(20),
-            ..Limits::FIXED
+    const POLL: Duration = Duration::from_millis(20);
+
+    /// A computer whose screen others use too.
+    fn shared(home: &Path, pause: Duration) -> Places {
+        Places {
+            screen: Some(home.join("shared/screen.lock")),
+            pause,
+            ..Places::new(home, &Machine::default())
         }
     }
 
+    fn take_from(places: &Places, patience: u64) -> Result<Turn> {
+        let patience = Duration::from_millis(patience);
+        Turn::take(places, POLL, patience, "notes", &Fake::default())
+    }
+
     fn take(home: &Path, patience: u64) -> Result<Turn> {
-        Turn::take(
-            &Places::new(home),
-            &limits(),
-            Duration::from_millis(patience),
-            "notes",
-            &Fake::default(),
-        )
+        take_from(&shared(home, Duration::from_millis(300)), patience)
+    }
+
+    fn limited(seconds: u64) -> Machine {
+        toml::from_str(&format!("[screen]\nmax_session_seconds = {seconds}")).unwrap()
     }
 
     fn seconds(now: &str, until: &str) -> Option<u64> {
         let now: ZonedDateTime = now.parse().unwrap();
-        time_to_start(&now, Some(until), &Limits::FIXED)
+        time_to_start(&now, Some(until), &limited(480), &Limits::FIXED)
             .ok()
             .map(|left| left.unwrap().as_secs())
     }
@@ -299,13 +311,31 @@ mod tests {
     }
 
     #[test]
+    fn without_a_session_limit_only_the_cleanup_must_fit_before_the_end() {
+        let left = |now: &str| {
+            let now: ZonedDateTime = now.parse().unwrap();
+            time_to_start(&now, Some("04:00"), &Machine::default(), &Limits::FIXED)
+        };
+        assert_eq!(
+            left("2026-12-24T03:51[Europe/Berlin]"),
+            Ok(Some(Duration::from_secs(480)))
+        );
+        assert!(left("2026-12-24T03:59[Europe/Berlin]").is_err());
+    }
+
+    #[test]
     fn without_an_end_time_a_session_may_always_start() {
         assert_eq!(
-            time_to_start(&ZonedDateTime::now(), None, &Limits::FIXED),
+            time_to_start(&ZonedDateTime::now(), None, &limited(480), &Limits::FIXED),
             Ok(None)
         );
         assert_eq!(
-            time_to_start(&ZonedDateTime::now(), Some(""), &Limits::FIXED),
+            time_to_start(
+                &ZonedDateTime::now(),
+                Some(""),
+                &limited(480),
+                &Limits::FIXED
+            ),
             Ok(None)
         );
     }
@@ -313,7 +343,12 @@ mod tests {
     #[test]
     fn text_that_is_no_time_is_refused() {
         assert!(matches!(
-            time_to_start(&ZonedDateTime::now(), Some("four"), &Limits::FIXED),
+            time_to_start(
+                &ZonedDateTime::now(),
+                Some("four"),
+                &limited(480),
+                &Limits::FIXED
+            ),
             Err(Failure::Usage(_))
         ));
     }
@@ -321,7 +356,7 @@ mod tests {
     #[test]
     fn a_turn_locks_the_file_of_the_other_projects_and_says_who_has_it() {
         let home = tempfile::tempdir().unwrap();
-        let screen = home.path().join("Library/Caches/agent-screen/screen.lock");
+        let screen = home.path().join("shared/screen.lock");
         let turn = take(home.path(), 0).unwrap();
         let other = open(&screen).unwrap();
         assert!(matches!(other.try_lock(), Err(TryLockError::WouldBlock)));
@@ -337,10 +372,11 @@ mod tests {
     #[test]
     fn a_screen_that_stays_taken_ends_the_wait_and_names_its_owner() {
         let home = tempfile::tempdir().unwrap();
-        let places = Places::new(home.path());
-        std::fs::create_dir_all(places.screen.parent().unwrap()).unwrap();
-        std::fs::write(&places.screen, "other tests\n").unwrap();
-        let other = open(&places.screen).unwrap();
+        let places = shared(home.path(), Duration::ZERO);
+        let screen = places.screen.as_ref().unwrap();
+        std::fs::create_dir_all(screen.parent().unwrap()).unwrap();
+        std::fs::write(screen, "other tests\n").unwrap();
+        let other = open(screen).unwrap();
         other.lock().unwrap();
         let began = Instant::now();
         let Err(Failure::Over(text)) = take(home.path(), 100) else {
@@ -353,25 +389,22 @@ mod tests {
         assert!(began.elapsed() >= Duration::from_millis(100));
         // It never had the screen, so the next session needs no pause.
         assert!(!places.held.exists());
-        assert_eq!(
-            std::fs::read_to_string(&places.screen).unwrap(),
-            "other tests\n"
-        );
+        assert_eq!(std::fs::read_to_string(screen).unwrap(), "other tests\n");
     }
 
     #[test]
     fn a_session_says_what_it_waits_for_only_when_it_waits() {
         let home = tempfile::tempdir().unwrap();
-        let places = Places::new(home.path());
+        let places = shared(home.path(), Duration::from_millis(300));
         let fake = Fake::default();
         let take = |patience| {
             let patience = Duration::from_millis(patience);
-            Turn::take(&places, &limits(), patience, "notes", &fake)
+            Turn::take(&places, POLL, patience, "notes", &fake)
         };
         drop(take(0).unwrap());
         assert!(fake.reports.borrow().is_empty());
         std::fs::remove_file(&places.held).unwrap();
-        let other = open(&places.screen).unwrap();
+        let other = open(places.screen.as_ref().unwrap()).unwrap();
         other.lock().unwrap();
         assert!(take(100).is_err());
         assert_eq!(*fake.reports.borrow(), ["waiting for the screen"]);
@@ -381,8 +414,23 @@ mod tests {
     fn a_second_session_does_not_start_while_one_has_its_turn() {
         let home = tempfile::tempdir().unwrap();
         let first = take(home.path(), 0).unwrap();
-        assert!(matches!(take(home.path(), 50), Err(Failure::Over(_))));
+        let Err(Failure::Over(text)) = take(home.path(), 50) else {
+            panic!("took a taken screen")
+        };
+        assert!(text.contains("notes, process"), "{text}");
         drop(first);
+    }
+
+    #[test]
+    fn on_a_computer_with_default_limits_sessions_take_turns_without_a_break() {
+        let home = tempfile::tempdir().unwrap();
+        let places = Places::new(home.path(), &Machine::default());
+        let first = take_from(&places, 0).unwrap();
+        assert!(take_from(&places, 50).is_err());
+        drop(first);
+        let fake = Fake::default();
+        Turn::take(&places, POLL, Duration::ZERO, "notes", &fake).unwrap();
+        assert!(fake.reports.borrow().is_empty());
     }
 
     #[test]
@@ -392,8 +440,8 @@ mod tests {
         let began = Instant::now();
         let fake = Fake::default();
         let turn = Turn::take(
-            &Places::new(home.path()),
-            &limits(),
+            &shared(home.path(), Duration::from_millis(300)),
+            POLL,
             Duration::ZERO,
             "notes",
             &fake,
@@ -429,8 +477,8 @@ mod tests {
             ..Fake::default()
         };
         let result = Turn::take(
-            &Places::new(home.path()),
-            &limits(),
+            &shared(home.path(), Duration::from_millis(300)),
+            POLL,
             Duration::from_secs(5),
             "notes",
             &fake,

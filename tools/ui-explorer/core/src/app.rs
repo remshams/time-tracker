@@ -14,8 +14,6 @@ use crate::session::{LAUNCHED, Prepared, Session};
 use crate::settings::{FOLDER_VARIABLE, Settings};
 use crate::{Failure, Limits, Result, processes};
 
-/// How long the app may take until it shows what `wait_for` names.
-const READY: f64 = 15.0;
 const POLL: Duration = Duration::from_millis(100);
 
 pub struct App<'a> {
@@ -30,7 +28,11 @@ impl App<'_> {
         let prepared: Prepared = self.session.read("prepared.json")?;
         let launched = self.drive(
             "launch",
-            json!({"arguments": prepared.arguments, "environment": prepared.environment}),
+            json!({
+                "arguments": prepared.arguments,
+                "environment": prepared.environment,
+                "alone": self.settings.launch.only_copy,
+            }),
         )?;
         self.check_process(&launched)?;
         self.drive("front", json!({"other": false}))?;
@@ -38,7 +40,7 @@ impl App<'_> {
             self.drive("menu", json!({"items": items}))?;
         }
         for wanted in &self.settings.launch.wait_for {
-            self.wait_for(wanted, 0, READY)
+            self.wait_for(wanted, 0, self.settings.launch.ready.as_secs_f64())
                 .map_err(|failure| match failure {
                     Failure::Failed(text) => Failure::Failed(format!(
                         "The app launched but isn't ready. Look at `tree`. {text}"
@@ -141,10 +143,11 @@ impl App<'_> {
             )));
         }
         let global = &settings.global;
-        let background =
-            (!global.is_empty() && key.holds(global)) || self.takes_background_keys()?;
+        let is_global = !global.is_empty() && key.holds(global);
+        let background = is_global || self.takes_background_keys()?;
         let mut fields = serde_json::to_value(key)?;
         fields["background"] = background.into();
+        fields["alone"] = (is_global && self.settings.launch.only_copy).into();
         self.drive("key", fields)
     }
 
