@@ -743,8 +743,8 @@ feature dependency check, Swift style, tests and coverage on Linux, a focused Sw
 mutation check on pull requests, and the `tt-desktop` lint, tests, release build and E2E tests in an Arch
 Linux container
 ([ADR 0015](adr/0015-use-github-hosted-runners-for-ci.md),
-[ADR 0025](adr/0025-fit-native-ci-within-the-macos-runner-limit.md)). The Swift and
-Swift mutation jobs run only when a change touches the paths they read
+[ADR 0025](adr/0025-fit-native-ci-within-the-macos-runner-limit.md)). The Swift,
+Swift mutation and UI explorer jobs run only when a change touches the paths they read
 ([ADR 0051](adr/0051-run-platform-ci-jobs-only-for-the-paths-they-read.md)).
 
 CI has no macOS job for a pull request. Before the merge, an agent runs
@@ -762,6 +762,15 @@ the full native macOS UI suite with the Swift package and Rust tests on macOS
 GitHub, and by hand for a branch. A scheduled T3 Code task on `saiph` starts them when
 `main` has a commit they haven't tested. On a Mac with several projects, the native UI
 tests hold a screen lock that the other projects' UI tests also take.
+
+For exploratory testing of the macOS app, an agent drives the real app with
+[`tools/ui-explorer`](../../tools/ui-explorer/README.md) and records bugs as replays.
+The tool is no part of Time Tracker: it is a Cargo workspace of its own whose Rust core
+runs the sessions, and a separate Xcode project that clicks, types and reads the screen.
+[`apps/swiftui/explore`](../../apps/swiftui/explore/README.md) connects Time Tracker to
+it with settings, test data and the test charters. A session holds the same screen lock
+as the native UI tests ([ADR 0070](adr/0070-keep-the-exploratory-tool-in-its-own-rust-workspace.md)).
+Changes to either folder run the workspace's `cargo fmt`, Clippy and tests.
 
 ## Decisions
 

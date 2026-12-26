@@ -102,6 +102,7 @@ class CheckTests(RepositoryTestCase):
         self.commit("crates/a/src/test_support.rs")
         self.commit("crates/a/src/test_support/render.rs")
         self.commit("apps/omarchy/src/main.cpp")
+        self.commit("tools/ui-explorer/core/src/lib.rs")
         self.commit("crates/a/src/gone.rs")
         self.git("rm", "--quiet", "crates/a/src/gone.rs")
         commit = self.commit("apps/tui/src/main.rs")
@@ -218,6 +219,7 @@ class CheckListTests(unittest.TestCase):
         omarchy = {"Omarchy lint", "Omarchy tests", "Omarchy release build", "Omarchy E2E tests"}
         swift = {"Swift style", "Swift tests and coverage"}
         mutations = {"Swift mutation tests"}
+        explorer = {"UI explorer"}
         for path, expected in (
                 ("docs/guide.html", every),
                 ("apps/tui/src/main.rs", every | rust),
@@ -227,7 +229,9 @@ class CheckListTests(unittest.TestCase):
                 ("apps/swiftui/Sources/TimeTrackerSwiftUI/App.swift", every | swift),
                 ("apps/swiftui/TrackerClient/Sources/TrackerClient/Store.swift", every | swift | mutations),
                 (".github/workflows/mutations.yml", every | {"Workflow lint"}),
-                (".github/actions/setup-rust/action.yml", every | rust | omarchy | {"Workflow lint"})):
+                ("tools/ui-explorer/core/src/replay.rs", every | explorer),
+                ("apps/swiftui/explore/explorer.toml", every | explorer),
+                (".github/actions/setup-rust/action.yml", every | rust | omarchy | explorer | {"Workflow lint"})):
             with self.subTest(path=path):
                 self.assertEqual(self.names(path), expected)
 

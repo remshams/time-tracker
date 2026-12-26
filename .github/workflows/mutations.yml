@@ -57,6 +57,44 @@ jobs:
           path: mutants.out
           retention-days: 7
 
+  ui-explorer:
+    name: UI explorer mutation tests
+    # A mutant can stop processes of the user who runs the tests, so they run in full only on a runner like this one.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+        with:
+          cache-build: false
+      - name: Cache cargo-mutants
+        id: tools
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/mutation-tools
+          key: mutation-tools-${{ runner.os }}-${{ runner.arch }}-rust-${{ env.RUSTUP_TOOLCHAIN }}-mutants-27.1.0
+      - name: Install cargo-mutants
+        if: steps.tools.outputs.cache-hit != 'true'
+        run: cargo install --locked --root .build/mutation-tools --version 27.1.0 cargo-mutants
+      - name: Add cargo-mutants to PATH
+        run: echo "$GITHUB_WORKSPACE/.build/mutation-tools/bin" >> "$GITHUB_PATH"
+      - name: Test all UI explorer mutants
+        working-directory: tools/ui-explorer
+        env:
+          # cargo-mutants builds in a copy, which .cargo/config.toml of this repository doesn't reach.
+          PROPTEST_RNG_SEED: '20261223'
+          PROPTEST_DISABLE_FAILURE_PERSISTENCE: '1'
+        run: cargo mutants --jobs 2 --cargo-arg=--locked
+      - name: Upload UI explorer mutation results and logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-explorer-mutations
+          path: tools/ui-explorer/mutants.out
+          retention-days: 7
+
   swift:
     name: Swift mutation tests
     runs-on: ubuntu-24.04

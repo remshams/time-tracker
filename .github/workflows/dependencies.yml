@@ -41,6 +41,9 @@ jobs:
         run: echo "$GITHUB_WORKSPACE/.build/audit-tools/bin" >> "$GITHUB_PATH"
       - name: Check Cargo.lock against RustSec advisories
         run: cargo audit
+      - name: Check the UI explorer's Cargo.lock too
+        if: ${{ !cancelled() }}
+        run: cargo audit --file tools/ui-explorer/Cargo.lock
 
   report:
     name: Report the failed audit

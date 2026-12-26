@@ -11,6 +11,7 @@ Select the scope from the whole task's changes, committed and uncommitted ([ADR 
 | Rust production files | `cargo mutants --workspace --file <path>`, with one `--file` for each changed file. `check.py` prints this command for the branch |
 | Only Rust tests | The production files they exercise, or `--package <name>` when that is unclear |
 | Shared Rust code, dependencies, features or build configuration | The affected crates, or `--workspace` when you can't bound the impact |
+| `tools/ui-explorer` | `cargo mutants` in that folder, which is a workspace of its own. For the files that its README names, use a machine without other work: such a mutant can stop unrelated processes |
 | Portable Swift production files | `python3 scripts/check.py --full` runs them. `python3 scripts/swift-mutations.py --files <path> ...` is quicker for single files |
 | Only Swift tests, test support or `Package.swift` | None. The nightly run covers them ([ADR 0064](../architecture/adr/0064-mutate-only-the-production-files-a-swift-branch-changed.md)) |
 | Documentation, or anything that can't affect production behavior, tests or build inputs | None |

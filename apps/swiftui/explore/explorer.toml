@@ -1,0 +1,52 @@
+# Connects Time Tracker to tools/ui-explorer. The README there describes each setting.
+name = "tracker"
+app = "../../../.build/explore/Build/Products/Debug/TimeTracker.app"
+driver = "../../../tools/ui-explorer/drivers/macos"
+
+[scripts]
+build = ["python3", "time_tracker.py", "build"]
+check = ["python3", "time_tracker.py", "check"]
+prepare = ["python3", "time_tracker.py", "prepare"]
+clean = ["python3", "time_tracker.py", "clean"]
+
+[launch]
+# ⌘0 would also select the day overview.
+menus = [["Window", "Show Time Tracker"]]
+# The app is ready once it knows whether it reached its data.
+wait_for = [
+    { id = "connection-summary.status", name = ["Local database", "Connected", "Unavailable", "Incompatible server"] },
+]
+
+[keys]
+# Quick Track and an open menu take keys while another app is in front.
+receivers = [{ id_prefix = "quick-track." }, { role = "Menu" }]
+# The session's shortcuts are ⌃⌥⇧T and ⌃⌥⇧Space.
+global = "ctrl+alt"
+# The installed Time Tracker listens to these, and they would open its menu or its Quick Track with the user's data.
+refused = ["ctrl+alt+t", "ctrl+alt+space"]
+
+[commands.cli]
+run = ["python3", "time_tracker.py", "cli"]
+help = "run tt-cli on the session's data, past the proxy in server mode"
+
+[commands.server]
+run = ["python3", "time_tracker.py", "server"]
+help = "stop or start the session's server, for an outage"
+
+[commands.fault]
+run = ["python3", "time_tracker.py", "fault"]
+help = "let the next matching request of the app fail or hang"
+
+[commands.requests]
+run = ["python3", "time_tracker.py", "requests"]
+help = "print the app's last requests to the server"
+
+[commands.log]
+run = ["python3", "time_tracker.py", "log"]
+help = "print the app's log messages and crash reports; works after the end too"
+after_end = true
+
+[replay_variables]
+# The running task of the workday seed and the one tracked before it.
+WORKDAY_RUNNING = "Code review"
+WORKDAY_SECOND = "Support inbox"

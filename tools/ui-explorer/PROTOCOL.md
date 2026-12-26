@@ -1,0 +1,97 @@
+# The driver protocol
+
+A driver is a program that controls one app on one platform. The core starts it, and both exchange JSON files in the
+session's folder. Files work for a driver that runs inside another program's process, such as a test runner that uses up
+standard input and output.
+
+## The driver's folder
+
+`driver.toml` describes the driver. Relative paths start at its folder.
+
+```toml
+build = ["./build"]
+run = ["./run"]          # gets the session's folder as its argument and runs until the session is over
+programs = ".build"      # the core stops every program from this folder when a session ends
+other_app = "files"      # the name of the app that `front` can put in front of the tested one
+```
+
+## A session
+
+1. The core writes `driver.json` and starts `run`:
+
+   ```json
+   {"app": "/build/Notes.app", "deadline": 1798123456.5, "supervisor": 4711}
+   ```
+
+2. The core writes `command-1.json`, waits for `answer-1.json`, writes `command-2.json`, and so on. Both sides write each
+   file under another name first and then rename it, so nobody reads half a file.
+3. The driver quits the app and itself when the file `end` appears, when the process `supervisor` is gone, or at
+   `deadline`, in seconds since 1970. `end` holds the reason as text. If the driver didn't check the path of the running
+   copy, it leaves that copy alone.
+
+An answer is one of these:
+
+| Answer | Meaning |
+| --- | --- |
+| `{"result": {…}}` | The command worked. |
+| `{"error": "why"}` | The command failed and the driver goes on. |
+| `{"fatal": "why"}` | Going on isn't safe. The driver sends no more input and quits without touching the app, and the session ends. |
+
+The core ends the session when an answer takes longer than 90 seconds.
+
+## Commands
+
+Each command is an object with an `action` and the fields below. Points and sizes are in the screen's points, from the
+top left corner of the main display.
+
+| Action | Fields | Result |
+| --- | --- | --- |
+| `launch` | `arguments`, `environment` | `pid` of the app |
+| `terminate` | | |
+| `front` | `other`: true for the other app | `front` |
+| `menu` | `items`: the names from the menu bar on | `front` |
+| `tree` | | the elements, see below |
+| `screenshot` | `path` of a PNG file | |
+| `resize` | `size`, and `hook` and `default` from the app's `prepare` script | `front` |
+| `click` | `x`, `y`, `button`: `left` or `right`, `count`, `modifiers` | `front` |
+| `hover` | `x`, `y` | `front` |
+| `scroll` | `x`, `y`, `dx`, `dy`; a negative `dy` shows what is further down | `front` |
+| `key` | `key`: a character or a name below, `modifiers`: `cmd`, `ctrl`, `alt`, `shift`, and `background` | `front` |
+| `type` | `text`, `background` | `front` |
+| `status` | | `front` |
+| `clipboard` | | `text`, if the app copied something in this session. An error if it copied nothing and no longer runs |
+
+The named keys are `return`, `escape`, `tab`, `space`, `backspace`, `delete` for the one that deletes forward, `up`,
+`down`, `left`, `right`, `home`, `end`, `pageup` and `pagedown`.
+
+`front` in a result says whether the tested app is in front now. The `front` command answers once the switch is over.
+`background` allows keys while it isn't, because they are its global shortcut or its panel is open. Even then, the
+driver answers `error` while another copy of the tested app is in front. Without `background`, the driver looks right
+before the input and answers `error` when another app would get the keys.
+
+After `launch`, the driver must compare the program's path of the process it controls with `app`, and answer `fatal` if
+they differ. It repeats this before each later command. If the app isn't running any more, that is an `error`, and
+`launch` can start it again. The core checks the `pid` from `launch` once more itself.
+
+## Elements
+
+`tree` returns the app's root element. Each element has these fields, and may leave out the empty ones:
+
+```json
+{
+  "role": "Button", "id": "save", "label": "Save", "title": "", "value": null, "placeholder": "",
+  "frame": [100, 200, 60, 24], "disabled": false, "selected": false, "focused": false, "children": []
+}
+```
+
+An element without a `frame` isn't shown, such as an item of a closed menu. The core gives a few roles a meaning. What
+lies outside its `Window`, `Dialog`, `Sheet` or `ScrollView` isn't visible. A `Sheet`, `Dialog`, `Menu` or `Popover`
+covers what lies under it, and a `Sheet` blocks its whole window. `tree` leaves out a nameless `Group`, `Other` or
+`Any`. Set `disabled` only where it means something to a user, such as on a button. Use these names for the same things
+on another platform.
+
+## Other tools
+
+Tools that generate tests by themselves often talk to a browser or device through a small program. Bombadil's external
+driver, for example, sends one JSON message per line and asks for the state and for actions. A wrapper could answer with
+`tree` and turn the actions into `click`, `key` and `type`. Nothing here implements that yet.

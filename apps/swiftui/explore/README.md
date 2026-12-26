@@ -1,0 +1,146 @@
+# Exploratory testing of the macOS app
+
+An agent or a person plays a QA tester here. They drive the real app with `explore`, one command at a time, look at the
+result, decide what to try next, and look for bugs that the unit and E2E tests miss. The [charters](charters) say where
+to look. Agents who run a charter read these files and don't edit them.
+
+The tool is [tools/ui-explorer](../../../tools/ui-explorer/README.md), which knows no app. Its README describes the
+sessions, their limits, what the tool refuses, and replays. This folder holds Time Tracker's part: its settings in
+`explorer.toml`, and its test data, server and log in `time_tracker.py`.
+
+## Rules for testers
+
+The tool enforces the time limits. These rules are up to you:
+
+- Start the app, `tt-server` and `tt-cli` only through `explore`. The installed Time Tracker on the Mac belongs to the
+  user, and so do its data and server. Leave it running.
+- If a system dialog is open, don't start a session and don't answer the dialog. Tell the user.
+- Don't type a server URL other than the session's own into Settings, except an invalid one such as `http://` or
+  `ftp://x`, or `http://127.0.0.1:1` for an unreachable server.
+- Never delete or edit the lock files, and never use `pkill` or `killall`. Other checkouts run the same programs.
+- Leave the system settings and keyboard layouts alone.
+- End a session with `end` as soon as you stop using the screen. Think, read code and write notes between sessions.
+- Don't edit repository files. Write notes, screenshots and replay files into a folder of your own under
+  `~/.cache/agent-tmp`.
+- If you were given an end time, set it, for example `export UI_EXPLORER_UNTIL=04:00`.
+
+## A run
+
+```sh
+E=apps/swiftui/explore/explore
+$E build                                   # once per checkout state; needs no screen
+export UI_EXPLORER_SESSION=c1              # your own session name, instead of --session c1 each time
+$E start --seed workday                    # waits for the screen, up to an hour; --server, --appearance Dark
+$E tree                                    # windows, sheets, menus, the status item, the Quick Track panel
+$E tree --grep button
+$E find --id connection-summary.status --field value
+$E find --role Button --contains "Stop tracking" --timeout 5
+$E find --id quick-track.search --gone
+$E click --role StaticText --name "Support inbox"
+$E click --id menu.status --button right   # or --double, --hold cmd, --at 500,300
+$E hover --contains "Start tracking"
+$E scroll --id day-overview.timeline --dy -300    # negative shows what is further down
+$E key ctrl+alt+shift+space                # keys: a 7 return escape tab space backspace delete up down left right
+$E key cmd+a backspace                     # home end pageup pagedown; modifiers cmd ctrl alt shift
+$E type "code rev"
+$E type -- -15                             # text that starts with a dash
+$E shot ~/.cache/agent-tmp/my-notes/a.png  # look at it with your image reader
+$E resize 700x500                          # the tracker window
+$E front finder                            # keys then go to Finder; `front tracker` comes back
+$E clipboard                               # what the app copied
+$E cli tasks list                          # tt-cli on the session's data, as another client
+$E cli --field data.state tracking status  # one field of its JSON
+$E server stop                             # --server sessions only: connection refused until `server start`
+$E fault drop-after PUT /v1/tracking --times 2    # starts and stops are PUTs
+$E requests                                # what the app sent to the server
+$E app restart                             # same data and preferences
+$E log                                     # the app's log messages and crash reports
+$E status                                  # the seconds left
+$E end
+```
+
+Seeds: `empty`; `workday` has four active tasks and an archived one, worklogs yesterday and today, one across the
+midnight before yesterday, and Code review running for 25 minutes; `busy` adds 40 tasks with long names, one with
+Unicode in its name, and one with 42 worklogs over 14 days. In the first two hours after midnight, `workday` has no
+finished worklog today. Add more with `cli`, for example a day with a long gap:
+
+```sh
+$E cli tracking start <task-id> --at 2026-12-22T06:00:00Z
+$E cli tracking stop --expected-active <worklog-id> --at 2026-12-22T06:40:00Z
+```
+
+Starting a task in the past stops a task that runs, so stop the running one first. `$E cli worklogs --help` lists the
+corrections, moves, splits and deletions that another client can make.
+
+The session's shortcuts are ⌃⌥⇧T for the menu and ⌃⌥⇧Space for Quick Track, because the installed app owns the
+defaults ⌃⌥T and ⌃⌥Space. The tool refuses those two. The app reads its data every 5 seconds while a window shows, so a
+change made with `cli` appears after that.
+
+`fault` changes what the proxy between the app and its server does with the next matching requests: `fail` answers 503,
+`hold-before` and `hold-after` keep a request before or after the server handled it until `fault release` or 25
+seconds, `drop-after` lets the server commit and cuts the connection, `invalid-protocol` answers with another protocol
+version. The app repeats an unanswered write once, so use `--times 2` to let a write fail for good.
+
+Good to know:
+
+- After `click` or `key` the app may still work, so read the result with `find`, which waits up to 10 seconds, and not
+  with an immediate `cli`.
+- `click` goes to the center of the element's frame. On a wide row the center can hit something else than you meant. Use
+  `--at` then, with the numbers after @ in the tree.
+- With Finder in front, each click and key takes about a second, and `type` sends single keys.
+- Some things are only in the screenshot: a date picker's date and time, the hour labels, folds without a gap length,
+  colors and anything cut off. Check the picker with a screenshot before you save.
+- Times are in the en_US format with AM and PM, whatever the Mac uses. `cli` prints and takes UTC.
+- Tooltips, dragging, VoiceOver, several displays, sleep and the screen lock are out of reach.
+
+## What the automated tests cover
+
+[e2e-coverage.md](../e2e-coverage.md) maps the native tests, which run every night on local data and with a server.
+They cover the main path of every feature, most of them with one worklog or two. The unit tests of `TrackerClient`
+cover the stores with scripted replies, and those of the Rust crates cover the rules for times, days and overlaps.
+
+What they leave open, and what you should look at:
+
+- States that follow from several actions in a row, such as an edit after a midnight split after a restart.
+- Whether the sidebar, the pill, the header, the overview, the menu and the status item agree after each change.
+- Where the focus and the selection go after a dialog closes.
+- What only a screenshot shows: clipped or overlapping text, wrong colors, empty space, a jump in the layout.
+- How errors read, and whether the user can tell what to do next.
+- Fast and unusual input: double clicks, keys during a request, a click outside, a second dialog.
+
+## Charters
+
+Each charter is a mission for about an hour of work in several sessions. The ideas are a start, not a script. Follow
+what looks odd. Compare the screen with `cli` after each write.
+
+- [Quick Track, the menu bar and the global shortcuts](charters/quick-track-and-menu-bar.md)
+- [The day overview and its worklog actions](charters/day-overview.md)
+- [Editing worklogs](charters/editing-worklogs.md)
+- [Server outages, recovery and other clients](charters/server-outages.md)
+
+No charter covers tasks and the sidebar, archiving in bulk, Settings, appearance and layout, or the automatic pause when
+the screen locks. The pause needs a real lock of the screen, which would stop the other jobs on the Mac.
+
+## Reporting
+
+Keep a log of what you tried, so the gaps are visible as well as the findings. For each finding give:
+
+- a title that names the wrong behavior;
+- the charter, and a severity: `bug` (wrong data, lost work, a crash, a stuck state), `ux` (confusing but correct) or
+  `docs`;
+- the path of a replay file that shows it;
+- what you expected, with the README section or ADR that says so, and what happened, with tree lines, `cli` output and
+  a screenshot path;
+- whether it happened again in a fresh session;
+- a suspected cause with `file:line` if you found one, marked as a guess.
+
+Report as findings only what you reproduced. List oddities that you saw once separately. End with what you covered
+without a finding and what you couldn't reach.
+
+Write a [replay file](../../../tools/ui-explorer/README.md#replays) for each finding, with `proves` before the step that
+shows the bug. [selftest.replay](selftest.replay) is an example, and it checks the tool itself after a change.
+
+```sh
+$E replay ~/.cache/agent-tmp/my-notes/stale-row.replay
+$E replay apps/swiftui/explore/selftest.replay
+```

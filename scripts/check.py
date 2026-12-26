@@ -95,6 +95,8 @@ def workflows(path: str) -> bool:
 def checks(base: str) -> list[Check]:
     """Every check, the quick ones first. `base` is the commit where the branch left main."""
     swift, mutations = (CI_SCOPE.CHECKS[name][1] for name in ("swift", "swift_mutations"))
+    explorer = CI_SCOPE.CHECKS["ui_explorer"][1]
+    explorer_manifest = ("--manifest-path", "tools/ui-explorer/Cargo.toml")
     workers = str(min(8, os.cpu_count() or 1))
     return [
         Check("Rust formatting", rust, (("cargo", "fmt", "--all", "--check"),)),
@@ -109,6 +111,12 @@ def checks(base: str) -> list[Check]:
             (PYTHON, "scripts/server-dependencies.py"))),
         Check("Python tests", anything,
               ((PYTHON, "-m", "unittest", "discover", "-s", "scripts/tests", "-p", "test_*.py"),)),
+        Check("UI explorer", explorer, (
+            ("cargo", "fmt", *explorer_manifest, "--all", "--check"),
+            ("cargo", "clippy", *explorer_manifest, "--all-targets", "--locked", "--", "-D", "warnings"),
+            ("cargo", "test", *explorer_manifest, "--locked"),
+            # Loads Time Tracker's explorer.toml, which refuses a setting that the tool doesn't know.
+            ("apps/swiftui/explore/explore", "--help"))),
         Check("Rust tests, coverage and CRAP", rust, (
             ("cargo", "llvm-cov", "--workspace", "--all-features", "--locked", "--lcov", "--output-path", "lcov.info"),
             ("cargo", "crap", "--workspace", "--lcov", "lcov.info")), tools=("cargo-llvm-cov", "cargo-crap")),
@@ -193,7 +201,9 @@ def needed(commit: str, base: str) -> list[Check]:
 
 def mutation_hint(commit: str, base: str) -> str | None:
     """The mutation test command for the Rust production files that the branch changed. CI only runs it at night."""
-    changed = git("diff", "--name-only", "--no-renames", "--diff-filter=d", base, commit, "--", "*.rs")
+    changed = git("diff", "--name-only", "--no-renames", "--diff-filter=d", base, commit, "--", "*.rs",
+                  # A workspace of its own, where some mutants can stop unrelated processes. testing.md says how.
+                  ":!tools/ui-explorer")
     # cargo-mutants finds nothing in test support and would pass without testing anything.
     files = [path for path in changed.splitlines() if not CI_SCOPE.rust_test(path) and "/test_support" not in path]
     if not files:
