@@ -20,7 +20,8 @@ Another copy of the tested app may be running, such as the installed one or one 
 - The core is written in Rust and runs without a screen, so its tests run on Linux in CI against a fake driver.
 - The driver for a platform is a separate program in whatever language the platform needs. Both sides exchange JSON files ([PROTOCOL.md](../../../tools/ui-explorer/PROTOCOL.md)).
 - The core and the driver check that they control the configured build and not another copy. If they don't, the session ends without input.
-- Sessions take the same screen lock as the UI tests, and no option raises their time limits.
+- Each machine says in `~/.config/ui-explorer/machine.toml` how it shares its screen: the lock that other jobs take, the break between two sessions and the longest session. Without the file there is no break and no session limit, because most machines share their screen with nobody. The file isn't part of `explorer.toml`, which is the same on every machine, and no option or variable overrides it: an agent that skips the break gains time, and another job that the agent can't see pays for it.
+- Sessions of Time Tracker use the app's default shortcuts. macOS sends those to every copy of the app, so a session doesn't start beside another copy, and the driver looks again right before it sends one.
 
 Python for the core was rejected. The limits, the crash cleanup and the message formats must not break, and in Rust the compiler checks more of them. `apps/omarchy/explore` stays as it is, because its headless session needs neither a screen lock nor XCTest.
 
