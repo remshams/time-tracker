@@ -573,7 +573,7 @@ fn a_command_warns_only_when_little_time_is_left() {
     );
     assert!(!start.errors.contains("seconds left"), "{start:?}");
     assert!(start.output.contains("\nLimits from "), "{start:?}");
-    assert!(start.output.contains(", 200 s per session, "), "{start:?}");
+    assert!(start.output.contains(", 200 s per turn, "), "{start:?}");
     assert_eq!(computer.run(&["tree"]).errors, "");
     computer.ok(&["end"]);
     computer.limit_sessions(20);
@@ -819,7 +819,7 @@ fn a_session_ends_when_somebody_stops_its_start() {
     start.kill().unwrap();
     start.wait().unwrap();
     computer.wait_until_ended("default");
-    computer.assert_reason("default", "`start` was stopped");
+    computer.assert_reason("default", "the command that started it was stopped");
     computer.assert_clean("default");
 }
 
@@ -1150,6 +1150,59 @@ fn a_replay_that_hangs_between_two_files_does_not_keep_the_screen() {
 }
 
 #[test]
+fn a_replay_that_somebody_stops_ends_its_session() {
+    let computer = Computer::new("good");
+    let long = write(
+        &computer,
+        "long.replay",
+        "start\nfind --id nothing --timeout 15\n",
+    );
+    let mut replay = computer
+        .command(&["replay", &long])
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    wait_until(|| computer.sent("replay-long").len() > 6);
+    replay.kill().unwrap();
+    replay.wait().unwrap();
+    computer.wait_until_ended("replay-long");
+    computer.assert_reason("replay-long", "the command that started it was stopped");
+    wait_until(|| computer.screen_is_free());
+    computer.assert_clean("replay-long");
+}
+
+#[test]
+fn two_replay_commands_with_the_same_file_do_not_mix_their_turns() {
+    let computer = Computer::new("good");
+    // The slow check keeps the first command between its two files.
+    let script = std::fs::read_to_string(computer.path("app/script")).unwrap();
+    let script = script.replace(
+        "esac ;;\n    prepare)",
+        "*--late*) sleep 1.5 ;; esac ;;\n    prepare)",
+    );
+    assert!(script.contains("--late"));
+    std::fs::write(computer.path("app/script"), script).unwrap();
+    let same = write(&computer, "same.replay", "start\n");
+    let late = write(&computer, "late.replay", "start --late\n");
+    let other = write(&computer, "other.replay", "start\n");
+    let first = computer
+        .command(&["replay", &same, &late])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    wait_until(|| {
+        computer.session("replay-same").join("state.json").exists()
+            && computer.state("replay-same")["phase"] == "ended"
+    });
+    let second = computer.run(&["replay", &same, &other]);
+    let first: Ran = first.wait_with_output().unwrap().into();
+    assert_eq!((first.code, second.code), (0, 0), "{first:?} {second:?}");
+    let [one, two, three] = supervisors(&computer, ["replay-late", "replay-same", "replay-other"]);
+    assert!(one != two && two == three, "{one} {two} {three}");
+}
+
+#[test]
 fn keep_leaves_the_session_of_a_replay_open() {
     let computer = Computer::new("good");
     let file = write(&computer, "open.replay", "start\n");
@@ -1182,6 +1235,8 @@ fn one_command_runs_several_steps_until_one_fails() {
             .starts_with("Step 2 failed: expect --id nothing --timeout 0\nNo such element"),
         "{ran:?}"
     );
+    let ran = computer.run(&["steps", "steps 'key b'"]);
+    assert_eq!(ran.code, 2, "{ran:?}");
     let keys = computer.sent("default");
     assert_eq!(
         keys.iter()

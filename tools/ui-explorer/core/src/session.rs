@@ -50,8 +50,8 @@ pub struct State {
     pub ends_at: Option<f64>,
     /// Seconds for which it had the screen.
     pub held: f64,
-    /// It ended because the time of its turn on the screen was over.
-    pub out_of_time: bool,
+    /// The time was over because earlier sessions of the turn had used it up.
+    pub cut_off: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -167,8 +167,11 @@ impl Session {
     }
 
     /// Another session of the same app.
-    pub fn sibling(&self, name: &str) -> Result<Self> {
-        Self::new(self.folder.parent().unwrap_or(Path::new("/")), name)
+    pub fn sibling(&self, name: &str) -> Self {
+        Self {
+            name: name.into(),
+            folder: self.folder.with_file_name(name),
+        }
     }
 
     /// Whether a supervisor still runs this session. Its process ID alone could belong to another process by now, and it
@@ -230,14 +233,14 @@ impl Session {
         self.write_once("end", reason).map(drop)
     }
 
-    /// Names the session that follows in the same turn, or nobody with an empty name. The first call counts, and all of
-    /// them return its name. So the supervisor can't give up waiting while a session relies on it.
-    pub fn pass_on(&self, next: &str) -> Result<String> {
-        self.write_once("next", next)
+    /// Names the session that this supervisor runs next in the same turn, or nobody with an empty name. The first call
+    /// counts, and all of them return its name. So the supervisor can't give up waiting while a session relies on it.
+    pub fn pass_on(&self, supervisor: u32, next: &str) -> Result<String> {
+        self.write_once(&next_file(supervisor), next)
     }
 
-    pub fn passed_on(&self) -> bool {
-        self.file("next").exists()
+    pub fn passed_on(&self, supervisor: u32) -> bool {
+        self.file(&next_file(supervisor)).exists()
     }
 
     /// Creates a file that nobody replaces, and returns the text of whoever came first. It appears complete.
@@ -323,6 +326,11 @@ impl Session {
             .create(true)
             .open(self.file(name))?)
     }
+}
+
+/// Another replay of the same name can already use the folder, so the file belongs to one supervisor.
+fn next_file(supervisor: u32) -> String {
+    format!("next-{supervisor}")
 }
 
 /// Seconds since 1970.

@@ -108,9 +108,6 @@ impl Driver {
                 self.quit_app();
                 json!({"error": "the app isn't running"})
             }
-            (_, "status" | "tree") if self.app.is_none() => {
-                json!({"error": "the app isn't running"})
-            }
             // A failed click that leaves another app in front.
             (_, "click") if command["x"] == 0.0 => {
                 self.front = false;

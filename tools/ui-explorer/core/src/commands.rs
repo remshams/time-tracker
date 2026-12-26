@@ -298,7 +298,11 @@ impl Explorer {
             Command::End => self.end(session),
             Command::Status => status(session),
             Command::Steps { steps } => {
-                let player = StepPlayer::new(self, session.clone(), None);
+                let player = StepPlayer {
+                    explorer: self,
+                    session: session.clone(),
+                    shared: None,
+                };
                 replay::run_steps(&steps, &player)
             }
             Command::Replay { files, keep } => {
@@ -306,11 +310,14 @@ impl Explorer {
                 // A session that stays open can't pass the screen on.
                 let shared = (!keep).then_some(&turn);
                 let result = replay::run(&files, keep, &|name| {
-                    let session = Session::new(&self.sessions, &format!("replay-{name}"))?;
-                    Ok(StepPlayer::new(self, session, shared))
+                    Ok(StepPlayer {
+                        explorer: self,
+                        session: Session::new(&self.sessions, &format!("replay-{name}"))?,
+                        shared,
+                    })
                 });
-                let closed = turn.close();
-                result.and_then(|summary| closed.map(|()| summary))
+                turn.close();
+                result
             }
             Command::Supervise { .. } => {
                 let machine = Machine::load(&self.home)?;
@@ -373,7 +380,7 @@ impl Explorer {
         }
         if let Some(shared) = shared.filter(|shared| shared.ends_with(session)) {
             // Its supervisor waits for the next session in the folder that goes away here.
-            shared.close()?;
+            shared.close();
         }
         if session.folder.exists() {
             // Servers and other leftovers of a session whose supervisor somebody killed.
@@ -445,10 +452,9 @@ fn wait_until_ready(session: &Session, supervisor: u32) -> Result<State> {
             break state;
         }
         if gone {
-            let log = session.file("supervisor.log");
             return Err(Failure::Over(format!(
-                "The supervisor failed, see {}",
-                log.display()
+                "The supervisor failed. See supervisor.log in {} or in the folder of the first session of its turn.",
+                session.folder.display()
             )));
         }
         if state.reason != reported && !state.reason.is_empty() {
@@ -474,16 +480,6 @@ struct StepPlayer<'a> {
     shared: Option<&'a SharedTurn>,
 }
 
-impl<'a> StepPlayer<'a> {
-    fn new(explorer: &'a Explorer, session: Session, shared: Option<&'a SharedTurn>) -> Self {
-        Self {
-            explorer,
-            session,
-            shared,
-        }
-    }
-}
-
 impl Player for StepPlayer<'_> {
     fn names(&self) -> BTreeMap<String, String> {
         let mut names = self.explorer.settings.replay_variables.clone();
@@ -501,6 +497,9 @@ impl Player for StepPlayer<'_> {
             .map_err(|error| usage(&error))?;
         match line.command {
             Command::Start { options } => self.explorer.start(&self.session, options, self.shared),
+            Command::Steps { .. } | Command::Replay { .. } => Err(Failure::Usage(
+                "`steps` and `replay` can't be a step themselves.".into(),
+            )),
             command => self.explorer.execute(&self.session, command),
         }
     }
@@ -510,8 +509,10 @@ impl Player for StepPlayer<'_> {
     }
 
     fn cut_off(&self) -> bool {
-        self.shared.is_some_and(|turn| turn.joined())
-            && self.session.state().is_ok_and(|state| state.out_of_time)
+        // Without the first check, the state could be an old one, because this session never began.
+        self.shared
+            .is_some_and(|shared| shared.ends_with(&self.session))
+            && self.session.state().is_ok_and(|state| state.cut_off)
     }
 
     fn evidence(&self) -> Vec<String> {
