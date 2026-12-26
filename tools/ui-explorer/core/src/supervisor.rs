@@ -8,13 +8,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use jiff::ZonedDateTime;
 use serde_json::json;
 
 use crate::machine::Machine;
 use crate::session::{KILLED, LAUNCHED, Options, Phase, Prepared, Session, State, now};
 use crate::settings::{Driver, FOLDER_VARIABLE, Settings};
-use crate::turn::{Places, Turn, UNTIL_VARIABLE, Waiting, time_to_start};
+use crate::turn::{Places, Time, Turn, Waiting};
 use crate::{Failure, Limits, Result, processes};
 
 const POLL: Duration = Duration::from_millis(50);
@@ -84,17 +83,8 @@ impl<'a> Supervisor<'a> {
     /// Returns why the session is over.
     fn run(&self, places: &Places, state: &mut State) -> Result<String> {
         let asked = Instant::now();
-        let until = std::env::var(UNTIL_VARIABLE).ok();
         let mut patience = Duration::try_from_secs_f64(self.options.wait).unwrap_or_default();
-        let time_to_start = || {
-            time_to_start(
-                &ZonedDateTime::now(),
-                until.as_deref(),
-                self.machine,
-                self.limits,
-            )
-        };
-        if let Some(left) = time_to_start()? {
+        if let Some(left) = Time::left(self.machine, self.limits)?.to_wait {
             patience = patience.min(left);
         }
         let owner = format!(
@@ -105,9 +95,7 @@ impl<'a> Supervisor<'a> {
         let turn = Turn::take(places, self.limits.lock_poll, patience, &owner, self)?;
         let started = Instant::now();
         // The wait can end late, for example when the computer slept.
-        let left = time_to_start()?;
-        // Without a limit, the session can't outlast the end time either.
-        let hold = self.machine.screen.max_session().or(left);
+        let hold = Time::left(self.machine, self.limits)?.to_run;
         state.phase = Phase::Starting;
         state.reason.clear();
         state.waited = asked.elapsed().as_secs_f64().round();

@@ -14,12 +14,13 @@ use serde_json::{Value, json};
 
 use crate::app::{self, App};
 use crate::elements::Wanted;
+use crate::files::expand_home;
 use crate::keys::{Key, modifiers};
 use crate::machine::Machine;
 use crate::replay::Player;
 use crate::session::{Options, Phase, SUPERVISE, Session, State, now};
-use crate::settings::{Settings, expand_home};
-use crate::turn::{Places, UNTIL_VARIABLE, time_to_start};
+use crate::settings::Settings;
+use crate::turn::{Places, Time};
 use crate::{Failure, Limits, Result, replay, supervisor};
 
 const SETTINGS_VARIABLE: &str = "UI_EXPLORER_SETTINGS";
@@ -237,8 +238,7 @@ struct Explorer {
     settings: Settings,
     /// The folder of the app's sessions.
     sessions: PathBuf,
-    places: Places,
-    machine: Machine,
+    home: PathBuf,
     limits: Limits,
 }
 
@@ -252,12 +252,10 @@ impl Explorer {
             ))
         })?;
         let settings = Settings::load(Path::new(&settings))?;
-        let machine = Machine::load(&home)?;
         Ok(Self {
             sessions: home.join(".cache/ui-explorer").join(&settings.name),
             settings,
-            places: Places::new(&home, &machine),
-            machine,
+            home,
             limits,
         })
     }
@@ -311,7 +309,9 @@ impl Explorer {
             Command::Status => status(session),
             Command::Replay { files, keep } => replay::run(&files, keep, &|stem| self.player(stem)),
             Command::Supervise { .. } => {
-                supervisor::supervise(session, &self.places, &self.machine, &self.limits)?;
+                let machine = Machine::load(&self.home)?;
+                let places = Places::new(&self.home, &machine);
+                supervisor::supervise(session, &places, &machine, &self.limits)?;
                 Ok(String::new())
             }
             Command::OfApp(words) => app.run_command(&words),
@@ -347,12 +347,9 @@ impl Explorer {
 
     fn start(&self, session: &Session, options: Vec<String>) -> Result<String> {
         let options = start_options(options, &self.settings.path)?;
-        time_to_start(
-            &jiff::ZonedDateTime::now(),
-            std::env::var(UNTIL_VARIABLE).ok().as_deref(),
-            &self.machine,
-            &self.limits,
-        )?;
+        // Only here and in the supervisor, so a mistake in the file never keeps `end` from working.
+        let machine = Machine::load(&self.home)?;
+        Time::left(&machine, &self.limits)?;
         let mut check = self.settings.script(&self.settings.scripts.check)?;
         check.args(&options.app_options);
         app::output(check)?;
@@ -399,7 +396,7 @@ impl Explorer {
             )),
             options.idle,
             session.folder.display(),
-            self.machine
+            machine
         ))
     }
 

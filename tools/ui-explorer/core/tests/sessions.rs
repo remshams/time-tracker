@@ -54,7 +54,7 @@ impl Computer {
         let settings = format!(
             "name = 'notes'\napp = 'Notes'\ndriver = '../driver'\n[scripts]\n{scripts}\n\
              [launch]\nmenus = [['Window', 'Notes']]\nwait_for = [{{ id = 'search' }}]\n\
-             [keys]\nreceivers = [{{ id = 'panel' }}]\nglobal = 'ctrl+alt'\nrefused = ['ctrl+alt+n']\n\
+             [keys]\nreceivers = [{{ id = 'panel' }}]\nglobal = 'ctrl+alt'\n\
              [commands.data]\nrun = ['sh', 'script', 'data']\nhelp = 'print the data'\n\
              [commands.log]\nrun = ['sh', 'script', 'data', 'log']\nhelp = 'print the log'\nafter_end = true\n\
              [replay_variables]\nFIRST = 'Shopping'\n"
@@ -356,7 +356,6 @@ fn a_failed_command_leaves_the_session_running() {
         (&["click", "--at", "0,1"], 1, "nothing there"),
         (&["click", "--at", "here"], 2, "--at needs"),
         (&["click", "--id", "hidden"], 1, "Can't reach"),
-        (&["key", "ctrl+alt+n"], 1, "refuses this key"),
         (&["front", "notes"], 0, ""),
         (&["key", "a", "hyper+a"], 2, "Unknown modifier"),
         (&["resize", "big"], 2, "900x600"),
@@ -558,20 +557,19 @@ fn a_session_without_a_limit_still_ends_before_the_end_time() {
 }
 
 #[test]
-fn a_wrong_setting_of_the_computer_stops_every_command() {
+fn a_mistake_in_the_settings_of_the_computer_stops_a_start_but_not_the_end() {
     let computer = Computer::new("good");
+    computer.ok(&["start"]);
     std::fs::write(computer.path(MACHINE), "[screen]\nbreaks = 1\n").unwrap();
+    computer.ok(&["end"]);
     let ran = computer.run(&["start"]);
     assert_eq!(ran.code, 3);
     assert!(ran.errors.contains("machine.toml"), "{ran:?}");
 }
 
 #[test]
-fn an_app_that_must_be_the_only_copy_does_not_start_beside_another() {
+fn an_app_with_global_shortcuts_does_not_start_beside_another_copy() {
     let computer = Computer::new("copy");
-    computer.ok(&["start"]);
-    computer.ok(&["end"]);
-    computer.change_settings("[launch]", "[launch]\nonly_copy = true");
     let ran = computer.run(&["start"]);
     assert_eq!(ran.code, 3);
     assert!(
@@ -580,12 +578,14 @@ fn an_app_that_must_be_the_only_copy_does_not_start_beside_another() {
     );
     computer.wait_until_ended("default");
     computer.assert_clean("default");
+    computer.change_settings("global = 'ctrl+alt'", "");
+    computer.ok(&["start"]);
+    computer.ok(&["end"]);
 }
 
 #[test]
 fn a_copy_that_starts_later_never_gets_a_global_shortcut() {
     let computer = Computer::new("late copy");
-    computer.change_settings("[launch]", "[launch]\nonly_copy = true");
     computer.ok(&["start"]);
     let ran = computer.run(&["key", "ctrl+alt+shift+n"]);
     assert_eq!(ran.code, 1);

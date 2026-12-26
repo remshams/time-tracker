@@ -48,15 +48,6 @@ impl Key {
             .iter()
             .all(|modifier| self.modifiers.contains(modifier))
     }
-
-    /// Whether both press the same keys. A letter counts the same in either case.
-    pub fn same_as(&self, other: &Self) -> bool {
-        let name = |key: &Self| match key.key.as_str() {
-            " " => "space".into(),
-            name => name.to_lowercase(),
-        };
-        name(self) == name(other) && self.modifiers == other.modifiers
-    }
 }
 
 /// Names joined by plus signs, such as `cmd+shift`.
@@ -108,19 +99,6 @@ mod tests {
     fn an_unknown_modifier_and_an_empty_key_are_refused() {
         assert!(Key::parse("hyper+a").is_err());
         assert!(Key::parse("").is_err());
-    }
-
-    #[test]
-    fn a_key_is_the_same_whatever_the_order_of_its_modifiers_and_the_case_of_its_name() {
-        let same = |one: &str, other: &str| {
-            Key::parse(one)
-                .unwrap()
-                .same_as(&Key::parse(other).unwrap())
-        };
-        assert!(same("ctrl+alt+t", "alt+ctrl+T"));
-        assert!(same("ctrl+alt+space", "ctrl+alt+ "));
-        assert!(!same("ctrl+alt+t", "ctrl+alt+shift+t"));
-        assert!(!same("ctrl+alt+t", "ctrl+alt+u"));
     }
 
     #[test]
