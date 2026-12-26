@@ -109,8 +109,8 @@ class Session:
         except json.JSONDecodeError:
             payload = {"ok": False}
         if not payload.get("ok"):
-            # The app's own rules exit with 2 as well, for example for an empty name. Only the parser mentions --help.
-            misspelt = result.returncode == 2 and "'--help'" in result.stderr
+            # The app's own rules exit with 2 as well, for example for an empty name. Only the parser explains the usage.
+            misspelt = result.returncode == 2 and any(hint in result.stderr for hint in ("'--help'", "Usage: tt-cli"))
             failure = UsageError if misspelt else CommandError
             raise failure(f"tt-cli {' '.join(arguments)} failed: {result.stdout}{result.stderr}".strip())
         return payload
