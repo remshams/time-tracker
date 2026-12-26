@@ -768,8 +768,9 @@ For exploratory testing of the macOS app, an agent drives the real app with
 The tool is no part of Time Tracker: it is a Cargo workspace of its own whose Rust core
 runs the sessions, and a separate Xcode project that clicks, types and reads the screen.
 [`apps/swiftui/explore`](../../apps/swiftui/explore/README.md) connects Time Tracker to
-it with settings, test data and the test charters. A session holds the same screen lock
-as the native UI tests ([ADR 0070](adr/0070-keep-the-exploratory-tool-in-its-own-rust-workspace.md)).
+it with settings, test data and the test charters. On a Mac with several projects, a
+settings file of that Mac tells the tool to take the same screen lock as the native UI
+tests ([ADR 0070](adr/0070-keep-the-exploratory-tool-in-its-own-rust-workspace.md)).
 Changes to either folder run the workspace's `cargo fmt`, Clippy and tests.
 
 ## Decisions
