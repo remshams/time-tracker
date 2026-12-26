@@ -355,7 +355,11 @@ fn a_failed_command_leaves_the_session_running() {
         ),
         (&["click", "--at", "0,1"], 1, "nothing there"),
         (&["click", "--at", "here"], 2, "--at needs"),
-        (&["click", "--id", "hidden"], 1, "Can't reach"),
+        (
+            &["click", "--id", "hidden", "--timeout", "0"],
+            1,
+            "Can't reach",
+        ),
         (&["front", "notes"], 0, ""),
         (&["key", "a", "hyper+a"], 2, "Unknown modifier"),
         (&["resize", "big"], 2, "900x600"),
@@ -380,6 +384,67 @@ fn a_failed_command_leaves_the_session_running() {
         computer.ok(&["click", "--id", "search"]),
         "clicked 20,20, app in front"
     );
+    computer.ok(&["end"]);
+    computer.assert_clean("default");
+}
+
+#[test]
+fn a_click_waits_until_its_element_is_free_and_says_why_it_cannot() {
+    let computer = Computer::new("obstacles");
+    computer.ok(&["start"]);
+    let sent = |action: &str| {
+        computer
+            .sent("default")
+            .iter()
+            .filter(|command| command["action"] == action)
+            .count()
+    };
+    // The dialog is there until the fifth look, and the launch took one.
+    assert_eq!(
+        computer.ok(&["click", "--id", "free soon"]),
+        "clicked 5,45, app in front"
+    );
+    assert_eq!(sent("tree"), 5);
+
+    for (id, reason) in [
+        ("covered", "Popover #help @0,20 10x10 covers it"),
+        ("save", "it is disabled"),
+    ] {
+        let began = Instant::now();
+        let ran = computer.run(&["click", "--id", id]);
+        let waited = began.elapsed().as_secs_f64();
+        assert_eq!(ran.code, 1, "{ran:?}");
+        assert!(ran.errors.contains(reason), "{ran:?}");
+        assert!((2.0..6.0).contains(&waited), "{id}: {waited}");
+    }
+    for command in ["click", "hover", "scroll"] {
+        let ran = computer.run(&[command, "--name", "Delete"]);
+        assert_eq!(ran.code, 1, "{command}: {ran:?}");
+        assert_eq!(
+            ran.errors,
+            "2 elements match. Describe one more closely, or choose one with --nth:\n  \
+             --nth 0: Button \"Delete\" #first @40,0 10x10\n  \
+             --nth 1: Button \"Delete\" #second @60,0 10x10"
+        );
+    }
+    assert_eq!((sent("click"), sent("hover"), sent("scroll")), (1, 0, 0));
+
+    computer.ok(&["find", "--name", "Delete"]);
+    for (words, output) in [
+        (
+            &["click", "--name", "Delete", "--nth", "0"][..],
+            "clicked 45,5, app in front",
+        ),
+        (
+            &["click", "--name", "Delete", "--nth", "1"],
+            "clicked 65,5, app in front",
+        ),
+        (&["click", "--at", "25,5"], "clicked 25,5, app in front"),
+        (&["hover", "--id", "save"], "app in front"),
+        (&["scroll", "--id", "save"], "app in front"),
+    ] {
+        assert_eq!(computer.ok(words), output);
+    }
     computer.ok(&["end"]);
     computer.assert_clean("default");
 }

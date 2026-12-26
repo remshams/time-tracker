@@ -30,9 +30,10 @@ $SESSION_DIR is the session's folder, and the app's explorer.toml can define mor
 correct behavior: a replay of an open bug fails, and passes once the bug is fixed.
 
 A file with a `proves` line reports the bug only when that step fails. A failure before it means that the file is broken
-and says nothing about the bug. So does a step that the tool itself can't do, for example because the app crashed or
-another app is in front. Without a `proves` line, every other failure after `start` counts. When a step fails, the
-session folder gets a screenshot, failure.png, and the element tree, failure.tree, unless the step was misspelt.
+and says nothing about the bug. So does a step that the tool itself can't do, for example because the app crashed,
+another app is in front or several elements match a click. Without a `proves` line, every other failure after `start`
+counts. When a step fails, the session folder gets a screenshot, failure.png, and the element tree, failure.tree, unless
+the step was misspelt.
 
 The limits of this computer count for each file's session, and `start` prints them.
 

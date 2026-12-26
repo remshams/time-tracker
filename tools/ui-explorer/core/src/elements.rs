@@ -43,6 +43,14 @@ impl Frame {
     }
 }
 
+/// What a mouse command does at an element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aim {
+    /// Hovering and scrolling also work over a disabled element.
+    Point,
+    Click,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, clap::ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum Flag {
@@ -250,7 +258,7 @@ impl Screen {
         }
     }
 
-    /// The shown elements that fit, as positions for `element` and `click_point`.
+    /// The shown elements that fit, as positions for `element` and `target_point`.
     pub fn matching(&self, wanted: &Wanted) -> Vec<usize> {
         (0..self.0.len())
             .filter(|&position| wanted.fits(&self.0[position]))
@@ -267,9 +275,17 @@ impl Screen {
         &self.0[position]
     }
 
-    /// The element's center, or why a click there wouldn't reach it. A tester can't click what isn't visible.
-    pub fn click_point(&self, position: usize) -> std::result::Result<(f64, f64), String> {
+    /// The element's center, or why the input there wouldn't reach it or do anything. A tester can't click what isn't
+    /// visible.
+    pub fn target_point(
+        &self,
+        position: usize,
+        aim: Aim,
+    ) -> std::result::Result<(f64, f64), String> {
         let element = &self.0[position];
+        if aim == Aim::Click && element.is(Flag::Disabled) {
+            return Err("it is disabled. Click with --at if you want to try it anyway".into());
+        }
         if element.is(Flag::Offscreen) {
             return Err(
                 "it is scrolled or cut off, so its center isn't visible. Use `scroll` or `resize` first".into(),
@@ -361,7 +377,9 @@ mod tests {
     }
 
     fn problem(screen: &Screen, name: &str) -> Option<String> {
-        screen.click_point(position(screen, name)).err()
+        screen
+            .target_point(position(screen, name), Aim::Click)
+            .err()
     }
 
     fn roles(screen: &Screen, wanted: &Wanted) -> Vec<String> {
@@ -559,6 +577,14 @@ mod tests {
         assert_eq!(problem(&screen, "button"), None);
         // The dialog is a part of the window, so a click on the window may hit it.
         assert_eq!(problem(&screen, "window"), None);
+    }
+
+    #[test]
+    fn a_disabled_element_takes_no_click_but_the_pointer_and_scrolling() {
+        let screen = screen(json!({"role": "Button", "label": "save", "disabled": true,
+            "frame": [0, 0, 10, 10]}));
+        assert!(problem(&screen, "save").unwrap().contains("is disabled"));
+        assert_eq!(screen.target_point(0, Aim::Point), Ok((5.0, 5.0)));
     }
 
     #[test]
