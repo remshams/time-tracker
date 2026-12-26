@@ -13,7 +13,44 @@ as it is.
 | `drivers/macos` | A small Xcode project that launches a macOS app through XCTest, sends the input, and reads elements and screenshots. |
 | The app's folder | `explorer.toml`, a script for test data, the test missions and usually a short wrapper. It lives next to the app. |
 
-[PROTOCOL.md](PROTOCOL.md) describes the messages between the core and a driver.
+## How the parts work together
+
+```mermaid
+flowchart LR
+  You[Agent or person] -->|explore click| Command[Command<br/>one short process each]
+  Command -->|command-7.json| Driver
+  Driver -->|answer-7.json| Command
+  Driver -->|clicks, keys, screenshots| App[Tested app]
+  Supervisor -->|starts, watches, stops| Driver
+  Supervisor -->|holds| Lock[Screen lock]
+```
+
+A session is one run of the app, from `start` to `end`. The core runs in two ways during that time:
+
+- **A command**, such as `click`, does one thing, prints the result and exits.
+- **The supervisor** is the same program in the background. `start` launches it. It holds the screen, starts the driver,
+  and cleans up at the end.
+
+Three files describe the parts:
+
+| File | Says | One per |
+| --- | --- | --- |
+| [PROTOCOL.md](PROTOCOL.md) | What the core and a driver say to each other | tool |
+| `driver.toml` | How to build, start and clean up a driver | platform |
+| `explorer.toml` | Which app to test, its scripts, when it is ready, and which keys are safe | app |
+
+For example, `explore click --name New` does this:
+
+1. The core asks the driver for the `tree`, which holds all elements with their positions.
+2. It looks for an element with the name New. If there is none, it asks again, for up to 10 seconds. If several match,
+   it takes the first one, or the one that `--nth` names.
+3. It works out the center of the element. If the element is out of sight or something of the app covers it, the command
+   fails at once. It doesn't check whether a button is disabled.
+4. It sends the driver a `click` with that point.
+5. The driver checks that it still controls the right app and that no other app's window lies there. Then it clicks.
+
+The core doesn't wait for what the click changes. Use `find` for that. Commands from `[commands]` in `explorer.toml`
+never reach the driver. The core runs the app's script for them.
 
 ## A session
 
@@ -138,8 +175,9 @@ verdicts and what a failed replay saves.
    }
    ```
 
-   The app must use the session's own data and preferences because of these arguments and variables. The tool can't check
-   that. `resize` is optional. The macOS driver posts it as a distributed notification with the size.
+   **The app must use the session's own data and preferences because of these arguments and variables.** Otherwise the
+   session changes the user's real data. The tool can't check that. `resize` is optional. The macOS driver posts it as a
+   distributed notification with the size.
 
 3. Write a wrapper that sets `UI_EXPLORER_SETTINGS` to the `explorer.toml` and runs the `ui-explorer` program.
 
