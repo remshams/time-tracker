@@ -17,6 +17,15 @@ All projects on a Mac share one screen and pointer, so UI tests that run at the 
 ## Exploratory testing
 
 - Drive the real app only through `apps/swiftui/explore/explore`, and read [its README](../../apps/swiftui/explore/README.md) first. It keeps the installed app, the user's data and the shared screen safe.
+- On a Mac whose screen other jobs use too, `~/.config/ui-explorer/machine.toml` must exist, because the tool takes no shared lock without it. If `start` prints "Default limits" on such a Mac, end the session and create the file with these values, which fit `scripts/run-native-ui.py`. Never change them to save time.
+
+  ```toml
+  [screen]
+  break_seconds = 15
+  max_session_seconds = 480
+  lock = "~/Library/Caches/agent-screen/screen.lock"
+  ```
+
 - After a change to `tools/ui-explorer` or `apps/swiftui/explore`, run `selftest.replay` on a Mac for agent work.
 - No automated test covers the macOS driver's check that it controls the right copy of the app. Try it by hand after a change to `Target.swift` ([ADR 0070](../architecture/adr/0070-keep-the-exploratory-tool-in-its-own-rust-workspace.md)).
 
