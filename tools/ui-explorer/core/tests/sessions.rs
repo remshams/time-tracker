@@ -471,13 +471,16 @@ fn a_driver_that_hangs_and_ignores_the_end_is_stopped() {
 fn a_session_gives_the_screen_back_when_its_time_is_over() {
     let computer = Computer::new("good");
     computer.limit_sessions(3);
+    let began = Instant::now();
     computer.ok(&["start"]);
     computer.wait_until_ended("default");
+    let whole = began.elapsed().as_secs_f64();
     computer.assert_clean("default");
     computer.assert_reason("default", "it held the screen for 3 seconds");
     let state = computer.state("default");
     let held = state["held"].as_f64().unwrap();
-    assert!((3.0..10.0).contains(&held), "{held}");
+    // Rounding can add a little.
+    assert!((3.0..whole + 0.1).contains(&held), "{held} of {whole}");
     // The driver's own deadline comes a little later.
     let driver = std::fs::read(computer.session("default").join("driver.json")).unwrap();
     let driver: Value = serde_json::from_slice(&driver).unwrap();
