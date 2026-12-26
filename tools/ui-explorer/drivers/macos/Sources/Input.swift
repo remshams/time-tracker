@@ -13,7 +13,8 @@ struct Input {
     /// After each press and each release, XCTest waits up to 5 seconds until the app it sent them to confirms them. While
     /// another app is in front, that is Finder, and it never confirms what the tested app takes, such as a global
     /// shortcut. This changes the 5 seconds through a setting that Apple doesn't document. If an Xcode lacks it, input
-    /// still works, with the long wait.
+    /// still works, with the long wait. The setting holds for the app in front too: after 0.2 seconds, XCTest goes on
+    /// without an error, and the events stay in order.
     static func shortenConfirmation() {
         let setter = NSSelectorFromString("setImplicitEventConfirmationIntervalForCurrentContext:")
         guard let sessions = NSClassFromString("XCTRunnerDaemonSession") as? NSObject.Type,
@@ -103,35 +104,38 @@ struct Input {
 
     // MARK: - Keyboard
 
-    /// Refuses keys that another app would get. With `background`, the tested app takes them although it isn't in front:
-    /// they are its global shortcut, or its panel or menu is open.
-    func checkKeys(background: Bool) throws {
-        guard !target.isInFront else { return }
+    /// The app to send keys through, or an error when another app would get them. With `background`, the tested app takes
+    /// them although it isn't in front: they are its global shortcut, or its panel or menu is open. They then go through
+    /// Finder, so Finder must be in front. Otherwise XCTest could bring it forward, and the panel would close.
+    func receiver(background: Bool) throws -> XCUIApplication {
+        if target.isInFront { return target.app }
         let front = NSWorkspace.shared.frontmostApplication
-        let isOtherCopy = front?.bundleIdentifier == targetID && front?.processIdentifier != target.pid
-        guard background, !isOtherCopy else {
+        // XCTest can take a moment longer to notice the switch.
+        if let pid = target.pid, front?.processIdentifier == pid { return target.app }
+        guard background, front?.bundleIdentifier == Self.finderID else {
             throw DriverError("\(front?.localizedName ?? "Another app") is in front and would get the keys.")
         }
+        return finder
     }
 
-    func press(_ name: String, modifiers: [String]) throws {
+    func press(_ name: String, in receiver: XCUIApplication, modifiers: [String]) throws {
         let modifiers = try flags(modifiers)
         if let key = Self.keys[name] {
-            front.typeKey(key, modifierFlags: modifiers)
+            receiver.typeKey(key, modifierFlags: modifiers)
         } else if name.count == 1 {
-            front.typeKey(name, modifierFlags: modifiers)
+            receiver.typeKey(name, modifierFlags: modifiers)
         } else {
             throw DriverError(
                 "Unknown key \(name). Use one character or: \(Self.keys.keys.sorted().joined(separator: " ")).")
         }
     }
 
-    func type(_ text: String) {
-        if target.isInFront {
-            target.app.typeText(text)
+    func type(_ text: String, in receiver: XCUIApplication) {
+        if receiver == target.app {
+            receiver.typeText(text)
         } else {
             // typeText through Finder times out, single keys reach the key window. The core sends one at a time.
-            for character in text { finder.typeKey(String(character), modifierFlags: []) }
+            for character in text { receiver.typeKey(String(character), modifierFlags: []) }
         }
     }
 
