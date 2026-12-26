@@ -44,6 +44,7 @@ $E key ctrl+alt+space                      # keys: a 7 return escape tab space b
 $E key cmd+a backspace                     # home end pageup pagedown; modifiers cmd ctrl alt shift
 $E type "code rev"
 $E type -- -15                             # text that starts with a dash
+$E steps "key cmd+a" "type 'code rev'" "expect --role Button --contains 'Code review'"  # stops at the first failure
 $E shot ~/.cache/agent-tmp/my-notes/a.png  # look at it with your image reader
 $E resize 700x500                          # the tracker window
 $E front finder                            # keys then go to Finder; `front tracker` comes back
@@ -153,6 +154,6 @@ Write a [replay file](../../../tools/ui-explorer/README.md#replays) for each fin
 shows the bug. [selftest.replay](selftest.replay) is an example, and it checks the tool itself after a change.
 
 ```sh
-$E replay ~/.cache/agent-tmp/my-notes/stale-row.replay
+$E replay ~/.cache/agent-tmp/my-notes/*.replay    # all in one command, so they share the turns on the screen
 $E replay apps/swiftui/explore/selftest.replay
 ```
