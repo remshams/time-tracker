@@ -160,6 +160,8 @@ impl<'a> Supervisor<'a> {
         children: &mut Children,
     ) -> Result<String> {
         self.start_children(state.ends_at, children)?;
+        // Cleaning up after older sessions can take long, and it comes before this.
+        let preparing = Instant::now();
         loop {
             turn.still_held();
             if let Some(reason) = self.stop() {
@@ -199,7 +201,7 @@ impl<'a> Supervisor<'a> {
                     self.session.touch()?;
                     state.phase = Phase::Ready;
                     self.session.save(state)?;
-                } else if started.elapsed() >= self.settings.launch.prepare {
+                } else if preparing.elapsed() >= self.settings.launch.prepare {
                     return Ok(self.failed_preparation());
                 }
             } else if self.session.idle().as_secs_f64() >= self.options.idle {
