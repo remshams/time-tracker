@@ -2,7 +2,6 @@
 //! and what the app's scripts started before it lets go.
 
 use std::os::unix::process::parent_id;
-use std::path::Path;
 use std::process::Child;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -233,8 +232,15 @@ impl<'a> Supervisor<'a> {
     /// Cleans up after sessions whose supervisor somebody killed. Only the session that has the screen may do this,
     /// because it stops the apps of the others.
     fn sweep(&self) {
-        let sessions = self.session.folder.parent().unwrap_or(Path::new("/"));
-        for session in Session::all(sessions) {
+        // The sessions of every app, because all of them take turns.
+        let apps = self.session.folder.ancestors().nth(2);
+        let apps = apps.and_then(|apps| std::fs::read_dir(apps).ok());
+        for session in apps
+            .into_iter()
+            .flatten()
+            .flatten()
+            .flat_map(|app| Session::all(&app.path()))
+        {
             if let Err(failure) = sweep(&session, self.limits) {
                 eprintln!(
                     "Can't clean up session {}: {}",

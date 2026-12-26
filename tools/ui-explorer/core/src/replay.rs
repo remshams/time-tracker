@@ -34,7 +34,9 @@ and says nothing about the bug. So does a step that the tool itself can't do, fo
 another app is in front. Without a `proves` line, every other failure after `start` counts. When a step fails, the
 session folder gets a screenshot, failure.png, and the element tree, failure.tree, unless the step was misspelt.
 
-The limits of this computer count for each file's session, and `start` prints them. Exits with 1 when a file failed, and with 3 when a file is broken.";
+The limits of this computer count for each file's session, and `start` prints them.
+
+Exits with 1 when a file failed, and with 3 when a file is broken.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Verdict {

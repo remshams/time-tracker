@@ -159,8 +159,8 @@ verdicts and what a failed replay saves.
 
    [keys]                                         # all optional
    receivers = [{ id_prefix = "panel." }, { role = "Menu" }]
-   global = "ctrl+alt"                            # keys with these modifiers work over another app and
-                                                  # reach every copy of the app, so only one may run
+   global = "ctrl+alt"                            # keys with these modifiers work over the other app of the
+                                                  # driver, and reach every copy, so only one may run
 
    [commands.data]                                # commands that only this app has: `explore data list`
    run = ["./notes-data", "data"]

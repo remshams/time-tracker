@@ -264,12 +264,15 @@ fn sleep(duration: Duration, waiting: &dyn Waiting) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
 
     #[derive(Default)]
     struct Fake {
         reports: RefCell<Vec<String>>,
         stop: Option<String>,
+        /// Another program that asks for this lock whenever the session waits.
+        rival: Option<File>,
+        rival_had_a_turn: Cell<bool>,
     }
 
     impl Waiting for Fake {
@@ -278,6 +281,12 @@ mod tests {
         }
 
         fn stop(&self) -> Option<String> {
+            if let Some(rival) = &self.rival
+                && rival.try_lock().is_ok()
+            {
+                self.rival_had_a_turn.set(true);
+                rival.unlock().unwrap();
+            }
             self.stop.clone()
         }
     }
@@ -456,11 +465,14 @@ mod tests {
     }
 
     #[test]
-    fn the_next_session_pauses_before_it_takes_the_screen() {
+    fn others_get_the_screen_in_the_break_before_the_next_session() {
         let home = tempfile::tempdir().unwrap();
         drop(take(home.path(), 0).unwrap());
         let began = Instant::now();
-        let fake = Fake::default();
+        let fake = Fake {
+            rival: Some(open(&home.path().join("shared/screen.lock")).unwrap()),
+            ..Fake::default()
+        };
         let turn = Turn::take(
             &shared(home.path(), Duration::from_millis(300)),
             POLL,
@@ -471,6 +483,7 @@ mod tests {
         .unwrap();
         assert!(began.elapsed() >= Duration::from_millis(250));
         assert!(fake.reports.borrow()[0].starts_with("leaving the screen to others"));
+        assert!(fake.rival_had_a_turn.get());
         drop(turn);
     }
 
