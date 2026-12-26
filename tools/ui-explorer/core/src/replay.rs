@@ -49,7 +49,7 @@ Run several steps, one after the other, until one fails.
 
 Each step is one argument, written like a line of a replay file, see `replay --help`:
 
-    explore steps \"click --name New\" \"type 'a new note'\" \"expect --id status --value Ready\"
+    explore steps \"click --role Button --name New\" \"type 'a new note'\" \"expect --id status --value Ready\"
 
 It prints what the steps print. The first step that fails is named, and none after it runs. Its exit code is that of the
 failed step.";
