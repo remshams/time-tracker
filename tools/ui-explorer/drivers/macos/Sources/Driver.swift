@@ -9,8 +9,8 @@ final class Driver: XCTestCase {
     private struct Session: Decodable {
         /// The app bundle under test.
         let app: String
-        /// Seconds since 1970 after which the driver quits the app by itself.
-        let deadline: Double
+        /// Seconds since 1970 after which the driver quits the app by itself. Nil when the session has no limit.
+        let deadline: Double?
         /// The process that holds the screen. The app must not stay on the screen without it.
         let supervisor: Int32
     }
@@ -20,6 +20,8 @@ final class Driver: XCTestCase {
         // `launch`
         var arguments: [String]?
         var environment: [String: String]?
+        // `launch` and `key`
+        var alone: Bool?
         // `front`
         var other: Bool?
         // `menu`
@@ -91,7 +93,7 @@ final class Driver: XCTestCase {
     private func serveCommands(folder: URL, session: Session, clipboard: Clipboard) {
         var number = 1
         let end = folder.appending(path: "end").path
-        while Date().timeIntervalSince1970 < session.deadline, kill(session.supervisor, 0) == 0,
+        while Date().timeIntervalSince1970 < session.deadline ?? .infinity, kill(session.supervisor, 0) == 0,
             !FileManager.default.fileExists(atPath: end)
         {
             guard let data = try? Data(contentsOf: folder.appending(path: "command-\(number).json")) else {
@@ -125,6 +127,11 @@ final class Driver: XCTestCase {
     private func run(_ command: Command, clipboard: Clipboard) throws -> [String: Any] {
         switch command.action {
         case "launch":
+            if command.alone == true, let copy = target.otherCopy() {
+                throw UnsafeTarget(
+                    reason: "another copy of the app runs and would react to the same global shortcuts: \(copy). Quit it "
+                        + "first. If you are an agent, ask the user before you quit a copy that you didn't start")
+            }
             return ["pid": Int(try target.launch(command.arguments ?? [], command.environment ?? [:]))]
         case "clipboard":
             if let text = clipboard.copiedText() { return ["text": text] }
@@ -170,6 +177,10 @@ final class Driver: XCTestCase {
             try input.point(command.x, command.y).scroll(byDeltaX: command.dx ?? 0, deltaY: command.dy ?? 0)
         case "key":
             try input.checkKeys(background: command.background == true)
+            // Last, because somebody can open another copy at any time.
+            if command.alone == true, let copy = target.otherCopy() {
+                throw DriverError("Another copy of the app runs and would get this shortcut too: \(copy).")
+            }
             try input.press(command.key ?? "", modifiers: command.modifiers ?? [])
         case "type":
             try input.checkKeys(background: command.background == true)
