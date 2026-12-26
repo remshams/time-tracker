@@ -156,10 +156,11 @@ final class Driver: XCTestCase {
             let other = command.other == true
             (other ? input.finder : target.app).activate()
             // macOS may still be switching, and the next key would go to the wrong app.
-            let deadline = Date().addingTimeInterval(2)
+            let deadline = Date().addingTimeInterval(10)
             while target.isInFront == other, Date() < deadline {
                 RunLoop.current.run(until: Date().addingTimeInterval(0.02))
             }
+            guard target.isInFront != other else { throw DriverError("macOS didn't switch to the app in 10 seconds.") }
         case "menu":
             input.choose(command.items ?? [])
         case "resize":
@@ -176,15 +177,14 @@ final class Driver: XCTestCase {
         case "scroll":
             try input.point(command.x, command.y).scroll(byDeltaX: command.dx ?? 0, deltaY: command.dy ?? 0)
         case "key":
-            try input.checkKeys(background: command.background == true)
+            let receiver = try input.receiver(background: command.background == true)
             // Last, because somebody can open another copy at any time.
             if command.alone == true, let copy = target.otherCopy() {
                 throw DriverError("Another copy of the app runs and would get this shortcut too: \(copy).")
             }
-            try input.press(command.key ?? "", modifiers: command.modifiers ?? [])
+            try input.press(command.key ?? "", in: receiver, modifiers: command.modifiers ?? [])
         case "type":
-            try input.checkKeys(background: command.background == true)
-            input.type(command.text ?? "")
+            input.type(command.text ?? "", in: try input.receiver(background: command.background == true))
         default:
             throw DriverError("Unknown action \(command.action).")
         }
