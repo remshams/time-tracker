@@ -112,13 +112,13 @@ ends the session.
 - **Input to another copy of the app.** After each launch, the driver and then the core compare the path of the
   controlled process with `app` in `explorer.toml`. The driver repeats this before each command. If the path differs,
   the session ends and sends no input. That is why an installed copy can keep running with its own data, unless the app
-  has `only_copy`.
-- **Global shortcuts that another copy gets too.** With `only_copy` in `explorer.toml`, no session starts while another
-  copy of the app runs. The driver looks again right before it sends a key from `keys.global`.
+  has global shortcuts.
+- **Global shortcuts that another copy gets too.** If `explorer.toml` names them in `keys.global`, no session starts
+  while another copy of the app runs. The driver looks again right before it sends one of these keys.
 - **Clicks that would hit something else.** The element must be visible, in the window's scrolled area, and not under a
   sheet, menu or dialog. The driver also refuses a point where another app's window is on top.
 - **Keys for another app.** When another app is in front, plain keys work only while the tested app shows an element from
-  `keys.receivers`. Keys from `keys.refused` never work.
+  `keys.receivers`.
 
 ## Replays
 
@@ -152,7 +152,6 @@ verdicts and what a failed replay saves.
    clean = ["./notes-data", "clean"]
 
    [launch]                                       # all optional
-   only_copy = true                               # for an app whose global shortcuts would reach every copy
    menus = [["Window", "Notes"]]                  # menus to choose after each launch
    wait_for = [{ id = "status", name = ["Ready", "Offline"] }]
    ready_seconds = 15                             # raise it for an app that needs longer until then
@@ -160,8 +159,8 @@ verdicts and what a failed replay saves.
 
    [keys]                                         # all optional
    receivers = [{ id_prefix = "panel." }, { role = "Menu" }]
-   global = "ctrl+alt"                            # keys with these modifiers work over another app
-   refused = ["cmd+shift+5"]                      # keys that another program listens to
+   global = "ctrl+alt"                            # keys with these modifiers work over another app and
+                                                  # reach every copy of the app, so only one may run
 
    [commands.data]                                # commands that only this app has: `explore data list`
    run = ["./notes-data", "data"]

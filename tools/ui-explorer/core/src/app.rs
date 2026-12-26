@@ -31,7 +31,7 @@ impl App<'_> {
             json!({
                 "arguments": prepared.arguments,
                 "environment": prepared.environment,
-                "alone": self.settings.launch.only_copy,
+                "alone": !self.settings.keys.global.is_empty(),
             }),
         )?;
         self.check_process(&launched)?;
@@ -135,19 +135,12 @@ impl App<'_> {
 
     /// Presses a key, unless another app would get it.
     pub fn press(&self, key: &Key) -> Result<Value> {
-        let settings = &self.settings.keys;
-        if settings.refused.iter().any(|refused| refused.same_as(key)) {
-            return Err(Failure::Blocked(format!(
-                "{} refuses this key, because another program on this computer listens to it.",
-                self.settings.path.display()
-            )));
-        }
-        let global = &settings.global;
+        let global = &self.settings.keys.global;
         let is_global = !global.is_empty() && key.holds(global);
         let background = is_global || self.takes_background_keys()?;
         let mut fields = serde_json::to_value(key)?;
         fields["background"] = background.into();
-        fields["alone"] = (is_global && self.settings.launch.only_copy).into();
+        fields["alone"] = is_global.into();
         self.drive("key", fields)
     }
 

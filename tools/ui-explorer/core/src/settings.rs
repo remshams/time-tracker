@@ -6,11 +6,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use serde::de::{DeserializeOwned, Error};
+use serde::de::Error;
 use serde::{Deserialize, Deserializer};
 
 use crate::elements::Wanted;
-use crate::keys::{Key, Modifier, modifiers};
+use crate::files::{read, read_seconds};
+use crate::keys::{Modifier, modifiers};
 use crate::{Failure, Result};
 
 /// Names the session folder to the app's scripts and the driver.
@@ -57,8 +58,6 @@ pub struct Scripts {
 #[derive(Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Launch {
-    /// The app never runs beside another copy of it, because its global shortcuts reach every copy.
-    pub only_copy: bool,
     /// Menus to choose after each launch, such as `["Window", "Main window"]`.
     pub menus: Vec<Vec<String>>,
     /// The app is ready when it shows each of these.
@@ -74,7 +73,6 @@ pub struct Launch {
 impl Default for Launch {
     fn default() -> Self {
         Self {
-            only_copy: false,
             menus: Vec::new(),
             wait_for: Vec::new(),
             ready: Duration::from_secs(15),
@@ -88,37 +86,16 @@ impl Default for Launch {
 pub struct Keys {
     /// While another app is in front, plain keys reach the app only when it shows one of these.
     pub receivers: Vec<Wanted>,
-    /// Keys with these modifiers are global shortcuts, which work over another app. Empty when the app has none.
+    /// Keys with these modifiers are global shortcuts, which work over another app. Empty when the app has none. They
+    /// reach every copy of the app, so with them a session doesn't run beside another copy.
     #[serde(deserialize_with = "read_modifiers")]
     pub global: Vec<Modifier>,
-    /// Keys that somebody else on this computer listens to.
-    #[serde(deserialize_with = "read_keys")]
-    pub refused: Vec<Key>,
 }
 
 fn read_modifiers<'de, D: Deserializer<'de>>(
     source: D,
 ) -> std::result::Result<Vec<Modifier>, D::Error> {
     modifiers(&String::deserialize(source)?).map_err(|failure| D::Error::custom(failure.text()))
-}
-
-fn read_keys<'de, D: Deserializer<'de>>(source: D) -> std::result::Result<Vec<Key>, D::Error> {
-    let keys = Vec::<String>::deserialize(source)?;
-    let keys: Result<_> = keys.iter().map(|key| Key::parse(key)).collect();
-    keys.map_err(|failure| D::Error::custom(failure.text()))
-}
-
-/// At most a day, so nobody gets an overflow from adding it to the time.
-pub fn read_seconds<'de, D: Deserializer<'de>>(
-    source: D,
-) -> std::result::Result<Duration, D::Error> {
-    let seconds = f64::deserialize(source)?;
-    if (0.0..=86_400.0).contains(&seconds) {
-        return Ok(Duration::from_secs_f64(seconds));
-    }
-    Err(D::Error::custom(format!(
-        "{seconds} is no number of seconds from 0 to 86400"
-    )))
 }
 
 #[derive(Debug, Deserialize)]
@@ -182,20 +159,6 @@ fn folder(path: &Path) -> &Path {
     path.parent().unwrap_or(Path::new("/"))
 }
 
-pub fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
-    let text = std::fs::read_to_string(path)
-        .map_err(|error| Failure::Over(format!("Can't read {}: {error}", path.display())))?;
-    toml::from_str(&text).map_err(|error| Failure::Over(format!("{}: {error}", path.display())))
-}
-
-/// Replaces a leading tilde, which no shell did in a settings file or a replay.
-pub fn expand_home(path: &Path) -> PathBuf {
-    match (path.strip_prefix("~"), std::env::home_dir()) {
-        (Ok(rest), Some(home)) => home.join(rest),
-        _ => path.into(),
-    }
-}
-
 /// The path without `..`, as the process list shows it. Its folders may not exist yet, and links stay links.
 fn tidy(path: &Path) -> PathBuf {
     let mut tidy = PathBuf::new();
@@ -243,7 +206,6 @@ mod tests {
         [keys]
         receivers = [{ id_prefix = "panel." }]
         global = "ctrl+alt"
-        refused = ["ctrl+alt+n"]
         [commands.data]
         run = ["app", "data"]
         help = "print the data"
@@ -285,7 +247,6 @@ mod tests {
             Some("panel.")
         );
         assert_eq!(settings.keys.global, [Modifier::Ctrl, Modifier::Alt]);
-        assert_eq!(settings.keys.refused, [Key::parse("ctrl+alt+n").unwrap()]);
         assert!(!settings.commands["data"].after_end);
     }
 
@@ -299,7 +260,6 @@ mod tests {
             "{text}"
         );
         assert!(load(&EXAMPLE.replace("\"ctrl+alt\"", "\"hyper\"")).is_err());
-        assert!(load(&EXAMPLE.replace("ctrl+alt+n", "hyper+n")).is_err());
     }
 
     #[test]
@@ -311,16 +271,6 @@ mod tests {
         let settings = load(&EXAMPLE.replace("[launch]", slow)).unwrap();
         assert_eq!(times(&settings.launch), (40, 300));
         assert!(load(&EXAMPLE.replace("[launch]", "[launch]\nready_seconds = -1")).is_err());
-    }
-
-    #[test]
-    fn only_a_leading_tilde_means_the_home_folder() {
-        let home = std::env::home_dir().unwrap();
-        assert_eq!(expand_home(Path::new("~/a.png")), home.join("a.png"));
-        assert_eq!(
-            expand_home(Path::new("/x/~/a.png")),
-            Path::new("/x/~/a.png")
-        );
     }
 
     #[test]

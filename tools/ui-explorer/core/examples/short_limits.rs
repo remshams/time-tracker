@@ -6,16 +6,14 @@ use std::time::Duration;
 use ui_explorer::Limits;
 
 fn main() -> ExitCode {
-    let milliseconds = |name: &str, default: u64| {
-        let value = std::env::var(format!("TEST_{name}")).ok();
-        Duration::from_millis(value.map_or(default, |value| value.parse().expect("milliseconds")))
-    };
+    let answer =
+        std::env::var("TEST_ANSWER").map_or(10_000, |value| value.parse().expect("milliseconds"));
     ui_explorer::main(Limits {
         cleanup: Duration::from_secs(60),
         grace: Duration::from_secs(3),
         signal: Duration::from_millis(500),
         clean: Duration::from_secs(10),
-        answer: milliseconds("ANSWER", 10_000),
+        answer: Duration::from_millis(answer),
         lock_poll: Duration::from_millis(20),
     })
 }

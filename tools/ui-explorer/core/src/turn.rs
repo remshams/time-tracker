@@ -5,27 +5,57 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
-use jiff::civil::Time;
 use jiff::{ToSpan, ZonedDateTime};
 
 use crate::machine::Machine;
 use crate::{Failure, Limits, Result};
 
 /// No session starts that could still hold the screen after this time, such as 04:00.
-pub const UNTIL_VARIABLE: &str = "UI_EXPLORER_UNTIL";
+const UNTIL_VARIABLE: &str = "UI_EXPLORER_UNTIL";
 
-/// How long a session may still wait for the screen and let go of it before the end time. Without a session limit, this
-/// is also how long it may last. None when there is no end time.
-pub fn time_to_start(
+/// What the session limit and the end time leave to a session. None is no limit.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Time {
+    /// How long it may still wait for the screen.
+    pub to_wait: Option<Duration>,
+    /// How long it may last if it gets the screen now, without the cleanup.
+    pub to_run: Option<Duration>,
+}
+
+impl Time {
+    /// An error when it is too late for a session.
+    pub fn left(machine: &Machine, limits: &Limits) -> Result<Self> {
+        let longest = machine.screen.max_session;
+        let until = std::env::var(UNTIL_VARIABLE).ok();
+        Self::before(&ZonedDateTime::now(), until.as_deref(), longest, limits)
+    }
+
+    fn before(
+        now: &ZonedDateTime,
+        until: Option<&str>,
+        longest: Option<Duration>,
+        limits: &Limits,
+    ) -> Result<Self> {
+        let needed = longest.unwrap_or_default() + limits.cleanup;
+        let to_wait = time_until(now, until, needed)?;
+        Ok(Self {
+            to_wait,
+            // A session without a limit still has to end in time.
+            to_run: longest.or(to_wait),
+        })
+    }
+}
+
+/// The time until the end time minus what a session needs. None when there is no end time.
+fn time_until(
     now: &ZonedDateTime,
     until: Option<&str>,
-    machine: &Machine,
-    limits: &Limits,
+    needed: Duration,
 ) -> Result<Option<Duration>> {
     let Some(text) = until.filter(|text| !text.is_empty()) else {
         return Ok(None);
     };
-    let clock = Time::strptime("%H:%M", text).map_err(|_| {
+    let clock = jiff::civil::Time::strptime("%H:%M", text).map_err(|_| {
         Failure::Usage(format!(
             "{UNTIL_VARIABLE} must be a time such as 04:00, not {text:?}."
         ))
@@ -49,7 +79,7 @@ pub fn time_to_start(
     let left = u64::try_from(end)
         .map(Duration::from_secs)
         .unwrap_or_default()
-        .saturating_sub(machine.screen.max_session().unwrap_or_default() + limits.cleanup);
+        .saturating_sub(needed);
     if left.is_zero() {
         return Err(Failure::Over(format!(
             "No session starts now, because it could keep the screen after {text} ({UNTIL_VARIABLE})."
@@ -272,15 +302,15 @@ mod tests {
         take_from(&shared(home, Duration::from_millis(300)), patience)
     }
 
-    fn limited(seconds: u64) -> Machine {
-        toml::from_str(&format!("[screen]\nmax_session_seconds = {seconds}")).unwrap()
+    fn before(now: &ZonedDateTime, until: Option<&str>, longest: Option<u64>) -> Result<Time> {
+        Time::before(now, until, longest.map(Duration::from_secs), &Limits::FIXED)
     }
 
     fn seconds(now: &str, until: &str) -> Option<u64> {
         let now: ZonedDateTime = now.parse().unwrap();
-        time_to_start(&now, Some(until), &limited(480), &Limits::FIXED)
+        before(&now, Some(until), Some(480))
             .ok()
-            .map(|left| left.unwrap().as_secs())
+            .map(|left| left.to_wait.unwrap().as_secs())
     }
 
     #[test]
@@ -311,46 +341,38 @@ mod tests {
     }
 
     #[test]
-    fn without_a_session_limit_only_the_cleanup_must_fit_before_the_end() {
-        let left = |now: &str| {
-            let now: ZonedDateTime = now.parse().unwrap();
-            time_to_start(&now, Some("04:00"), &Machine::default(), &Limits::FIXED)
-        };
+    fn without_a_session_limit_a_session_may_last_until_its_cleanup() {
+        let left = |now: &str| before(&now.parse().unwrap(), Some("04:00"), None);
+        let rest = Some(Duration::from_secs(480));
         assert_eq!(
             left("2026-12-24T03:51[Europe/Berlin]"),
-            Ok(Some(Duration::from_secs(480)))
+            Ok(Time {
+                to_wait: rest,
+                to_run: rest
+            })
         );
         assert!(left("2026-12-24T03:59[Europe/Berlin]").is_err());
     }
 
     #[test]
-    fn without_an_end_time_a_session_may_always_start() {
-        assert_eq!(
-            time_to_start(&ZonedDateTime::now(), None, &limited(480), &Limits::FIXED),
-            Ok(None)
-        );
-        assert_eq!(
-            time_to_start(
-                &ZonedDateTime::now(),
-                Some(""),
-                &limited(480),
-                &Limits::FIXED
-            ),
-            Ok(None)
-        );
+    fn without_an_end_time_only_the_session_limit_counts() {
+        for until in [None, Some("")] {
+            for longest in [None, Some(480)] {
+                assert_eq!(
+                    before(&ZonedDateTime::now(), until, longest),
+                    Ok(Time {
+                        to_wait: None,
+                        to_run: longest.map(Duration::from_secs)
+                    })
+                );
+            }
+        }
     }
 
     #[test]
     fn text_that_is_no_time_is_refused() {
-        assert!(matches!(
-            time_to_start(
-                &ZonedDateTime::now(),
-                Some("four"),
-                &limited(480),
-                &Limits::FIXED
-            ),
-            Err(Failure::Usage(_))
-        ));
+        let result = before(&ZonedDateTime::now(), Some("four"), None);
+        assert!(matches!(result, Err(Failure::Usage(_))));
     }
 
     #[test]

@@ -6,6 +6,7 @@
 mod app;
 mod commands;
 mod elements;
+mod files;
 mod keys;
 mod limits;
 mod machine;
