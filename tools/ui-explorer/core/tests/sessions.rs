@@ -504,6 +504,8 @@ fn a_command_warns_only_when_little_time_is_left() {
         "{start:?}"
     );
     assert!(!start.errors.contains("seconds left"), "{start:?}");
+    assert!(start.output.contains("\nLimits from "), "{start:?}");
+    assert!(start.output.contains(", 200 s per session, "), "{start:?}");
     assert_eq!(computer.run(&["tree"]).errors, "");
     computer.ok(&["end"]);
     computer.limit_sessions(20);
