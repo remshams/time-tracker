@@ -311,10 +311,8 @@ impl Screen {
         }
         // Last, because --at would hit something else at an element that is also covered or out of sight.
         // The text inside a disabled button doesn't say that it is disabled.
-        let is_disabled = |&position: &usize| self.0[position].is(Flag::Disabled);
-        if aim == Aim::Click
-            && (is_disabled(&position) || element.ancestors.iter().any(is_disabled))
-        {
+        let mut path = element.ancestors.iter().chain([&position]);
+        if aim == Aim::Click && path.any(|&position| self.0[position].is(Flag::Disabled)) {
             return Err("it is disabled. Click with --at if you want to try it anyway".into());
         }
         Ok(center)
