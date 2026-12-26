@@ -35,9 +35,24 @@ another app is in front or several elements match a click. Without a `proves` li
 counts. When a step fails, the session folder gets a screenshot, failure.png, and the element tree, failure.tree, unless
 the step was misspelt.
 
-The limits of this computer count for each file's session, and `start` prints them.
+The files share a turn on the screen, but nothing else: each one gets the app, the driver and the data new. On a computer
+with a session limit, a turn lasts that long. A file that doesn't fit into the rest of it starts again in the next turn,
+after the break. Without a limit, all files share one turn. With --keep, each file has a turn of its own.
+
+A file's session is called replay- and the name of the file. If several files have the same name, the later ones get a
+number, so each one keeps its folder.
 
 Exits with 1 when a file failed, and with 3 when a file is broken.";
+
+pub const STEPS_HELP: &str = "\
+Run several steps, one after the other, until one fails.
+
+Each step is one argument, written like a line of a replay file, see `replay --help`:
+
+    explore steps \"click --name New\" \"type 'a new note'\" \"expect --id status --value Ready\"
+
+It prints what the steps print. The first step that fails is named, and none after it runs. Its exit code is that of the
+failed step.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Verdict {
@@ -56,31 +71,64 @@ struct Step {
     proves: bool,
 }
 
-/// Runs the steps of one file in a session.
+/// Runs steps in a session.
 pub trait Player {
     /// What the steps can use as `$NAME`.
     fn names(&self) -> BTreeMap<String, String>;
     fn run(&self, words: &[String]) -> Result<String>;
     /// Whether somebody else uses the session of the same name.
     fn taken(&self) -> bool;
+    /// Whether the time was over because files before this one had used it up. Asked after the end of the session.
+    fn cut_off(&self) -> bool;
     /// Saves what the screen shows now, and says where.
     fn evidence(&self) -> Vec<String>;
 }
 
-/// Runs the files one after the other. `player` gets the name of each file without its folder and ending.
+/// Runs the steps until one fails, and prints what they print.
+pub fn run_steps(lines: &[String], player: &dyn Player) -> Result<String> {
+    let steps = (1..)
+        .zip(lines)
+        .map(|(number, line)| parse_step(number, line))
+        .collect::<Result<Vec<_>>>()?;
+    if let Some(step) = steps.iter().find(|step| step.proves) {
+        return Err(Failure::Usage(format!(
+            "`proves` works only in a replay file: {}",
+            step.line
+        )));
+    }
+    let mut names = player.names();
+    for step in &steps {
+        let output = run_step(player, &step.words, &mut names).map_err(|failure| {
+            failure.under(&format!("Step {} failed: {}", step.number, step.line))
+        })?;
+        if !output.is_empty() {
+            println!("{output}");
+        }
+    }
+    Ok(String::new())
+}
+
+/// Runs the files one after the other. `player` gets a name for the session of each file.
 pub fn run<P: Player>(
     files: &[PathBuf],
     keep: bool,
     player: &dyn Fn(&str) -> Result<P>,
 ) -> Result<String> {
     let mut verdicts = Vec::new();
-    for path in files {
+    for (path, session) in files.iter().zip(session_names(files)) {
         let name = path.display().to_string();
-        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
-        let prepared =
-            player(&stem).and_then(|player| Ok((player, parse(&std::fs::read_to_string(path)?)?)));
+        let prepared = player(&session)
+            .and_then(|player| Ok((player, parse(&std::fs::read_to_string(path)?)?)));
         let (verdict, report) = match prepared {
-            Ok((player, steps)) => play(&player, &name, &steps, keep),
+            Ok((player, steps)) => {
+                let played = play(&player, &name, &steps, keep);
+                if player.cut_off() {
+                    eprintln!("{name} starts again in a new turn, because the time was over.");
+                    play(&player, &name, &steps, keep)
+                } else {
+                    played
+                }
+            }
             Err(failure) => (
                 Verdict::Broken,
                 format!("BROKEN {name}: {}", failure.text()),
@@ -91,6 +139,27 @@ pub fn run<P: Player>(
         verdicts.push(verdict);
     }
     summary(&verdicts)
+}
+
+/// The name of each file without its folder and ending. A repeated one gets a number that makes it unique.
+fn session_names(files: &[PathBuf]) -> Vec<String> {
+    let stems: Vec<_> = files
+        .iter()
+        .map(|path| path.file_stem().unwrap_or_default().to_string_lossy())
+        .collect();
+    let mut names: Vec<String> = Vec::new();
+    for stem in &stems {
+        let name = if names.iter().any(|name| name == stem) {
+            (2..)
+                .map(|number| format!("{stem}-{number}"))
+                .find(|name| !names.contains(name) && !stems.iter().any(|stem| stem == name))
+                .unwrap_or_default()
+        } else {
+            stem.to_string()
+        };
+        names.push(name);
+    }
+    names
 }
 
 fn summary(verdicts: &[Verdict]) -> Result<String> {
@@ -120,25 +189,7 @@ fn parse(text: &str) -> Result<Vec<Step>> {
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
-        let number = index + 1;
-        let mut words = shlex::split(line).ok_or_else(|| {
-            Failure::Usage(format!("line {number} has an unclosed quote: {line}"))
-        })?;
-        let proves = words.first().is_some_and(|word| word == "proves");
-        if proves {
-            words.remove(0);
-        }
-        if words.is_empty() {
-            return Err(Failure::Usage(format!(
-                "line {number} has no command: {line}"
-            )));
-        }
-        steps.push(Step {
-            number,
-            line: line.into(),
-            words,
-            proves,
-        });
+        steps.push(parse_step(index + 1, line)?);
     }
     match steps.first() {
         Some(Step {
@@ -148,6 +199,24 @@ fn parse(text: &str) -> Result<Vec<Step>> {
         }) if words[0] == "start" => Ok(steps),
         _ => Err(Failure::Usage("the first command must be `start`".into())),
     }
+}
+
+fn parse_step(number: usize, line: &str) -> Result<Step> {
+    let mut words =
+        shlex::split(line).ok_or_else(|| Failure::Usage(format!("unclosed quote: {line}")))?;
+    let proves = words.first().is_some_and(|word| word == "proves");
+    if proves {
+        words.remove(0);
+    }
+    if words.is_empty() {
+        return Err(Failure::Usage(format!("no command: {line}")));
+    }
+    Ok(Step {
+        number,
+        line: line.into(),
+        words,
+        proves,
+    })
 }
 
 fn play(player: &dyn Player, path: &str, steps: &[Step], keep: bool) -> (Verdict, String) {
@@ -192,11 +261,12 @@ fn play(player: &dyn Player, path: &str, steps: &[Step], keep: bool) -> (Verdict
     result
 }
 
+/// Returns what the step printed.
 fn run_step(
     player: &dyn Player,
     words: &[String],
     names: &mut BTreeMap<String, String>,
-) -> Result<()> {
+) -> Result<String> {
     let words = words
         .iter()
         .map(|word| fill_in(word, names))
@@ -210,30 +280,25 @@ fn run_step(
         ("let", [name, equals, rest @ ..]) if equals == "=" && !rest.is_empty() => {
             let output = player.run(rest)?;
             names.insert(name.clone(), output.trim().into());
+            Ok(String::new())
         }
-        ("let", _) => return usage("let NAME = <command>"),
-        ("equal", [one, other]) => {
-            if one != other {
-                return Err(Failure::Failed(format!("{one:?} is not {other:?}")));
-            }
-        }
-        ("equal", _) => return usage("equal <a> <b>"),
-        ("expect-fail", []) => return usage("expect-fail <command>"),
+        ("let", _) => usage("let NAME = <command>"),
+        ("equal", [one, other]) if one == other => Ok(String::new()),
+        ("equal", [one, other]) => Err(Failure::Failed(format!("{one:?} is not {other:?}"))),
+        ("equal", _) => usage("equal <a> <b>"),
+        ("expect-fail", []) => usage("expect-fail <command>"),
         ("expect-fail", rest) => match player.run(rest) {
-            Ok(output) => {
-                return Err(Failure::Failed(format!(
-                    "expected a failure, got: {}",
-                    output.trim()
-                )));
-            }
-            Err(Failure::Failed(_)) => {}
-            Err(failure) => return Err(failure),
+            Ok(output) => Err(Failure::Failed(format!(
+                "expected a failure, got: {}",
+                output.trim()
+            ))),
+            Err(Failure::Failed(_)) => Ok(String::new()),
+            Err(failure) => Err(failure),
         },
-        ("expect", rest) => drop(find(&[], rest)?),
-        ("expect-gone", rest) => drop(find(&["--gone"], rest)?),
-        _ => drop(player.run(&words)?),
+        ("expect", rest) => find(&[], rest),
+        ("expect-gone", rest) => find(&["--gone"], rest),
+        _ => player.run(&words),
     }
-    Ok(())
 }
 
 /// Replaces `$NAME` and `${NAME}`. `$$` is a dollar sign, and one before anything but a letter or an underscore
@@ -276,7 +341,7 @@ fn fill_in(text: &str, names: &BTreeMap<String, String>) -> Result<String> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
 
     /// Answers the steps with these results and remembers what it was asked to run.
     #[derive(Default)]
@@ -284,6 +349,8 @@ mod tests {
         results: RefCell<Vec<Result<String>>>,
         calls: RefCell<Vec<String>>,
         taken: bool,
+        /// The time is over during the first run.
+        cut_off: Cell<bool>,
     }
 
     impl Player for Fake {
@@ -302,6 +369,10 @@ mod tests {
 
         fn taken(&self) -> bool {
             self.taken
+        }
+
+        fn cut_off(&self) -> bool {
+            self.cut_off.take()
         }
 
         fn evidence(&self) -> Vec<String> {
@@ -467,6 +538,68 @@ mod tests {
             parse("start\ntype \"code rev\"").unwrap()[1].words,
             ["type", "code rev"]
         );
+    }
+
+    #[test]
+    fn a_file_without_enough_time_in_a_shared_turn_starts_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("case.replay");
+        std::fs::write(&file, "start\nproves key a").unwrap();
+        // The first run fails, because the time is over. The second one has a turn of its own.
+        let run = |cut_off| {
+            super::run(std::slice::from_ref(&file), false, &|_| {
+                Ok(Fake {
+                    results: vec![passed(""), failed(), passed(""), passed("")].into(),
+                    cut_off: Cell::new(cut_off),
+                    ..Fake::default()
+                })
+            })
+        };
+        assert_eq!(run(true), Ok("1 passed, 0 failed, 0 broken".into()));
+        assert!(run(false).is_err());
+    }
+
+    #[test]
+    fn files_with_the_same_name_keep_their_own_sessions() {
+        let names =
+            |files: &[&str]| session_names(&files.iter().map(PathBuf::from).collect::<Vec<_>>());
+        assert_eq!(names(&["a/x.replay", "b/y.replay"]), ["x", "y"]);
+        assert_eq!(
+            names(&["a/x.replay", "b/x.replay", "x-2.replay", "x.replay"]),
+            ["x", "x-3", "x-2", "x-4"]
+        );
+    }
+
+    fn steps(lines: &[&str], results: Vec<Result<String>>) -> (Result<String>, Vec<String>) {
+        let fake = Fake {
+            results: results.into(),
+            ..Fake::default()
+        };
+        let lines: Vec<_> = lines.iter().map(ToString::to_string).collect();
+        (run_steps(&lines, &fake), fake.calls.into_inner())
+    }
+
+    #[test]
+    fn steps_stop_at_the_first_one_that_fails_and_name_it() {
+        let lines = ["let A = data x", "type '$A b'", "key a"];
+        let (result, calls) = steps(&lines, vec![passed("a"), failed()]);
+        let text = "Step 2 failed: type '$A b'\nno such element";
+        assert_eq!(result, Err(Failure::Failed(text.into())));
+        assert_eq!(calls, ["data x", "type a b"]);
+        // The exit code says what kind of failure it was.
+        assert!(matches!(
+            steps(&lines, vec![over()]).0,
+            Err(Failure::Over(_))
+        ));
+    }
+
+    #[test]
+    fn no_step_runs_when_one_of_them_can_not_be_read() {
+        for wrong in ["type 'open", "", "proves key a"] {
+            let (result, calls) = steps(&["key a", wrong], vec![passed("")]);
+            assert!(matches!(result, Err(Failure::Usage(_))), "{wrong}");
+            assert_eq!(calls, Vec::<String>::new());
+        }
     }
 
     #[test]

@@ -103,6 +103,14 @@ impl Driver {
             ("hang" | "deaf", "click") => loop {
                 std::thread::sleep(POLL);
             },
+            // This click crashes the app.
+            (_, "click") if command["x"] == 13.0 => {
+                self.quit_app();
+                json!({"error": "the app isn't running"})
+            }
+            (_, "status" | "tree") if self.app.is_none() => {
+                json!({"error": "the app isn't running"})
+            }
             // A failed click that leaves another app in front.
             (_, "click") if command["x"] == 0.0 => {
                 self.front = false;

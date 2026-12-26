@@ -15,6 +15,8 @@ pub struct Limits {
     pub clean: Duration,
     /// How long the driver may take for one command.
     pub answer: Duration,
+    /// How long the supervisor keeps the screen between two sessions of one turn until the next one comes.
+    pub handover: Duration,
     /// How often a waiting session looks whether the screen is free.
     pub lock_poll: Duration,
 }
@@ -26,6 +28,7 @@ impl Limits {
         signal: Duration::from_millis(1500),
         clean: Duration::from_secs(10),
         answer: Duration::from_secs(90),
+        handover: Duration::from_secs(10),
         lock_poll: Duration::from_secs(5),
     };
 }

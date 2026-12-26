@@ -541,7 +541,7 @@ fn a_session_gives_the_screen_back_when_its_time_is_over() {
     computer.wait_until_ended("default");
     let whole = began.elapsed().as_secs_f64();
     computer.assert_clean("default");
-    computer.assert_reason("default", "it held the screen for 3 seconds");
+    computer.assert_reason("default", "its turn on the screen is over after 3 seconds");
     let state = computer.state("default");
     let held = state["held"].as_f64().unwrap();
     // Rounding can add a little.
@@ -553,7 +553,7 @@ fn a_session_gives_the_screen_back_when_its_time_is_over() {
     assert!((4.9..5.1).contains(&later), "{later}");
     let ran = computer.run(&["tree"]);
     assert_eq!(ran.code, 3);
-    assert!(ran.errors.contains("held the screen"), "{ran:?}");
+    assert!(ran.errors.contains("turn on the screen is over"), "{ran:?}");
 }
 
 #[test]
@@ -1013,6 +1013,185 @@ fn replays_tell_a_confirmed_bug_from_a_broken_file() {
     }
 }
 
+/// The process that ran each session. Files that shared a turn have the same one.
+fn supervisors<const COUNT: usize>(computer: &Computer, names: [&str; COUNT]) -> [Value; COUNT] {
+    names.map(|name| computer.state(name)["supervisor"].clone())
+}
+
+#[test]
+fn several_replays_share_one_turn_but_neither_the_app_nor_its_data() {
+    let computer = Computer::new("good");
+    let machine = std::fs::read_to_string(computer.path(MACHINE)).unwrap();
+    std::fs::write(
+        computer.path(MACHINE),
+        format!("{machine}break_seconds = 3\n"),
+    )
+    .unwrap();
+    std::fs::create_dir(computer.path("other")).unwrap();
+    let text = |data: &str| {
+        format!(
+            "start --data {data}\nexpect --id search --value \"\"\ntype {data}\nproves expect --id search --value x --timeout 0\n"
+        )
+    };
+    let first = write(&computer, "a.replay", &text("one"));
+    let same_name = write(&computer, "other/a.replay", &text("two"));
+    let last = write(&computer, "b.replay", &text("three"));
+    let ran = computer.run(&["replay", &first, &same_name, &last]);
+    assert_eq!(
+        (ran.code, ran.errors.as_str()),
+        (1, "0 passed, 3 failed, 0 broken")
+    );
+    let names = ["replay-a", "replay-a-2", "replay-b"];
+    let [one, two, three] = supervisors(&computer, names);
+    assert!(one == two && two == three, "{one} {two} {three}");
+    for (name, data) in names.into_iter().zip(["one", "two", "three"]) {
+        computer.assert_clean(name);
+        let tree = std::fs::read_to_string(computer.session(name).join("failure.tree")).unwrap();
+        assert!(tree.contains(&format!("value=\"{data}\"")), "{tree}");
+    }
+    let launched =
+        names.map(|name| std::fs::read(computer.session(name).join("launched")).unwrap());
+    assert!(launched[0] != launched[1] && launched[1] != launched[2]);
+    // The break comes after the turn.
+    let ran = computer.run(&["replay", &last]);
+    assert!(
+        ran.errors.contains("leaving the screen to others"),
+        "{ran:?}"
+    );
+}
+
+#[test]
+fn a_crash_in_one_replay_does_not_change_the_next_one() {
+    let good = "start\ntype support\nexpect --id search --value support\n";
+    // First the app crashes, then the driver.
+    for (mode, click) in [("good", "click --at 13,1"), ("crash", "click --id search")] {
+        let computer = Computer::new(mode);
+        let crash = write(
+            &computer,
+            "crash.replay",
+            &format!("start\nproves {click}\n"),
+        );
+        let good = write(&computer, "good.replay", good);
+        let ran = computer.run(&["replay", &crash, &good]);
+        assert_eq!(ran.code, 3);
+        assert!(ran.output.contains(&format!("PASS {good}")), "{ran:?}");
+        assert_eq!(ran.errors, "1 passed, 0 failed, 1 broken");
+        let [one, two] = supervisors(&computer, ["replay-crash", "replay-good"]);
+        assert_eq!(one, two);
+        computer.assert_clean("replay-good");
+    }
+}
+
+#[test]
+fn a_replay_that_the_end_of_the_turn_cuts_off_runs_again_in_the_next_one() {
+    let computer = Computer::new("good");
+    computer.limit_sessions(5);
+    let slow = "start\nexpect-fail find --id nothing --timeout 3\n";
+    let files = ["a.replay", "b.replay"].map(|name| write(&computer, name, slow));
+    let ran = computer.run(&["replay", &files[0], &files[1]]);
+    assert_eq!(ran.code, 0, "{ran:?}");
+    assert!(
+        ran.output.ends_with("2 passed, 0 failed, 0 broken"),
+        "{ran:?}"
+    );
+    assert!(
+        ran.errors.contains(&format!("{} starts again", files[1])),
+        "{ran:?}"
+    );
+    let [one, two] = supervisors(&computer, ["replay-a", "replay-b"]);
+    assert_ne!(one, two);
+    // Alone in its turn, a file that takes too long is broken.
+    computer.limit_sessions(2);
+    let ran = computer.run(&["replay", &files[0]]);
+    assert_eq!(ran.code, 3);
+    assert!(!ran.errors.contains("starts again"), "{ran:?}");
+}
+
+#[test]
+fn a_file_can_start_a_second_session_of_its_own() {
+    let computer = Computer::new("good");
+    let twice = write(
+        &computer,
+        "twice.replay",
+        "start\ntype a\nend\nstart\nexpect --id search --value \"\"\n",
+    );
+    let next = write(&computer, "next.replay", "start\n");
+    let ran = computer.run(&["replay", &twice, &next]);
+    assert_eq!(ran.code, 0, "{ran:?}");
+    computer.assert_clean("replay-twice");
+    computer.assert_clean("replay-next");
+}
+
+#[test]
+fn a_replay_that_hangs_between_two_files_does_not_keep_the_screen() {
+    let computer = Computer::new("good");
+    let long = write(
+        &computer,
+        "long.replay",
+        "start\nfind --id nothing --timeout 15\n",
+    );
+    let good = write(&computer, "good.replay", "start\n");
+    let replay = computer
+        .command(&["replay", &long, &good])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    wait_until(|| computer.sent("replay-long").len() > 6);
+    let pid = replay.id().into();
+    kill("-STOP", &pid);
+    computer.ok(&["--session", "replay-long", "end"]);
+    wait_until(|| computer.screen_is_free());
+    kill("-CONT", &pid);
+    let ran: Ran = replay.wait_with_output().unwrap().into();
+    // The next file starts a turn of its own.
+    assert!(ran.output.contains(&format!("PASS {good}")), "{ran:?}");
+    computer.assert_clean("replay-good");
+}
+
+#[test]
+fn keep_leaves_the_session_of_a_replay_open() {
+    let computer = Computer::new("good");
+    let file = write(&computer, "open.replay", "start\n");
+    computer.ok(&["replay", "--keep", &file]);
+    computer.ok(&["--session", "replay-open", "tree"]);
+    computer.ok(&["--session", "replay-open", "end"]);
+    computer.assert_clean("replay-open");
+}
+
+#[test]
+fn one_command_runs_several_steps_until_one_fails() {
+    let computer = Computer::new("good");
+    let output = computer.ok(&[
+        "steps",
+        "start",
+        "click --id search",
+        "type 'code rev'",
+        "let TEXT = find --id search --field value",
+        "equal $TEXT 'code rev'",
+        "expect --id search --value 'code rev' --field id",
+    ]);
+    assert!(
+        output.ends_with("\nclicked 20,20, app in front\napp in front\nsearch"),
+        "{output}"
+    );
+    let ran = computer.run(&["steps", "key a", "expect --id nothing --timeout 0", "key b"]);
+    assert_eq!((ran.code, ran.output.as_str()), (1, "app in front"));
+    assert!(
+        ran.errors
+            .starts_with("Step 2 failed: expect --id nothing --timeout 0\nNo such element"),
+        "{ran:?}"
+    );
+    let keys = computer.sent("default");
+    assert_eq!(
+        keys.iter()
+            .filter(|command| command["action"] == "key")
+            .count(),
+        1
+    );
+    computer.ok(&["end"]);
+}
+
 #[test]
 fn a_supervisor_that_somebody_kills_during_a_replay_breaks_the_file() {
     let computer = Computer::new("good");
@@ -1021,8 +1200,9 @@ fn a_supervisor_that_somebody_kills_during_a_replay_breaks_the_file() {
         "long.replay",
         "start\nproves find --id nothing --timeout 15\n",
     );
+    let good = write(&computer, "good.replay", "start\n");
     let replay = computer
-        .command(&["replay", &file])
+        .command(&["replay", &file, &good])
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
@@ -1035,6 +1215,8 @@ fn a_supervisor_that_somebody_kills_during_a_replay_breaks_the_file() {
     let ran: Ran = replay.wait_with_output().unwrap().into();
     assert_eq!(ran.code, 3);
     assert!(ran.output.contains("BROKEN"), "{ran:?}");
+    // The next file has a supervisor of its own.
+    assert!(ran.output.contains(&format!("PASS {good}")), "{ran:?}");
     assert!(began.elapsed() < Duration::from_secs(8));
 }
 

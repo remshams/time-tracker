@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command as Process, ExitCode, Stdio};
+use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
@@ -18,13 +18,13 @@ use crate::files::expand_home;
 use crate::keys::{Key, modifiers};
 use crate::machine::Machine;
 use crate::replay::Player;
-use crate::session::{Options, Phase, SUPERVISE, Session, State, now};
+use crate::session::{Options, Phase, SESSION_VARIABLE, SUPERVISE, Session, State, now};
 use crate::settings::Settings;
+use crate::shared_turn::SharedTurn;
 use crate::turn::{Places, Time, tool_folder};
-use crate::{Failure, Limits, Result, replay, supervisor};
+use crate::{Failure, Limits, Result, processes, replay, supervisor};
 
 const SETTINGS_VARIABLE: &str = "UI_EXPLORER_SETTINGS";
-const SESSION_VARIABLE: &str = "UI_EXPLORER_SESSION";
 /// Below this many seconds, each command says how much time is left.
 const LITTLE_TIME: f64 = 90.0;
 const POLL: Duration = Duration::from_millis(100);
@@ -61,6 +61,12 @@ enum Command {
     Status,
     #[command(flatten)]
     Control(Box<Control>),
+    /// Run several steps, one after the other, until one fails
+    #[command(long_about = replay::STEPS_HELP)]
+    Steps {
+        #[arg(required = true, value_name = "STEP")]
+        steps: Vec<String>,
+    },
     /// Run steps from files, each file in a session of its own
     #[command(long_about = replay::HELP)]
     Replay {
@@ -276,22 +282,6 @@ impl Explorer {
             .and_then(|matches| Line::from_arg_matches(&matches))
     }
 
-    /// Plays the steps of a replay file in a session of its own.
-    fn player(&self, stem: &str) -> Result<ReplaySession<'_>> {
-        Ok(ReplaySession {
-            explorer: self,
-            session: Session::new(&self.sessions, &format!("replay-{stem}"))?,
-        })
-    }
-
-    /// Runs one command as the command line would, for a step of a replay.
-    fn run(&self, session: &Session, words: &[String]) -> Result<String> {
-        let line = self
-            .parse(words.iter().map(OsString::from).collect())
-            .map_err(|error| usage(&error))?;
-        self.execute(session, line.command)
-    }
-
     fn app<'a>(&'a self, session: &'a Session) -> App<'a> {
         App {
             settings: &self.settings,
@@ -304,10 +294,24 @@ impl Explorer {
         let app = self.app(session);
         match command {
             Command::Build => self.build(),
-            Command::Start { options } => self.start(session, options),
+            Command::Start { options } => self.start(session, options, None),
             Command::End => self.end(session),
             Command::Status => status(session),
-            Command::Replay { files, keep } => replay::run(&files, keep, &|stem| self.player(stem)),
+            Command::Steps { steps } => {
+                let player = StepPlayer::new(self, session.clone(), None);
+                replay::run_steps(&steps, &player)
+            }
+            Command::Replay { files, keep } => {
+                let turn = SharedTurn::default();
+                // A session that stays open can't pass the screen on.
+                let shared = (!keep).then_some(&turn);
+                let result = replay::run(&files, keep, &|name| {
+                    let session = Session::new(&self.sessions, &format!("replay-{name}"))?;
+                    Ok(StepPlayer::new(self, session, shared))
+                });
+                let closed = turn.close();
+                result.and_then(|summary| closed.map(|()| summary))
+            }
             Command::Supervise { .. } => {
                 let machine = Machine::load(&self.home)?;
                 let places = Places::new(&self.home, &machine);
@@ -345,8 +349,15 @@ impl Explorer {
         Ok("built the driver and the app".into())
     }
 
-    fn start(&self, session: &Session, options: Vec<String>) -> Result<String> {
-        let options = start_options(options, &self.settings.path)?;
+    /// With a shared turn, the session goes on in it if it can, and leaves it to the next one.
+    fn start(
+        &self,
+        session: &Session,
+        options: Vec<String>,
+        shared: Option<&SharedTurn>,
+    ) -> Result<String> {
+        let mut options = start_options(options, &self.settings.path)?;
+        options.shares_turn = shared.is_some();
         // Only here and in the supervisor, so a mistake in the file never keeps `end` from working.
         let machine = Machine::load(&self.home)?;
         Time::left(&machine, &self.limits)?;
@@ -360,6 +371,10 @@ impl Explorer {
                 session.name
             )));
         }
+        if let Some(shared) = shared.filter(|shared| shared.ends_with(session)) {
+            // Its supervisor waits for the next session in the folder that goes away here.
+            shared.close()?;
+        }
         if session.folder.exists() {
             // Servers and other leftovers of a session whose supervisor somebody killed.
             supervisor::clean(session, &self.settings, &self.limits)?;
@@ -368,19 +383,12 @@ impl Explorer {
         std::fs::create_dir_all(&session.folder)?;
         session.write("options.json", &options)?;
         session.save(&State::default())?;
-        let log = session.log("supervisor.log")?;
-        let mut supervisor = Process::new(std::env::current_exe()?)
-            .arg(SUPERVISE)
-            .arg(&session.folder)
-            .env(SESSION_VARIABLE, &session.name)
-            .stdin(Stdio::null())
-            .stdout(log.try_clone()?)
-            .stderr(log)
-            .spawn()?;
         let began = std::time::Instant::now();
-        let state = wait_until_ready(session, &mut supervisor)?;
-        // A replay outlives its sessions. Without this, a killed supervisor would look as if it still ran.
-        std::thread::spawn(move || supervisor.wait());
+        let supervisor = match shared {
+            Some(shared) => shared.join(session)?,
+            None => supervisor::spawn(session)?,
+        };
+        let state = wait_until_ready(session, supervisor)?;
         let app = self.app(session);
         app.launch()?;
         // The system may give the window the size that it had in the last session.
@@ -427,11 +435,11 @@ impl Explorer {
 }
 
 /// Reports what the session waits for, until its app can start.
-fn wait_until_ready(session: &Session, supervisor: &mut Child) -> Result<State> {
+fn wait_until_ready(session: &Session, supervisor: u32) -> Result<State> {
     let mut reported = String::new();
     let state = loop {
         // Before the state, so a supervisor that wrote its last one isn't taken for a crashed one.
-        let gone = supervisor.try_wait()?.is_some();
+        let gone = !processes::exists(supervisor);
         let state = session.state()?;
         if matches!(state.phase, Phase::Ready | Phase::Ended) {
             break state;
@@ -459,12 +467,24 @@ fn wait_until_ready(session: &Session, supervisor: &mut Child) -> Result<State> 
     Ok(state)
 }
 
-struct ReplaySession<'a> {
+/// Runs steps as the command line would.
+struct StepPlayer<'a> {
     explorer: &'a Explorer,
     session: Session,
+    shared: Option<&'a SharedTurn>,
 }
 
-impl Player for ReplaySession<'_> {
+impl<'a> StepPlayer<'a> {
+    fn new(explorer: &'a Explorer, session: Session, shared: Option<&'a SharedTurn>) -> Self {
+        Self {
+            explorer,
+            session,
+            shared,
+        }
+    }
+}
+
+impl Player for StepPlayer<'_> {
     fn names(&self) -> BTreeMap<String, String> {
         let mut names = self.explorer.settings.replay_variables.clone();
         names.insert(
@@ -475,11 +495,23 @@ impl Player for ReplaySession<'_> {
     }
 
     fn run(&self, words: &[String]) -> Result<String> {
-        self.explorer.run(&self.session, words)
+        let line = self
+            .explorer
+            .parse(words.iter().map(OsString::from).collect())
+            .map_err(|error| usage(&error))?;
+        match line.command {
+            Command::Start { options } => self.explorer.start(&self.session, options, self.shared),
+            command => self.explorer.execute(&self.session, command),
+        }
     }
 
     fn taken(&self) -> bool {
         self.session.supervised().unwrap_or(false)
+    }
+
+    fn cut_off(&self) -> bool {
+        self.shared.is_some_and(|turn| turn.joined())
+            && self.session.state().is_ok_and(|state| state.out_of_time)
     }
 
     fn evidence(&self) -> Vec<String> {
@@ -507,6 +539,7 @@ fn start_options(words: Vec<String>, settings: &Path) -> Result<Options> {
         settings: settings.into(),
         wait: 3600.0,
         idle: 150.0,
+        shares_turn: false,
         app_options: Vec::new(),
     };
     let mut words = words.into_iter();

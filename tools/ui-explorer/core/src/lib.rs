@@ -14,6 +14,7 @@ mod processes;
 mod replay;
 mod session;
 mod settings;
+mod shared_turn;
 mod supervisor;
 mod turn;
 
@@ -46,6 +47,14 @@ impl Failure {
         match self {
             Self::Failed(text) | Self::Blocked(text) | Self::Usage(text) | Self::Over(text) => text,
         }
+    }
+
+    /// The same kind of failure with a line above its text.
+    pub(crate) fn under(mut self, line: &str) -> Self {
+        let (Self::Failed(text) | Self::Blocked(text) | Self::Usage(text) | Self::Over(text)) =
+            &mut self;
+        *text = format!("{line}\n{text}");
+        self
     }
 }
 
