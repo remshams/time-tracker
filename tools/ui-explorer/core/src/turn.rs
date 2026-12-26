@@ -13,7 +13,7 @@ use crate::{Failure, Limits, Result};
 /// No session starts that could still hold the screen after this time, such as 04:00.
 const UNTIL_VARIABLE: &str = "UI_EXPLORER_UNTIL";
 
-/// What the session limit and the end time leave to a session. None is no limit.
+/// What the time limit and the end time leave to a turn. None is no limit.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Time {
     /// How long it may still wait for the screen.
@@ -246,7 +246,7 @@ fn lock(
     }
 }
 
-/// What is left of the break after the last session.
+/// What is left of the break after the last turn.
 fn pause(held: &Path, now: SystemTime, whole: Duration) -> Duration {
     let Ok(last) = held.metadata().and_then(|metadata| metadata.modified()) else {
         return Duration::ZERO;
