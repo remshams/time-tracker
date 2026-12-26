@@ -234,7 +234,8 @@ fn run_step(
     Ok(())
 }
 
-/// Replaces `$NAME` and `${NAME}`. `$$` is a dollar sign, and one before anything but a letter stays as it is.
+/// Replaces `$NAME` and `${NAME}`. `$$` is a dollar sign, and one before anything but a letter or an underscore
+/// stays as it is.
 fn fill_in(text: &str, names: &BTreeMap<String, String>) -> Result<String> {
     let mut result = String::new();
     let mut rest = text;
@@ -253,7 +254,8 @@ fn fill_in(text: &str, names: &BTreeMap<String, String>) -> Result<String> {
                 .find(|character: char| !character.is_ascii_alphanumeric() && character != '_');
             after.split_at(end.unwrap_or(after.len()))
         });
-        if !name.starts_with(|character: char| character.is_ascii_alphabetic()) {
+        if !name.starts_with(|character: char| character.is_ascii_alphabetic() || character == '_')
+        {
             result.push('$');
             rest = after;
             continue;
@@ -505,18 +507,23 @@ mod tests {
 
     #[test]
     fn names_fill_in_with_and_without_braces() {
-        let names = BTreeMap::from([("W".into(), "7".into()), ("A_1".into(), "x".into())]);
+        let names = BTreeMap::from([
+            ("W".into(), "7".into()),
+            ("A_1".into(), "x".into()),
+            ("_b".into(), "y".into()),
+        ]);
         for (text, expected) in [
             ("row.$W", "row.7"),
             ("${W}th $A_1.", "7th x."),
             ("$W$W", "77"),
+            ("$_b", "y"),
             ("$5 ${} $", "$5 ${} $"),
             ("$$W", "$W"),
             ("${W", "${W"),
         ] {
             assert_eq!(fill_in(text, &names).unwrap(), expected, "{text}");
         }
-        for text in ["$OTHER", "${OTHER}", "$W_"] {
+        for text in ["$OTHER", "${OTHER}", "$W_", "$_W"] {
             assert!(
                 matches!(fill_in(text, &names), Err(Failure::Usage(_))),
                 "{text}"
