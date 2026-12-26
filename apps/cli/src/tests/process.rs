@@ -50,6 +50,12 @@ fn process_routes_json_results_to_stdout_and_errors_to_stderr() {
             .unwrap()
             .contains("'--help'")
     );
+    // A missing subcommand prints the help itself.
+    stderr.clear();
+    assert_eq!(process(["tt-cli", "tasks"], &mut stdout, &mut stderr), 2);
+    let result: Value = serde_json::from_slice(&stderr).unwrap();
+    let message = result["error"]["message"].as_str().unwrap();
+    assert!(message.contains("Usage: tt-cli"), "{message}");
     assert!(result["error"].get("exit_code").is_none());
 }
 
