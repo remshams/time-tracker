@@ -43,6 +43,13 @@ fn process_routes_json_results_to_stdout_and_errors_to_stderr() {
             .unwrap()
             .contains("bad-command")
     );
+    // apps/swiftui/explore/time_tracker.py tells a misspelt command from a refused one by this hint.
+    assert!(
+        result["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("'--help'")
+    );
     assert!(result["error"].get("exit_code").is_none());
 }
 
