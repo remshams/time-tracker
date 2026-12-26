@@ -10,6 +10,8 @@ prepare = ["python3", "time_tracker.py", "prepare"]
 clean = ["python3", "time_tracker.py", "clean"]
 
 [launch]
+# The sessions use the default shortcuts, and macOS sends those to every copy of the app.
+only_copy = true
 # ⌘0 would also select the day overview.
 menus = [["Window", "Show Time Tracker"]]
 # The app is ready once it knows whether it reached its data.
@@ -20,10 +22,8 @@ wait_for = [
 [keys]
 # Quick Track and an open menu take keys while another app is in front.
 receivers = [{ id_prefix = "quick-track." }, { role = "Menu" }]
-# The session's shortcuts are ⌃⌥⇧T and ⌃⌥⇧Space.
+# The default shortcuts are ⌃⌥T and ⌃⌥Space.
 global = "ctrl+alt"
-# An installed Time Tracker listens to these. If it runs, they would open its menu or Quick Track with the user's data.
-refused = ["ctrl+alt+t", "ctrl+alt+space"]
 
 [commands.cli]
 run = ["python3", "time_tracker.py", "cli"]

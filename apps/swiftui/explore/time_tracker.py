@@ -31,8 +31,6 @@ SERVER_BINARY = ROOT / "target/debug/tt-server"
 PROXY = ROOT / "apps/swiftui/Tests/UITests/Support/controlled_proxy.py"
 FAULTS = {"hold-before": "holdBefore", "hold-after": "holdAfter", "drop-after": "dropAfter", "fail": "fail",
           "invalid-protocol": "invalidProtocol"}
-# ⌃⌥⇧T and ⌃⌥⇧Space. The installed Time Tracker keeps the defaults, ⌃⌥T and ⌃⌥Space.
-SHORTCUTS = {"openMenu": {"key": "t", "modifiers": 14}, "openQuickTrack": {"key": " ", "modifiers": 14}}
 WINDOW_SIZE = [1100, 760]
 STATE = "time-tracker.json"
 
@@ -118,11 +116,11 @@ class Session:
     # --- Preferences
 
     def write_preferences(self) -> None:
-        preferences = {"tracker.globalShortcuts": json.dumps(SHORTCUTS).encode()}
+        """Connects the app to the session's server. Everything else, such as the shortcuts, keeps the app's defaults."""
         if self.state["server"]:
             connection = {"mode": "server", "serverURL": self.server_url("proxy_port")}
-            preferences["tracker.connection"] = json.dumps(connection).encode()
-        subprocess.run(["defaults", "import", self.state["suite"], "-"], input=plistlib.dumps(preferences), check=True)
+            preferences = plistlib.dumps({"tracker.connection": json.dumps(connection).encode()})
+            subprocess.run(["defaults", "import", self.state["suite"], "-"], input=preferences, check=True)
 
     def delete_preferences(self) -> None:
         suite = self.state["suite"]
