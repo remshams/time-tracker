@@ -20,7 +20,7 @@ use crate::machine::Machine;
 use crate::replay::Player;
 use crate::session::{Options, Phase, SUPERVISE, Session, State, now};
 use crate::settings::Settings;
-use crate::turn::{Places, Time};
+use crate::turn::{Places, Time, tool_folder};
 use crate::{Failure, Limits, Result, replay, supervisor};
 
 const SETTINGS_VARIABLE: &str = "UI_EXPLORER_SETTINGS";
@@ -253,7 +253,7 @@ impl Explorer {
         })?;
         let settings = Settings::load(Path::new(&settings))?;
         Ok(Self {
-            sessions: home.join(".cache/ui-explorer").join(&settings.name),
+            sessions: tool_folder(&home).join(&settings.name),
             settings,
             home,
             limits,

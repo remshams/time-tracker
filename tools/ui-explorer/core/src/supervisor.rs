@@ -100,7 +100,7 @@ impl<'a> Supervisor<'a> {
         state.waited = asked.elapsed().as_secs_f64().round();
         state.ends_at = hold.map(|hold| now() + hold.as_secs_f64());
         self.session.save(state)?;
-        self.sweep();
+        self.sweep(places);
         let reason = self.hold(&turn, started, hold, state);
         state.held = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
         reason
@@ -231,16 +231,13 @@ impl<'a> Supervisor<'a> {
 
     /// Cleans up after sessions whose supervisor somebody killed. Only the session that has the screen may do this,
     /// because it stops the apps of the others.
-    fn sweep(&self) {
+    fn sweep(&self, places: &Places) {
         // The sessions of every app, because all of them take turns.
-        let apps = self.session.folder.ancestors().nth(2);
-        let apps = apps.and_then(|apps| std::fs::read_dir(apps).ok());
-        for session in apps
+        let apps = std::fs::read_dir(&places.apps)
             .into_iter()
             .flatten()
-            .flatten()
-            .flat_map(|app| Session::all(&app.path()))
-        {
+            .flatten();
+        for session in apps.flat_map(|app| Session::all(&app.path())) {
             if let Err(failure) = sweep(&session, self.limits) {
                 eprintln!(
                     "Can't clean up session {}: {}",
