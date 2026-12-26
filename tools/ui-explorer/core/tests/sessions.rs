@@ -1235,7 +1235,7 @@ fn one_command_runs_several_steps_until_one_fails() {
             .starts_with("Step 2 failed: expect --id nothing --timeout 0\nNo such element"),
         "{ran:?}"
     );
-    for step in ["steps 'key b'", "--session other key b"] {
+    for step in ["steps 'key b'", "let A = --session other key b"] {
         let ran = computer.run(&["steps", step]);
         assert_eq!(ran.code, 2, "{ran:?}");
     }
