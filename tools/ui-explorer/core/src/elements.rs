@@ -310,7 +310,11 @@ impl Screen {
             }
         }
         // Last, because --at would hit something else at an element that is also covered or out of sight.
-        if aim == Aim::Click && element.is(Flag::Disabled) {
+        // The text inside a disabled button doesn't say that it is disabled.
+        let is_disabled = |&position: &usize| self.0[position].is(Flag::Disabled);
+        if aim == Aim::Click
+            && (is_disabled(&position) || element.ancestors.iter().any(is_disabled))
+        {
             return Err("it is disabled. Click with --at if you want to try it anyway".into());
         }
         Ok(center)
@@ -578,6 +582,15 @@ mod tests {
         assert_eq!(problem(&screen, "button"), None);
         // The dialog is a part of the window, so a click on the window may hit it.
         assert_eq!(problem(&screen, "window"), None);
+    }
+
+    #[test]
+    fn the_text_inside_a_disabled_button_takes_no_click() {
+        let screen = screen(
+            json!({"role": "Button", "disabled": true, "frame": [0, 0, 20, 20], "children": [
+            {"role": "StaticText", "label": "save", "frame": [0, 0, 10, 10]}]}),
+        );
+        assert!(problem(&screen, "save").unwrap().contains("is disabled"));
     }
 
     #[test]

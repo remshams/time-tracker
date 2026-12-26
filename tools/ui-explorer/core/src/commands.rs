@@ -675,12 +675,8 @@ fn target_point(app: &App, target: &Target, aim: Aim) -> Result<(f64, f64)> {
         return pair(text, ',')
             .ok_or_else(|| Failure::Usage(format!("--at needs x,y, not {text:?}.")));
     }
-    let Query {
-        wanted,
-        nth,
-        timeout,
-    } = &target.query;
-    app.wait_for_target(wanted, *nth, *timeout, aim)
+    let query = &target.query;
+    app.wait_for_target(&query.wanted, query.nth, query.timeout, aim)
 }
 
 fn pair(text: &str, separator: char) -> Option<(f64, f64)> {
