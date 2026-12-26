@@ -168,8 +168,9 @@ class FaultTests(SessionTestCase):
 class CliTests(SessionTestCase):
     def test_a_refused_command_fails_and_a_misspelt_one_is_a_usage_error(self):
         self.session.create(server=False)
-        for cli_code, code in ((3, 1), (2, 2)):
-            answer = subprocess.CompletedProcess([], cli_code, stdout='{"ok": false}', stderr="")
+        for cli_code, message, code in ((3, "the task runs", 1), (2, "task name must not be empty", 1),
+                                        (2, "error: unexpected argument. For more information, try '--help'.", 2)):
+            answer = subprocess.CompletedProcess([], cli_code, stdout="", stderr=message)
             with mock.patch.object(time_tracker.subprocess, "run", return_value=answer):
                 self.assertEqual(self.run_command("cli", "tasks", "list")[0], code)
 
