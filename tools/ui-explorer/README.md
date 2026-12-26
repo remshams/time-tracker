@@ -44,11 +44,15 @@ For example, `explore click --name New` does this:
 
 1. The core asks the driver for the `tree`, which holds all elements with their positions.
 2. It looks for an element with the name New. If there is none, it asks again, for up to 10 seconds. If several match,
-   it takes the first one, or the one that `--nth` names.
-3. It works out the center of the element. If the element is out of sight or something of the app covers it, the command
-   fails at once. It doesn't check whether a button is disabled.
+   the command fails and lists them, unless `--nth` chooses one.
+3. It works out the center of the element. If the element is out of sight, covered by something of the app or disabled,
+   it asks again for up to 2 seconds, because a dialog may just be closing. Then the command fails and names the reason.
 4. It sends the driver a `click` with that point.
 5. The driver checks that it still controls the right app and that no other app's window lies there. Then it clicks.
+
+`hover` and `scroll` find their element the same way, but also accept a disabled one, because pointing at it and
+scrolling over it still work. With `--at 500,300`, the core skips steps 1 to 3 and takes that point, for example to
+click a disabled button. `find` accepts several matches and prints the first one.
 
 The core doesn't wait for what the click changes. Use `find` for that. Commands from `[commands]` in `explorer.toml`
 never reach the driver. The core runs the app's script for them.
@@ -115,8 +119,9 @@ ends the session.
   has global shortcuts.
 - **Global shortcuts that another copy gets too.** If `explorer.toml` names them in `keys.global`, no session starts
   while another copy of the app runs. The driver looks again right before it sends one of these keys.
-- **Clicks that would hit something else.** The element must be visible, in the window's scrolled area, and not under a
-  sheet, menu or dialog. The driver also refuses a point where another app's window is on top.
+- **Clicks that would hit something else.** Only one element may match, or `--nth` chooses one. It must be visible, in
+  the window's scrolled area, and not under a sheet, menu or dialog. The driver also refuses a point where another app's
+  window is on top.
 - **Keys for another app.** When another app is in front, plain keys work only while the tested app shows an element from
   `keys.receivers`.
 
@@ -133,8 +138,9 @@ proves expect --role Button --contains "Groceries"
 ```
 
 Write the expectations for the correct behavior, and put `proves` before the step that shows the bug. A failure there
-prints `BUG CONFIRMED`, and one before it prints `BROKEN`. `explore replay --help` describes all kinds of lines, the
-verdicts and what a failed replay saves.
+prints `BUG CONFIRMED`, and one before it prints `BROKEN`. A click that several elements match is always `BROKEN`,
+because it says nothing about the app. `explore replay --help` describes all kinds of lines, the verdicts and what a
+failed replay saves.
 
 ## Connect an app
 

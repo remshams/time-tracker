@@ -10,6 +10,8 @@ use std::time::{Duration, SystemTime};
 use serde_json::{Value, json};
 
 const POLL: Duration = Duration::from_millis(5);
+/// The look at the elements that no longer finds the closing dialog. The first one belongs to the launch.
+const CLOSED: u32 = 5;
 
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -21,6 +23,7 @@ fn main() {
             text: String::new(),
             front: true,
             busy: 0,
+            looks: 0,
         }
         .run(),
         // The app does nothing, but it doesn't outlive the tests by much.
@@ -38,6 +41,8 @@ struct Driver {
     front: bool,
     /// How many times it can't read the elements.
     busy: u32,
+    /// How many times it read the elements.
+    looks: u32,
 }
 
 impl Driver {
@@ -138,6 +143,23 @@ impl Driver {
             (_, "tree") if self.busy > 0 => {
                 self.busy -= 1;
                 json!({"error": "the app is busy"})
+            }
+            ("obstacles", "tree") => {
+                self.looks += 1;
+                let mut elements = vec![
+                    json!({"role": "TextField", "id": "search", "frame": [0, 0, 10, 10]}),
+                    json!({"role": "Button", "id": "save", "disabled": true, "frame": [20, 0, 10, 10]}),
+                    json!({"role": "Button", "id": "first", "label": "Delete", "frame": [40, 0, 10, 10]}),
+                    json!({"role": "Button", "id": "second", "label": "Delete", "frame": [60, 0, 10, 10]}),
+                    json!({"role": "Button", "id": "covered", "frame": [0, 20, 10, 10]}),
+                    json!({"role": "Popover", "id": "help", "frame": [0, 20, 10, 10]}),
+                    json!({"role": "Button", "id": "free soon", "frame": [0, 40, 10, 10]}),
+                ];
+                if self.looks < CLOSED {
+                    elements
+                        .push(json!({"role": "Dialog", "id": "closing", "frame": [0, 40, 10, 10]}));
+                }
+                json!({"result": {"role": "Window", "frame": [0, 0, 100, 100], "children": elements}})
             }
             (mode, "tree") => {
                 let panel = if mode == "panel" && self.text.len() < 2 {

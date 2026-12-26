@@ -7,13 +7,17 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use crate::elements::{Screen, Wanted};
+use crate::elements::{Aim, Screen, Wanted};
 use crate::keys::Key;
 use crate::limits::is_over;
 use crate::session::{LAUNCHED, Prepared, Session};
 use crate::settings::{FOLDER_VARIABLE, Settings};
 use crate::{Failure, Limits, Result, processes};
 
+/// How long an element may stay covered or disabled, for example under a dialog that is just closing.
+const FREE: f64 = 2.0;
+/// How many elements an error lists.
+const LISTED: usize = 20;
 const POLL: Duration = Duration::from_millis(100);
 
 pub struct App<'a> {
@@ -110,6 +114,36 @@ impl App<'_> {
                 return Err(Failure::Failed(format!(
                     "No such element after {seconds} seconds; {} match.",
                     found.len()
+                )));
+            }
+            sleep(POLL);
+        }
+    }
+
+    /// Waits for the element and until it can take the input. Returns the point to aim at. Without `nth`, only one
+    /// element may fit, because a click on the wrong one would go unnoticed.
+    pub fn wait_for_target(
+        &self,
+        wanted: &Wanted,
+        nth: Option<usize>,
+        seconds: f64,
+        aim: Aim,
+    ) -> Result<(f64, f64)> {
+        let mut free_by = None;
+        loop {
+            let (screen, position) = self.wait_for(wanted, nth.unwrap_or(0), seconds)?;
+            let found = screen.matching(wanted);
+            if nth.is_none() && found.len() > 1 {
+                return Err(Failure::Blocked(several(&screen, &found)));
+            }
+            let problem = match screen.target_point(position, aim) {
+                Ok(point) => return Ok(point),
+                Err(problem) => problem,
+            };
+            if is_over(*free_by.get_or_insert_with(|| deadline(FREE.min(seconds)))) {
+                return Err(Failure::Failed(format!(
+                    "Can't reach {}: {problem}.",
+                    screen.element(position)
                 )));
             }
             sleep(POLL);
@@ -228,6 +262,25 @@ pub fn output(mut script: Command) -> Result<String> {
     })
 }
 
+/// Lists the elements with the numbers that `--nth` takes.
+fn several(screen: &Screen, found: &[usize]) -> String {
+    let mut lines = vec![format!(
+        "{} elements match. Describe one more closely, or choose one with --nth:",
+        found.len()
+    )];
+    let elements = found.iter().map(|&position| screen.element(position));
+    lines.extend(
+        elements
+            .take(LISTED)
+            .enumerate()
+            .map(|(nth, element)| format!("  --nth {nth}: {element}")),
+    );
+    if found.len() > LISTED {
+        lines.push(format!("  and {} more", found.len() - LISTED));
+    }
+    lines.join("\n")
+}
+
 fn deadline(seconds: f64) -> Instant {
     Instant::now() + Duration::try_from_secs_f64(seconds).unwrap_or_default()
 }
@@ -235,11 +288,31 @@ fn deadline(seconds: f64) -> Instant {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::elements::Node;
 
     fn run(script: &str) -> Result<String> {
         let mut command = Command::new("sh");
         command.args(["-c", script]);
         output(command)
+    }
+
+    #[test]
+    fn a_long_list_of_matches_is_cut_off() {
+        let list = |count: usize| {
+            let screen = Screen::new(Node {
+                children: (0..count).map(|_| Node::default()).collect(),
+                ..Node::default()
+            });
+            let found: Vec<_> = (1..=count).collect();
+            several(&screen, &found)
+        };
+        let whole = list(20);
+        assert_eq!(whole.lines().count(), 21);
+        assert!(whole.lines().last().unwrap().contains("--nth 19: "));
+        let cut = list(23);
+        assert!(cut.starts_with("23 elements match"), "{cut}");
+        assert_eq!(cut.lines().count(), 22);
+        assert_eq!(cut.lines().last(), Some("  and 3 more"));
     }
 
     #[test]

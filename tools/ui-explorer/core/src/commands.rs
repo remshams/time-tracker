@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::app::{self, App};
-use crate::elements::Wanted;
+use crate::elements::{Aim, Wanted};
 use crate::files::expand_home;
 use crate::keys::{Key, modifiers};
 use crate::machine::Machine;
@@ -60,7 +60,7 @@ enum Command {
     /// Print the session's phase and the seconds left
     Status,
     #[command(flatten)]
-    Control(Control),
+    Control(Box<Control>),
     /// Run steps from files, each file in a session of its own
     #[command(long_about = replay::HELP)]
     Replay {
@@ -157,10 +157,10 @@ enum Control {
 struct Query {
     #[command(flatten)]
     wanted: Wanted,
-    /// Which match, from 0
-    #[arg(long, default_value_t = 0)]
-    nth: usize,
-    /// Seconds to wait
+    /// Which match, from 0. `find` takes the first one without this, the mouse commands need it if several match
+    #[arg(long)]
+    nth: Option<usize>,
+    /// Seconds to wait until the element exists
     #[arg(long, default_value_t = 10.0)]
     timeout: f64,
 }
@@ -169,7 +169,7 @@ struct Query {
 struct Target {
     #[command(flatten)]
     query: Query,
-    /// A point on the screen instead of an element
+    /// A point on the screen instead of an element, without looking what is there
     #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
     at: Option<String>,
 }
@@ -317,7 +317,7 @@ impl Explorer {
             Command::OfApp(words) => app.run_command(&words),
             Command::Control(command) => {
                 session.require_ready()?;
-                control(&app, command)
+                control(&app, *command)
             }
         }
     }
@@ -555,7 +555,8 @@ fn control(app: &App, command: Control) -> Result<String> {
             Ok("gone".into())
         }
         Control::Find { query, field, .. } => {
-            let (screen, position) = app.wait_for(&query.wanted, query.nth, query.timeout)?;
+            let (screen, position) =
+                app.wait_for(&query.wanted, query.nth.unwrap_or(0), query.timeout)?;
             let element = screen.element(position);
             let Some(field) = field else {
                 return Ok(element.to_string());
@@ -572,7 +573,7 @@ fn control(app: &App, command: Control) -> Result<String> {
             double,
             hold,
         } => {
-            let (x, y) = target_point(app, &target)?;
+            let (x, y) = target_point(app, &target, Aim::Click)?;
             let count = if double { 2 } else { 1 };
             let fields = json!({"x": x, "y": y, "button": button, "count": count, "modifiers": modifiers(&hold)?});
             Ok(format!(
@@ -581,11 +582,11 @@ fn control(app: &App, command: Control) -> Result<String> {
             ))
         }
         Control::Hover { target } => {
-            let (x, y) = target_point(app, &target)?;
+            let (x, y) = target_point(app, &target, Aim::Point)?;
             Ok(in_front(&app.drive("hover", json!({"x": x, "y": y}))?))
         }
         Control::Scroll { target, dx, dy } => {
-            let (x, y) = target_point(app, &target)?;
+            let (x, y) = target_point(app, &target, Aim::Point)?;
             Ok(in_front(&app.drive(
                 "scroll",
                 json!({"x": x, "y": y, "dx": dx, "dy": dy}),
@@ -667,17 +668,17 @@ fn tree(app: &App, all: bool, grep: Option<&str>, json: bool) -> Result<String> 
 }
 
 /// The point a mouse command goes to: the given one, or the center of the element.
-fn target_point(app: &App, target: &Target) -> Result<(f64, f64)> {
+fn target_point(app: &App, target: &Target, aim: Aim) -> Result<(f64, f64)> {
     if let Some(text) = &target.at {
         return pair(text, ',')
             .ok_or_else(|| Failure::Usage(format!("--at needs x,y, not {text:?}.")));
     }
-    let (screen, position) =
-        app.wait_for(&target.query.wanted, target.query.nth, target.query.timeout)?;
-    screen.click_point(position).map_err(|problem| {
-        let element = screen.element(position);
-        Failure::Failed(format!("Can't reach {element}: {problem}."))
-    })
+    let Query {
+        wanted,
+        nth,
+        timeout,
+    } = &target.query;
+    app.wait_for_target(wanted, *nth, *timeout, aim)
 }
 
 fn pair(text: &str, separator: char) -> Option<(f64, f64)> {
