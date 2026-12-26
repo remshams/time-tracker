@@ -4,13 +4,13 @@ start --seed workday --server
 expect --id connection-summary.status --name Connected
 let STATE = cli --field data.state tracking status
 equal $STATE running
-key ctrl+alt+shift+space
+key ctrl+alt+space
 type support
 expect --id quick-track.search --value support
 expect --role Button --contains $WORKDAY_SECOND --value Highlighted
 key escape escape
 expect-gone --id quick-track.search
-key ctrl+alt+shift+t
+key ctrl+alt+t
 expect --role MenuItem --name "Open Time Tracker"
 key escape
 expect-gone --role MenuItem --name "Open Time Tracker"

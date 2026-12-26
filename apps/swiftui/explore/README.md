@@ -10,10 +10,10 @@ sessions, their limits, what the tool refuses, and replays. This folder holds Ti
 
 ## Rules for testers
 
-The tool enforces the time limits. These rules are up to you:
+The tool enforces the limits of the machine, which `start` prints. Leave its `machine.toml` alone. These rules are up to you:
 
 - Start the app, `tt-server` and `tt-cli` only through `explore`. An installed Time Tracker on the Mac belongs to the
-  user, and so do its data and server. If it runs, leave it alone.
+  user, and so do its data and server. If it runs, no session starts. Ask the user before you quit it.
 - If a system dialog is open, don't start a session and don't answer the dialog. Tell the user.
 - Don't type a server URL other than the session's own into Settings, except an invalid one such as `http://` or
   `ftp://x`, or `http://127.0.0.1:1` for an unreachable server.
@@ -40,7 +40,7 @@ $E click --role StaticText --name "Support inbox"
 $E click --id menu.status --button right   # or --double, --hold cmd, --at 500,300
 $E hover --contains "Start tracking"
 $E scroll --id day-overview.timeline --dy -300    # negative shows what is further down
-$E key ctrl+alt+shift+space                # keys: a 7 return escape tab space backspace delete up down left right
+$E key ctrl+alt+space                      # keys: a 7 return escape tab space backspace delete up down left right
 $E key cmd+a backspace                     # home end pageup pagedown; modifiers cmd ctrl alt shift
 $E type "code rev"
 $E type -- -15                             # text that starts with a dash
@@ -55,7 +55,7 @@ $E fault drop-after PUT /v1/tracking --times 2    # starts and stops are PUTs
 $E requests                                # what the app sent to the server
 $E app restart                             # same data and preferences
 $E log                                     # the app's log messages and crash reports
-$E status                                  # the seconds left
+$E status                                  # the phase, and the seconds left if this machine has a limit
 $E end
 ```
 
@@ -72,9 +72,9 @@ $E cli tracking stop --expected-active <worklog-id> --at 2026-12-22T06:40:00Z
 Starting a task in the past stops a task that runs, so stop the running one first. `$E cli worklogs --help` lists the
 corrections, moves, splits and deletions that another client can make.
 
-The session's shortcuts are ⌃⌥⇧T for the menu and ⌃⌥⇧Space for Quick Track, because an installed copy may own the
-defaults ⌃⌥T and ⌃⌥Space. The tool refuses those two. The app reads its data every 5 seconds while a window shows, so a
-change made with `cli` appears after that.
+The session has the app's default shortcuts, ⌃⌥T for the menu and ⌃⌥Space for Quick Track. macOS sends them to every
+copy of the app, so a session doesn't start while another copy runs. If somebody opens one later, the tool refuses these
+keys. The app reads its data every 5 seconds while a window shows, so a change made with `cli` appears after that.
 
 `fault` changes what the proxy between the app and its server does with the next matching requests: `fail` answers 503,
 `hold-before` and `hold-after` keep a request before or after the server handled it until `fault release` or 25

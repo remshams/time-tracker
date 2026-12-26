@@ -15,4 +15,5 @@ Easy to miss:
 
 - The dialog and the menus open over every app and every state of the window, and `cli` can change the data under them.
 - "Started earlier" reads times in several forms, and its suggestions depend on what runs.
-- Restoring the default shortcuts can collide with an installed copy of the app, which is a chance to read the error.
+- The session starts with the default shortcuts, ⌃⌥T and ⌃⌥Space. The user can change them in Settings, also to a
+  combination that is taken.
