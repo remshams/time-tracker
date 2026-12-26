@@ -25,19 +25,17 @@ const DRIVER_DELAY: f64 = 5.0;
 struct Stage {
     turn: Turn,
     since: Instant,
-    /// How long the turn may last. None is no limit.
-    length: Option<Duration>,
-    /// Seconds since 1970.
-    ends_at: Option<f64>,
+    /// How long the turn may last, and its end in seconds since 1970. None is no limit.
+    limit: Option<(Duration, f64)>,
+    /// An earlier session had the screen in this turn.
+    shared: bool,
 }
 
 impl Stage {
     fn is_over(&self) -> bool {
-        self.length
-            .zip(self.ends_at)
-            .is_some_and(|(length, ends_at)| {
-                time_is_up(self.since.elapsed(), length, now(), ends_at)
-            })
+        self.limit.is_some_and(|(length, ends_at)| {
+            time_is_up(self.since.elapsed(), length, now(), ends_at)
+        })
     }
 }
 
@@ -51,7 +49,8 @@ struct Supervisor<'a> {
     limits: &'a Limits,
     /// A signal asked this process to stop.
     signalled: &'a AtomicBool,
-    /// The `start` or `replay` command. The session makes no sense when somebody stops it before the app runs.
+    /// The `start` or `replay` command. The session makes no sense when somebody stops
+    /// `start` before the app runs, or `replay` at any time.
     starter: u32,
 }
 
@@ -98,29 +97,27 @@ pub fn supervise(
             ..State::default()
         };
         session.save(&state)?;
-        let mut shares_turn = false;
-        let result = Supervisor::new(&session, machine, limits, &signalled, starter).and_then(
-            |supervisor| {
-                shares_turn = supervisor.options.shares_turn;
-                supervisor.run(places, &mut stage, &mut state)
-            },
-        );
+        let result = Supervisor::new(&session, machine, limits, &signalled, starter)
+            .and_then(|supervisor| supervisor.run(places, &mut stage, &mut state));
         state.reason = match result {
             Ok(reason) => reason,
             Err(failure) => failure.text().into(),
         };
         state.phase = Phase::Ended;
-        if !shares_turn {
-            // Whoever sees the end of the session can rely on a free screen.
+        if !session.options().is_ok_and(|options| options.shares_turn) {
+            // Before the state, so the screen is free when `end` returns.
             stage = None;
         }
         session.save(&state)?;
-        let Some(stage) = &stage else {
+        let Some(stage) = &mut stage else {
             return Ok(());
         };
         let stop = || signalled.load(Ordering::Relaxed) || parent_id() != starter;
         match next_session(&session, stage, limits.handover, &stop)? {
-            Some(next) => session = next,
+            Some(next) => {
+                session = next;
+                stage.shared = true;
+            }
             None => return Ok(()),
         }
     }
@@ -135,15 +132,14 @@ fn next_session(
     stop: &dyn Fn() -> bool,
 ) -> Result<Option<Session>> {
     let deadline = Instant::now() + patience;
-    while !session.passed_on() && !is_over(deadline) && !stage.is_over() && !stop() {
+    let own = std::process::id();
+    while !session.passed_on(own) && !is_over(deadline) && !stage.is_over() && !stop() {
         stage.turn.still_held();
         std::thread::sleep(POLL);
     }
     // A session that came at the last moment relies on this process. Its own checks end it if the time is over.
-    match session.pass_on("")?.as_str() {
-        "" => Ok(None),
-        name => session.sibling(name).map(Some),
-    }
+    let next = session.pass_on(own, "")?;
+    Ok((!next.is_empty()).then(|| session.sibling(&next)))
 }
 
 impl<'a> Supervisor<'a> {
@@ -178,7 +174,7 @@ impl<'a> Supervisor<'a> {
         let started = Instant::now();
         state.phase = Phase::Starting;
         state.waited = asked.elapsed().as_secs_f64().round();
-        state.ends_at = stage.ends_at;
+        state.ends_at = stage.limit.map(|(_, ends_at)| ends_at);
         self.session.save(state)?;
         self.sweep(places);
         let reason = self.hold(stage, state);
@@ -192,9 +188,14 @@ impl<'a> Supervisor<'a> {
             patience = patience.min(left);
         }
         let owner = format!(
-            "Exploratory session {:?} of {}",
+            "Exploratory session {:?} of {}{}",
             self.session.name,
-            self.settings.path.display()
+            self.settings.path.display(),
+            if self.options.shares_turn {
+                " and the replays after it"
+            } else {
+                ""
+            }
         );
         let turn = Turn::take(places, self.limits.lock_poll, patience, &owner, self)?;
         // The wait can end late, for example when the computer slept.
@@ -202,8 +203,8 @@ impl<'a> Supervisor<'a> {
         Ok(Stage {
             turn,
             since: Instant::now(),
-            length,
-            ends_at: length.map(|length| now() + length.as_secs_f64()),
+            limit: length.map(|length| (length, now() + length.as_secs_f64())),
+            shared: false,
         })
     }
 
@@ -256,7 +257,7 @@ impl<'a> Supervisor<'a> {
                 return Ok(reason);
             }
             if stage.is_over() {
-                state.out_of_time = true;
+                state.cut_off = stage.shared;
                 return Ok(format!(
                     "its turn on the screen is over after {:.0} seconds",
                     stage.since.elapsed().as_secs_f64()
@@ -357,8 +358,8 @@ impl Waiting for Supervisor<'_> {
             .then(|| "the supervisor got a signal".into());
         let abandoned = || {
             let launched = self.session.file(LAUNCHED).exists();
-            (!launched && parent_id() != self.starter)
-                .then(|| "`start` was stopped before the app ran".into())
+            ((self.options.shares_turn || !launched) && parent_id() != self.starter)
+                .then(|| "the command that started it was stopped".into())
         };
         self.session
             .end_requested()

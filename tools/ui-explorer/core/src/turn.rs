@@ -1,4 +1,4 @@
-//! One session's turn on the screen, which every project on this computer shares.
+//! A turn on the screen, which every project on this computer shares.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -107,7 +107,7 @@ pub struct Places {
     held: PathBuf,
     /// Other programs on this computer lock this file with `flock`.
     screen: Option<PathBuf>,
-    /// How long the tool stays off the screen between two sessions.
+    /// How long the tool stays off the screen between two turns.
     pause: Duration,
 }
 
@@ -140,7 +140,7 @@ pub struct Turn {
 }
 
 impl Turn {
-    /// Sessions of this tool queue behind each other first, and leave the screen to other jobs between two of them.
+    /// Sessions of this tool queue behind each other first, and leave the screen to other jobs between two turns.
     pub fn take(
         places: &Places,
         poll: Duration,

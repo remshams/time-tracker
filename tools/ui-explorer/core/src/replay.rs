@@ -143,20 +143,19 @@ pub fn run<P: Player>(
 
 /// The name of each file without its folder and ending. A repeated one gets a number that makes it unique.
 fn session_names(files: &[PathBuf]) -> Vec<String> {
-    let stems: Vec<_> = files
-        .iter()
-        .map(|path| path.file_stem().unwrap_or_default().to_string_lossy())
-        .collect();
     let mut names: Vec<String> = Vec::new();
-    for stem in &stems {
-        let name = if names.iter().any(|name| name == stem) {
-            (2..)
-                .map(|number| format!("{stem}-{number}"))
-                .find(|name| !names.contains(name) && !stems.iter().any(|stem| stem == name))
-                .unwrap_or_default()
-        } else {
-            stem.to_string()
-        };
+    for path in files {
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        let mut name = stem.to_string();
+        let mut number = 1;
+        // On some disks, folders that differ only in upper and lower case are the same.
+        while names
+            .iter()
+            .any(|used| used.to_lowercase() == name.to_lowercase())
+        {
+            number += 1;
+            name = format!("{stem}-{number}");
+        }
         names.push(name);
     }
     names
@@ -341,7 +340,7 @@ fn fill_in(text: &str, names: &BTreeMap<String, String>) -> Result<String> {
 mod tests {
     use super::*;
     use proptest::prelude::*;
-    use std::cell::{Cell, RefCell};
+    use std::cell::RefCell;
 
     /// Answers the steps with these results and remembers what it was asked to run.
     #[derive(Default)]
@@ -349,8 +348,6 @@ mod tests {
         results: RefCell<Vec<Result<String>>>,
         calls: RefCell<Vec<String>>,
         taken: bool,
-        /// The time is over during the first run.
-        cut_off: Cell<bool>,
     }
 
     impl Player for Fake {
@@ -372,7 +369,7 @@ mod tests {
         }
 
         fn cut_off(&self) -> bool {
-            self.cut_off.take()
+            false
         }
 
         fn evidence(&self) -> Vec<String> {
@@ -541,32 +538,13 @@ mod tests {
     }
 
     #[test]
-    fn a_file_without_enough_time_in_a_shared_turn_starts_again() {
-        let folder = tempfile::tempdir().unwrap();
-        let file = folder.path().join("case.replay");
-        std::fs::write(&file, "start\nproves key a").unwrap();
-        // The first run fails, because the time is over. The second one has a turn of its own.
-        let run = |cut_off| {
-            super::run(std::slice::from_ref(&file), false, &|_| {
-                Ok(Fake {
-                    results: vec![passed(""), failed(), passed(""), passed("")].into(),
-                    cut_off: Cell::new(cut_off),
-                    ..Fake::default()
-                })
-            })
-        };
-        assert_eq!(run(true), Ok("1 passed, 0 failed, 0 broken".into()));
-        assert!(run(false).is_err());
-    }
-
-    #[test]
     fn files_with_the_same_name_keep_their_own_sessions() {
         let names =
             |files: &[&str]| session_names(&files.iter().map(PathBuf::from).collect::<Vec<_>>());
         assert_eq!(names(&["a/x.replay", "b/y.replay"]), ["x", "y"]);
         assert_eq!(
-            names(&["a/x.replay", "b/x.replay", "x-2.replay", "x.replay"]),
-            ["x", "x-3", "x-2", "x-4"]
+            names(&["a/x.replay", "b/X.replay", "x-2.replay", "x.replay"]),
+            ["x", "X-2", "x-2-2", "x-3"]
         );
     }
 

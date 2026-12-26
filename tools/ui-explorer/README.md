@@ -158,6 +158,7 @@ turn and not after each file:
   is `BROKEN`.
 - Without a limit, all files share one turn. Sessions of other apps and checkouts wait until it is over.
 - When the app, the driver or the supervisor crashes, the next file still runs, if necessary in a new turn.
+- Stopping the command also ends its session, except with `--keep`.
 - Each file keeps its session folder, `replay-` and the file's name, until a replay of that name runs again. If several
   files of one command have the same name, the later ones get a number, such as `replay-search-2`.
 

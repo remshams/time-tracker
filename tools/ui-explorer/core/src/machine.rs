@@ -25,7 +25,7 @@ pub struct Machine {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Screen {
-    /// How long the tool stays off the screen between two sessions.
+    /// How long the tool stays off the screen between two turns.
     #[serde(rename = "break_seconds", deserialize_with = "read_seconds")]
     pub pause: Duration,
     /// From taking the screen to asking the driver to quit.
@@ -88,12 +88,12 @@ impl fmt::Display for Machine {
         }
         let screen = &self.screen;
         match screen.pause.as_secs_f64() {
-            0.0 => write!(formatter, "no break between sessions, ")?,
-            seconds => write!(formatter, "{seconds} s break between sessions, ")?,
+            0.0 => write!(formatter, "no break between turns, ")?,
+            seconds => write!(formatter, "{seconds} s break between turns, ")?,
         }
         match screen.max_session {
-            None => write!(formatter, "no session limit, ")?,
-            Some(limit) => write!(formatter, "{} s per session, ", limit.as_secs_f64())?,
+            None => write!(formatter, "no time limit, ")?,
+            Some(limit) => write!(formatter, "{} s per turn, ", limit.as_secs_f64())?,
         }
         match &screen.lock {
             None => write!(formatter, "no lock shared with other programs."),
