@@ -12,7 +12,7 @@ final class Target {
     /// The app that `UITargetAppPath` names in the test configuration.
     let app = XCUIApplication()
     private let executable: String
-    private let identifier: String?
+    let identifier: String?
     private(set) var pid: pid_t?
 
     init(bundle: URL) throws {
