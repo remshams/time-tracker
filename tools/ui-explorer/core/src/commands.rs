@@ -160,7 +160,7 @@ struct Query {
     /// Which match, from 0. `find` takes the first one without this, the mouse commands need it if several match
     #[arg(long)]
     nth: Option<usize>,
-    /// Seconds to wait until the element exists
+    /// Seconds to wait for the element. One that can't take the click yet gets 2 seconds at most
     #[arg(long, default_value_t = 10.0)]
     timeout: f64,
 }
@@ -573,9 +573,11 @@ fn control(app: &App, command: Control) -> Result<String> {
             double,
             hold,
         } => {
+            let modifiers = modifiers(&hold)?;
             let (x, y) = target_point(app, &target, Aim::Click)?;
             let count = if double { 2 } else { 1 };
-            let fields = json!({"x": x, "y": y, "button": button, "count": count, "modifiers": modifiers(&hold)?});
+            let fields =
+                json!({"x": x, "y": y, "button": button, "count": count, "modifiers": modifiers});
             Ok(format!(
                 "clicked {x:.0},{y:.0}, {}",
                 in_front(&app.drive("click", fields)?)

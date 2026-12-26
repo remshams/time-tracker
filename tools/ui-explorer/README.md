@@ -40,13 +40,14 @@ Four files describe the parts:
 | `explorer.toml` | Which app to test, its scripts, when it is ready, and which keys are safe | app |
 | `machine.toml` | How sessions share the screen with other jobs, see [Limits](#limits) | computer, optional |
 
-For example, `explore click --name New` does this:
+For example, `explore click --role Button --name New` does this:
 
 1. The core asks the driver for the `tree`, which holds all elements with their positions.
-2. It looks for an element with the name New. If there is none, it asks again, for up to 10 seconds. If several match,
+2. It looks for a button with the name New. If there is none, it asks again, for up to 10 seconds. If several match,
    the command fails and lists them, unless `--nth` chooses one.
-3. It works out the center of the element. If the element is out of sight, covered by something of the app or disabled,
-   it asks again for up to 2 seconds, because a dialog may just be closing. Then the command fails and names the reason.
+3. It works out the center of the element. If the element is out of sight, disabled, or covered by a sheet, dialog, menu
+   or popover of the app, it asks again for up to 2 seconds, because a dialog may just be closing. Then the command
+   fails and names the reason. It doesn't notice another window of the app on top.
 4. It sends the driver a `click` with that point.
 5. The driver checks that it still controls the right app and that no other app's window lies there. Then it clicks.
 
