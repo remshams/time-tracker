@@ -79,6 +79,8 @@ enum TextRole {
     static let heading = Font.headline
     static let detail = Font.subheadline
     static let detailEmphasis = Font.subheadline.weight(.medium)
+    /// A project above its tasks in the sidebar.
+    static let groupHeading = Font.subheadline.weight(.semibold)
     static let caption = Font.caption
     static let captionEmphasis = Font.caption.weight(.medium)
     /// The tracking pill's task name.
