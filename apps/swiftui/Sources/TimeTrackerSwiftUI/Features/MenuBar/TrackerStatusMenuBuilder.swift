@@ -169,23 +169,25 @@ struct TrackerStatusMenuBuilder {
         return item
     }
 
-    /// Adds a row that can't be clicked. `project` follows the title dimmed. A part of the total is indented and dimmed.
+    /// Adds a row that can't be clicked. `project` follows the title dimmed. A part of the total is
+    /// indented and its name dimmed.
     @discardableResult
     private func addText(
         _ name: String, project: String? = nil, value: String? = nil, to menu: NSMenu,
         help: String? = nil, liveValue: Bool = false, isPartOfTotal: Bool = false
     ) -> MenuValueField? {
         let title = project.map { "\(name)  \($0)" } ?? name
-        let text = value.map { "\(title), \($0)" } ?? title
+        let spokenTitle = project.map { "\(name), project \($0)" } ?? name
+        let text = value.map { "\(spokenTitle), \($0)" } ?? spokenTitle
         let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
         item.isEnabled = false
         let label = NSTextField(labelWithString: title)
         label.font = .menuFont(ofSize: 0)
         label.textColor = isPartOfTotal ? .secondaryLabelColor : .labelColor
-        if let project { label.attributedStringValue = Self.dimmed(project, endOf: title, font: .menuFont(ofSize: 0)) }
+        if let project { label.attributedStringValue = Self.dimmed(project, endOf: title) }
         label.lineBreakMode = .byTruncatingMiddle
         label.toolTip = help ?? title
-        label.setAccessibilityLabel(title)
+        label.setAccessibilityLabel(spokenTitle)
         let valueLabel = value.map { NSTextField(labelWithString: $0) }
         valueLabel?.font =
             liveValue
@@ -238,15 +240,18 @@ struct TrackerStatusMenuBuilder {
         }
         item.view = view
         menu.addItem(item)
-        return valueLabel.map { MenuValueField(item: item, label: $0, titleLabel: label, title: title) }
+        return valueLabel.map { MenuValueField(item: item, label: $0, titleLabel: label, title: spokenTitle) }
     }
 
     /// `title` with `project` at its end dimmed.
-    private static func dimmed(_ project: String, endOf title: String, font: NSFont) -> NSAttributedString {
+    private static func dimmed(_ project: String, endOf title: String) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingMiddle
         let text = NSMutableAttributedString(
-            string: title, attributes: [.font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph])
+            string: title,
+            attributes: [
+                .font: NSFont.menuFont(ofSize: 0), .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph,
+            ])
         let length = (project as NSString).length
         text.addAttribute(
             .foregroundColor, value: NSColor.secondaryLabelColor,
