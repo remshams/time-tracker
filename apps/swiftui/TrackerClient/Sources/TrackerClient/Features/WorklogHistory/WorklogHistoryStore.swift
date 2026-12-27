@@ -6,8 +6,8 @@ import Observation
 /// Views read the properties, retry the shown task's first page and load older pages. The store observes the task
 /// that `NavigationStore` shows and starts over when it changes: it drops the pages while the day overview or no task
 /// shows, and loads the first page once when a task shows again. `TrackerSync` asks it to reload after a worklog write,
-/// and `acceptTaskList` decides whether a task list that `TrackerSync` loaded reloads it. The store sends those page
-/// requests itself. Each property is assigned only when its value changes, so an unchanged poll redraws nothing and
+/// and `acceptTaskList` decides whether a task list that `TrackerSync` loaded reloads it. A reload keeps the older
+/// pages that the user loaded. The store sends those page requests itself. Each property is assigned only when its value changes, so an unchanged poll redraws nothing and
 /// loading another page leaves the "Load older" button alone unless more pages appear or run out.
 @Observable
 public final class WorklogHistoryStore: ChangeGuardedStore {
@@ -79,8 +79,8 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         return result
     }
 
-    /// Starts over with the shown task's first page, or drops the pages while no task shows. The reply of an earlier
-    /// page request is dropped.
+    /// Loads the shown task's worklogs again from the first page, with as many pages as it takes to show no fewer rows
+    /// than before, or drops the pages while no task shows. The reply of an earlier page request is dropped.
     public func reload() {
         let shownTaskID = navigation.shownTaskID
         request(shownTaskID: shownTaskID)
@@ -142,7 +142,20 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
 
     private func load(taskID: String, cursor: String?) {
         beginLoading()
-        pages.start({ [client] in try await client.history(taskID: taskID, cursor: cursor) }) { [weak self] outcome in
+        // `request(shownTaskID:)` dropped the rows of another task, so only a reload of the same task asks for more.
+        let shownRows = cursor == nil ? loadedWorklogs.count : 0
+        pages.start({ [client] in
+            var page = try await client.history(taskID: taskID, cursor: cursor)
+            while page.worklogs.count < shownRows, let next = page.nextCursor {
+                let older = try await client.history(taskID: taskID, cursor: next)
+                page =
+                    older.reset
+                    ? older
+                    : HistoryPage(
+                        worklogs: page.worklogs + older.worklogs, nextCursor: older.nextCursor, reset: page.reset)
+            }
+            return page
+        }) { [weak self] outcome in
             self?.receive(outcome, cursor: cursor)
         }
     }
