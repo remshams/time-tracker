@@ -3,8 +3,9 @@
 //! A user who forgot to switch tasks, for example when a meeting started,
 //! switches as of an earlier time: the running worklog stops at that time and
 //! the chosen task starts there, in one switch write. The time must be after
-//! the running worklog's start, which the switch write also checks, and not
-//! after now, which only these rules check. Clients only offer this while a worklog runs, because while
+//! the running worklog's start and not before the end of the chosen task's
+//! latest worklog, which the switch write also checks, and not after now, which
+//! only these rules check. Clients only offer this while a worklog runs, because while
 //! nothing runs the time since the last stop may hold another task's worklog,
 //! which a client doesn't see.
 //!
@@ -65,7 +66,8 @@ impl SwitchTimeInterval {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwitchTimeSuggestions {
     /// Oldest first, so they read like a timeline. Empty when the running
-    /// worklog started after the newest five-minute mark.
+    /// worklog started, or the chosen task's latest one ended, after the newest
+    /// five-minute mark.
     pub times: Vec<Timestamp>,
     /// The index of the suggestion to preselect, or `None` without suggestions.
     pub preselected: Option<usize>,
@@ -83,25 +85,56 @@ pub enum SwitchTimeProblem {
     InFuture,
     /// The time isn't after the running worklog's start.
     NotAfterStart,
+    /// The time is before the end of the chosen task's latest worklog. The new
+    /// worklog has no end, so it would overlap that one.
+    OverlapsTask { task_end: Timestamp },
 }
 
-/// The newest marks every `interval` after `running_start`, up to
+/// The two worklogs that limit how early a switch can happen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SwitchTimeLimits {
+    running_start: Timestamp,
+    task_end: Option<Timestamp>,
+}
+
+impl SwitchTimeLimits {
+    /// `running_start` is the running worklog's start, and `task_end` the end
+    /// of the chosen task's latest worklog, or `None` when the task has none or
+    /// the client doesn't know it. Then only the switch write finds an overlap.
+    pub fn new(running_start: Timestamp, task_end: Option<Timestamp>) -> Self {
+        Self {
+            running_start: canonical_timestamp(running_start),
+            task_end: task_end.map(canonical_timestamp),
+        }
+    }
+
+    fn check(self, time: Timestamp) -> Result<Timestamp, SwitchTimeProblem> {
+        if time <= self.running_start {
+            Err(SwitchTimeProblem::NotAfterStart)
+        } else if let Some(task_end) = self.task_end.filter(|end| time < *end) {
+            Err(SwitchTimeProblem::OverlapsTask { task_end })
+        } else {
+            Ok(time)
+        }
+    }
+}
+
+/// The newest marks every `interval` within `limits`, up to
 /// [`SUGGESTION_LIMIT`] of them and none after `now`, oldest first. When no
 /// mark on `interval` fits, the newest five-minute marks.
 ///
 /// The preselected suggestion is the newest full or half hour, because
 /// meetings start there, or else the newest suggestion.
 pub fn suggest_switch_times(
-    running_start: Timestamp,
+    limits: SwitchTimeLimits,
     now: Timestamp,
     timezone: &TimeZone,
     interval: SwitchTimeInterval,
 ) -> SwitchTimeSuggestions {
-    let running_start = canonical_timestamp(running_start);
     let now = canonical_timestamp(now);
-    let mut times = marks(running_start, now, timezone, interval);
+    let mut times = marks(limits, now, timezone, interval);
     if times.is_empty() {
-        times = marks(running_start, now, timezone, FALLBACK_INTERVAL);
+        times = marks(limits, now, timezone, FALLBACK_INTERVAL);
     }
     times.reverse();
     let preselected = times
@@ -111,21 +144,21 @@ pub fn suggest_switch_times(
     SwitchTimeSuggestions { times, preselected }
 }
 
-/// Reads a typed switch time and checks it against the running worklog.
+/// Reads a typed switch time and checks it against `limits`.
 ///
 /// Reads `9:45`, `9.45`, `945` and `9` as that local time today, and `-15`
 /// and `15m` as that many minutes before `now`. A local time that is still
 /// ahead today is yesterday's when that was at most six hours ago, so `23:50`
 /// works just after midnight. Surrounding spaces and case are ignored. A local time that occurs twice, when the clocks go back, is
 /// the later occurrence unless that one is still ahead. Problems come in this
-/// order: unreadable, skipped, in the future, not after the start.
+/// order: unreadable, skipped, in the future, not after the start, overlapping
+/// the chosen task.
 pub fn read_switch_time(
     text: &str,
-    running_start: Timestamp,
+    limits: SwitchTimeLimits,
     now: Timestamp,
     timezone: &TimeZone,
 ) -> Result<Timestamp, SwitchTimeProblem> {
-    let running_start = canonical_timestamp(running_start);
     let now = canonical_timestamp(now);
     let text = text.trim().to_ascii_lowercase();
     let time = if let Some(minutes) = text.strip_prefix('-').or(text.strip_suffix('m')) {
@@ -135,17 +168,15 @@ pub fn read_switch_time(
     };
     if time > now {
         Err(SwitchTimeProblem::InFuture)
-    } else if time <= running_start {
-        Err(SwitchTimeProblem::NotAfterStart)
     } else {
-        Ok(time)
+        limits.check(time)
     }
 }
 
 /// The marks every `interval` in local time, newest first: from the newest one
-/// not after `now`, back to the oldest one after `running_start`.
+/// not after `now`, back to the oldest one within `limits`.
 fn marks(
-    running_start: Timestamp,
+    limits: SwitchTimeLimits,
     now: Timestamp,
     timezone: &TimeZone,
     interval: SwitchTimeInterval,
@@ -158,7 +189,7 @@ fn marks(
             + SignedDuration::from_nanos(i64::from(local.subsec_nanosecond()));
     let mut found = Vec::new();
     let mut mark = now.checked_sub(past_mark).ok();
-    while let Some(time) = mark.filter(|time| *time > running_start) {
+    while let Some(time) = mark.filter(|time| limits.check(*time).is_ok()) {
         if found.len() == SUGGESTION_LIMIT {
             break;
         }
@@ -279,13 +310,18 @@ mod tests {
     // 16:42:30 in &berlin().
     const NOW: &str = "2026-11-18T15:42:30.5Z";
 
+    /// The limits of a switch to a task without worklogs.
+    fn since(start: Timestamp) -> SwitchTimeLimits {
+        SwitchTimeLimits::new(start, None)
+    }
+
     fn suggest(start: &str, interval: SwitchTimeInterval) -> SwitchTimeSuggestions {
-        suggest_switch_times(at(start), at(NOW), &berlin(), interval)
+        suggest_switch_times(since(at(start)), at(NOW), &berlin(), interval)
     }
 
     fn read(text: &str) -> Result<Timestamp, SwitchTimeProblem> {
         // The running worklog started at 09:00 in &berlin().
-        read_switch_time(text, at("2026-11-18T08:00:00Z"), at(NOW), &berlin())
+        read_switch_time(text, since(at("2026-11-18T08:00:00Z")), at(NOW), &berlin())
     }
 
     #[test]
@@ -356,7 +392,7 @@ mod tests {
     #[test]
     fn a_mark_at_now_itself_is_suggested() {
         let result = suggest_switch_times(
-            at("2026-11-18T15:20:00Z"),
+            since(at("2026-11-18T15:20:00Z")),
             at("2026-11-18T15:30:00Z"),
             &berlin(),
             SwitchTimeInterval::Fifteen,
@@ -368,7 +404,7 @@ mod tests {
     fn marks_follow_the_local_hour_in_a_zone_with_a_quarter_hour_offset() {
         // Nepal is 5:45 ahead of UTC, so it is 21:27 there, and local 21:00 is 15:15Z.
         let result = suggest_switch_times(
-            at("2026-11-18T14:00:00Z"),
+            since(at("2026-11-18T14:00:00Z")),
             at(NOW),
             &TimeZone::get("Asia/Kathmandu").unwrap(),
             SwitchTimeInterval::Fifteen,
@@ -390,7 +426,7 @@ mod tests {
     fn suggestions_cross_the_hour_when_the_clocks_go_back() {
         // &berlin() moved its clocks from 03:00 back to 02:00 on 25 October 2026 at 01:00Z.
         let result = suggest_switch_times(
-            at("2026-10-24T22:00:00Z"),
+            since(at("2026-10-24T22:00:00Z")),
             at("2026-10-25T01:20:00Z"),
             &berlin(),
             SwitchTimeInterval::Thirty,
@@ -438,7 +474,7 @@ mod tests {
     fn minutes_before_the_earliest_date_are_unreadable() {
         let now = Timestamp::MIN + SignedDuration::from_secs(30);
         assert_eq!(
-            read_switch_time("-1", Timestamp::MIN, now, &TimeZone::UTC),
+            read_switch_time("-1", since(Timestamp::MIN), now, &TimeZone::UTC),
             Err(SwitchTimeProblem::Unreadable)
         );
     }
@@ -458,7 +494,7 @@ mod tests {
     fn a_time_still_ahead_today_is_yesterdays_up_to_six_hours_ago() {
         // The running worklog started at 17:00 in Berlin on 17 November.
         let read_at = |text: &str, now: &str| {
-            read_switch_time(text, at("2026-11-17T16:00:00Z"), at(now), &berlin())
+            read_switch_time(text, since(at("2026-11-17T16:00:00Z")), at(now), &berlin())
         };
         let yesterday = Ok(at("2026-11-17T22:50:00Z"));
         assert_eq!(read_at("23:50", "2026-11-17T23:10:00Z"), yesterday, "00:10");
@@ -481,7 +517,7 @@ mod tests {
         assert_eq!(
             read_switch_time(
                 "23:50",
-                at("2026-11-17T22:55:00Z"),
+                since(at("2026-11-17T22:55:00Z")),
                 at("2026-11-17T23:10:00Z"),
                 &berlin()
             ),
@@ -498,25 +534,49 @@ mod tests {
     }
 
     #[test]
+    fn a_time_before_the_end_of_the_chosen_tasks_latest_worklog_is_refused() {
+        // The running worklog started at 09:00 in Berlin, the task's latest one ended at 16:15.
+        let task_end = at("2026-11-18T15:15:00Z");
+        let limits = SwitchTimeLimits::new(at("2026-11-18T08:00:00Z"), Some(task_end));
+        let read = |text: &str| read_switch_time(text, limits, at(NOW), &berlin());
+        assert_eq!(
+            read("16:14"),
+            Err(SwitchTimeProblem::OverlapsTask { task_end })
+        );
+        assert_eq!(read("16:15"), Ok(task_end));
+        assert_eq!(read("9:00"), Err(SwitchTimeProblem::NotAfterStart));
+        assert_eq!(
+            suggest_switch_times(limits, at(NOW), &berlin(), SwitchTimeInterval::Fifteen).times,
+            times(&["2026-11-18T15:15:00Z", "2026-11-18T15:30:00Z"])
+        );
+    }
+
+    #[test]
     fn the_checks_compare_canonical_instants() {
         let start = at("2026-11-18T08:00:00.0000009Z");
         assert_eq!(
-            read_switch_time("9:00", start, at(NOW), &berlin()),
+            read_switch_time("9:00", since(start), at(NOW), &berlin()),
             Err(SwitchTimeProblem::NotAfterStart),
             "the start loses its sub-microsecond digits, as stored"
         );
+        let task_end = SwitchTimeLimits::new(at("2026-11-18T07:00:00Z"), Some(start));
+        assert_eq!(
+            read_switch_time("9:00", task_end, at(NOW), &berlin()),
+            Ok(at("2026-11-18T08:00:00Z")),
+            "so does the task's end"
+        );
         let now = at("2026-11-18T15:42:00.0000009Z");
         assert_eq!(
-            read_switch_time("16:42", at("2026-11-18T08:00:00Z"), now, &berlin()),
+            read_switch_time("16:42", since(at("2026-11-18T08:00:00Z")), now, &berlin()),
             Ok(at("2026-11-18T15:42:00Z"))
         );
         assert_eq!(
-            read_switch_time("-1", at("2026-11-18T08:00:00Z"), now, &berlin()),
+            read_switch_time("-1", since(at("2026-11-18T08:00:00Z")), now, &berlin()),
             Ok(at("2026-11-18T15:41:00Z")),
             "minutes count back from the canonical now"
         );
         let suggestions = suggest_switch_times(
-            at("2026-11-18T15:29:59.9999999Z"),
+            since(at("2026-11-18T15:29:59.9999999Z")),
             at("2026-11-18T15:30:00.0000009Z"),
             &berlin(),
             SwitchTimeInterval::Fifteen,
@@ -530,7 +590,7 @@ mod tests {
         assert_eq!(
             read_switch_time(
                 "2:30",
-                at("2026-03-28T20:00:00Z"),
+                since(at("2026-03-28T20:00:00Z")),
                 at("2026-03-29T05:00:00Z"),
                 &berlin()
             ),
@@ -543,27 +603,29 @@ mod tests {
         // &berlin() repeated 02:00 to 03:00 local on 25 October 2026: at 00:00Z to 01:00Z and at 01:00Z to 02:00Z.
         let start = at("2026-10-24T20:00:00Z");
         assert_eq!(
-            read_switch_time("2:30", start, at("2026-10-25T05:00:00Z"), &berlin()),
+            read_switch_time("2:30", since(start), at("2026-10-25T05:00:00Z"), &berlin()),
             Ok(at("2026-10-25T01:30:00Z"))
         );
         assert_eq!(
-            read_switch_time("2:30", start, at("2026-10-25T01:10:00Z"), &berlin()),
+            read_switch_time("2:30", since(start), at("2026-10-25T01:10:00Z"), &berlin()),
             Ok(at("2026-10-25T00:30:00Z"))
         );
     }
 
-    /// The newest [`SUGGESTION_LIMIT`] whole minutes after `start` and not
-    /// after `now` whose local minute is a multiple of `interval`, oldest
+    /// The newest [`SUGGESTION_LIMIT`] whole minutes after `start`, not before
+    /// `task_end` and not after `now` whose local minute is a multiple of `interval`, oldest
     /// first, found by looking at every minute.
     fn newest_minutes_on(
         interval: i8,
         start: Timestamp,
+        task_end: Timestamp,
         now: Timestamp,
         timezone: &TimeZone,
     ) -> Vec<Timestamp> {
         let on_a_mark: Vec<_> = (start.as_second() / 60..=now.as_second() / 60)
             .map(|minute| Timestamp::from_second(minute * 60).unwrap())
             .filter(|time| canonical_timestamp(start) < *time && *time <= now)
+            .filter(|time| canonical_timestamp(task_end) <= *time)
             .filter(|time| timezone.to_datetime(*time).minute() % interval == 0)
             .collect();
         on_a_mark[on_a_mark.len().saturating_sub(SUGGESTION_LIMIT)..].to_vec()
@@ -574,6 +636,7 @@ mod tests {
         fn suggestions_are_the_newest_minutes_on_a_mark(
             (timezone, now) in local_instants(),
             seconds in 0..20_000_i64,
+            seconds_since_the_task in 0..20_000_i64,
             interval in prop::sample::select(vec![
                 SwitchTimeInterval::Five,
                 SwitchTimeInterval::Ten,
@@ -582,11 +645,14 @@ mod tests {
             ]),
         ) {
             let start = now - SignedDuration::from_secs(seconds);
-            let mut expected = newest_minutes_on(interval.minutes() as i8, start, now, &timezone);
+            let task_end = now - SignedDuration::from_secs(seconds_since_the_task);
+            let mut expected =
+                newest_minutes_on(interval.minutes() as i8, start, task_end, now, &timezone);
             if expected.is_empty() {
-                expected = newest_minutes_on(5, start, now, &timezone);
+                expected = newest_minutes_on(5, start, task_end, now, &timezone);
             }
-            let result = suggest_switch_times(start, now, &timezone, interval);
+            let limits = SwitchTimeLimits::new(start, Some(task_end));
+            let result = suggest_switch_times(limits, now, &timezone, interval);
             prop_assert_eq!(&result.times, &expected);
             prop_assert_eq!(result.preselected.is_some(), !expected.is_empty());
             if let Some(index) = result.preselected {
@@ -597,14 +663,18 @@ mod tests {
         }
 
         #[test]
-        fn a_typed_time_is_after_the_start_and_not_after_now(
+        fn a_typed_time_is_within_the_limits_and_not_after_now(
             (timezone, now) in local_instants(),
             seconds in 0..100_000_i64,
+            seconds_since_the_task in 0..100_000_i64,
             text in "-?[0-9]{1,4}([:.][0-9]{2})?m?",
         ) {
             let start = now - SignedDuration::from_secs(seconds);
-            if let Ok(time) = read_switch_time(&text, start, now, &timezone) {
+            let task_end = now - SignedDuration::from_secs(seconds_since_the_task);
+            let limits = SwitchTimeLimits::new(start, Some(task_end));
+            if let Ok(time) = read_switch_time(&text, limits, now, &timezone) {
                 prop_assert!(canonical_timestamp(start) < time && time <= now);
+                prop_assert!(canonical_timestamp(task_end) <= time);
             }
         }
 
@@ -615,7 +685,7 @@ mod tests {
         ) {
             let start = now - SignedDuration::from_hours(72);
             let text = format!("{hour}:{minute:02}");
-            if let Ok(time) = read_switch_time(&text, start, now, &timezone)
+            if let Ok(time) = read_switch_time(&text, since(start), now, &timezone)
                 && timezone.to_datetime(time).date() != timezone.to_datetime(now).date()
             {
                 prop_assert!(now.duration_since(time) <= SignedDuration::from_hours(6));
@@ -633,7 +703,7 @@ mod tests {
             if minutes < 360 || passed.date() == timezone.to_datetime(now).date() {
                 let start = now - SignedDuration::from_hours(48);
                 let text = format!("{}:{:02}", passed.hour(), passed.minute());
-                let read = read_switch_time(&text, start, now, &timezone).unwrap();
+                let read = read_switch_time(&text, since(start), now, &timezone).unwrap();
                 let expected = passed.date().at(passed.hour(), passed.minute(), 0, 0);
                 prop_assert_eq!(timezone.to_datetime(read), expected);
             }

@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 use tracker_application::switch_times::{
-    FALLBACK_INTERVAL, SwitchTimeInterval, SwitchTimeProblem, read_switch_time,
+    FALLBACK_INTERVAL, SwitchTimeInterval, SwitchTimeLimits, SwitchTimeProblem, read_switch_time,
     suggest_switch_times,
 };
 
@@ -16,6 +16,8 @@ use crate::ffi::{parse, timestamp, with_request};
 struct SwitchTimesRequest {
     running_start: String,
     running_task_name: String,
+    task_name: String,
+    task_end: Option<String>,
     now: String,
     time_zone: String,
     interval_minutes: u32,
@@ -42,12 +44,18 @@ struct SuggestionJson {
 fn switch_times(request: SwitchTimesRequest) -> Result<SwitchTimesJson, BridgeError> {
     let running_start: Timestamp =
         parse(&request.running_start, "Invalid running start timestamp")?;
+    let task_end: Option<Timestamp> = request
+        .task_end
+        .as_deref()
+        .map(|end| parse(end, "Invalid task end timestamp"))
+        .transpose()?;
+    let limits = SwitchTimeLimits::new(running_start, task_end);
     let now: Timestamp = parse(&request.now, "Invalid current time")?;
     let timezone: TimeZone = parse(&request.time_zone, "Invalid time zone")?;
     let interval = SwitchTimeInterval::from_minutes(request.interval_minutes).ok_or_else(|| {
         BridgeError::from("The interval must be 5, 10, 15 or 30 minutes".to_owned())
     })?;
-    let suggested = suggest_switch_times(running_start, now, &timezone, interval);
+    let suggested = suggest_switch_times(limits, now, &timezone, interval);
     let suggestions = suggested
         .times
         .iter()
@@ -56,29 +64,34 @@ fn switch_times(request: SwitchTimesRequest) -> Result<SwitchTimesJson, BridgeEr
             minutes_ago: now.duration_since(at).as_mins(),
         })
         .collect::<Vec<_>>();
-    let name = &request.running_task_name;
     let typed = request
         .typed
         .as_deref()
         .filter(|text| !text.trim().is_empty());
     let (typed_at, problem) = match typed {
-        Some(text) => match read_switch_time(text, running_start, now, &timezone) {
+        Some(text) => match read_switch_time(text, limits, now, &timezone) {
             Ok(at) => (Some(timestamp(at)), None),
             Err(problem) => (
                 None,
-                Some(typed_problem(problem, name, running_start, &timezone)),
+                Some(typed_problem(problem, &request, running_start, &timezone)),
             ),
         },
-        None if suggestions.is_empty() => (
-            None,
-            Some((
-                "noSuggestions",
-                format!(
-                    "{name} started less than {} minutes ago.",
-                    FALLBACK_INTERVAL.minutes()
+        None if suggestions.is_empty() => {
+            let minutes = FALLBACK_INTERVAL.minutes();
+            // The later of the two limits leaves no mark.
+            let message = match task_end.filter(|end| *end > running_start) {
+                Some(end) => format!(
+                    "{} was tracked until {}, less than {minutes} minutes ago.",
+                    request.task_name,
+                    clock(end, &timezone)
                 ),
-            )),
-        ),
+                None => format!(
+                    "{} started less than {minutes} minutes ago.",
+                    request.running_task_name
+                ),
+            };
+            (None, Some(("noSuggestions", message)))
+        }
         None => (None, None),
     };
     let (problem, message) = problem.unzip();
@@ -94,7 +107,7 @@ fn switch_times(request: SwitchTimesRequest) -> Result<SwitchTimesJson, BridgeEr
 /// The stable kind a client can match on, and an English message to show.
 fn typed_problem(
     problem: SwitchTimeProblem,
-    running_task_name: &str,
+    request: &SwitchTimesRequest,
     running_start: Timestamp,
     timezone: &TimeZone,
 ) -> (&'static str, String) {
@@ -108,27 +121,40 @@ fn typed_problem(
             "This time doesn't exist today because the clocks change.".to_owned(),
         ),
         SwitchTimeProblem::InFuture => ("inFuture", "That time is still ahead.".to_owned()),
-        SwitchTimeProblem::NotAfterStart => {
-            let started = timezone.to_datetime(running_start);
-            (
-                "notAfterStart",
-                format!(
-                    "{running_task_name} started at {:02}:{:02}. Pick a later time.",
-                    started.hour(),
-                    started.minute()
-                ),
-            )
-        }
+        SwitchTimeProblem::NotAfterStart => (
+            "notAfterStart",
+            format!(
+                "{} started at {}. Pick a later time.",
+                request.running_task_name,
+                clock(running_start, timezone)
+            ),
+        ),
+        SwitchTimeProblem::OverlapsTask { task_end } => (
+            "overlapsTask",
+            format!(
+                "{} was tracked until {}. Pick a later time.",
+                request.task_name,
+                clock(task_end, timezone)
+            ),
+        ),
     }
+}
+
+/// The local wall-clock time, such as "09:05".
+fn clock(at: Timestamp, timezone: &TimeZone) -> String {
+    let local = timezone.to_datetime(at);
+    format!("{:02}:{:02}", local.hour(), local.minute())
 }
 
 /// Suggests and reads the times a backdated switch can happen at: the running
 /// worklog stops at that time and the chosen task starts there (ADR 0057).
 /// Needs no open bridge.
 ///
-/// The request is JSON: `{"runningStart", "runningTaskName", "now",
-/// "timeZone", "intervalMinutes", "typed"}`. `intervalMinutes` is 5, 10, 15
-/// or 30, and `typed` is the text the user typed, or null. The answer holds
+/// The request is JSON: `{"runningStart", "runningTaskName", "taskName",
+/// "taskEnd", "now", "timeZone", "intervalMinutes", "typed"}`. `taskEnd` is
+/// the end of the chosen task's latest completed worklog, or null when it has
+/// none or the client doesn't know it. `intervalMinutes` is 5, 10, 15 or 30,
+/// and `typed` is the text the user typed, or null. The answer holds
 /// `suggestions`, each `{"at", "minutesAgo"}`, oldest first, `preselected`,
 /// the index of the suggestion to highlight, and `typedAt`, the instant the
 /// typed text names. `problem` and `message` explain why the typed text names
@@ -165,6 +191,8 @@ mod tests {
         json!({
             "runningStart": "2026-11-18T14:30:00Z",
             "runningTaskName": "Code review",
+            "taskName": "Standup",
+            "taskEnd": null,
             "now": "2026-11-18T15:42:30.5Z",
             "timeZone": "Europe/Berlin",
             "intervalMinutes": 15,
@@ -209,6 +237,12 @@ mod tests {
     fn every_problem_has_a_kind_and_a_message() {
         let mut fresh = request(Value::Null);
         fresh["runningStart"] = json!("2026-11-18T15:41:00Z");
+        let mut just_tracked = request(Value::Null);
+        just_tracked["taskEnd"] = json!("2026-11-18T15:41:00Z");
+        let mut tracked_before = fresh.clone();
+        tracked_before["taskEnd"] = json!("2026-11-18T15:20:00Z");
+        let mut overlapping = request(json!("16:19"));
+        overlapping["taskEnd"] = json!("2026-11-18T15:20:00Z");
         for (body, kind, message) in [
             (
                 request(json!("soon")),
@@ -230,6 +264,21 @@ mod tests {
                 "noSuggestions",
                 "Code review started less than 5 minutes ago.",
             ),
+            (
+                tracked_before,
+                "noSuggestions",
+                "Code review started less than 5 minutes ago.",
+            ),
+            (
+                just_tracked,
+                "noSuggestions",
+                "Standup was tracked until 16:41, less than 5 minutes ago.",
+            ),
+            (
+                overlapping,
+                "overlapsTask",
+                "Standup was tracked until 16:20. Pick a later time.",
+            ),
         ] {
             let data = &call(&body)["data"];
             assert_eq!(data["problem"], json!(kind), "{body}");
@@ -250,6 +299,8 @@ mod tests {
     fn invalid_requests_name_the_bad_value() {
         let mut bad_start = request(Value::Null);
         bad_start["runningStart"] = json!("nine");
+        let mut bad_end = request(Value::Null);
+        bad_end["taskEnd"] = json!("ten");
         let mut bad_now = request(Value::Null);
         bad_now["now"] = json!("noon");
         let mut bad_zone = request(Value::Null);
@@ -258,6 +309,7 @@ mod tests {
         bad_interval["intervalMinutes"] = json!(20);
         for (body, message) in [
             (bad_start, "Invalid running start timestamp"),
+            (bad_end, "Invalid task end timestamp"),
             (bad_now, "Invalid current time"),
             (bad_zone, "Invalid time zone"),
             (bad_interval, "The interval must be 5, 10, 15 or 30 minutes"),
