@@ -162,11 +162,16 @@ private let fixtureOverview: DayOverview = {
         OverviewPart(worklog: 24, taskID: "t1", start: 16.3, end: 18.1),
     ]
     let days = [
-        overviewDay(daysAgo: 6, [OverviewPart(worklog: 30, taskID: "t6", start: 9, end: 11)]),
+        // Only late work, far below the axis's first hours.
+        overviewDay(daysAgo: 6, [OverviewPart(worklog: 30, taskID: "t6", start: 22.5, end: 23.25)]),
         overviewDay(daysAgo: 5, []),
+        // More hours than the window shows.
         overviewDay(daysAgo: 4, [
-            OverviewPart(worklog: 31, taskID: "t1", start: 9, end: 12),
-            OverviewPart(worklog: 32, taskID: "t3", start: 13, end: 16),
+            OverviewPart(worklog: 31, taskID: "t1", start: 5, end: 9),
+            OverviewPart(worklog: 32, taskID: "t3", start: 10, end: 13),
+            OverviewPart(worklog: 42, taskID: "t2", start: 15, end: 17.5),
+            OverviewPart(worklog: 43, taskID: "t6", start: 19.5, end: 21),
+            OverviewPart(worklog: 44, taskID: "t1", start: 22.75, end: 23.5),
         ]),
         // Worklogs of different tasks overlap, in two and in three lanes, and a short worklog runs straight into
         // the next one.
@@ -200,6 +205,9 @@ private struct Scenario {
     var overviewDaysAgo: Int? = nil
     /// Selects this fixture worklog on the overview's day, which opens its inspector.
     var selectedWorklog: Int? = nil
+    /// Selects the worklog in the shown window instead of before it opens, so the capture shows where the selection
+    /// scrolls the timeline.
+    var selectsInWindow = false
     /// Opens a dialog once the window has loaded. The capture then shows the sheet over the window.
     var sheet: ((TrackerFeatures) -> Void)? = nil
     /// Also renders the sheet in the window that the native UI tests get on the CI runner, and fails the run when the
@@ -221,6 +229,13 @@ private let scenarios: [Scenario] = [
         name: "overview-lanes", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 3),
     Scenario(
         name: "overview-empty-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 5),
+    Scenario(
+        name: "overview-late-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 6),
+    Scenario(
+        name: "overview-long-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 4),
+    Scenario(
+        name: "overview-selection", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 4,
+        selectedWorklog: 44, selectsInWindow: true),
     Scenario(name: "history-unavailable", tasks: fixtureTasks, active: fixtureActive, select: "t1", readsFail: true),
     Scenario(
         name: "overview-unavailable", tasks: fixtureTasks, active: fixtureActive, select: "t1",
@@ -583,7 +598,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         spinRunLoop(0.5)
         for _ in 0..<daysAgo { features.dayOverview.selectPreviousDay() }
         spinRunLoop(0.5)
-        if let worklog = scenario.selectedWorklog { features.dayOverview.selectWorklog(worklogID(worklog)) }
+        if let worklog = scenario.selectedWorklog, !scenario.selectsInWindow { features.dayOverview.selectWorklog(worklogID(worklog)) }
     }
 
     let root = TrackerWindow(runtime: runtime)
@@ -625,6 +640,10 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
     window.orderFrontRegardless()
     spinRunLoop(1.5)
+    if let worklog = scenario.selectedWorklog, scenario.selectsInWindow {
+        features.dayOverview.selectWorklog(worklogID(worklog))
+        spinRunLoop(1)
+    }
     if let sheet = scenario.sheet {
         sheet(features)
         spinRunLoop(1.5)
