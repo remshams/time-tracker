@@ -239,7 +239,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let ready = folder.path().join("ready");
         let mut child = shell(&format!(
-            "trap 'sleep 0.2; exit 7' TERM; : > '{}'; while :; do sleep 0.05; done",
+            "trap 'sleep 0.2; exit 7' TERM; : > '{}'; for i in $(seq 200); do sleep 0.05; done",
             ready.display()
         ));
         wait_for(&ready);
