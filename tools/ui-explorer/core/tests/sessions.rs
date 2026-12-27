@@ -393,9 +393,9 @@ fn a_failed_command_leaves_the_session_running() {
             "1 match",
         ),
         (
-            &["find", "--id", "search", "--field", "color"],
+            &["find", "--id", "nothing", "--field", "color"],
             2,
-            "No field",
+            "possible values: role, id,",
         ),
         (&["click", "--at", "0,1"], 1, "nothing there"),
         (&["click", "--at", "here"], 2, "--at needs"),
