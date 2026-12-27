@@ -35,7 +35,7 @@ public final class NavigationStore: ChangeGuardedStore {
     /// The task the detail pane shows, or `nil` while the overview or nothing is selected.
     public var shownTaskID: String? { showsDayOverview ? nil : catalog.selectedTaskID }
 
-    var shownTask: TaskItem? { showsDayOverview ? nil : catalog.selectedTask }
+    public var shownTask: TaskItem? { showsDayOverview ? nil : catalog.selectedTask }
 
     /// What the detail pane, the window title and the tracking pill follow.
     public var destination: DetailDestination {
@@ -50,16 +50,16 @@ public final class NavigationStore: ChangeGuardedStore {
         set(\.pane, .dayOverview)
     }
 
-    /// Changes to the task's tab, expands its project in the sidebar and shows it, as when the user picks it in the sidebar, the summary bar or the
-    /// tracking pill. Does nothing for a task the catalog doesn't hold.
+    /// Changes to the task's tab, expands its project in the sidebar and shows it, as when the user picks it in the
+    /// sidebar, the summary bar or the tracking pill. Does nothing for a task the catalog doesn't hold.
     public func showTask(id taskID: String) {
         guard let task = catalog.tasks.first(where: { $0.id == taskID }) else { return }
         show(task)
     }
 
-    /// Changes to the tab of a task the tracker just created, expands its project and shows it. The reload before this call may have
-    /// failed; the catalog then doesn't hold the task, so the tab of `created` restores its remembered selection or its
-    /// first task, and an overview stays shown.
+    /// Changes to the tab of a task the tracker just created, expands its project and shows it. The reload before this
+    /// call may have failed; the catalog then doesn't hold the task, so the tab of `created` restores its remembered
+    /// selection or its first task, and an overview stays shown.
     func show(_ created: TaskItem) {
         catalog.selectTask(created)
         groups.expand(projectID: created.projectId)

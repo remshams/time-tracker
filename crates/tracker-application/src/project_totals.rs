@@ -4,6 +4,7 @@
 //! has a total per task gets the totals per project from here, for any
 //! interval and also while a running task's time grows.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use jiff::SignedDuration;
@@ -32,12 +33,12 @@ pub fn project_totals(
         .filter(|(_, duration)| duration.is_positive())
         .map(|(project, duration)| ProjectTotal { project, duration })
         .collect();
-    totals.sort_by(|left, right| {
-        right
-            .duration
-            .cmp(&left.duration)
-            .then_with(|| left.project.is_none().cmp(&right.project.is_none()))
-            .then_with(|| left.project.cmp(&right.project))
+    totals.sort_by_key(|total| {
+        (
+            Reverse(total.duration),
+            total.project.is_none(),
+            total.project,
+        )
     });
     totals
 }

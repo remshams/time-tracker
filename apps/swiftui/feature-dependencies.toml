@@ -70,6 +70,7 @@ uses = [
 [targets.TimeTrackerSwiftUI.nodes."Features/TaskArchiving"]
 uses = []
 
+# The sidebar shows a heading above each project's tasks.
 [targets.TimeTrackerSwiftUI.nodes."Features/TaskCatalog"]
 uses = [
     "Features/Connection",

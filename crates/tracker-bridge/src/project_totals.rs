@@ -10,24 +10,18 @@ use crate::ffi::{parse, with_request};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TotalsRequest {
-    tasks: Vec<TaskRequest>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct TaskRequest {
-    project_id: Option<String>,
-    duration_microseconds: i64,
+    tasks: Vec<ProjectTime>,
 }
 
 #[derive(Serialize)]
 struct TotalsJson {
-    totals: Vec<TotalJson>,
+    totals: Vec<ProjectTime>,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TotalJson {
+/// A task's time in the request, a project's in the answer.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProjectTime {
     project_id: Option<String>,
     duration_microseconds: i64,
 }
@@ -51,7 +45,7 @@ fn totals(request: TotalsRequest) -> Result<TotalsJson, BridgeError> {
     let totals = project_totals(tasks)
         .into_iter()
         .map(|total| {
-            Ok(TotalJson {
+            Ok(ProjectTime {
                 project_id: total.project.map(|id| id.to_string()),
                 duration_microseconds: i64::try_from(total.duration.as_micros())
                     .map_err(|_| BridgeError::from("Project total is out of range".to_owned()))?,

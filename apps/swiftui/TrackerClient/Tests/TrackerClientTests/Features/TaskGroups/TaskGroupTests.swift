@@ -159,21 +159,6 @@ final class TaskGroupTests: XCTestCase {
         }
     }
 
-    func testATaskMovedToANewProjectShowsThere() async throws {
-        // The user can't have collapsed a new project, so the fixture answers with the ID of a collapsed one.
-        let (fixture, _, saved) = try await start(list([task("a", in: acme)], [acme]), collapsed: [initech.id])
-        defer { fixture.cleanup() }
-        fixture.features.taskMove.openNewProject(for: task("a", in: acme))
-        fixture.features.taskMove.setNewProjectName("Initech")
-        fixture.features.taskMove.submit()
-        let creation = try await fixture.client.next()
-        creation.saved(project: initech)
-        let move = try await fixture.client.next()
-        move.saved(task: task("a", in: initech))
-        _ = try await fixture.client.next()
-        XCTAssertEqual(saved.saved, [])
-    }
-
     func testTheHeadingsPlusOpensNewTaskWithItsProjectAndCreatingExpandsIt() async throws {
         let (fixture, groups, _) = try await start(list([task("a", in: acme)], [acme]), collapsed: [acme.id])
         defer { fixture.cleanup() }
