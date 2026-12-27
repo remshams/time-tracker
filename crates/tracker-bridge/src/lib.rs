@@ -9,6 +9,7 @@ mod failure;
 mod ffi;
 mod inactive;
 mod lifecycle;
+mod project_totals;
 mod projects;
 mod reports;
 mod switch_times;
@@ -31,6 +32,7 @@ pub use inactive::{tt_bridge_archive_inactive_tasks_at, tt_bridge_preview_inacti
 pub use lifecycle::{
     tt_bridge_check_connection, tt_bridge_close, tt_bridge_open, tt_bridge_open_remote,
 };
+pub use project_totals::tt_bridge_project_totals;
 pub use projects::{tt_bridge_create_project_at, tt_bridge_rename_project_with_expected_name_at};
 pub use reports::tt_bridge_refresh_totals;
 pub use switch_times::tt_bridge_switch_times;
