@@ -136,8 +136,8 @@ struct CompactTaskTotals: View {
                             of: total, on: day)
                         HStack(spacing: Spacing.xSmall) {
                             Circle().fill(color).frame(width: IconSize.marker, height: IconSize.marker)
+                            // The line has no room for the archived tag, so the tooltip says it.
                             Text(total.taskName).lineLimit(1).truncationMode(.tail)
-                            if total.taskArchived { ArchivedTag() }
                             Text(DurationText(seconds: seconds).hoursAndMinutes)
                                 .monospacedDigit()
                                 .fontWeight(.semibold)
@@ -145,7 +145,10 @@ struct CompactTaskTotals: View {
                                 .fixedSize()
                         }
                         .font(TextRole.caption)
-                        .help("\(total.taskName), \(format.shortDuration(seconds))")
+                        .help(
+                            "\(total.taskName)\(total.taskArchived ? " (archived)" : ""), "
+                                + format.shortDuration(seconds)
+                        )
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(spokenTotal(total, seconds: seconds))
                         .accessibilityIdentifier("day-overview.task-total.\(total.taskId)")

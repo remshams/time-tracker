@@ -15,7 +15,7 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         case fold(from: Double, to: Double, untrackedSeconds: Int?)
     }
 
-    /// A segment's column among the segments it overlaps. Worklogs of different tasks may overlap (ADR 0052), so the
+    /// The column of a segment or a gap's mark among those it overlaps. Worklogs of different tasks may overlap (ADR 0052), so the
     /// overlapping ones share the width side by side instead of covering each other.
     public struct Lane: Equatable, Sendable {
         /// The segment's column, 0 for the leftmost.
@@ -158,7 +158,8 @@ public struct DayOverviewTimeline: Equatable, Sendable {
     /// next one, so the next one doesn't cover it.
     ///
     /// Such a block also reaches into the gap after it, whose mark then starts below the block. When that leaves less than
-    /// the `labeledGap` points a mark needs to show its length, the mark takes a lane next to the block instead.
+    /// the `labeledGap` points a mark needs to show its length, the mark takes a lane next to the block instead. A gap too low for its length
+    /// keeps its whole mark, partly behind the block.
     public func placement(
         hourHeight: Double, foldHeight: Double, minimumBlock: Double, labeledGap: Double
     ) -> Placement {
@@ -169,10 +170,12 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         }
         let marks = gaps.map { gap in
             let whole = Span(top: y(gap.startHour), bottom: y(gap.endHour))
-            let covered = blocks.filter { $0.top < whole.top }.map(\.bottom).max() ?? whole.top
-            let visible = Span(top: min(whole.bottom, max(whole.top, covered)), bottom: whole.bottom)
-            let needsLane = whole.height >= labeledGap && visible.height < labeledGap
-            return (gap: gap, span: needsLane ? whole : visible, needsLane: needsLane)
+            let below = Span(
+                top: blocks.filter { $0.top < whole.top }.map(\.bottom).reduce(whole.top, max), bottom: whole.bottom)
+            let hasRoomBelow = below.height >= labeledGap
+            return (
+                gap: gap, span: hasRoomBelow ? below : whole, needsLane: !hasRoomBelow && whole.height >= labeledGap
+            )
         }
         let lanes = Self.lanes(of: blocks + marks.filter(\.needsLane).map(\.span))
         var markLanes = lanes.dropFirst(blocks.count)
