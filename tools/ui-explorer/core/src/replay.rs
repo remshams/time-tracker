@@ -341,6 +341,7 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
     use std::cell::RefCell;
+    use std::time::Duration;
 
     /// Answers the steps with these results and remembers what it was asked to run.
     #[derive(Default)]
@@ -539,8 +540,15 @@ mod tests {
 
     #[test]
     fn files_with_the_same_name_keep_their_own_sessions() {
-        let names =
-            |files: &[&str]| session_names(&files.iter().map(PathBuf::from).collect::<Vec<_>>());
+        // In a thread, so a search for a free name that never ends fails the test.
+        let names = |files: &[&str]| {
+            let files: Vec<_> = files.iter().map(PathBuf::from).collect();
+            let (sender, receiver) = std::sync::mpsc::channel();
+            std::thread::spawn(move || sender.send(session_names(&files)));
+            receiver
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the names in time")
+        };
         assert_eq!(names(&["a/x.replay", "b/y.replay"]), ["x", "y"]);
         assert_eq!(
             names(&["a/x.replay", "b/X.replay", "x-2.replay", "x.replay"]),

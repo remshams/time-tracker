@@ -4,7 +4,8 @@
 use std::fs::{File, TryLockError};
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::{LazyLock, mpsc};
 use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
@@ -99,7 +100,7 @@ impl Computer {
     }
 
     fn run(&self, words: &[&str]) -> Ran {
-        self.command(words).output().unwrap().into()
+        output(&mut self.command(words))
     }
 
     /// Runs a command that has to work, and returns what it printed.
@@ -211,9 +212,40 @@ fn example(name: &str) -> PathBuf {
         .expect("run the tests without a filter once, so that Cargo builds the examples")
 }
 
+/// When a wait that starts now has failed. All tests together get a minute, several times what they need. So a program
+/// that hangs fails them before cargo-mutants gives up, which would count as a timeout and not as a caught mutant.
+fn deadline() -> Instant {
+    static ALL_TESTS: LazyLock<Instant> =
+        LazyLock::new(|| Instant::now() + Duration::from_secs(60));
+    (*ALL_TESTS).min(Instant::now() + Duration::from_secs(20))
+}
+
+/// Runs the program to its end.
+#[track_caller]
+fn output(command: &mut Command) -> Ran {
+    let command = command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    finish(command.spawn().unwrap())
+}
+
+/// Waits for the end of the program, and kills one that hangs.
+#[track_caller]
+fn finish(program: Child) -> Ran {
+    let deadline = deadline();
+    let pid = program.id();
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || sender.send(program.wait_with_output()));
+    match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        Ok(output) => output.unwrap().into(),
+        Err(_) => {
+            kill("-KILL", &pid.into());
+            panic!("the program hangs, or all tests together took too long");
+        }
+    }
+}
+
 #[track_caller]
 fn wait_until(condition: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let deadline = deadline();
     while !condition() {
         assert!(Instant::now() < deadline, "waited too long");
         std::thread::sleep(Duration::from_millis(20));
@@ -519,7 +551,7 @@ fn a_driver_that_hangs_and_ignores_the_end_is_stopped() {
         let computer = Computer::new(mode);
         computer.ok(&["start"]);
         let mut click = computer.command(&["click", "--id", "search"]);
-        let ran: Ran = click.env("TEST_ANSWER", "300").output().unwrap().into();
+        let ran = output(click.env("TEST_ANSWER", "300"));
         assert_eq!(ran.code, 3);
         assert!(
             ran.errors
@@ -611,11 +643,7 @@ fn a_session_without_a_limit_still_ends_before_the_end_time() {
         .strftime("%H:%M")
         .to_string();
     let mut start = computer.command(&["start"]);
-    let ran: Ran = start
-        .env("UI_EXPLORER_UNTIL", clock)
-        .output()
-        .unwrap()
-        .into();
+    let ran = output(start.env("UI_EXPLORER_UNTIL", clock));
     assert_eq!(ran.code, 0, "{ran:?}");
     let ends_at = computer.state("default")["ends_at"].as_f64().unwrap();
     // The cleanup needs a minute.
@@ -885,12 +913,8 @@ fn a_wrong_option_stops_the_start_before_it_waits_for_the_screen() {
 fn no_session_starts_too_close_to_the_end_time() {
     let computer = Computer::new("good");
     let now: Ran = Command::new("date").arg("+%H:%M").output().unwrap().into();
-    let ran: Ran = computer
-        .command(&["start"])
-        .env("UI_EXPLORER_UNTIL", &now.output)
-        .output()
-        .unwrap()
-        .into();
+    let mut start = computer.command(&["start"]);
+    let ran = output(start.env("UI_EXPLORER_UNTIL", &now.output));
     assert_eq!(ran.code, 3);
     assert!(ran.errors.contains("UI_EXPLORER_UNTIL"), "{ran:?}");
     assert!(!computer.session("default").exists());
@@ -925,7 +949,7 @@ fn a_session_that_waits_for_the_screen_can_be_ended() {
     std::thread::sleep(Duration::from_millis(300));
     let end = computer.ok(&["--session", "second", "end"]);
     assert!(end.contains("It held the screen for 0"), "{end}");
-    let ran: Ran = waiting.wait_with_output().unwrap().into();
+    let ran = finish(waiting);
     assert_eq!(ran.code, 3);
     assert!(ran.errors.contains("you ended it"), "{ran:?}");
     let mut lines = ran.errors.lines();
@@ -1041,7 +1065,7 @@ fn several_replays_share_one_turn_but_neither_the_app_nor_its_data() {
     let last = write(&computer, "b.replay", &text("three"));
     let began = Instant::now();
     let mut replay = computer.command(&["replay", &first, &same_name, &last]);
-    let ran: Ran = replay.env("TEST_HANDOVER", LONG).output().unwrap().into();
+    let ran = output(replay.env("TEST_HANDOVER", LONG));
     // Nobody waits for the next file longer than it takes to come.
     assert!(began.elapsed() < Duration::from_secs(30));
     assert_eq!(
@@ -1150,7 +1174,7 @@ fn a_replay_that_hangs_between_two_files_does_not_keep_the_screen() {
     computer.ok(&["--session", "replay-long", "end"]);
     wait_until(|| computer.screen_is_free());
     kill("-CONT", &pid);
-    let ran: Ran = replay.wait_with_output().unwrap().into();
+    let ran = finish(replay);
     // The next file starts a turn of its own.
     assert!(ran.output.contains(&format!("PASS {good}")), "{ran:?}");
     computer.assert_clean("replay-good");
@@ -1230,7 +1254,7 @@ fn two_replay_commands_with_the_same_file_do_not_mix_their_turns() {
             && computer.state("replay-same")["phase"] == "ended"
     });
     let second = computer.run(&["replay", &same, &other]);
-    let first: Ran = first.wait_with_output().unwrap().into();
+    let first = finish(first);
     assert_eq!((first.code, second.code), (0, 0), "{first:?} {second:?}");
     let [one, two, three] = supervisors(&computer, ["replay-late", "replay-same", "replay-other"]);
     assert!(one != two && two == three, "{one} {two} {three}");
@@ -1303,7 +1327,7 @@ fn a_supervisor_that_somebody_kills_during_a_replay_breaks_the_file() {
     kill("-KILL", &computer.state("replay-long")["supervisor"]);
     // The driver quits the app although the replay, the parent of the supervisor, still runs.
     wait_until(|| computer.running().is_empty());
-    let ran: Ran = replay.wait_with_output().unwrap().into();
+    let ran = finish(replay);
     assert_eq!(ran.code, 3);
     assert!(ran.output.contains("BROKEN"), "{ran:?}");
     // The next file has a supervisor of its own.
@@ -1372,13 +1396,12 @@ fn build_builds_the_driver_and_the_app() {
 fn the_help_names_the_commands_of_the_app() {
     // The real program, with the real limits.
     let computer = Computer::new("good");
-    let help: Ran = Command::new(env!("CARGO_BIN_EXE_ui-explorer"))
-        .arg("--help")
-        .env("HOME", computer.home.path())
-        .env("UI_EXPLORER_SETTINGS", computer.path("app/explorer.toml"))
-        .output()
-        .unwrap()
-        .into();
+    let help = output(
+        Command::new(env!("CARGO_BIN_EXE_ui-explorer"))
+            .arg("--help")
+            .env("HOME", computer.home.path())
+            .env("UI_EXPLORER_SETTINGS", computer.path("app/explorer.toml")),
+    );
     let help = help.output;
     assert!(help.contains("data       print the data"), "{help}");
     assert!(help.contains("Exit codes"), "{help}");
