@@ -131,6 +131,8 @@ final class TaskSelectionScrollUITests: TrackerUITestCase {
         waitUntilVisibleInSidebar(running)
 
         // The task stays selected while its project hides it, so only the project's expansion can scroll the list.
+        // The scroll above stops at the row, so its heading can still be out of view.
+        taskSidebar.scroll(byDeltaX: 0, deltaY: 10_000)
         element("task-sidebar.group.\(project.id)").click()
         waitUntil("The click hides the running task") { !self.taskRow(running).exists }
         scrollSidebarToBottom(showing: backlog[backlogSize - 1])
