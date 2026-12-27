@@ -459,7 +459,7 @@ such as `Features/WorklogCorrection` in both targets.
   own page requests, and records each failure on `ConnectionStore`. The
   overview, today's report and the archive preview do the same.
   `ConnectionStore` keeps the failures that need recovery and reports them to
-  `TrackerSync`, which marks today's totals as cached and schedules the next poll
+  `TrackerSync`, which marks today's totals as cached and makes sure that a poll follows
   ([ADR 0053](adr/0053-record-read-failures-on-the-connection-store.md)). Only `ConnectionStore` keeps the connection failure; the
   history and the overview show it when they have no read error of their own.
   Views connect and retry

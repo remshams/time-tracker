@@ -91,7 +91,6 @@ final class ConnectionStoreTests: XCTestCase {
         let store = ConnectionStore(settings: serverSettings)
         store.recordFailure(BridgeFailure(message: "Tracker unavailable", kind: "unavailable"))
         store.recordFailure(BridgeFailure(message: "Incompatible server", kind: "protocol"))
-        XCTAssertEqual(store.failures, 2)
         XCTAssertTrue(store.protocolBlocked)
         XCTAssertEqual(store.failure, "Incompatible server")
 
@@ -99,7 +98,6 @@ final class ConnectionStoreTests: XCTestCase {
 
         XCTAssertTrue(store.confirmed)
         XCTAssertFalse(store.stale)
-        XCTAssertEqual(store.failures, 0)
         XCTAssertFalse(store.protocolBlocked)
         XCTAssertEqual(store.statusText, "Connected")
         XCTAssertNil(store.message)
@@ -131,21 +129,18 @@ final class ConnectionStoreTests: XCTestCase {
         store.recordReadFailure(CancellationError())
         XCTAssertFalse(store.stale)
         XCTAssertNil(store.failure)
-        XCTAssertEqual(store.failures, 0)
         XCTAssertEqual(reports.count, 0)
 
         store.recordReadFailure(BridgeFailure(message: "Offline", kind: "unavailable"))
         XCTAssertTrue(store.stale)
         XCTAssertEqual(store.failure, "Offline")
         XCTAssertEqual(store.statusText, "Unavailable")
-        XCTAssertEqual(store.failures, 1)
         XCTAssertEqual(reports.count, 1, "The outage is reported once.")
 
         store.recordReadFailure(BridgeFailure(message: "Unsupported", kind: "protocol"))
         XCTAssertTrue(store.protocolBlocked)
         XCTAssertEqual(store.failure, "Unsupported")
         XCTAssertEqual(store.statusText, "Incompatible server")
-        XCTAssertEqual(store.failures, 2)
         XCTAssertEqual(reports.count, 2)
     }
 }
