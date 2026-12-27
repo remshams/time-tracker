@@ -56,6 +56,13 @@ private slots:
         QVERIFY(reply.uncertain);
     }
 
+    void theTechnicalReasonGoesOnlyToTheLog() {
+        QTest::ignoreMessage(QtWarningMsg, "GET /v1/tasks: refused");
+        const BridgeReply reply = BridgeReply::fromEnvelope(
+            R"({"error":"The server is unavailable","kind":"unavailable","detail":"GET /v1/tasks: refused"})");
+        QCOMPARE(reply.error, QStringLiteral("The server is unavailable"));
+    }
+
     void envelopeWithoutDetailsGetsDefaults() {
         const BridgeReply reply = BridgeReply::fromEnvelope("{}");
         QVERIFY(!reply.ok);
