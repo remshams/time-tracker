@@ -42,5 +42,6 @@ char *tt_bridge_day_overview(Bridge *bridge, const char *time_zone, const char *
 char *tt_bridge_worklog_days(const char *request);
 char *tt_bridge_preview_worklog_correction(const char *request);
 char *tt_bridge_switch_times(const char *request);
+char *tt_bridge_project_totals(const char *request);
 
 #endif
