@@ -143,6 +143,55 @@ final class WorklogHistoryStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testAReloadKeepsTheOlderPagesThatTheUserLoaded() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let (history, _, connection) = makeStore(client: fixture.client)
+        connection.acceptTaskList()
+        history.reload()
+        try await fixture.client.next().succeed(
+            HistoryPage(worklogs: [oldWorklog], nextCursor: "page-two", reset: false))
+        try await settled(fixture, history)
+        history.loadOlder()
+        try await fixture.client.next().succeed(
+            HistoryPage(worklogs: [oldestWorklog], nextCursor: "page-three", reset: false))
+        try await settled(fixture, history)
+
+        history.acceptTaskList(historyMayHaveChanged: true, connectionWasStale: false)
+        try await fixture.client.next().succeed(
+            HistoryPage(worklogs: [activeWorklog], nextCursor: "new-two", reset: false))
+        let second = try await fixture.client.next()
+        XCTAssertEqual(second.operation, .history(task: firstTask.id, cursor: "new-two"))
+        XCTAssertEqual(history.worklogs, [oldWorklog, oldestWorklog], "The rows stay until every page arrived.")
+        second.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: "new-three", reset: false))
+        try await settled(fixture, history)
+
+        XCTAssertEqual(history.worklogs, [activeWorklog, oldWorklog])
+        XCTAssertEqual(history.nextCursor, "new-three", "The reload stops once it shows as many rows as before.")
+    }
+
+    /// The tracker answers with the first page again when the history changed between two pages.
+    @MainActor
+    func testAReloadStartsOverWhenTheHistoryChangesBetweenItsPages() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let history = makeStore(client: fixture.client).history
+        history.accept(HistoryPage(worklogs: [oldWorklog, oldestWorklog], nextCursor: nil, reset: false), cursor: nil)
+
+        history.reload()
+        try await fixture.client.next().succeed(
+            HistoryPage(worklogs: [oldWorklog], nextCursor: "page-two", reset: false))
+        try await fixture.client.next().succeed(
+            HistoryPage(worklogs: [activeWorklog], nextCursor: "new-two", reset: true))
+        let second = try await fixture.client.next()
+        XCTAssertEqual(second.operation, .history(task: firstTask.id, cursor: "new-two"))
+        second.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: nil, reset: false))
+        try await settled(fixture, history)
+
+        XCTAssertEqual(history.worklogs, [activeWorklog, oldWorklog])
+    }
+
+    @MainActor
     func testAcceptedTaskListAfterAStaleConnectionRetriesAFailedHistory() async throws {
         let failures = [
             BridgeFailure(message: "Tracker unavailable", kind: "unavailable"),
@@ -224,3 +273,6 @@ final class WorklogHistoryStoreTests: XCTestCase {
         try await fixture.taskValue(finished)
     }
 }
+
+private let oldestWorklog = WorklogItem(
+    id: "worklog-oldest", taskId: "task-one", start: "2024-12-29T09:00:00.000Z", end: "2024-12-29T10:00:00.000Z")
