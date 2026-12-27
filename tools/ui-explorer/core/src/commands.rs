@@ -457,9 +457,8 @@ fn wait_until_ready(session: &Session, supervisor: u32) -> Result<State> {
                 session.folder.display()
             )));
         }
-        if state.reason != reported && !state.reason.is_empty() {
+        if is_news(&state.reason, &mut reported) {
             eprintln!("{} {}", clock(now()), state.reason);
-            reported = state.reason;
         }
         std::thread::sleep(POLL);
     };
@@ -471,6 +470,15 @@ fn wait_until_ready(session: &Session, supervisor: u32) -> Result<State> {
         )));
     }
     Ok(state)
+}
+
+/// Whether the user hasn't read this reason yet. Remembers it, so that they read it once.
+fn is_news(reason: &str, reported: &mut String) -> bool {
+    if reason.is_empty() || reason == reported {
+        return false;
+    }
+    *reported = reason.into();
+    true
 }
 
 /// Runs steps as the command line would.
@@ -785,6 +793,16 @@ mod tests {
                 "{words:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_reason_is_news_once() {
+        let mut reported = String::new();
+        let reasons = ["", "the queue", "the queue", "", "the screen", "the screen"];
+        assert_eq!(
+            reasons.map(|reason| is_news(reason, &mut reported)),
+            [false, true, false, false, true, false]
+        );
     }
 
     #[test]

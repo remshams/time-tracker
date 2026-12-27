@@ -948,33 +948,28 @@ fn data_that_can_not_be_created_ends_the_session() {
 fn a_session_that_waits_for_the_screen_can_be_ended() {
     let computer = Computer::new("good");
     computer.ok(&["--session", "first", "start"]);
+    // A file, because the test reads the first line while `start` still waits.
+    let errors = computer.path("errors");
     let waiting = computer
         .command(&["--session", "second", "start", "--wait", "15"])
-        .stderr(Stdio::piped())
+        .stderr(File::create(&errors).unwrap())
         .spawn()
         .unwrap();
-    wait_until(|| {
-        computer.session("second").join("state.json").exists()
-            && computer.state("second")["reason"] != ""
-    });
-    // `start` looks for news ten times a second.
-    std::thread::sleep(Duration::from_millis(300));
+    let errors = || std::fs::read_to_string(&errors).unwrap();
+    wait_until(|| errors().ends_with("waiting for another exploratory session\n"));
     let end = computer.ok(&["--session", "second", "end"]);
     assert!(end.contains("It held the screen for 0"), "{end}");
     let ran = finish(waiting);
     assert_eq!(ran.code, 3);
-    assert!(ran.errors.contains("you ended it"), "{ran:?}");
-    let mut lines = ran.errors.lines();
-    assert!(
-        lines
-            .next()
-            .unwrap()
-            .ends_with("waiting for another exploratory session")
-    );
+    let errors = errors();
+    assert!(errors.contains("you ended it"), "{errors}");
     // It says each thing once.
     assert!(
-        lines.all(|line| line.starts_with("The session didn't start")),
-        "{ran:?}"
+        errors
+            .lines()
+            .skip(1)
+            .all(|line| line.starts_with("The session didn't start")),
+        "{errors}"
     );
     assert_eq!(computer.sent("second").len(), 0);
     computer.ok(&["--session", "first", "tree"]);
