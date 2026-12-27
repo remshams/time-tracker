@@ -595,8 +595,8 @@ mod tests {
     }
 
     /// The newest [`SUGGESTION_LIMIT`] whole minutes after `start`, not before
-    /// `task_end` and not after `now` whose local minute is a multiple of `interval`, oldest
-    /// first, found by looking at every minute.
+    /// `task_end` and not after `now` whose local minute is a multiple of
+    /// `interval`, oldest first, found by looking at every minute.
     fn newest_minutes_on(
         interval: i8,
         start: Timestamp,

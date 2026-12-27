@@ -32,15 +32,14 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   closing a client leaves tracking running. Stopping ends the worklog; starting
   again creates a new worklog, and the time in between is not work. Owner:
   [tracking model](../../crates/tracker-domain/src/tracking.rs).
-- **Backdated switch**: a switch whose operation instant lies in the past,
-  for a switch the user forgot. The running worklog stops at that instant and
-  the chosen task starts there. The instant must be after the running
-  worklog's start and not before the end of the chosen task's latest worklog,
-  which the switch write checks, and not after now, which the switch time
-  rules check. Clients offer it only while a worklog
-  runs, with suggested times on a 5, 10, 15 or 30 minute interval and typed
-  times such as `9:45` or `-15`. Just after midnight, a typed `23:50` is
-  yesterday's. Owner:
+- **Backdated switch**: a switch whose operation instant lies in the past, for
+  a switch the user forgot. The running worklog stops at that instant and the
+  chosen task starts there. The instant must be after the running worklog's
+  start and not before the end of the chosen task's latest worklog, which the
+  switch write checks, and not after now, which the switch time rules check.
+  Clients offer it only while a worklog runs, with suggested times on a 5, 10,
+  15 or 30 minute interval and typed times such as `9:45` or `-15`. Just after
+  midnight, a typed `23:50` is yesterday's. Owner:
   [switch times](../../crates/tracker-application/src/switch_times.rs)
   ([ADR 0057](adr/0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md)).
 - **Operation instant**: the time a client supplies for an action. The
@@ -355,7 +354,8 @@ such as `Features/WorklogCorrection` in both targets.
   step switches as of an earlier time with the instant that
   `tt_bridge_switch_times` suggests or reads from the typed text, through the
   package's `WorklogRules` contract. When the step opens, the store reads the
-  chosen task's latest worklog with `history`, so that no offered time overlaps it
+  chosen task's latest worklog with `history`, so that no offered time
+  overlaps it
   ([ADR 0057](adr/0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md)).
   Quick Track and the menu bar share `TrackingAvailability`, `TaskCopying`
   (the values the copy actions copy) and `DurationLineText`, and neither
