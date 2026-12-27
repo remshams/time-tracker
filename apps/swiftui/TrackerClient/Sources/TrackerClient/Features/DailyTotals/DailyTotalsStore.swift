@@ -56,6 +56,9 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     public private(set) var taskDurations: [String: TimeInterval] = [:]
     /// Each catalog task's part of today's total in the order the bar shows them. Empty while no report covers today.
     public private(set) var shares: [DailyTotalShare] = []
+    /// Each project's part of today's total, longest first, and the time without a project. Empty while no report covers
+    /// today and while no task has a project.
+    public private(set) var projectTotals: [ProjectDailyTotal] = []
     /// The current local day. It changes at midnight, so the views that read it, such as last tracked, change with it.
     public private(set) var day: DateInterval?
     /// Takes in the task list that came with a report. `TrackerFeatures` sets it to `TrackerSync`'s task list
@@ -66,6 +69,7 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var refreshTaskList: @MainActor () -> Void = {}
     private let reports: (any ReportClient)?
+    private let rules: any WorklogRules
     private let connection: ConnectionStore
     private let clock: any TrackerClock
     private let scheduler: any TrackerScheduler
@@ -91,10 +95,12 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     @ObservationIgnored private var running = false
 
     init(
-        reports: (any ReportClient)?, connection: ConnectionStore, catalog: TaskCatalogStore, tracking: TrackingStore,
+        reports: (any ReportClient)?, rules: any WorklogRules, connection: ConnectionStore,
+        catalog: TaskCatalogStore, tracking: TrackingStore,
         clock: any TrackerClock, scheduler: any TrackerScheduler, displayClock: DisplayClock, calendar: Calendar
     ) {
         self.reports = reports
+        self.rules = rules
         self.connection = connection
         self.catalog = catalog
         self.tracking = tracking
@@ -343,6 +349,7 @@ public final class DailyTotalsStore: ChangeGuardedStore {
         }
         set(\.taskDurations, durations)
         set(\.shares, DailyTotalShare.shares(of: tasks, durations: durations))
+        set(\.projectTotals, ProjectDailyTotal.totals(of: tasks, durations: durations, rules: rules))
         taskTotals = Dictionary(
             uniqueKeysWithValues: tasks.map {
                 (
@@ -365,6 +372,12 @@ public final class DailyTotalsStore: ChangeGuardedStore {
         let model = TaskDailyTotal(content: taskTotals[taskID])
         taskTotalModels[taskID] = model
         return model
+    }
+
+    /// The time today of the project `projectID`, or of the tasks without a project when it is `nil`. Archived tasks
+    /// count. `nil` without time today.
+    public func projectSeconds(projectID: String?) -> Int? {
+        projectTotals.first { $0.projectID == projectID }?.seconds
     }
 
     /// The start of the current day. Reading it observes `day`, so a view that reads it redraws at midnight.

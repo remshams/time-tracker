@@ -22,9 +22,11 @@ public final class NavigationStore: ChangeGuardedStore {
     /// task.
     public private(set) var pane: Pane = .task
     private let catalog: TaskCatalogStore
+    private let groups: TaskGroupStore
 
-    init(catalog: TaskCatalogStore) {
+    init(catalog: TaskCatalogStore, groups: TaskGroupStore) {
         self.catalog = catalog
+        self.groups = groups
     }
 
     /// Whether the user chose the day overview. The empty state can still cover it; `destination` says what shows.
@@ -48,18 +50,19 @@ public final class NavigationStore: ChangeGuardedStore {
         set(\.pane, .dayOverview)
     }
 
-    /// Changes to the task's tab and shows it, as when the user picks it in the sidebar, the summary bar or the
+    /// Changes to the task's tab, expands its project in the sidebar and shows it, as when the user picks it in the sidebar, the summary bar or the
     /// tracking pill. Does nothing for a task the catalog doesn't hold.
     public func showTask(id taskID: String) {
         guard let task = catalog.tasks.first(where: { $0.id == taskID }) else { return }
         show(task)
     }
 
-    /// Changes to the tab of a task the tracker just created and shows it. The reload before this call may have
+    /// Changes to the tab of a task the tracker just created, expands its project and shows it. The reload before this call may have
     /// failed; the catalog then doesn't hold the task, so the tab of `created` restores its remembered selection or its
     /// first task, and an overview stays shown.
     func show(_ created: TaskItem) {
         catalog.selectTask(created)
+        groups.expand(projectID: created.projectId)
         if catalog.selectedTaskID == created.id { set(\.pane, .task) }
     }
 }

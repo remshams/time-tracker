@@ -80,6 +80,12 @@ public protocol TaskOrderRepository {
     func save(_ order: TaskOrder)
 }
 
+/// Remembers which groups of the sidebar are collapsed, by `TaskGroup.ID`.
+public protocol CollapsedGroupsRepository {
+    func load() -> Set<String>
+    func save(_ groups: Set<String>)
+}
+
 public protocol SwitchTimeIntervalRepository {
     func load() -> SwitchTimeInterval
     func save(_ interval: SwitchTimeInterval)

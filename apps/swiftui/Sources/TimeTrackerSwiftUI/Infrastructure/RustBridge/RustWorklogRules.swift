@@ -16,6 +16,10 @@ struct RustWorklogRules: WorklogRules {
         call(request) { tt_bridge_switch_times($0) }
     }
 
+    func projectTotals(_ request: String) -> String {
+        call(request) { tt_bridge_project_totals($0) }
+    }
+
     private func call(
         _ request: String, _ export: (UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>?
     ) -> String {

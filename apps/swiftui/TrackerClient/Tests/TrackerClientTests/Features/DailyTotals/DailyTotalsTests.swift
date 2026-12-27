@@ -1143,7 +1143,8 @@ private extension DailyTotalsStore {
     ) {
         let scheduler = FakeScheduler()
         self.init(
-            reports: nil, connection: ConnectionStore(settings: .local), catalog: catalog, tracking: tracking,
+            reports: nil, rules: FakeWorklogRules(), connection: ConnectionStore(settings: .local), catalog: catalog,
+            tracking: tracking,
             clock: clock, scheduler: scheduler, displayClock: DisplayClock(scheduler: scheduler), calendar: calendar)
     }
 }

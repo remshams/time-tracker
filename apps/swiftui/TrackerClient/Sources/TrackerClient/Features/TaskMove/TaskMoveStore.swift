@@ -3,7 +3,7 @@ import Observation
 
 /// Moves a task to another project, to none or to a new one, and holds the New project dialog.
 ///
-/// The menus call `move` for a project that exists, and a failure shows as an alert. `openNewProject` opens the dialog,
+/// A move expands the new project in the sidebar, so the task stays visible. The menus call `move` for a project that exists, and a failure shows as an alert. `openNewProject` opens the dialog,
 /// which saves the project and then moves the task, as two separate saves. The project stays when the move fails, and
 /// the next try only repeats the move.
 ///
@@ -30,16 +30,19 @@ public final class TaskMoveStore {
     private let client: any TrackerClient
     private let clock: any TrackerClock
     private let projects: ProjectStore
+    private let groups: TaskGroupStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, projects: ProjectStore, gate: PresentationGate,
+        client: any TrackerClient, clock: any TrackerClock, projects: ProjectStore, groups: TaskGroupStore,
+        gate: PresentationGate,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
         self.clock = clock
         self.projects = projects
+        self.groups = groups
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
     }
@@ -59,6 +62,7 @@ public final class TaskMoveStore {
             do {
                 _ = try await client.moveTask(
                     taskID: task.id, expectedProjectID: task.projectId, projectID: projectID, occurredAt: occurredAt)
+                groups.expand(projectID: projectID)
             } catch {
                 failure = writeFailure(error).localizedDescription
             }
@@ -112,6 +116,7 @@ public final class TaskMoveStore {
                 _ = try await client.moveTask(
                     taskID: task.id, expectedProjectID: task.projectId, projectID: createdProject?.id,
                     occurredAt: occurredAt)
+                groups.expand(projectID: createdProject?.id)
                 isPresented = false
             } catch {
                 self.error = ProjectStore.message(

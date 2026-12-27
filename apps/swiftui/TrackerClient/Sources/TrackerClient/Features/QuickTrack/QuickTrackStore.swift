@@ -52,12 +52,13 @@ public final class QuickTrackStore: ChangeGuardedStore {
     private let taskCopying: TaskCopying
     private let switchTimeIntervalRepository: (any SwitchTimeIntervalRepository)?
     private let tracking: TrackingStore
+    private let groups: TaskGroupStore
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
         client: any TrackerClient, rules: any WorklogRules, clock: any TrackerClock, calendar: Calendar,
         sources: QuickTrackSources,
-        taskCopying: TaskCopying, tracking: TrackingStore,
+        taskCopying: TaskCopying, tracking: TrackingStore, groups: TaskGroupStore,
         switchTimeIntervalRepository: (any SwitchTimeIntervalRepository)? = nil,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
@@ -67,6 +68,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         self.calendar = calendar
         self.sources = sources
         self.taskCopying = taskCopying
+        self.groups = groups
         self.switchTimeIntervalRepository = switchTimeIntervalRepository
         switchTimeInterval = switchTimeIntervalRepository?.load() ?? .standard
         self.tracking = tracking
@@ -344,6 +346,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
             guard let self else { return }
             do {
                 let created = try await client.createTask(name: name, projectID: nil, occurredAt: occurredAt).task
+                groups.expand(projectID: created.projectId)
                 await reloadAfterWrite({})
                 guard sources.availability.canStart(taskID: created.id) else {
                     return keepOpenAfterFailedStart(of: created, in: session)

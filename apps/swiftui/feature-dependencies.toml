@@ -149,6 +149,7 @@ uses = [
     "Features/TaskCatalog",
     "Features/TaskCopying",
     "Features/TaskCreation",
+    "Features/TaskGroups",
     "Features/TaskMove",
     "Features/TaskRename",
     "Features/Tracking",
@@ -189,8 +190,9 @@ uses = [
     "Features/TrackingAutomation",
 ]
 
+# Showing a task expands its project in the sidebar.
 [targets.TrackerClient.nodes."Features/Navigation"]
-uses = ["Features/TaskCatalog"]
+uses = ["Features/TaskCatalog", "Features/TaskGroups"]
 
 [targets.TrackerClient.nodes."Features/Presentation"]
 uses = ["Features/Connection"]
@@ -208,6 +210,8 @@ uses = [
     "Features/TaskCatalog",
     "Features/TaskCopying",
     "Features/TaskEditing",
+    # A created task expands its group in the sidebar.
+    "Features/TaskGroups",
     "Features/Tracking",
     "Features/TrackingAutomation",
 ]
@@ -227,11 +231,15 @@ uses = ["Features/Presentation", "Features/Projects", "Features/TaskEditing"]
 [targets.TrackerClient.nodes."Features/TaskEditing"]
 uses = []
 
+[targets.TrackerClient.nodes."Features/TaskGroups"]
+uses = ["Features/Projects", "Features/TaskCatalog"]
+
 [targets.TrackerClient.nodes."Features/TaskIndicators"]
 uses = []
 
+# A moved task expands its new project in the sidebar.
 [targets.TrackerClient.nodes."Features/TaskMove"]
-uses = ["Features/Presentation", "Features/Projects", "Features/TaskEditing"]
+uses = ["Features/Presentation", "Features/Projects", "Features/TaskEditing", "Features/TaskGroups"]
 
 [targets.TrackerClient.nodes."Features/TaskRename"]
 uses = ["Features/Presentation", "Features/TaskEditing"]

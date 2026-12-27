@@ -406,7 +406,8 @@ private extension MenuBarStore {
             taskCopying: TaskCopying(
                 catalog: catalog,
                 dailyTotals: DailyTotalsStore(
-                    reports: nil, connection: ConnectionStore(settings: settings), catalog: catalog,
+                    reports: nil, rules: FakeWorklogRules(), connection: ConnectionStore(settings: settings),
+                    catalog: catalog,
                     tracking: tracking, clock: FakeClock(), scheduler: scheduler, displayClock: displayClock,
                     calendar: .autoupdatingCurrent),
                 tracking: tracking),
