@@ -38,9 +38,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
     @ObservationIgnored private var shown = false
     // The scheduler runs no callback after cancel(), so the callback needs no staleness check.
     @ObservationIgnored private var midnightTimer: (any TrackerCancellation)?
-    /// The local day the last load ran in. A task list that arrives on another day, after the clock or the time zone
-    /// changed, loads again.
-    @ObservationIgnored private var loadedDay: DateInterval?
     /// When the last load started.
     @ObservationIgnored private var loadedAt: Date?
     private let loads = LatestRequest()
@@ -155,19 +152,14 @@ public final class DayOverviewStore: ChangeGuardedStore {
         updateShown()
     }
 
-    /// Takes in a loaded task list. Reloads the overview when `ReloadRule` says so, or when the local day changed since
-    /// the last load without the midnight timer, for example after a time zone change. The first task list after the
-    /// start ends a stale connection. After a connection change, `acceptConnection()` already loaded when an earlier
+    /// Takes in a loaded task list. Reloads the overview when `ReloadRule` says so. The first task list after the start
+    /// ends a stale connection. After a connection change, `acceptConnection()` already loaded when an earlier
     /// connection was confirmed; otherwise the connection is still stale and this task list loads.
     func acceptTaskList(runningChanged: Bool, connectionWasStale: Bool) {
         // A hidden overview doesn't load, so it drops a failed load's error that this task list may have ended.
         if connectionWasStale && !shown { set(\.error, nil) }
-        let dayChanged =
-            shown && loadedDay != nil && calendar.dateInterval(of: .day, for: clock.now) != loadedDay
-        if dayChanged { scheduleMidnight() }
         if ReloadRule.reloads(
-            changed: runningChanged || dayChanged, connectionWasStale: connectionWasStale, loadedAt: loadedAt,
-            now: clock.now)
+            changed: runningChanged, connectionWasStale: connectionWasStale, loadedAt: loadedAt, now: clock.now)
         {
             load()
         }
@@ -196,13 +188,13 @@ public final class DayOverviewStore: ChangeGuardedStore {
         let nowShown = awake && windowVisible && navigation.showsDayOverview
         guard nowShown != shown else { return }
         shown = nowShown
-        scheduleMidnight()
         load()
     }
 
     private func load() {
+        // Each load sets the timer again, so it follows a changed clock or time zone. A hidden overview stops it.
+        scheduleMidnight()
         guard shown, connection.confirmed else { return }
-        loadedDay = calendar.dateInterval(of: .day, for: clock.now)
         loadedAt = clock.now
         if days.isEmpty { set(\.isLoading, true) }
         let timeZone = calendar.timeZone.identifier
@@ -258,10 +250,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
         guard shown, let day = calendar.dateInterval(of: .day, for: clock.now) else { return }
         midnightTimer = scheduler.schedule(
             after: max(0.001, day.end.timeIntervalSince(clock.now)), repeating: false, tolerance: 0
-        ) { [weak self] in
-            guard let self else { return }
-            scheduleMidnight()
-            load()
-        }
+        ) { [weak self] in self?.load() }
     }
 }

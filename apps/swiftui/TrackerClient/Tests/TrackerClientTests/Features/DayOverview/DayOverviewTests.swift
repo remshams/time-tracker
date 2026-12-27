@@ -504,7 +504,7 @@ final class DayOverviewTests: XCTestCase {
         try await fixture.settled()
         XCTAssertFalse(fixture.client.hasPendingRequests, "A task list on the same day doesn't load the overview.")
 
-        // The clock moved past midnight without the timer, as after a time zone change.
+        // The clock moved past midnight without the timer, as after a clock change.
         fixture.advanceClock(by: 24 * 3600)
         fixture.scheduler.poll?.fire()
         try await fixture.client.next().succeed(resources)
@@ -546,6 +546,11 @@ final class DayOverviewTests: XCTestCase {
         XCTAssertEqual(
             reload.operation, .dayOverview(timeZone: "Europe/Berlin", now: formatTimestamp(fixture.clock.now)))
         try await answer(fixture, reload, with: overview(worklogs: ["2025-01-01": ["w1"]]))
+
+        fixture.advanceClock(by: -60)
+        fixture.scheduler.poll?.fire()
+        try await fixture.client.next().succeed(resources)
+        try await answer(fixture, try await nextLoad(fixture), with: overview())
     }
 
     @MainActor
