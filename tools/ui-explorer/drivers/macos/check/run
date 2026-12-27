@@ -1,0 +1,87 @@
+#!/bin/sh
+# Checks on a real screen that the driver refuses input which would hurt: beside another copy of the app, to another app,
+# and under another window. Takes a turn on the screen of about 20 seconds. Exits with 75 when the screen isn't free.
+set -eu
+cd "$(dirname "$0")"
+tool=$(cd ../../.. && pwd)
+copy=
+export UI_EXPLORER_SETTINGS="$PWD/explorer.toml" UI_EXPLORER_SESSION="check-$$"
+folder=$HOME/.cache/ui-explorer/driver-check/$UI_EXPLORER_SESSION
+
+explore() { "$tool/target/debug/ui-explorer" "$@"; }
+
+fail() {
+    echo "FAILED: $1. Logs: $folder" >&2
+    exit 1
+}
+
+# Passes when the command fails and says why. Another reason would prove nothing.
+refuses() {
+    reason=$1
+    shift
+    echo "refuses: $*"
+    if output=$("$@" 2>&1); then fail "$* worked"; fi
+    case $output in *"$reason"*) ;; *) fail "$* said: $output" ;; esac
+}
+
+# Asks the driver directly, because the core refuses such a key before the driver gets it.
+driver_key() {
+    number=$(($(ls "$folder"/command-*.json | wc -l) + 1))
+    echo '{"action": "key", "key": "escape"}' >"$folder/command.tmp"
+    mv "$folder/command.tmp" "$folder/command-$number.json"
+    for _ in $(seq 100); do
+        if [ -e "$folder/answer-$number.json" ]; then
+            cat "$folder/answer-$number.json"
+            # The exit status says whether the driver sent the key.
+            ! grep -q '"error"' "$folder/answer-$number.json"
+            return
+        fi
+        sleep 0.1
+    done
+    echo "no answer"
+    return 1
+}
+
+finish() {
+    status=$?
+    [ -z "$copy" ] || kill "$copy" 2>/dev/null || true
+    explore end >/dev/null 2>&1 || true
+    [ $status -ne 0 ] || rm -rf "$folder"
+}
+trap finish EXIT
+trap 'exit 1' INT TERM HUP
+
+# With the folder, because a CARGO_TARGET_DIR of the caller would leave an old program here.
+cargo build --quiet --locked --manifest-path "$tool/Cargo.toml" --target-dir "$tool/target"
+explore build
+started=$(explore start --wait 600 2>&1) || {
+    echo "$started" >&2
+    case $started in *"still taken"* | *"No session starts now"*) exit 75 ;; esac
+    exit 1
+}
+# It says whether the session takes a lock that other programs share.
+echo "$started"
+
+# Input works, so each refusal comes from its reason.
+explore steps "type hello" "expect --id field --value hello"
+refuses 'Window "Front"' explore click --id covered
+# This brings the window to the front, so it comes after the refusal.
+explore steps "click --id free" "expect --id free --name clicked" "click --id covered"
+
+explore front finder
+refuses "Another app is in front" explore key escape
+refuses "Finder is in front" driver_key
+explore front driver-check
+
+# Started directly, because macOS would bring the first copy forward instead.
+.build/copy/Check.app/Contents/MacOS/Check &
+copy=$!
+# macOS lists the copy a moment later.
+for _ in $(seq 50); do
+    case $(explore key ctrl+alt+k 2>&1) in *"Another copy"*) break ;; esac
+done
+refuses "Another copy of the app runs" explore key ctrl+alt+k
+
+explore app stop
+refuses "The session ends: another copy of the app runs" explore app start
+echo "The driver refused everything it should."

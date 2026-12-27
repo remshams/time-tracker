@@ -1,0 +1,16 @@
+# A tiny app of its own for `run`, which checks what only the real driver on a real screen can show.
+name = "driver-check"
+app = ".build/Check.app"
+driver = ".."
+
+[scripts]
+build = ["./build"]
+check = ["true"]
+prepare = ["echo", "{}"]
+clean = ["true"]
+
+[launch]
+wait_for = [{ id = "field" }]
+
+[keys]
+global = "ctrl+alt"
