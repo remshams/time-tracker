@@ -358,8 +358,8 @@ such as `Features/WorklogCorrection` in both targets.
   pill all follow it. The menu
   bar observer reads these stores, the last tracked task from `MenuBarStore` and
   the start and stop checks from `TrackingAvailability` through one
-  `Observations` loop, and `TrackerMenuSources` computes the running task's name
-  from the connection, tracking and catalog stores. `QuickTrackStore` builds
+  `Observations` loop, and `TrackerMenuSources` computes the names of the
+  running task and its project from the connection, tracking, catalog and project stores. `QuickTrackStore` builds
   the Quick Track dialog from `QuickTrackInputs`, which `QuickTrackSources`
   reads from the stores, and the task IDs that the client's `searchTasks`
   returns, and starts and stops tracking through `TrackingStore`. While the

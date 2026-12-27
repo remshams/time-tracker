@@ -16,6 +16,7 @@ struct TrackerStatusMenu {
     let menu: NSMenu
     let elapsedField: MenuValueField?
     let totalField: MenuValueField?
+    let projectFields: [MenuValueField]
     let taskRows: [String: MenuTaskRow]
 }
 
@@ -38,13 +39,21 @@ struct TrackerStatusMenuBuilder {
             "Total", value: content.totalText.text, to: menu,
             help: content.totalsExplanation, liveValue: true)
         totalField?.show(content.totalText)
+        let projectFields = content.projects.compactMap { project in
+            let field = addText(
+                project.name, value: project.durationText.text, to: menu, liveValue: true, isPartOfTotal: true)
+            field?.show(project.durationText)
+            return field
+        }
         menu.addItem(.separator())
         let taskRows = addTodayTasks(content, appearance: appearance, to: menu)
         addOtherTasks(content, appearance: appearance, to: menu)
         menu.addItem(.separator())
         addAction("Open Time Tracker", action: .openWindow, to: menu)
         addAction("Quit Time Tracker", action: .quit, to: menu)
-        return TrackerStatusMenu(menu: menu, elapsedField: elapsedField, totalField: totalField, taskRows: taskRows)
+        return TrackerStatusMenu(
+            menu: menu, elapsedField: elapsedField, totalField: totalField, projectFields: projectFields,
+            taskRows: taskRows)
     }
 
     /// The connection, the running task and any problems. Returns the running task's elapsed time field.
@@ -54,7 +63,9 @@ struct TrackerStatusMenuBuilder {
             ? connection.serverURL.trimmingCharacters(in: .whitespacesAndNewlines) : nil
         addText(content.connectionStatusText, value: serverURL, to: menu)
         if content.isStale { addText("Showing last confirmed state", to: menu) }
-        let elapsedField = addText(content.runningTaskName, value: content.elapsedText?.text, to: menu, liveValue: true)
+        let elapsedField = addText(
+            content.runningTaskName, project: content.runningProjectName, value: content.elapsedText?.text, to: menu,
+            liveValue: true)
         if let elapsed = content.elapsedText { elapsedField?.show(elapsed) }
         if let status = content.autoPauseStatusText { addText(status, to: menu) }
         if let error = content.trackingError { addText(error, to: menu) }
@@ -109,7 +120,6 @@ struct TrackerStatusMenuBuilder {
         content: TrackerMenuContent, appearance: NSAppearance, to menu: NSMenu
     ) -> NSMenuItem {
         let title = duration.map { MenuTaskRow.title(entry, duration: $0.text) } ?? entry.task.name
-        let spokenTitle = duration.map { MenuTaskRow.title(entry, duration: $0.spoken) } ?? entry.task.name
         let isRunning = entry.isRunning && !content.isStale
         let trackingAction = entry.trackingAction(in: content).map { action -> TrackerMenuCommand.Action in
             switch action {
@@ -154,22 +164,25 @@ struct TrackerStatusMenuBuilder {
         item.preferredImageVisibility = .visible
         item.toolTip =
             trackingAction != nil ? help : "Open the submenu to copy this task's name or time. Tracking is unavailable."
-        let status = MenuTaskRow.accessibilityStatus(isRunning: entry.isRunning, isStale: content.isStale)
-        item.setAccessibilityLabel("\(spokenTitle), \(status)")
+        item.subtitle = entry.projectName
+        item.setAccessibilityLabel(MenuTaskRow.spokenLabel(entry, duration: duration, isStale: content.isStale))
         return item
     }
 
+    /// Adds a row that can't be clicked. `project` follows the title dimmed. A part of the total is indented and dimmed.
     @discardableResult
     private func addText(
-        _ title: String, value: String? = nil, to menu: NSMenu,
-        help: String? = nil, liveValue: Bool = false
+        _ name: String, project: String? = nil, value: String? = nil, to menu: NSMenu,
+        help: String? = nil, liveValue: Bool = false, isPartOfTotal: Bool = false
     ) -> MenuValueField? {
+        let title = project.map { "\(name)  \($0)" } ?? name
         let text = value.map { "\(title), \($0)" } ?? title
         let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
         item.isEnabled = false
         let label = NSTextField(labelWithString: title)
         label.font = .menuFont(ofSize: 0)
-        label.textColor = .labelColor
+        label.textColor = isPartOfTotal ? .secondaryLabelColor : .labelColor
+        if let project { label.attributedStringValue = Self.dimmed(project, endOf: title, font: .menuFont(ofSize: 0)) }
         label.lineBreakMode = .byTruncatingMiddle
         label.toolTip = help ?? title
         label.setAccessibilityLabel(title)
@@ -195,7 +208,7 @@ struct TrackerStatusMenuBuilder {
                         .font: valueLabel?.font ?? NSFont.menuFont(ofSize: 0)
                     ]
                 ).size().width) : valueSize.width
-        let width = min(480, label.fittingSize.width + valueWidth + (value == nil ? 40 : 56))
+        let width = min(480, label.fittingSize.width + valueWidth + (value == nil ? 40 : 56) + (isPartOfTotal ? 12 : 0))
         let height = max(label.fittingSize.height, valueSize.height) + 8
         let view = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
         view.appearance = menu.appearance
@@ -203,7 +216,7 @@ struct TrackerStatusMenuBuilder {
         label.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(label)
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
+            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: isPartOfTotal ? 32 : 20),
             label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
         if let valueLabel {
@@ -226,6 +239,19 @@ struct TrackerStatusMenuBuilder {
         item.view = view
         menu.addItem(item)
         return valueLabel.map { MenuValueField(item: item, label: $0, titleLabel: label, title: title) }
+    }
+
+    /// `title` with `project` at its end dimmed.
+    private static func dimmed(_ project: String, endOf title: String, font: NSFont) -> NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingMiddle
+        let text = NSMutableAttributedString(
+            string: title, attributes: [.font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph])
+        let length = (project as NSString).length
+        text.addAttribute(
+            .foregroundColor, value: NSColor.secondaryLabelColor,
+            range: NSRange(location: text.length - length, length: length))
+        return text
     }
 
     @discardableResult
