@@ -248,7 +248,7 @@ Native UI E2E and layout checks require a desktop session. The [native coverage 
 
 The `native-scope` job runs `scripts/ci-native-scope.py` against the pull request
 or push diff and decides which Swift jobs the change needs. `scripts/mac-checks.py`
-asks the same script about the macOS app. Each set lists
+asks the same script about the macOS app and the UI explorer's macOS driver. Each set lists
 the paths it reads; a change outside them skips it. Markdown files never count.
 
 - Checks of the macOS app: `apps/swiftui/`, `crates/`, `apps/cli/`, `apps/server/`, the
@@ -259,6 +259,7 @@ the paths it reads; a change outside them skips it. Markdown files never count.
   `apps/swiftui/Sources/`, and the Swift style, coverage, and feature-dependency
   tooling.
 - Swift mutations: `apps/swiftui/TrackerClient/` and the Muter tooling.
+- The UI explorer's macOS driver: `tools/ui-explorer/` without the tests that run on Linux.
 
 A change to the scope script runs every set, and so does a failed comparison. Manual
 runs, pushes without a previous commit, and changes to `ci.yml` run both Swift sets. Swift mutations still run only
@@ -282,9 +283,10 @@ python3 scripts/mac-checks.py
 ```
 
 It builds the Debug app with all UI tests and the Release app, runs three UI smoke tests and the
-scene layout checks, and reports the result to GitHub with `gh`. It needs a Mac with Xcode and a
-desktop session, except when the change can't affect the macOS app. Then it sets the status at once
-on any machine. A new commit needs a new status.
+scene layout checks, and reports the result to GitHub with `gh`. For a change to
+[`tools/ui-explorer`](tools/ui-explorer/README.md), it runs the check of the tool's macOS driver.
+It needs a Mac with Xcode and a desktop session, except when the change can't affect the macOS app
+or that driver. Then it sets the status at once on any machine. A new commit needs a new status.
 [ADR 0065](docs/architecture/adr/0065-check-the-macos-app-on-the-mac-mini.md) explains why GitHub
 doesn't run these checks.
 

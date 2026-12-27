@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Run the checks of the macOS app for the checked-out commit and report the result to GitHub.
+"""Run the checks of the macOS app and of the UI explorer's driver for the checked-out commit, and report to GitHub.
 
 GitHub shows the result as the commit status "Mac checks", which a pull request needs before it can merge. Push the
-commit first. A change that can't affect the macOS app gets the status at once, on any machine. Everything else needs a
-Mac with Xcode and a desktop session.
+commit first. A change that can't affect either gets the status at once, on any machine. Everything else needs a Mac
+with Xcode and a desktop session.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import signal
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 
@@ -67,7 +68,7 @@ def run(*command: str) -> None:
         # A stopped run must not leave a build or UI test behind that keeps using the screen.
         NATIVE_UI.terminate_group(process)
     if status == NATIVE_UI.SCREEN_TAKEN_STATUS:
-        raise NATIVE_UI.ScreenError("The UI tests didn't start. The output above says why.")
+        raise NATIVE_UI.ScreenError("The check didn't start. The output above says why.")
     if status:
         raise check.CheckError(f"{Path(command[0]).name} exited with {status}")
 
@@ -78,7 +79,7 @@ def require_arm64_only() -> None:
         raise check.CheckError(f"The Release app must be arm64 only: {(result.stdout or result.stderr).strip()}")
 
 
-def run_checks() -> None:
+def run_app_checks() -> None:
     # Building the tests first keeps the time short in which the smoke tests hold the screen. It compiles every UI test.
     run(*xcodebuild("Debug", DEBUG_BUILD, "platform=macOS,arch=arm64", "build-for-testing"))
     run(*xcodebuild("Release", RELEASE_BUILD, "generic/platform=macOS", "build"))
@@ -89,15 +90,28 @@ def run_checks() -> None:
         run("apps/swiftui/check-native-layout.sh")
 
 
+def run_driver_check() -> None:
+    run("tools/ui-explorer/drivers/macos/check/run")
+
+
+def needed_checks(commit: str) -> list[Callable[[], None]]:
+    needed = []
+    for scope, run_check in (("ui_explorer_driver", run_driver_check), ("native", run_app_checks)):
+        affected, reason = check.CI_SCOPE.check_scope(check.ROOT, scope, "pull_request", check.MAIN, commit)
+        print(f"mac-checks: {reason}", flush=True)
+        if affected:
+            needed.append(run_check)
+    return needed
+
+
 def check_commit(commit: str) -> None:
-    needed, reason = check.CI_SCOPE.check_scope(check.ROOT, "native", "pull_request", check.MAIN, commit)
-    print(f"mac-checks: {reason}", flush=True)
+    needed = needed_checks(commit)
     if not needed:
-        report(commit, "success", "Not needed, no change affects the macOS app")
+        report(commit, "success", "Not needed, no change affects the macOS app or the UI explorer's driver")
         return
     if sys.platform != "darwin":
         raise check.CheckError(
-            "This change can affect the macOS app. Run the script on a linked Mac that is set aside for agent work, "
+            "This change needs checks on macOS. Run the script on a linked Mac that is set aside for agent work, "
             "never a personal one. See docs/agents/macos.md."
         )
     check.require_clean_checkout(commit)
@@ -107,7 +121,8 @@ def check_commit(commit: str) -> None:
     # Replaced by the result. It stays when the run is interrupted.
     state, description = "error", "Stopped before the checks finished"
     try:
-        run_checks()
+        for run_check in needed:
+            run_check()
         # A file that changed meanwhile would make the result count for a commit it doesn't belong to.
         check.require_clean_checkout(commit)
         state, description = "success", f"Passed in {time.monotonic() - started:.0f}s"

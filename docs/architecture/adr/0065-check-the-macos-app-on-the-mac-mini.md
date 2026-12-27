@@ -20,7 +20,7 @@ The Mac mini has Xcode and a desktop session, and agents already work on it. On 
 
 - `scripts/mac-checks.py` checks the macOS app for the checked-out commit: the Debug build with every UI test, the arm64 Release build, the three UI smoke tests and the layout check. It reports the result to GitHub as the commit status `Mac checks`, which `main` requires next to `CI passed`.
 - An agent runs it once for each pull request, on the final commit before the merge. A new commit has no status and needs a new run. The script tests a clean checkout and compares the commit again before it reports success.
-- `scripts/ci-native-scope.py` still decides whether a change can affect the app. If it can't, the script reports success without a run, on any machine. If it can, the script needs macOS.
+- `scripts/ci-native-scope.py` still decides whether a change can affect the app. If it can't, the script reports success without a run, on any machine. If it can, the script needs macOS. A change to `tools/ui-explorer` needs it too, for the check of the tool's macOS driver ([ADR 0070](0070-keep-the-exploratory-tool-in-its-own-rust-workspace.md)).
 - The smoke tests and the layout check hold the screen lock of [ADR 0062](0062-run-every-mutation-test-at-night.md), because the projects on the Mac mini share one screen.
 - CI has no macOS job for pull requests or `main` any more. The Swift package tests and the Rust workspace tests on macOS move to the nightly `native-ui.yml`.
 - `main` doesn't require a branch to be up to date before a merge. Every merge would make the other open pull requests repeat the run.

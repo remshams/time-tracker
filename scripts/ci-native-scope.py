@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Decide which checks of one part a change needs: the macOS app, Swift on Linux, Swift mutations and the UI explorer.
+"""Decide which checks of one part a change needs: the macOS app, Swift on Linux, Swift mutations, the UI explorer and
+its macOS driver.
 
-CI asks for the last three. scripts/mac-checks.py runs the checks of the macOS app on a Mac.
+scripts/mac-checks.py runs the checks of the macOS app and of the driver on a Mac. CI asks for the others.
 """
 
 from __future__ import annotations
@@ -61,6 +62,9 @@ SWIFT_MUTATION_FILES = SHARED_CI_FILES | {
 # The tool has its own Cargo workspace. Its checks also load the settings that connect it to the macOS app.
 UI_EXPLORER_DIRECTORIES = ("tools/ui-explorer/", "apps/swiftui/explore/", ".github/actions/setup-rust/")
 UI_EXPLORER_FILES = SHARED_CI_FILES | {".cargo/config.toml"}
+UI_EXPLORER_DRIVER_FILES = {".cargo/config.toml", "scripts/ci-native-scope.py", "scripts/mac-checks.py"}
+# The fake driver and its limits serve only the tests that run on Linux.
+UI_EXPLORER_TEST_DIRECTORY = "tools/ui-explorer/core/examples/"
 
 
 def rust_test(path: str) -> bool:
@@ -87,14 +91,21 @@ def affects_ui_explorer(path: str) -> bool:
     return path.startswith(UI_EXPLORER_DIRECTORIES) or path in UI_EXPLORER_FILES
 
 
+def affects_ui_explorer_driver(path: str) -> bool:
+    if path.startswith(UI_EXPLORER_TEST_DIRECTORY) or rust_test(path):
+        return False
+    return path.startswith("tools/ui-explorer/") or path in UI_EXPLORER_DRIVER_FILES
+
+
 # The name of the check, its name in log messages, and the paths that require the check.
 CHECKS = {
     "native": ("native", affects_native),
     "swift": ("Swift", affects_swift),
     "swift_mutations": ("Swift mutation", affects_swift_mutations),
     "ui_explorer": ("UI explorer", affects_ui_explorer),
+    "ui_explorer_driver": ("UI explorer driver", affects_ui_explorer_driver),
 }
-# ci.yml reads these as outputs. scripts/mac-checks.py asks for the native check.
+# ci.yml reads these as outputs. scripts/mac-checks.py asks for the other two.
 CI_CHECKS = ("swift", "swift_mutations", "ui_explorer")
 NO_BASE = {"", "0" * 40}
 

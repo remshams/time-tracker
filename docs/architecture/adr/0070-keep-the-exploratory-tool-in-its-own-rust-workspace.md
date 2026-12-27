@@ -28,7 +28,7 @@ Python for the core was rejected. The limits, the crash cleanup and the message 
 
 ## Consequences
 
-The driver and the app are built separately, so no compiler notices when they drift apart. `selftest.replay` does, but it needs the Mac's screen and runs by hand. Neither CI nor `scripts/mac-checks.py` builds the macOS driver.
+The driver and the app are built separately, so no compiler notices when they drift apart. `selftest.replay` does, but it needs the Mac's screen and runs by hand. CI doesn't build the macOS driver. `scripts/mac-checks.py` does when `tools/ui-explorer` changed, and runs a short check of the driver's refusals with a tiny app of its own. So a change to the tool needs a Mac before the merge, and so does an update of its dependencies.
 
 Each app needs its own folder, a few hundred lines for Time Tracker because of its server, proxy and test data.
 
