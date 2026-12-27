@@ -4,6 +4,8 @@ public struct TrackerMenuValues: Equatable, Sendable {
     public let elapsedText: DurationLineText?
     public let totalText: DurationLineText
     public let taskDurationTexts: [String: DurationLineText]
+    /// The times of the menu's project rows, in their order.
+    public let projectDurationTexts: [DurationLineText]
     public let totalsExplanation: String
 
     init(_ inputs: TrackerMenuInputs, content: TrackerMenuContent) {
@@ -18,6 +20,9 @@ public struct TrackerMenuValues: Equatable, Sendable {
             uniqueKeysWithValues: content.todayTasks.map {
                 ($0.id, Self.taskDurationText(inputs, taskID: $0.id, sameConnection: sameConnection))
             })
+        projectDurationTexts = content.projects.map {
+            sameConnection ? inputs.durationText(projectID: $0.projectID) : DurationLineText(placeholder: "-")
+        }
         totalsExplanation =
             sameConnection
             ? inputs.totalsExplanation

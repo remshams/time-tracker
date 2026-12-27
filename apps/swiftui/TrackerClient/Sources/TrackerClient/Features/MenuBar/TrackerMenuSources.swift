@@ -9,10 +9,12 @@ nonisolated public struct TrackerMenuInputs: Equatable, Sendable {
     public var connectionStatusText: String
     public var isStale: Bool
     public var tasks: [TaskItem]
+    public var projects: [ProjectItem]
     public var active: WorklogItem?
     public var elapsedSeconds: Int?
     public var trackingError: String?
     public var runningTaskName: String
+    public var runningProjectName: String?
     public var autoPauseStatusText: String?
     public var canStopTracking: Bool
     public var startableTaskIDs: Set<String>
@@ -20,6 +22,7 @@ nonisolated public struct TrackerMenuInputs: Equatable, Sendable {
     public var dayTotal: TimeInterval?
     public var totalsExplanation: String
     public var taskDurations: [String: TimeInterval]
+    public var projectTotals: [ProjectDailyTotal]
     public var lastTrackedTaskID: String?
 
     // The text helpers are main-actor isolated because `DurationText` is.
@@ -38,13 +41,22 @@ nonisolated public struct TrackerMenuInputs: Equatable, Sendable {
     @MainActor func durationText(taskID: String) -> DurationLineText {
         taskDurations[taskID].map { DurationLineText(seconds: wholeSeconds($0)) } ?? DurationLineText(placeholder: "-")
     }
+
+    /// The time today of the project `projectID`, or of the tasks without a project when it is `nil`, as the menu shows
+    /// it, or "-" while no time is known.
+    @MainActor func durationText(projectID: String?) -> DurationLineText {
+        projectTotals.first { $0.projectID == projectID }.map { DurationLineText(seconds: $0.seconds) }
+            ?? DurationLineText(placeholder: "-")
+    }
 }
 
 /// The stores the menu bar reads.
 ///
-/// `TrackingAvailability` decides whether tracking can start or stop. The running task's name is computed here.
+/// `TrackingAvailability` decides whether tracking can start or stop. The names of the running task and its project are
+/// computed here.
 public struct TrackerMenuSources: Sendable {
     let catalog: TaskCatalogStore
+    let projects: ProjectStore
     let connection: ConnectionStore
     let tracking: TrackingStore
     let dailyTotals: DailyTotalsStore
@@ -59,10 +71,12 @@ public struct TrackerMenuSources: Sendable {
             connectionStatusText: connection.statusText,
             isStale: connection.stale,
             tasks: catalog.tasks,
+            projects: projects.projects,
             active: tracking.active,
             elapsedSeconds: tracking.elapsedSeconds,
             trackingError: tracking.error,
             runningTaskName: runningTaskName,
+            runningProjectName: runningTask.flatMap { projects.project(of: $0)?.name },
             autoPauseStatusText: automation.statusText,
             canStopTracking: availability.canStop,
             startableTaskIDs: availability.startableTaskIDs,
@@ -70,12 +84,18 @@ public struct TrackerMenuSources: Sendable {
             dayTotal: dailyTotals.dayTotal,
             totalsExplanation: dailyTotals.totalsExplanation,
             taskDurations: dailyTotals.taskDurations,
+            projectTotals: dailyTotals.projectTotals,
             lastTrackedTaskID: menuBar.lastTrackedTaskID)
     }
 
     private var runningTaskName: String {
         guard connection.confirmed else { return "Waiting for tracker state" }
-        guard let active = tracking.active else { return "No timer running" }
-        return catalog.tasks.first { $0.id == active.taskId }?.name ?? "Unknown task"
+        guard tracking.active != nil else { return "No timer running" }
+        return runningTask?.name ?? "Unknown task"
+    }
+
+    private var runningTask: TaskItem? {
+        guard connection.confirmed, let active = tracking.active else { return nil }
+        return catalog.tasks.first { $0.id == active.taskId }
     }
 }

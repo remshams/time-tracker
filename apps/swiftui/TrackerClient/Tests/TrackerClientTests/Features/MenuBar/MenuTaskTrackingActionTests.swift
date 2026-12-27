@@ -23,7 +23,8 @@ final class MenuTaskTrackingActionTests: XCTestCase {
         let content = TrackerMenuContent(fixture.features.menuSources.read())
         XCTAssertFalse(content.canStopTracking)
         let running = TrackerMenuTask(
-            task: firstTask, durationText: DurationLineText(placeholder: "-"), isRunning: true, canStart: true)
+            task: firstTask, projectName: nil, durationText: DurationLineText(placeholder: "-"), isRunning: true,
+            canStart: true)
         XCTAssertNil(running.trackingAction(in: content))
         let idle = try XCTUnwrap(content.otherTasks.first { $0.id == secondTask.id })
         XCTAssertFalse(idle.canStart)
@@ -38,7 +39,8 @@ final class MenuTaskTrackingActionTests: XCTestCase {
         let content = TrackerMenuContent(fixture.features.menuSources.read())
         XCTAssertNil(content.activeWorklogID)
         let running = TrackerMenuTask(
-            task: firstTask, durationText: DurationLineText(placeholder: "-"), isRunning: true, canStart: true)
+            task: firstTask, projectName: nil, durationText: DurationLineText(placeholder: "-"), isRunning: true,
+            canStart: true)
         XCTAssertNil(running.trackingAction(in: content))
     }
 
@@ -54,9 +56,11 @@ final class MenuTaskTrackingActionTests: XCTestCase {
         let content = TrackerMenuContent(fixture.features.menuSources.read())
         XCTAssertTrue(content.isStale)
         let running = TrackerMenuTask(
-            task: firstTask, durationText: DurationLineText(placeholder: "-"), isRunning: true, canStart: true)
+            task: firstTask, projectName: nil, durationText: DurationLineText(placeholder: "-"), isRunning: true,
+            canStart: true)
         let idle = TrackerMenuTask(
-            task: secondTask, durationText: DurationLineText(placeholder: "-"), isRunning: false, canStart: true)
+            task: secondTask, projectName: nil, durationText: DurationLineText(placeholder: "-"), isRunning: false,
+            canStart: true)
         XCTAssertNil(running.trackingAction(in: content))
         XCTAssertNil(idle.trackingAction(in: content))
     }
@@ -72,7 +76,7 @@ final class MenuTaskTrackingActionTests: XCTestCase {
         let entry = try XCTUnwrap(content.todayTasks.first)
         XCTAssertNil(entry.trackingAction(in: content))
         let outdated = TrackerMenuTask(
-            task: archivedTask, durationText: entry.durationText,
+            task: archivedTask, projectName: nil, durationText: entry.durationText,
             isRunning: false, canStart: true)
         XCTAssertNil(outdated.trackingAction(in: content))
         XCTAssertEqual(

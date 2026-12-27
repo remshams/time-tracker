@@ -47,8 +47,7 @@ struct MenuTaskRow {
         if item.title != nextTitle {
             item.title = nextTitle
             setDurationFont(duration)
-            let status = Self.accessibilityStatus(isRunning: entry.isRunning, isStale: isStale)
-            item.setAccessibilityLabel("\(Self.title(entry, duration: duration.spoken)), \(status)")
+            item.setAccessibilityLabel(Self.spokenLabel(entry, duration: duration, isStale: isStale))
         }
         if item.representedObject != nil, item.toolTip != help { item.toolTip = help }
     }
@@ -63,7 +62,14 @@ struct MenuTaskRow {
         return "\(entry.task.name)  \(duration)\(archived)"
     }
 
-    static func accessibilityStatus(isRunning: Bool, isStale: Bool) -> String {
+    /// What VoiceOver reads for the row, such as "Review  45 minutes, project Acme, not tracking".
+    static func spokenLabel(_ entry: TrackerMenuTask, duration: DurationLineText?, isStale: Bool) -> String {
+        let title = duration.map { Self.title(entry, duration: $0.spoken) } ?? entry.task.name
+        let status = accessibilityStatus(isRunning: entry.isRunning, isStale: isStale)
+        return [title, entry.projectName.map { "project \($0)" }, status].compactMap(\.self).joined(separator: ", ")
+    }
+
+    private static func accessibilityStatus(isRunning: Bool, isStale: Bool) -> String {
         switch (isStale, isRunning) {
         case (true, true): return "last confirmed tracking, current status unavailable"
         case (true, false): return "current tracking status unavailable"

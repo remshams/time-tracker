@@ -2,10 +2,19 @@ import Foundation
 
 public struct TrackerMenuTask: Identifiable, Equatable {
     public let task: TaskItem
+    public let projectName: String?
     public let durationText: DurationLineText
     public let isRunning: Bool
     public let canStart: Bool
     public var id: String { task.id }
+}
+
+/// A project's time today below the total, or the time without a project.
+public struct TrackerMenuProject: Equatable {
+    /// `nil` for the time without a project.
+    public let projectID: String?
+    public let name: String
+    public let durationText: DurationLineText
 }
 
 public struct TrackerMenuContent: Equatable {
@@ -13,6 +22,7 @@ public struct TrackerMenuContent: Equatable {
     public let connectionStatusText: String
     public let isStale: Bool
     public let runningTaskName: String
+    public let runningProjectName: String?
     public let autoPauseStatusText: String?
     public let trackingError: String?
     public let activeWorklogID: String?
@@ -21,6 +31,9 @@ public struct TrackerMenuContent: Equatable {
     public let dailyTotalsStatus: DailyTotalsStatus
     public let totalText: DurationLineText
     public let totalsExplanation: String
+    /// The projects with time today, most time first, and then the time without a project. Empty while no project has
+    /// time today, because the total then says it all.
+    public let projects: [TrackerMenuProject]
     public let todayTasks: [TrackerMenuTask]
     public let otherTasks: [TrackerMenuTask]
 
@@ -29,6 +42,7 @@ public struct TrackerMenuContent: Equatable {
         connectionStatusText = inputs.connectionStatusText
         isStale = inputs.isStale
         runningTaskName = inputs.runningTaskName
+        runningProjectName = inputs.runningProjectName
         autoPauseStatusText = inputs.autoPauseStatusText
         trackingError = inputs.trackingError
         activeWorklogID = inputs.active?.id
@@ -37,6 +51,7 @@ public struct TrackerMenuContent: Equatable {
         dailyTotalsStatus = inputs.dailyTotalsStatus
         totalText = inputs.dayTotalText
         totalsExplanation = inputs.totalsExplanation
+        projects = Self.projects(inputs)
         // Both sections keep the catalog's task order.
         let today = inputs.tasks.filter { (inputs.taskDurations[$0.id] ?? 0) > 0 }
         let todayIDs = Set(today.map(\.id))
@@ -45,13 +60,28 @@ public struct TrackerMenuContent: Equatable {
             .map { Self.entry($0, inputs: inputs) }
     }
 
+    private static func projects(_ inputs: TrackerMenuInputs) -> [TrackerMenuProject] {
+        let inProjects = inputs.projectTotals.compactMap { total in
+            inputs.projects.first { $0.id == total.projectID }
+        }
+        guard !inProjects.isEmpty else { return [] }
+        let rows = inProjects.map {
+            TrackerMenuProject(projectID: $0.id, name: $0.name, durationText: inputs.durationText(projectID: $0.id))
+        }
+        guard inputs.projectTotals.contains(where: { $0.projectID == nil }) else { return rows }
+        return rows + [
+            TrackerMenuProject(projectID: nil, name: "No project", durationText: inputs.durationText(projectID: nil))
+        ]
+    }
+
     private static func isOtherTask(_ task: TaskItem, todayIDs: Set<String>) -> Bool {
         !task.archived && !todayIDs.contains(task.id)
     }
 
     private static func entry(_ task: TaskItem, inputs: TrackerMenuInputs) -> TrackerMenuTask {
         TrackerMenuTask(
-            task: task, durationText: inputs.durationText(taskID: task.id),
+            task: task, projectName: inputs.projects.first { $0.id == task.projectId }?.name,
+            durationText: inputs.durationText(taskID: task.id),
             isRunning: inputs.active?.taskId == task.id,
             canStart: inputs.startableTaskIDs.contains(task.id))
     }

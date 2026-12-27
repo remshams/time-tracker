@@ -184,10 +184,12 @@ uses = ["Features/Connection", "Features/Navigation", "Features/Tracking"]
 [targets.TrackerClient.nodes."Features/GlobalShortcuts"]
 uses = []
 
+# The menu names the tasks' projects and shows their time today.
 [targets.TrackerClient.nodes."Features/MenuBar"]
 uses = [
     "Features/Connection",
     "Features/DailyTotals",
+    "Features/Projects",
     "Features/TaskCatalog",
     "Features/TaskCopying",
     "Features/TaskIndicators",

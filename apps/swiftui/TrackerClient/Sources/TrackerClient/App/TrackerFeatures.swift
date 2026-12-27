@@ -109,8 +109,9 @@ public final class TrackerFeatures {
             repository: lastTrackedTasks, connection: connection, catalog: taskCatalog, tracking: tracking,
             taskCopying: taskCopying, automation: trackingAutomation, displayClock: displayClock)
         menuSources = TrackerMenuSources(
-            catalog: taskCatalog, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
-            menuBar: menuBar, automation: trackingAutomation, availability: trackingAvailability)
+            catalog: taskCatalog, projects: projects, connection: connection, tracking: tracking,
+            dailyTotals: dailyTotals, menuBar: menuBar, automation: trackingAutomation,
+            availability: trackingAvailability)
         sync = TrackerSync(
             client: client, reports: reports, scheduler: scheduler, catalog: taskCatalog, projects: projects,
             history: worklogHistory, dayOverview: dayOverview, connection: connection, tracking: tracking,

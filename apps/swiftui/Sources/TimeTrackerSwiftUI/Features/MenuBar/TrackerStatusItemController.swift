@@ -131,6 +131,7 @@ final class TrackerStatusItemController: NSObject {
         guard let shownMenu else { return }
         shownMenu.elapsedField?.update(values.elapsedText ?? DurationLineText(placeholder: "Unavailable"))
         shownMenu.totalField?.update(values.totalText, help: values.totalsExplanation)
+        for (field, duration) in zip(shownMenu.projectFields, values.projectDurationTexts) { field.update(duration) }
         for (taskID, row) in shownMenu.taskRows {
             guard let duration = values.taskDurationTexts[taskID] else { continue }
             row.update(duration: duration, help: values.totalsExplanation)

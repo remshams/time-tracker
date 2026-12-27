@@ -1,12 +1,12 @@
 import Foundation
 
 /// One project's time today, or the time of the tasks without a project.
-public struct ProjectDailyTotal: Equatable, Sendable {
+nonisolated public struct ProjectDailyTotal: Equatable, Sendable {
     public let projectID: String?
     public let seconds: Int
 
     /// Asks the Rust core for today's totals per project. Empty when the core rejects the request.
-    static func totals(
+    @MainActor static func totals(
         of tasks: [TaskItem], durations: [String: TimeInterval], rules: any WorklogRules
     ) -> [ProjectDailyTotal] {
         let timed = tasks.compactMap { task -> ProjectTotalsRequest.Entry? in
