@@ -5,12 +5,14 @@ final class QuickTrackContentTests: XCTestCase {
     private let thirdTask = TaskItem(id: "task-three", name: "Third task", archived: false, latestStart: nil)
 
     private func inputs(
-        active: WorklogItem? = nil, stale: Bool = false, durations: [String: TimeInterval] = [:],
+        active: WorklogItem? = nil, stale: Bool = false, confirmed: Bool = true,
+        durations: [String: TimeInterval] = [:],
         startable: Set<String>? = nil, autoPause: String? = nil, trackingError: String? = nil
     ) -> QuickTrackInputs {
         let tasks = [firstTask, secondTask, thirdTask, archivedTask]
         return QuickTrackInputs(
             tasks: tasks, active: active, elapsedSeconds: active == nil ? nil : 65, isStale: stale,
+            isConfirmed: confirmed, isUnavailable: stale,
             connectionStatusText: stale ? "Unavailable" : "Local database", trackingError: trackingError,
             autoPauseStatusText: autoPause, runningTaskName: active == nil ? "No timer running" : firstTask.name,
             canStopTracking: active != nil,
@@ -81,6 +83,20 @@ final class QuickTrackContentTests: XCTestCase {
         XCTAssertEqual(content.statusLines, ["Unavailable", "Showing last confirmed state"])
         XCTAssertFalse(content.header.canStop)
         XCTAssertEqual(content.tasks.map(\.canStart), [false, false])
+    }
+
+    @MainActor
+    func testBeforeTheFirstTaskListTheDialogClaimsNoState() async {
+        let content = content(inputs(stale: true, confirmed: false), results: [])
+        XCTAssertEqual(content.header.title, "Unavailable")
+        XCTAssertTrue(content.header.isUnavailable)
+        XCTAssertEqual(content.statusLines, [], "The title already says it, and there is no confirmed state to show.")
+        XCTAssertEqual(content.emptyText, "Unavailable")
+        XCTAssertEqual(self.content(inputs(confirmed: false), results: []).emptyText, "")
+
+        XCTAssertEqual(self.content(inputs(stale: true), results: []).header.title, "Not tracking")
+        XCTAssertEqual(self.content(inputs(), results: []).emptyText, "No tasks")
+        XCTAssertEqual(self.content(inputs(), query: "xyz", results: []).emptyText, "No matching tasks")
     }
 
     @MainActor

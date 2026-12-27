@@ -19,7 +19,8 @@ public struct QuickTrackTask: Identifiable, Equatable, Sendable {
     public var id: String { task.id }
 }
 
-/// The Quick Track dialog's top row: the running task or "Not tracking", and today's total.
+/// The Quick Track dialog's top row: the running task or "Not tracking", and today's total. Before the first confirmed
+/// task list the app doesn't know whether a task runs, so the row reads the connection status, such as "Unavailable".
 public struct QuickTrackHeader: Equatable, Sendable {
     /// The running task's ID, for its color, or `nil` while nothing runs.
     public let taskID: String?
@@ -27,6 +28,8 @@ public struct QuickTrackHeader: Equatable, Sendable {
     /// The running worklog's time, or `nil` while nothing runs.
     public let elapsedText: DurationLineText?
     public let isRunning: Bool
+    /// Whether the tracker can't be reached, so the row shows the outage glyph while nothing runs.
+    public let isUnavailable: Bool
     public let canStop: Bool
     public let totalText: DurationLineText
     public let totalsExplanation: String
@@ -38,6 +41,9 @@ public struct QuickTrackContent: Equatable, Sendable {
     /// Connection, stale, auto-pause, tracking and search messages, shown under the search field.
     public let statusLines: [String]
     public let tasks: [QuickTrackTask]
+    /// What the list says while it has no rows and no search runs. Like the sidebar, it names an outage before the first
+    /// task list and stays empty while that list loads.
+    public let emptyText: String
     /// The name the "Create and start" row creates, or `nil` when the row doesn't show: the search text is blank, or
     /// an active task already has this name, ignoring case. While a create request runs, the row stays even though
     /// the reloaded list already contains the new task, so the highlight doesn't jump to another row before the dialog
@@ -62,12 +68,15 @@ public struct QuickTrackContent: Equatable, Sendable {
         self.since = since
         let isRunning = inputs.active != nil
         header = QuickTrackHeader(
-            taskID: inputs.active?.taskId, title: isRunning ? inputs.runningTaskName : "Not tracking",
+            taskID: inputs.active?.taskId,
+            title: isRunning
+                ? inputs.runningTaskName : inputs.isConfirmed ? "Not tracking" : inputs.connectionStatusText,
             elapsedText: isRunning ? inputs.elapsedText : nil, isRunning: isRunning,
+            isUnavailable: inputs.isUnavailable,
             canStop: isRunning && inputs.canStopTracking && !inputs.isStale,
             totalText: inputs.dayTotalText, totalsExplanation: inputs.totalsExplanation)
         var lines: [String] = []
-        if inputs.isStale {
+        if inputs.isStale && inputs.isConfirmed {
             lines.append(inputs.connectionStatusText)
             lines.append("Showing last confirmed state")
         }
@@ -86,6 +95,11 @@ public struct QuickTrackContent: Equatable, Sendable {
             QuickTrackTask(
                 task: task, durationText: workedToday(task) ? inputs.durationText(taskID: task.id) : nil,
                 canStart: !inputs.isStale && inputs.startableTaskIDs.contains(task.id))
+        }
+        if inputs.isConfirmed {
+            emptyText = QuickTrackContent.isBlank(query) ? "No tasks" : "No matching tasks"
+        } else {
+            emptyText = inputs.isUnavailable ? inputs.connectionStatusText : ""
         }
         let name = TaskNameEditingPolicy.normalized(query)
         let taken = inputs.tasks.contains { !$0.archived && $0.name.lowercased() == name.lowercased() }

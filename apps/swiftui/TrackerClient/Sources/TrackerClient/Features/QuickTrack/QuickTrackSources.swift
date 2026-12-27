@@ -8,6 +8,9 @@ nonisolated struct QuickTrackInputs: Equatable, Sendable {
     var active: WorklogItem?
     var elapsedSeconds: Int?
     var isStale: Bool
+    /// Whether the app has loaded a task list yet. Before that it doesn't know whether a task runs.
+    var isConfirmed: Bool
+    var isUnavailable: Bool
     var connectionStatusText: String
     var trackingError: String?
     var autoPauseStatusText: String?
@@ -55,6 +58,8 @@ struct QuickTrackSources: Sendable {
             active: tracking.active,
             elapsedSeconds: tracking.elapsedSeconds,
             isStale: connection.stale,
+            isConfirmed: connection.confirmed,
+            isUnavailable: connection.isUnavailable,
             connectionStatusText: connection.statusText,
             trackingError: tracking.error,
             autoPauseStatusText: automation.statusText,

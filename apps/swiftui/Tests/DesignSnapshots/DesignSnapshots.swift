@@ -464,6 +464,7 @@ private struct FixtureClient {
     let active: WorklogItem?
     var readsFail = false
     var overview = fixtureOverview
+    var taskListFails = false
     private let projects = FixtureProjectList()
 
     init(tasks: [TaskItem], active: WorklogItem?) {
@@ -481,10 +482,15 @@ private struct FixtureClient {
         BridgeFailure(message: "The tracker server can't be reached.", kind: "unavailable")
     }
 
-    func openConfigured(_ settings: ConnectionSettings) async throws -> TaskListResources { resources }
+    func openConfigured(_ settings: ConnectionSettings) async throws -> TaskListResources {
+        if taskListFails { throw unreachable() }
+        return resources
+    }
     func test(_ settings: ConnectionSettings) async throws {}
     func connect(_ settings: ConnectionSettings) async throws -> TaskListResources { resources }
-    func refreshTaskList(settings: ConnectionSettings) async throws -> TaskListResources { resources }
+    func refreshTaskList(settings: ConnectionSettings) async throws -> TaskListResources {
+        try await openConfigured(settings)
+    }
     func refreshTaskListWithTotals(settings: ConnectionSettings, start: String, end: String, now: String)
         async throws -> TaskListTotalsRefresh
     {
@@ -738,6 +744,8 @@ private struct QuickTrackScenario {
     var typed = ""
     var earlier = 0
     var interval = SwitchTimeInterval.fifteen
+    /// Whether the tracker can't be reached since the app started.
+    var outage = false
     /// Renders the Quick Track section of Settings instead of the dialog.
     var settings = false
 }
@@ -747,6 +755,7 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-header", active: fixtureActive, moves: [false]),
     QuickTrackScenario(name: "quick-track-search", active: fixtureActive, query: "re"),
     QuickTrackScenario(name: "quick-track-idle", active: nil, moves: [true, true]),
+    QuickTrackScenario(name: "quick-track-unavailable", active: fixtureActive, outage: true),
     QuickTrackScenario(name: "quick-track-create", active: nil, query: "Quarterly planning"),
     QuickTrackScenario(name: "quick-track-since", active: fixtureActive, query: "review", since: true),
     QuickTrackScenario(name: "quick-track-settings", active: fixtureActive, interval: .ten, settings: true),
@@ -764,7 +773,9 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
 private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppearance.Name, to directory: URL)
     throws -> (url: URL, flat: Bool)
 {
-    let client = FixtureClient(tasks: fixtureTasks, active: scenario.active)
+    var client = FixtureClient(tasks: fixtureTasks, active: scenario.active)
+    client.taskListFails = scenario.outage
+    client.readsFail = scenario.outage
     let features = TrackerFeatures(
         client: client, rules: RustWorklogRules(), clock: FixedClock(), scheduler: RunLoopTrackerScheduler(),
         settings: MemorySettings(), trackingPreferences: MemoryPreferences(), reports: client, calendar: Calendar(identifier: .gregorian))

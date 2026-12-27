@@ -126,7 +126,7 @@ struct QuickTrackView: View {
                         .id(QuickTrackLayout.createRowID)
                     }
                     if content.tasks.isEmpty && content.createName == nil {
-                        Text(emptyText)
+                        Text(store.isSearching ? "" : content.emptyText)
                             .font(TextRole.detail)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, minHeight: QuickTrackLayout.rowHeight)
@@ -148,11 +148,6 @@ struct QuickTrackView: View {
         }
     }
 
-    private var emptyText: String {
-        if store.isSearching { return "" }
-        return QuickTrackContent.isBlank(store.query) ? "No tasks" : "No matching tasks"
-    }
-
     /// Runs a clicked row right away, like Return on that row.
     private func act(on row: QuickTrackHighlight) { store.activate(row) }
 
@@ -163,7 +158,7 @@ struct QuickTrackView: View {
     }
 }
 
-/// The running task with its elapsed time and a stop button, or "Not tracking", and today's total.
+/// The running task with its elapsed time and a stop button, or the header's title, and today's total.
 private struct QuickTrackHeaderRow: View {
     let header: QuickTrackHeader
     let isHighlighted: Bool
@@ -174,7 +169,7 @@ private struct QuickTrackHeaderRow: View {
             if let taskID = header.taskID {
                 TaskIndicatorView(taskID: taskID, isRunning: true, hasTimeToday: true)
             } else {
-                Image(systemName: "circle.dashed")
+                Image(systemName: header.isUnavailable ? "wifi.slash" : "circle.dashed")
                     .foregroundStyle(.secondary)
                     .frame(width: IconSize.regular, height: IconSize.regular)
                     .accessibilityHidden(true)
@@ -218,7 +213,7 @@ private struct QuickTrackHeaderRow: View {
         .padding(.horizontal, Spacing.small)
         .padding(.vertical, Spacing.xSmall)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(header.isRunning ? "Tracking \(header.title)" : "Not tracking")
+        .accessibilityLabel(header.isRunning ? "Tracking \(header.title)" : header.title)
         .accessibilityIdentifier("quick-track.header")
         .accessibilityValue(isHighlighted ? "Highlighted" : "")
     }
