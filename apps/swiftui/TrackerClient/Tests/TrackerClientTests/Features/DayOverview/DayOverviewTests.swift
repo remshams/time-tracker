@@ -223,12 +223,11 @@ final class DayOverviewTests: XCTestCase {
     func testSleepStopsTheOverviewAndWakeLoadsItAgain() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
-        let running = TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog)
-        try await open(fixture, running)
+        try await open(fixture)
         fixture.sync.sleep()
         XCTAssertTrue(midnightTimers(fixture).isEmpty)
         fixture.sync.wake()
-        let load = try await loadAndRefresh(fixture, taskList: running)
+        let load = try await loadAndRefresh(fixture)
         try await answer(fixture, load, with: overview(worklogs: ["2025-01-01": ["w1"]]))
         XCTAssertEqual(midnightTimers(fixture).count, 1)
     }

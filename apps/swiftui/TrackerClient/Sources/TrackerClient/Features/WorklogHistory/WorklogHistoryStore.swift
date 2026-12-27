@@ -7,8 +7,9 @@ import Observation
 /// that `NavigationStore` shows and starts over when it changes: it drops the pages while the day overview or no task
 /// shows, and loads the first page once when a task shows again. `TrackerSync` asks it to reload after a worklog write,
 /// and `acceptTaskList` decides whether a task list that `TrackerSync` loaded reloads it. A reload keeps the older
-/// pages that the user loaded. The store sends those page requests itself. Each property is assigned only when its value changes, so an unchanged poll redraws nothing and
-/// loading another page leaves the "Load older" button alone unless more pages appear or run out.
+/// pages that the user loaded. The store sends those page requests itself. Each property is assigned only when its
+/// value changes, so an unchanged poll redraws nothing and loading another page leaves the "Load older" button alone
+/// unless more pages appear or run out.
 @Observable
 public final class WorklogHistoryStore: ChangeGuardedStore {
     // The pages of the task the history holds. Until the observation catches up with a newly shown task, the
@@ -33,7 +34,7 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     // another task sets the same values that the properties above report before it, so readers aren't notified twice.
     @ObservationIgnored private(set) var nextCursor: String?
     @ObservationIgnored private var taskID: String?
-    /// When the last reload started.
+    /// When the last load of the first page started.
     @ObservationIgnored private var loadedAt: Date?
     private let pages = LatestRequest()
     // The last grouping and what it was asked for, so a redraw in the same minute doesn't cross the bridge again.
@@ -86,9 +87,7 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     public func reload() {
         let shownTaskID = navigation.shownTaskID
         request(shownTaskID: shownTaskID)
-        guard let shownTaskID else { return }
-        loadedAt = clock.now
-        load(taskID: shownTaskID, cursor: nil)
+        if let shownTaskID { loadFirstPages(taskID: shownTaskID) }
     }
 
     /// Retries the failed history. While the connection is stale, it asks for the task list instead: only a task list
@@ -101,6 +100,7 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     /// is left.
     public func loadOlder() {
         guard !connection.stale, !isLoading, let taskID, let nextCursor else { return }
+        set(\.loading, true)
         load(taskID: taskID, cursor: nextCursor)
     }
 
@@ -119,10 +119,6 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         set(\.loading, shownTaskID != nil)
     }
 
-    func beginLoading() {
-        set(\.loading, true)
-    }
-
     func fail(_ failure: Error) {
         set(\.loading, false)
         set(\.loadError, failure.localizedDescription)
@@ -136,31 +132,36 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     }
 
     /// Takes in a loaded task list. Reloads the history when `ReloadRule` says so; `historyMayHaveChanged` is what the
-    /// catalog reports when the selected task's latest start or running worklog changed. The age limit waits for a page
-    /// that is still loading, so it never drops the older page that the user just asked for. A change of the shown task
-    /// reloads through the observation instead.
+    /// catalog reports when the selected task's latest start or running worklog changed. The user didn't ask for this
+    /// reload, so it doesn't show as loading, and the age limit waits for a page that is still loading, such as the
+    /// older one the user asked for. A change of the shown task reloads through the observation instead.
     func acceptTaskList(historyMayHaveChanged: Bool, connectionWasStale: Bool) {
+        guard let taskID, holdsShownTask else { return }
         if ReloadRule.reloads(
             changed: historyMayHaveChanged, connectionWasStale: connectionWasStale,
             loadedAt: loading ? nil : loadedAt, now: clock.now)
         {
-            reload()
+            loadFirstPages(taskID: taskID)
         }
     }
 
+    private func loadFirstPages(taskID: String) {
+        loadedAt = clock.now
+        load(taskID: taskID, cursor: nil)
+    }
+
+    /// Loads the page at `cursor`, or the first page without one. A first page replaces the rows, also when the tracker
+    /// sends it instead of an older page because the history changed. The pages after it then follow until there are
+    /// no fewer rows than before, or more after a request for an older page.
     private func load(taskID: String, cursor: String?) {
-        beginLoading()
-        // `request(shownTaskID:)` dropped the rows of another task, so only a reload of the same task asks for more.
-        let shownRows = cursor == nil ? loadedWorklogs.count : 0
+        let wantedRows = cursor == nil ? loadedWorklogs.count : loadedWorklogs.count + 1
         pages.start({ [client] in
             var page = try await client.history(taskID: taskID, cursor: cursor)
-            while page.worklogs.count < shownRows, let next = page.nextCursor {
+            while cursor == nil || page.reset, page.worklogs.count < wantedRows, let next = page.nextCursor {
                 let older = try await client.history(taskID: taskID, cursor: next)
-                page =
-                    older.reset
-                    ? older
-                    : HistoryPage(
-                        worklogs: page.worklogs + older.worklogs, nextCursor: older.nextCursor, reset: page.reset)
+                page = HistoryPage(
+                    worklogs: older.reset ? older.worklogs : page.worklogs + older.worklogs,
+                    nextCursor: older.nextCursor, reset: page.reset || older.reset)
             }
             return page
         }) { [weak self] outcome in
