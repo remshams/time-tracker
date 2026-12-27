@@ -1,6 +1,7 @@
 import importlib.util
 import io
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -129,6 +130,12 @@ class RepositoryTests(unittest.TestCase):
     def test_every_language_has_tests_that_the_check_reads(self):
         read = {path.suffix for path, _, _ in WAITS.waits(WAITS.ROOT)}
         self.assertEqual(read, {".cpp", ".h", ".swift", ".rs", ".py"})
+
+    def test_the_check_reads_every_folder_with_rust_code(self):
+        listed = subprocess.run(["git", "ls-files", "-z", "*.rs"], cwd=WAITS.ROOT, capture_output=True, text=True,
+                                check=True).stdout
+        folders = {path.split("/")[0] for path in listed.split("\0") if path}
+        self.assertEqual(folders, set(WAITS.RUST.folders))
 
     def test_the_command_fails_and_names_the_line(self):
         errors = io.StringIO()

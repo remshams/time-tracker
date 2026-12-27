@@ -67,7 +67,7 @@ SWIFT = Language(
                r"|\bXCTAssertFalse\(\s*[^\n]*\.waitFor(?:Non)?Existence\("
                r"|\bfor\s+_\s+in\b[^{\n]*\{\s*await\s+Task\.yield\(\)"))
 RUST = Language(
-    ("apps", "crates"), (".rs",), re.compile(r"\b(?:while|loop)\b"),
+    ("apps", "crates", "tools"), (".rs",), re.compile(r"\b(?:while|loop)\b"),
     re.compile(r"\b(?:thread|time)::sleep(?:_until)?\s*\(|(?<![\w.:])(?<!fn )sleep(?:_until)?\s*\("), strip_literals,
     re.compile(r"\bassert!\(\s*[\w.:]*\b(?:recv_timeout|timeout)" + ARGUMENTS + r"\s*(?:\.await\s*)?\.is_err\(\)"))
 PYTHON_FILES = ("scripts/tests/*.py", "apps/omarchy/e2e/*.py", "apps/omarchy/headless/*.py",
