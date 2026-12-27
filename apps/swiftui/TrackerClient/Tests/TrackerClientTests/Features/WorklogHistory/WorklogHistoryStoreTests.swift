@@ -142,6 +142,38 @@ final class WorklogHistoryStoreTests: XCTestCase {
         try await settled(fixture, history)
     }
 
+    /// Another client can correct, split, move or delete an older worklog without a sign in the task list.
+    @MainActor
+    func testAnUnchangedTaskListReloadsTheHistoryAMinuteAfterItsLastLoad() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let (history, _, connection) = makeStore(client: fixture.client, clock: fixture.clock)
+        connection.acceptTaskList()
+        history.reload()
+        try await fixture.client.next().succeed(emptyPage)
+        try await settled(fixture, history)
+
+        fixture.advanceClock(by: 59)
+        history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: false)
+        XCTAssertFalse(history.isLoading)
+
+        fixture.advanceClock(by: 1)
+        history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: false)
+        let reload = try await fixture.client.next()
+        XCTAssertEqual(reload.operation, .history(task: firstTask.id, cursor: nil))
+        reload.succeed(HistoryPage(worklogs: [oldWorklog], nextCursor: "older", reset: false))
+        try await settled(fixture, history)
+
+        history.loadOlder()
+        let older = try await fixture.client.next()
+        fixture.advanceClock(by: 60)
+        history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: false)
+        older.succeed(HistoryPage(worklogs: [oldestWorklog], nextCursor: nil, reset: false))
+        try await settled(fixture, history)
+        XCTAssertEqual(
+            history.worklogs, [oldWorklog, oldestWorklog], "The age alone doesn't drop the page the user asked for.")
+    }
+
     @MainActor
     func testAReloadKeepsTheOlderPagesThatTheUserLoaded() async throws {
         let fixture = Fixture()
@@ -192,8 +224,9 @@ final class WorklogHistoryStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testAcceptedTaskListAfterAStaleConnectionRetriesAFailedHistory() async throws {
+    func testAcceptedTaskListAfterAStaleConnectionReloadsTheHistoryWhetherItFailedOrNot() async throws {
         let failures = [
+            nil,
             BridgeFailure(message: "Tracker unavailable", kind: "unavailable"),
             BridgeFailure(message: "History unreadable"),
         ]
@@ -201,7 +234,7 @@ final class WorklogHistoryStoreTests: XCTestCase {
             let fixture = Fixture()
             defer { fixture.cleanup() }
             let history = makeStore(client: fixture.client).history
-            history.fail(failure)
+            if let failure { history.fail(failure) }
 
             history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: true)
 
@@ -228,7 +261,7 @@ final class WorklogHistoryStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testTheHistoryShowsTheConnectionFailureUnlessAPageRequestFailedAndAcceptsATaskListWithoutReloading() async {
+    func testTheHistoryShowsTheConnectionFailureUnlessAPageRequestFailed() async {
         let (history, _, connection) = makeStore(client: FakeClient())
         connection.recordFailure(BridgeFailure(message: "Tracker unavailable", kind: "unavailable"))
 
@@ -240,23 +273,20 @@ final class WorklogHistoryStoreTests: XCTestCase {
 
         history.accept(emptyPage, cursor: nil)
         connection.acceptTaskList()
-        history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: true)
 
         XCTAssertNil(history.shownError)
-        // A reload would mark the history as loading before it sends the request.
-        XCTAssertFalse(history.isLoading)
     }
 
     @MainActor
     private func makeStore(
-        client: FakeClient
+        client: FakeClient, clock: FakeClock = FakeClock()
     ) -> (history: WorklogHistoryStore, catalog: TaskCatalogStore, connection: ConnectionStore) {
         let catalog = TaskCatalogStore()
         // Selects the first task.
         _ = catalog.acceptTaskList([firstTask, secondTask], previousActive: nil, active: nil)
         let connection = ConnectionStore(settings: .local)
         let history = WorklogHistoryStore(
-            client: client, rules: FakeWorklogRules(), clock: FakeClock(),
+            client: client, rules: FakeWorklogRules(), clock: clock,
             navigation: NavigationStore(catalog: catalog), connection: connection)
         // Holds the shown task, as the history's observation would a turn later.
         history.request(shownTaskID: firstTask.id)

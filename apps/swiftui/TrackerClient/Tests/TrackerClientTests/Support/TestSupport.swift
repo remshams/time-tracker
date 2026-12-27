@@ -638,6 +638,15 @@ final class Fixture {
         try await settled()
     }
 
+    /// Answers the history's reload of the selected task, which a task list sends when it ends an outage or arrives a
+    /// minute after the last load, and settles.
+    func settledAfterHistoryReload(_ page: HistoryPage = emptyPage) async throws {
+        let reload = try await client.next()
+        XCTAssertEqual(reload.operation, .history(task: features.taskCatalog.selectedTaskID ?? "", cursor: nil))
+        reload.succeed(page)
+        try await settled()
+    }
+
     func settled() async throws {
         let finished = Task { @MainActor in
             while (self.client.hasPendingRequests || self.features.worklogHistory.isLoading) && !Task.isCancelled {

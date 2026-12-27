@@ -290,7 +290,7 @@ final class ConnectionTests: XCTestCase {
         XCTAssertEqual(probes.changed(), [])
         fixture.scheduler.poll?.fire()
         try await fixture.client.next().succeed(resources)
-        try await fixture.settled()
+        try await fixture.settledAfterHistoryReload()
         XCTAssertEqual(probes.changed(), ["statusText", "message", "stale"])
         XCTAssertEqual(fixture.features.connection.statusText, "Connected")
         XCTAssertNil(fixture.features.connection.message)

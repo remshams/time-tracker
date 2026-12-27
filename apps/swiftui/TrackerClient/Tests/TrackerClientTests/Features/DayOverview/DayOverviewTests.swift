@@ -87,11 +87,6 @@ final class DayOverviewTests: XCTestCase {
     }
 
     @MainActor
-    private func minuteTimer(_ fixture: Fixture) -> ScheduledAction? {
-        fixture.scheduler.active.last { $0.repeating && $0.delay == 60 }
-    }
-
-    @MainActor
     private func midnightTimers(_ fixture: Fixture) -> [ScheduledAction] {
         fixture.scheduler.active.filter { !$0.repeating && $0.tolerance == 0 }
     }
@@ -230,14 +225,12 @@ final class DayOverviewTests: XCTestCase {
         defer { fixture.cleanup() }
         let running = TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog)
         try await open(fixture, running)
-        XCTAssertNotNil(minuteTimer(fixture))
-
         fixture.sync.sleep()
-        XCTAssertNil(minuteTimer(fixture))
+        XCTAssertTrue(midnightTimers(fixture).isEmpty)
         fixture.sync.wake()
         let load = try await loadAndRefresh(fixture, taskList: running)
         try await answer(fixture, load, with: overview(worklogs: ["2025-01-01": ["w1"]]))
-        XCTAssertNotNil(minuteTimer(fixture))
+        XCTAssertEqual(midnightTimers(fixture).count, 1)
     }
 
     // MARK: - Days
@@ -534,60 +527,39 @@ final class DayOverviewTests: XCTestCase {
 
     // MARK: - Live values
 
+    /// Another client can correct or delete a worklog without a sign in the task list, also while nothing runs.
     @MainActor
-    func testTheOverviewReloadsEachMinuteOnlyWhileTrackingRunsAndTheOverviewShows() async throws {
+    func testATaskListReloadsTheShownOverviewAMinuteAfterItsLastLoad() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
         try await open(fixture)
-        XCTAssertNil(minuteTimer(fixture), "Without a running worklog, nothing changes from minute to minute.")
 
-        let running = TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog)
+        fixture.advanceClock(by: 59)
         fixture.scheduler.poll?.fire()
-        let poll = try await fixture.client.next()
-        poll.succeed(running)
-        try await answer(fixture, try await nextLoad(fixture), with: overview(worklogs: ["2025-01-01": ["w1"]]))
-        let timer = try XCTUnwrap(minuteTimer(fixture))
-        XCTAssertEqual(timer.tolerance, 5)
-
-        fixture.advanceClock(by: 60)
-        timer.fire()
-        let tick = try await nextLoad(fixture)
-        XCTAssertEqual(tick.operation, .dayOverview(timeZone: "Europe/Berlin", now: formatTimestamp(fixture.clock.now)))
-        try await answer(fixture, tick, with: overview())
-
-        fixture.sync.setWindowVisible(false)
-        XCTAssertNil(minuteTimer(fixture), "A hidden window stops the reloads.")
-        fixture.sync.setWindowVisible(true)
-        let shown = try await loadAndRefresh(fixture, taskList: running)
-        try await answer(fixture, shown, with: overview(worklogs: ["2025-01-01": ["w1"]]))
-        XCTAssertNotNil(minuteTimer(fixture))
-
-        fixture.features.navigation.showTask(id: secondTask.id)
-        let secondHistory = try await fixture.client.next()
-        XCTAssertNil(minuteTimer(fixture), "Leaving the overview stops the reloads.")
-        secondHistory.succeed(emptyPage)
+        try await fixture.client.next().succeed(resources)
         try await fixture.settled()
+        XCTAssertFalse(fixture.client.hasPendingRequests, "An unchanged task list doesn't reload a fresh overview.")
+
+        fixture.advanceClock(by: 1)
+        fixture.scheduler.poll?.fire()
+        try await fixture.client.next().succeed(resources)
+        let reload = try await nextLoad(fixture)
+        XCTAssertEqual(
+            reload.operation, .dayOverview(timeZone: "Europe/Berlin", now: formatTimestamp(fixture.clock.now)))
+        try await answer(fixture, reload, with: overview(worklogs: ["2025-01-01": ["w1"]]))
     }
 
     @MainActor
-    func testTrackingThatStopsEndsTheMinuteReloadsAndReloadsTheOverview() async throws {
+    func testTrackingThatStartsOrStopsElsewhereReloadsTheOverviewAtOnce() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
         let running = TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog)
-        try await open(fixture, running, reply: overview(worklogs: ["2025-01-01": ["w1"]]))
-        XCTAssertNotNil(minuteTimer(fixture))
-
-        fixture.scheduler.poll?.fire()
-        let poll = try await fixture.client.next()
-        poll.succeed(resources)
-        try await answer(fixture, try await nextLoad(fixture), with: overview())
-        XCTAssertNil(minuteTimer(fixture))
-
-        fixture.scheduler.poll?.fire()
-        let unchanged = try await fixture.client.next()
-        unchanged.succeed(resources)
-        try await fixture.settled()
-        XCTAssertFalse(fixture.client.hasPendingRequests, "An unchanged task list doesn't reload the overview.")
+        try await open(fixture)
+        for (taskList, reply) in [(running, overview(worklogs: ["2025-01-01": ["w1"]])), (resources, overview())] {
+            fixture.scheduler.poll?.fire()
+            try await fixture.client.next().succeed(taskList)
+            try await answer(fixture, try await nextLoad(fixture), with: reply)
+        }
     }
 
     // MARK: - Reloads after writes
@@ -886,7 +858,7 @@ final class DayOverviewTests: XCTestCase {
         fixture.scheduler.poll?.fire()
         let recovered = try await fixture.client.next()
         recovered.succeed(resources)
-        try await fixture.settled()
+        try await fixture.settledAfterHistoryReload()
         XCTAssertNil(overviewStore.shownError, "The overview opens without the failure that already ended.")
         XCTAssertFalse(fixture.client.hasPendingRequests)
     }

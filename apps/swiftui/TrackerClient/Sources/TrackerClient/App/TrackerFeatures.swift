@@ -95,7 +95,7 @@ public final class TrackerFeatures {
             displayClock: displayClock)
         dayOverview = DayOverviewStore(
             client: client, clock: clock, scheduler: scheduler, calendar: calendar, navigation: navigation,
-            tracking: tracking, connection: connection)
+            connection: connection)
         dailyTotals = DailyTotalsStore(
             reports: reports, rules: rules, connection: connection, catalog: taskCatalog, tracking: tracking,
             clock: clock,

@@ -33,6 +33,8 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     // another task sets the same values that the properties above report before it, so readers aren't notified twice.
     @ObservationIgnored private(set) var nextCursor: String?
     @ObservationIgnored private var taskID: String?
+    /// When the last reload started.
+    @ObservationIgnored private var loadedAt: Date?
     private let pages = LatestRequest()
     // The last grouping and what it was asked for, so a redraw in the same minute doesn't cross the bridge again.
     @ObservationIgnored private var grouped: (key: GroupingKey, result: Result<WorklogDayGrouping, any Error>)?
@@ -85,6 +87,7 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         let shownTaskID = navigation.shownTaskID
         request(shownTaskID: shownTaskID)
         guard let shownTaskID else { return }
+        loadedAt = clock.now
         load(taskID: shownTaskID, cursor: nil)
     }
 
@@ -132,12 +135,17 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
         set(\.loadError, nil)
     }
 
-    /// Takes in a loaded task list. Reloads the history when `historyMayHaveChanged`, which the catalog reports when the
-    /// selected task's latest start or running worklog changed. When this task list ends a stale connection, also reloads
-    /// the history if its last page request failed, for whatever reason. A change of the shown task reloads through the
-    /// observation instead.
+    /// Takes in a loaded task list. Reloads the history when `ReloadRule` says so; `historyMayHaveChanged` is what the
+    /// catalog reports when the selected task's latest start or running worklog changed. The age limit waits for a page
+    /// that is still loading, so it never drops the older page that the user just asked for. A change of the shown task
+    /// reloads through the observation instead.
     func acceptTaskList(historyMayHaveChanged: Bool, connectionWasStale: Bool) {
-        if historyMayHaveChanged || (connectionWasStale && unavailable) { reload() }
+        if ReloadRule.reloads(
+            changed: historyMayHaveChanged, connectionWasStale: connectionWasStale,
+            loadedAt: loading ? nil : loadedAt, now: clock.now)
+        {
+            reload()
+        }
     }
 
     private func load(taskID: String, cursor: String?) {

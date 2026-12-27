@@ -599,7 +599,7 @@ final class DailyTotalsAppTests: XCTestCase {
         XCTAssertEqual(fixture.totalsDayStart, fixture.clock.now)
         XCTAssertNil(fixture.totalsError)
         report.succeed(TaskListTotalsRefresh(taskList: resources, rows: []))
-        try await fixture.settled()
+        try await fixture.settledAfterHistoryReload()
     }
 
     @MainActor
@@ -667,7 +667,7 @@ final class DailyTotalsAppTests: XCTestCase {
         XCTAssertEqual(nextStart, "2025-01-02T05:00:00.000Z")
         XCTAssertEqual(nextEnd, "2025-01-03T05:00:00.000Z")
         nextDay.succeed(TaskListTotalsRefresh(taskList: resources, rows: []))
-        try await fixture.settled()
+        try await fixture.settledAfterHistoryReload()
         XCTAssertTrue(fixture.todayTasks.isEmpty)
     }
 
@@ -735,7 +735,7 @@ final class DailyTotalsAppTests: XCTestCase {
         }
         XCTAssertTrue(fixture.trackingAvailability.canStop)
         replacement.succeed(TaskListTotalsRefresh(taskList: resources, rows: [total(firstTask, 15)]))
-        try await fixture.settled()
+        try await fixture.settledAfterHistoryReload()
         XCTAssertFalse(fixture.features.connection.stale)
         XCTAssertTrue(fixture.trackingAvailability.canStop)
         XCTAssertEqual(fixture.totalsStatus, .current)
@@ -777,7 +777,7 @@ final class DailyTotalsAppTests: XCTestCase {
             }
             XCTAssertTrue(fixture.canStartSelectedTask)
             report.succeed(TaskListTotalsRefresh(taskList: resources, rows: [total(firstTask, 8)]))
-            try await fixture.settled()
+            try await fixture.settledAfterHistoryReload()
             XCTAssertFalse(fixture.features.connection.stale, failure.message)
             XCTAssertTrue(fixture.canStartSelectedTask, failure.message)
             XCTAssertEqual(fixture.totalsStatus, .current, failure.message)
@@ -1043,7 +1043,7 @@ final class DailyTotalsAppTests: XCTestCase {
         }
         XCTAssertEqual(fixture.features.taskCopying.dailyDuration(taskID: firstTask.id), 304)
         wake.succeed(TaskListTotalsRefresh(taskList: resources, rows: [total(firstTask, 304)]))
-        try await fixture.settled()
+        try await fixture.settledAfterHistoryReload()
         XCTAssertEqual(fixture.features.taskCopying.dailyDuration(taskID: firstTask.id), 304)
     }
 

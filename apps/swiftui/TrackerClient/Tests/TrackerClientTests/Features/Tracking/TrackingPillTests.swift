@@ -318,7 +318,7 @@ final class TrackingPillTests: XCTestCase {
         fixture.sync.refresh()
         let recovery = try await fixture.client.next()
         recovery.succeed(TaskListResources(tasks: [firstTask, secondTask], active: nil))
-        try await fixture.settled()
+        try await fixture.settledAfterHistoryReload()
         fixture.features.navigation.showTask(id: secondTask.id)
         let history = try await fixture.client.next()
         history.succeed(emptyPage)

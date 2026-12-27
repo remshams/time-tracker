@@ -5,8 +5,8 @@ import Observation
 ///
 /// Views read the properties, step through the days and select a worklog. The store loads the overview itself while
 /// it is shown: when `NavigationStore` shows it, when the window becomes visible, when the selected day
-/// changes, once a minute while a worklog runs, at midnight, and when `TrackerSync` reports a write or a change of the
-/// running worklog. It observes the pane of `NavigationStore` and reads the running worklog from `TrackingStore`.
+/// changes, at midnight, when `TrackerSync` reports a write, and when `ReloadRule` says that a task list reloads it. It
+/// observes the pane of `NavigationStore`.
 /// Each property is assigned only when its value changes, so a reload with the same days redraws nothing.
 @Observable
 public final class DayOverviewStore: ChangeGuardedStore {
@@ -36,12 +36,13 @@ public final class DayOverviewStore: ChangeGuardedStore {
     @ObservationIgnored private var awake = false
     @ObservationIgnored private var windowVisible = false
     @ObservationIgnored private var shown = false
-    // The scheduler runs no callback after cancel(), so the callbacks need no staleness check.
-    @ObservationIgnored private var minuteTimer: (any TrackerCancellation)?
+    // The scheduler runs no callback after cancel(), so the callback needs no staleness check.
     @ObservationIgnored private var midnightTimer: (any TrackerCancellation)?
     /// The local day the last load ran in. A task list that arrives on another day, after the clock or the time zone
     /// changed, loads again.
     @ObservationIgnored private var loadedDay: DateInterval?
+    /// When the last load started.
+    @ObservationIgnored private var loadedAt: Date?
     private let loads = LatestRequest()
     private let client: any TrackerClient
     private let clock: any TrackerClock
@@ -49,22 +50,20 @@ public final class DayOverviewStore: ChangeGuardedStore {
     /// The calendar and time zone the days are loaded in. `DayOverviewFormat` names them in it.
     let calendar: Calendar
     private let navigation: NavigationStore
-    private let tracking: TrackingStore
     private let connection: ConnectionStore
 
     init(
         client: any TrackerClient, clock: any TrackerClock, scheduler: any TrackerScheduler, calendar: Calendar,
-        navigation: NavigationStore, tracking: TrackingStore, connection: ConnectionStore
+        navigation: NavigationStore, connection: ConnectionStore
     ) {
         self.client = client
         self.clock = clock
         self.scheduler = scheduler
         self.calendar = calendar
         self.navigation = navigation
-        self.tracking = tracking
         self.connection = connection
-        // Loads when the user shows the overview and stops the timers when the user leaves it. `updateShown()` does
-        // nothing while the overview stays shown or hidden. The loop ends at the first change after the store is
+        // Loads when the user shows the overview and stops the midnight timer when the user leaves it. `updateShown()`
+        // does nothing while the overview stays shown or hidden. The loop ends at the first change after the store is
         // released.
         Task { [weak self, navigation] in
             for await _ in Observations({ navigation.showsDayOverview }) {
@@ -76,7 +75,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
     }
 
     isolated deinit {
-        minuteTimer?.cancel()
         midnightTimer?.cancel()
     }
 
@@ -157,19 +155,22 @@ public final class DayOverviewStore: ChangeGuardedStore {
         updateShown()
     }
 
-    /// Takes in a loaded task list. Reloads the overview when the running worklog changed, when this task list ends a
-    /// stale connection, or when the local day changed since the last load without the midnight timer, for example
-    /// after a time zone change. The first task list after the start ends a stale connection. After a connection change,
-    /// `acceptConnection()` already loaded when an earlier connection was confirmed; otherwise the connection is still
-    /// stale and this task list loads. `TrackerSync` calls this after the tracking store took in the list.
+    /// Takes in a loaded task list. Reloads the overview when `ReloadRule` says so, or when the local day changed since
+    /// the last load without the midnight timer, for example after a time zone change. The first task list after the
+    /// start ends a stale connection. After a connection change, `acceptConnection()` already loaded when an earlier
+    /// connection was confirmed; otherwise the connection is still stale and this task list loads.
     func acceptTaskList(runningChanged: Bool, connectionWasStale: Bool) {
-        updateMinuteTimer()
         // A hidden overview doesn't load, so it drops a failed load's error that this task list may have ended.
         if connectionWasStale && !shown { set(\.error, nil) }
         let dayChanged =
             shown && loadedDay != nil && calendar.dateInterval(of: .day, for: clock.now) != loadedDay
         if dayChanged { scheduleMidnight() }
-        if runningChanged || dayChanged || connectionWasStale { load() }
+        if dayChanged
+            || ReloadRule.reloads(
+                changed: runningChanged, connectionWasStale: connectionWasStale, loadedAt: loadedAt, now: clock.now)
+        {
+            load()
+        }
     }
 
     /// Drops the previous connection's days, errors and outstanding reply, goes back to today and loads the new
@@ -195,7 +196,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
         let nowShown = awake && windowVisible && navigation.showsDayOverview
         guard nowShown != shown else { return }
         shown = nowShown
-        updateMinuteTimer()
         scheduleMidnight()
         load()
     }
@@ -203,6 +203,7 @@ public final class DayOverviewStore: ChangeGuardedStore {
     private func load() {
         guard shown, connection.confirmed else { return }
         loadedDay = calendar.dateInterval(of: .day, for: clock.now)
+        loadedAt = clock.now
         if days.isEmpty { set(\.isLoading, true) }
         let timeZone = calendar.timeZone.identifier
         let now = formatTimestamp(clock.now)
@@ -247,18 +248,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
         set(\.canSelectPreviousDay, index.map { $0 > 0 } ?? false)
         set(\.canSelectNextDay, index.map { $0 < days.count - 1 } ?? false)
         set(\.isTodaySelected, pinnedDate == nil)
-    }
-
-    /// Reloads once a minute while the overview is shown and a worklog runs.
-    private func updateMinuteTimer() {
-        if shown && tracking.active != nil {
-            minuteTimer =
-                minuteTimer
-                ?? scheduler.schedule(after: 60, repeating: true, tolerance: 5) { [weak self] in self?.load() }
-        } else {
-            minuteTimer?.cancel()
-            minuteTimer = nil
-        }
     }
 
     /// Reloads at the next local midnight while the overview is shown, so that today moves forward. The days

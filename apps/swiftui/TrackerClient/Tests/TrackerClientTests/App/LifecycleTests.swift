@@ -210,7 +210,7 @@ final class LifecycleTests: XCTestCase {
         XCTAssertEqual(fixture.features.tracking.elapsed(), 3_930)
         XCTAssertEqual(fixture.features.tracking.elapsedSeconds, 3930, "Wake shows the new time before the reply.")
         wake.succeed(resources)
-        try await fixture.settled()
+        try await fixture.settledAfterHistoryReload()
         XCTAssertNotNil(fixture.scheduler.display)
         XCTAssertEqual(fixture.scheduler.poll?.delay, 5)
     }

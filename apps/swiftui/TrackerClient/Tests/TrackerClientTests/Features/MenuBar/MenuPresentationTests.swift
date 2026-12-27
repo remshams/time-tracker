@@ -75,7 +75,7 @@ final class MenuPresentationTests: XCTestCase {
                     durationMicroseconds: Int64(10 + step * 60) * 1_000_000)
             ]
             poll.succeed(TaskListTotalsRefresh(taskList: resources, rows: updatedRows))
-            try await fixture.settled()
+            try await fixture.settledAfterHistoryReload()
             try await menu.settled()
         }
         XCTAssertEqual(observer.content, originalContent)
