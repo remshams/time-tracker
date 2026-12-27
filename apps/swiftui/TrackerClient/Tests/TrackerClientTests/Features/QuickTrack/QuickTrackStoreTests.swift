@@ -43,6 +43,26 @@ final class QuickTrackStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testWithoutASearchTextAllTasksShowWhileTheSearchRuns() async throws {
+        let fixture = try await started(TaskListResources(tasks: [firstTask, secondTask], active: nil))
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.open()
+        XCTAssertEqual(Set(store.content.tasks.map(\.id)), [firstTask.id, secondTask.id], "Nothing answered yet.")
+        for ranked in [[secondTask.id, firstTask.id], [firstTask.id, secondTask.id]] {
+            try await answer(fixture, query: "", with: ranked)
+            store.setQuery("sec")
+            try await answer(fixture, query: "sec", with: [secondTask.id])
+            store.cancel()
+            XCTAssertTrue(store.isSearching)
+            XCTAssertEqual(store.content.tasks.map(\.id), ranked, "Escape clears the search.")
+        }
+        store.close()
+        store.open()
+        XCTAssertEqual(store.content.tasks.map(\.id), [firstTask.id, secondTask.id], "The dialog opens again.")
+    }
+
+    @MainActor
     func testHeaderNamesTheRunningTaskFromTheStores() async throws {
         let fixture = try await started(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
         defer { fixture.cleanup() }
