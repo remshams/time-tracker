@@ -30,8 +30,9 @@ public final class TrackerSync {
     private var started = false
     // One poll at a time: no poll is scheduled while a refresh is waiting.
     private var refreshing = false
-    // Failed polls of this outage since the last refresh somebody asked for. Each one lengthens the wait for the next
-    // poll. Other failed requests don't count, so clicks in an outage can't delay the recovery.
+    // Failed polls of this outage since the last refresh somebody asked for or the last loaded task list. Each one
+    // lengthens the wait for the next poll. Other failed requests don't count, so clicks in an outage can't delay the
+    // recovery.
     private var unansweredPolls = 0
     private var sleeping = false
     private var windowVisible = false
@@ -152,7 +153,6 @@ public final class TrackerSync {
     func switchConnection(to settings: ConnectionSettings) async throws {
         finishConnection(try await client.connect(settings), settings: settings)
         await dailyTotals.load()
-        schedulePolling()
     }
 
     /// Reloads the task list and, with a report client, today's totals.
