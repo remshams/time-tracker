@@ -32,7 +32,7 @@ final class BackgroundRefreshInteractionTests: XCTestCase {
         createReload.succeed(resources)
         poll.succeed(resources)
         start.succeed(resources)
-        try await fixture.settled()
+        try await fixture.settledAfterHistoryReload()
         XCTAssertTrue(fixture.trackingAvailability.canStart(taskID: secondTask.id))
         XCTAssertTrue(fixture.trackingAvailability.canStop)
         XCTAssertEqual(fixture.taskCreation.error, "Name rejected")

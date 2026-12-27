@@ -82,7 +82,7 @@ final class TrackingTests: XCTestCase {
                 at: "2025-01-01T00:00:00.000Z"))
         XCTAssertFalse(fixture.trackingAvailability.canStop)
         request.succeed(TaskListResources(tasks: [firstTask, secondTask, archivedTask], active: activeWorklog))
-        try await fixture.settled()
+        try await fixture.settledAfterHistoryReload()
         XCTAssertEqual(
             fixture.client.operations.filter {
                 if case .start = $0 { return true }; return false

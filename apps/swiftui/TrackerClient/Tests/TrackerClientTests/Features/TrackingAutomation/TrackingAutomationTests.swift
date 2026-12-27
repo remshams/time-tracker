@@ -87,7 +87,7 @@ final class TrackingAutomationTests: XCTestCase {
         let resume = try await fixture.client.next()
         XCTAssertEqual(resume.operation, .resume(task: firstTask.id, at: formatTimestamp(unlockedAt)))
         resume.succeed(running)
-        try await fixture.settled()
+        try await fixture.settledAfterHistoryReload()
         XCTAssertEqual(fixture.features.tracking.active, activeWorklog)
         XCTAssertNil(fixture.features.tracking.recordedError)
         XCTAssertEqual(
