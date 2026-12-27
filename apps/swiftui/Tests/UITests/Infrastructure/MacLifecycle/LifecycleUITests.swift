@@ -155,6 +155,52 @@ final class ServerLifecycleUITests: TrackerUITestCase {
         XCTAssertEqual(try fixture.activeWorklog(), external)
     }
 
+    /// Presenting the error's alert would open the closed window and close Quick Track.
+    func testFailedStartsLeaveTheClosedWindowClosedAndTheAlertWaitsForIt() throws {
+        let task = try fixture.create("Refused task")
+        // The status item starts the task with the latest worklog.
+        _ = try fixture.completed(task, start: Date().addingTimeInterval(-120), end: Date().addingTimeInterval(-60))
+        let proxy = try fixture.enableProxy()
+        launch()
+        waitUntil("The app has loaded the task") { self.taskRow(task).exists }
+        trackerWindow.buttons[XCUIIdentifierCloseWindow].click()
+        waitUntil("Closing the window removes the visible UI") { !self.trackerWindow.exists }
+        let message = "Could not confirm the change"
+
+        openQuickTrack()
+        quickTrackSearch.typeText("refused")
+        let row = quickTrackRow(task)
+        waitUntil("The task is highlighted") { row.exists && (row.value as? String) == "Highlighted" }
+        try proxy.arm(method: "PUT", path: "/v1/tracking", mode: .fail)
+        app.typeKey(.return, modifierFlags: [])
+        let status = element("quick-track.status")
+        waitUntil("Quick Track shows the failed start") {
+            status.exists && (status.label + (status.value as? String ?? "")).contains(message)
+        }
+        XCTAssertFalse(trackerWindow.exists, "The failed start opened the closed window.")
+        app.typeKey(" ", modifierFlags: [.control, .option])
+        waitForQuickTrackToClose()
+
+        try proxy.arm(method: "PUT", path: "/v1/tracking", mode: .fail)
+        statusButton.click()
+        waitUntil("The app sent the second start") {
+            ((try? proxy.requests(method: "PUT", path: "/v1/tracking").count) ?? 0) == 2
+        }
+        let error = app.menuItems.matching(NSPredicate(format: "title CONTAINS %@", message)).firstMatch
+        // An open menu doesn't add the error, so open it again if it was faster than the app's reload.
+        for _ in 0..<3 {
+            openStatusMenu()
+            if error.waitForExistence(timeout: 2) { break }
+            dismissStatusMenu()
+        }
+        XCTAssertTrue(error.exists, "The menu shows the failed start.")
+        XCTAssertFalse(trackerWindow.exists, "The failed start opened the closed window.")
+        dismissStatusMenu()
+        showTrackerViaShortcut()
+        dismissTrackingFailure(containing: message)
+        assertStopped()
+    }
+
     func testHiddenWindowUsesBackgroundPollingAndReopenRefreshes() throws {
         let task = try fixture.create("Polling task")
         _ = try fixture.start(task)
