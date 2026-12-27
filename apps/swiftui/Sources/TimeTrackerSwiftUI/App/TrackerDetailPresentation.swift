@@ -1,3 +1,5 @@
+import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 import TrackerClient
 
@@ -14,22 +16,6 @@ struct TrackerDetailPresentation: View {
     @Environment(WorklogDeletionStore.self) private var worklogDeletion
     @Environment(BulkTaskArchivingStore.self) private var bulkTaskArchiving
     @Environment(TaskArchivingStore.self) private var taskArchiving
-
-    private var trackingFailurePresented: Binding<Bool> {
-        Binding(
-            get: { tracking.error != nil },
-            set: {
-                if !$0 { tracking.dismissError() }
-            })
-    }
-
-    private var moveFailurePresented: Binding<Bool> {
-        Binding(
-            get: { taskMove.moveError != nil },
-            set: {
-                if !$0 { taskMove.dismissMoveError() }
-            })
-    }
 
     var body: some View {
         detail
@@ -95,16 +81,15 @@ struct TrackerDetailPresentation: View {
                     TaskArchivingSheet()
                 }
             }
-            .alert("Could not change tracking", isPresented: trackingFailurePresented) {
-                Button("OK", role: .cancel) { tracking.dismissError() }
-            } message: {
-                Text(tracking.error ?? "Please try again.")
-            }
-            .alert("Could not move the task", isPresented: moveFailurePresented) {
-                Button("OK", role: .cancel) { taskMove.dismissMoveError() }
-            } message: {
-                Text(taskMove.moveError ?? "Please try again.")
-            }
+            .modifier(
+                FailureAlert(
+                    title: "Could not change tracking", message: { tracking.error }, dismiss: tracking.dismissError)
+            )
+            .modifier(
+                FailureAlert(
+                    title: "Could not move the task", message: { taskMove.moveError },
+                    dismiss: taskMove.dismissMoveError)
+            )
     }
 }
 
@@ -142,5 +127,46 @@ private struct EditorSheet<Content: View>: View {
             ) {
                 content()
             }
+    }
+}
+
+/// Shows why a request failed while `message` returns a text. Return and Escape both close the alert.
+private struct FailureAlert: ViewModifier {
+    let title: String
+    let message: () -> String?
+    let dismiss: () -> Void
+    // An alert button takes one key only. Without a role it's Return, so this catches Escape.
+    @State private var escapeMonitor: Any?
+    @Environment(PresentationGate.self) private var gate
+
+    func body(content: Content) -> some View {
+        content
+            .alert(title, isPresented: Binding(get: { message() != nil }, set: { if !$0 { dismiss() } })) {
+                Button("OK") {}
+            } message: {
+                Text(message() ?? "Please try again.")
+            }
+            .onChange(of: message() != nil, initial: true) { _, isPresented in
+                stopCatchingEscape()
+                if isPresented { catchEscape() }
+            }
+            .onDisappear(perform: stopCatchingEscape)
+    }
+
+    private func catchEscape() {
+        escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            // An alert is a sheet to AppKit. An open editor, which the alert waits for, Quick Track and the menus keep
+            // their own Escape.
+            guard Int(event.keyCode) == kVK_Escape, event.window?.isSheet == true, !gate.showsSheet else {
+                return event
+            }
+            dismiss()
+            return nil
+        }
+    }
+
+    private func stopCatchingEscape() {
+        if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
+        escapeMonitor = nil
     }
 }
