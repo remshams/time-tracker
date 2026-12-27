@@ -36,6 +36,8 @@ The Mac must be able to reach the server. If the server only listens on loopback
 
 Local mode uses this Mac's secured default `tt.db`, shared with the local terminal client. Server mode uses only the configured server. Switching modes does not copy or merge their data. An unavailable server never causes a fallback to local storage, and the app does not queue offline writes.
 
+When a request to the server fails, the message says what happened and what to check. The technical reason, usually with the request URL, is in the system log: `log show --last 1h --predicate 'subsystem == "com.timetracker.swiftui"'`.
+
 ## Create a task
 
 In the main window, click the plus button in the sidebar header. You can also right-click the task list and choose New task, or choose File > New task with Command-N. Each opens the same dialog. Command-N opens or focuses the tracker window, also when only Settings is open or the tracker window is closed. Enter a name, choose a project if the task belongs to one, and click Create. The app selects the confirmed task in Active and loads its history. Creating a task leaves any running timer unchanged. Task creation is available in local and server mode.

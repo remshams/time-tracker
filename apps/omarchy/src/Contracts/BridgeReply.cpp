@@ -1,5 +1,6 @@
 #include "Contracts/BridgeReply.h"
 
+#include <QDebug>
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -30,6 +31,11 @@ BridgeReply BridgeReply::fromEnvelope(const QByteArray &json) {
     BridgeReply reply = failure(envelope.value(QStringLiteral("error")).toString(QStringLiteral("Unknown error")),
                                 envelope.value(QStringLiteral("kind")).toString(QStringLiteral("general")));
     reply.uncertain = envelope.value(QStringLiteral("uncertain")).toBool();
+    // The message for the user leaves out the request URL and the cause.
+    const QString detail = envelope.value(QStringLiteral("detail")).toString();
+    if (!detail.isEmpty()) {
+        qWarning().noquote() << detail;
+    }
     return reply;
 }
 
