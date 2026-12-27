@@ -383,13 +383,16 @@ such as `Features/WorklogCorrection` in both targets.
   It hands a loaded task list to the stores in a fixed order through their
   `acceptTaskList` methods and passes the values one store needs from
   another, such as the running worklog before and after the update.
-  `WorklogHistoryStore` decides from them whether to reload.
-  `DayOverviewStore` reloads when the running worklog changed, and whenever a
-  task list ends a stale connection. It loads a new connection's overview in
+  `WorklogHistoryStore` and `DayOverviewStore` decide from them whether to
+  reload, both by `Shared/ReloadRule`: when the list shows a change, when it
+  ends a stale connection, or a minute after the last load
+  ([ADR 0071](adr/0071-reload-the-shown-worklogs-by-one-rule.md)). A history
+  reload keeps the older pages that the user loaded.
+  `DayOverviewStore` loads a new connection's overview in
   its `acceptConnection`. `TrackerSync` also tells it
   whether the Mac is awake and the main window visible, and reloads it after
-  task and worklog writes. While the overview shows, it reloads once a minute
-  when a worklog runs and at local midnight, so that today moves forward.
+  task and worklog writes. While the overview shows, it also reloads at local
+  midnight, so that today moves forward.
   `DailyTotalsStore` requests and checks today's report when `TrackerSync` asks it to, runs the
   midnight rollover timer, and hands the task list that comes with the report back to `TrackerSync`.
   It reads the tasks from `TaskCatalogStore` and the running worklog from

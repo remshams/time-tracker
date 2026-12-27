@@ -44,7 +44,7 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0027](0027-check-reviewed-task-names-on-the-server.md) | Check reviewed task names on the server | Proposed; partially superseded by ADR 0031. |
 | [0028](0028-ship-a-standalone-server-binary.md) | Ship a standalone server binary | Accepted |
 | [0029](0029-send-native-requests-directly.md) | Send native requests directly | Accepted; partially superseded by ADR 0031, ADR 0036 and ADR 0048. |
-| [0030](0030-replace-the-session-with-feature-stores.md) | Replace the session with feature stores | Partially superseded by ADR 0032, ADR 0034, ADR 0035, ADR 0037, ADR 0039 and ADR 0053; all other decisions remain accepted. |
+| [0030](0030-replace-the-session-with-feature-stores.md) | Replace the session with feature stores | Partially superseded by ADR 0032, ADR 0034, ADR 0035, ADR 0037, ADR 0039, ADR 0053 and ADR 0071; all other decisions remain accepted. |
 | [0031](0031-remove-server-revisions-from-writes-and-reads.md) | Remove server revisions from writes and reads | Accepted; partially superseded by ADR 0048. |
 | [0032](0032-move-the-dialogs-into-feature-stores.md) | Move the dialogs into feature stores | Partially superseded by ADR 0033, ADR 0034, ADR 0035, ADR 0038, ADR 0039 and ADR 0055; all other decisions remain accepted. |
 | [0033](0033-report-bulk-archive-preview-failures-through-a-closure.md) | Report bulk archive preview failures through a closure | Superseded by ADR 0053 |
@@ -85,3 +85,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0068](0068-return-the-task-list-from-the-bridge-refresh.md) | Return the task list from the bridge refresh | Proposed |
 | [0069](0069-drop-the-crate-diagram-check.md) | Drop the crate diagram check and ask for reasons in the feature list | Proposed |
 | [0070](0070-keep-the-exploratory-tool-in-its-own-rust-workspace.md) | Keep the exploratory testing tool in its own Rust workspace, with a driver per platform | Proposed |
+| [0071](0071-reload-the-shown-worklogs-by-one-rule.md) | Reload the shown worklogs by one rule | Proposed |
