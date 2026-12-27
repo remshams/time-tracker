@@ -7,6 +7,17 @@ use crate::RemoteError;
 
 const MAX_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
 
+/// The error with everything that caused it. reqwest names only the request, not that the connection was refused.
+fn with_causes(error: &dyn std::error::Error) -> String {
+    let mut text = error.to_string();
+    let mut cause = error.source();
+    while let Some(error) = cause {
+        text = format!("{text}: {error}");
+        cause = error.source();
+    }
+    text
+}
+
 pub(crate) struct Transport {
     client: Client,
     write_client: Client,
@@ -59,14 +70,14 @@ impl Transport {
         };
         let client = builder()
             .build()
-            .map_err(|error| RemoteError::Unavailable(error.to_string()))?;
+            .map_err(|error| RemoteError::Unavailable(with_causes(&error)))?;
         // Writes open a new connection each time. A server that closed an idle pooled
         // connection would otherwise fail the write after sending it, which hides whether
         // the server was already gone.
         let write_client = builder()
             .pool_max_idle_per_host(0)
             .build()
-            .map_err(|error| RemoteError::Unavailable(error.to_string()))?;
+            .map_err(|error| RemoteError::Unavailable(with_causes(&error)))?;
         Ok(Self {
             client,
             write_client,
@@ -158,12 +169,12 @@ impl Transport {
         // A failed connection never delivers the request. Any later failure may follow delivery.
         let mut response = request.send().await.map_err(|error| SendFailure {
             may_have_reached_server: !error.is_connect(),
-            error: RemoteError::Unavailable(error.to_string()),
+            error: RemoteError::Unavailable(with_causes(&error)),
         })?;
         let status = response.status();
         let mut bytes = Vec::new();
         while let Some(chunk) = response.chunk().await.map_err(|error| {
-            SendFailure::after_response(RemoteError::Unavailable(error.to_string()))
+            SendFailure::after_response(RemoteError::Unavailable(with_causes(&error)))
         })? {
             if chunk.len() as u64 > MAX_RESPONSE_BYTES - bytes.len() as u64 {
                 return Err(SendFailure::after_response(RemoteError::Protocol(
