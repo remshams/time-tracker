@@ -155,7 +155,8 @@ final class WorklogHistoryStoreTests: XCTestCase {
 
         fixture.advanceClock(by: 59)
         history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: false)
-        XCTAssertFalse(history.isLoading)
+        try await settled(fixture, history)
+        XCTAssertEqual(fixture.client.operations.count, 1)
 
         fixture.advanceClock(by: 1)
         history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: false)
@@ -223,28 +224,44 @@ final class WorklogHistoryStoreTests: XCTestCase {
         XCTAssertEqual(history.worklogs, [activeWorklog, oldWorklog])
     }
 
+    /// A click on "Load older worklogs" can be the first request that meets another client's change.
     @MainActor
-    func testAcceptedTaskListAfterAStaleConnectionReloadsTheHistoryWhetherItFailedOrNot() async throws {
-        let failures = [
-            nil,
-            BridgeFailure(message: "Tracker unavailable", kind: "unavailable"),
-            BridgeFailure(message: "History unreadable"),
-        ]
-        for failure in failures {
-            let fixture = Fixture()
-            defer { fixture.cleanup() }
-            let history = makeStore(client: fixture.client).history
-            if let failure { history.fail(failure) }
+    func testAnOlderPageRequestThatFindsAChangedHistoryKeepsTheLoadedRowsAndAddsMore() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let (history, _, connection) = makeStore(client: fixture.client)
+        connection.acceptTaskList()
+        history.accept(
+            HistoryPage(worklogs: [oldWorklog, oldestWorklog], nextCursor: "page-three", reset: false), cursor: nil)
 
-            history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: true)
+        history.loadOlder()
+        try await fixture.client.next().succeed(
+            HistoryPage(worklogs: [activeWorklog], nextCursor: "new-two", reset: true))
+        try await fixture.client.next().succeed(
+            HistoryPage(worklogs: [oldWorklog], nextCursor: "new-three", reset: false))
+        let third = try await fixture.client.next()
+        XCTAssertEqual(third.operation, .history(task: firstTask.id, cursor: "new-three"))
+        third.succeed(HistoryPage(worklogs: [oldestWorklog], nextCursor: nil, reset: false))
+        try await settled(fixture, history)
 
-            XCTAssertFalse(history.unavailable)
-            XCTAssertNil(history.error)
-            let page = try await fixture.client.next()
-            XCTAssertEqual(page.operation, .history(task: firstTask.id, cursor: nil))
-            page.succeed(emptyPage)
-            try await settled(fixture, history)
-        }
+        XCTAssertEqual(history.worklogs, [activeWorklog, oldWorklog, oldestWorklog])
+    }
+
+    @MainActor
+    func testAcceptedTaskListAfterAStaleConnectionReloadsAFailedHistoryWithoutShowingItAsLoading() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let history = makeStore(client: fixture.client).history
+        history.fail(BridgeFailure(message: "Tracker unavailable", kind: "unavailable"))
+
+        history.acceptTaskList(historyMayHaveChanged: false, connectionWasStale: true)
+
+        XCTAssertFalse(history.isLoading, "The empty history's label would flicker with each reload.")
+        let page = try await fixture.client.next()
+        XCTAssertEqual(page.operation, .history(task: firstTask.id, cursor: nil))
+        page.succeed(emptyPage)
+        try await settled(fixture, history)
+        XCTAssertNil(history.error)
     }
 
     @MainActor

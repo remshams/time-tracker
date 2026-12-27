@@ -29,7 +29,9 @@ One rule, `ReloadRule` in the package's `Shared/`, decides for both stores. A ta
 
 The overview's minute timer goes away, because the poll does its job. A write by the app, the user opening a view, and midnight still reload as before.
 
-A history reload requests as many pages as it takes to show no fewer rows than before, and the old rows stay until all of them arrived.
+A history reload requests as many pages as it takes to show no fewer rows than before, and the old rows stay until all of them arrived. When the history changed between two pages, the tracker answers with the first page again, and the same applies to a request for an older page.
+
+A reload that a task list starts doesn't show as loading, because the user didn't ask for it.
 
 ### Rejected alternatives
 
@@ -41,5 +43,7 @@ A history reload requests as many pages as it takes to show no fewer rows than b
 A change by another client shows after about a minute at most, and at once when it starts or stops tracking.
 
 The history sends one more request a minute for each page that the user loaded, also while the window is hidden, because the poll runs then too. The overview still loads only while it shows.
+
+A change that arrives while an older page is loading drops that page, because the newer read wins ([ADR 0050](0050-drop-superseded-replies-through-one-helper-per-client.md)). The user then clicks "Load older worklogs" again.
 
 While the server can't be reached, the overview no longer sends a request of its own each minute, so only the poll counts failures.
