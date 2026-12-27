@@ -63,10 +63,7 @@ struct DayTimeline: View {
                     .padding(.vertical, Spacing.medium)
                 }
                 .defaultScrollAnchor(
-                    store.isTodaySelected
-                        ? latestEndAnchor(timeline, hourHeight: hourHeight)
-                        : earliestStartAnchor(
-                            timeline, hourHeight: hourHeight, visibleHeight: proxy.size.height),
+                    openingAnchor(timeline, hourHeight: hourHeight, visibleHeight: proxy.size.height),
                     for: .initialOffset
                 )
                 .defaultScrollAnchor(.top, for: .alignment)
@@ -100,20 +97,18 @@ struct DayTimeline: View {
         .accessibilityIdentifier("day-overview.timeline")
     }
 
-    /// Puts the latest worklog's end as far down the visible part as it lies down the timeline, so it is always in view.
-    private func latestEndAnchor(_ timeline: DayOverviewTimeline, hourHeight: Double) -> UnitPoint {
-        UnitPoint(
-            x: 0.5, y: timeline.latestEndFraction(hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight))
-    }
-
-    private func earliestStartAnchor(
+    /// Today opens with the latest worklog's end as far down the visible part as it lies down the timeline, so it is
+    /// always in view. A past day opens at its earliest worklog.
+    private func openingAnchor(
         _ timeline: DayOverviewTimeline, hourHeight: Double, visibleHeight: Double
     ) -> UnitPoint {
-        UnitPoint(
-            x: 0.5,
-            y: timeline.earliestStartAnchor(
+        let y =
+            store.isTodaySelected
+            ? timeline.latestEndFraction(hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight)
+            : timeline.earliestStartAnchor(
                 hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight, padding: Spacing.medium,
-                visibleHeight: visibleHeight))
+                visibleHeight: visibleHeight)
+        return UnitPoint(x: 0.5, y: y)
     }
 }
 
