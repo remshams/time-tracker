@@ -42,6 +42,9 @@ private func worklogID(_ number: Int) -> String {
 
 private let fixtureActive = WorklogItem(id: worklogID(1), taskId: "t1", start: stamp(-1.2 * hour), end: nil)
 
+/// A worklog that started four minutes ago, right after another one.
+private let fixtureSwitched = WorklogItem(id: worklogID(50), taskId: "t5", start: stamp(-4.0 / 60 * hour), end: nil)
+
 private let fixtureHistory: [WorklogItem] = [
     fixtureActive,
     WorklogItem(id: worklogID(2), taskId: "t1", start: stamp(-4.1 * hour), end: stamp(-2.9 * hour)),
@@ -144,16 +147,27 @@ private func overviewDay(daysAgo: Int, _ parts: [OverviewPart]) -> DayOverviewDa
 }
 
 /// The last 7 days at the fixture's time, oldest first. Today's last worklog runs, as `fixtureActive` does.
-private let fixtureOverview: DayOverview = {
-    let now = fixtureNow.timeIntervalSince(fixtureCalendar.startOfDay(for: fixtureNow)) / hour
+private let fixtureOverview = overview(
+    endingWith: [OverviewPart(worklog: 1, taskID: "t1", start: fixtureNowHour - 1.2, end: fixtureNowHour, running: true)])
+
+/// The same days, but today ends with two short worklogs, the last of which is `fixtureSwitched`.
+private let fixtureSwitchedOverview = overview(endingWith: [
+    OverviewPart(worklog: 1, taskID: "t1", start: fixtureNowHour - 1.2, end: fixtureNowHour - 0.25),
+    OverviewPart(worklog: 51, taskID: "t2", start: fixtureNowHour - 0.25, end: fixtureNowHour - 4.0 / 60),
+    OverviewPart(worklog: 50, taskID: "t5", start: fixtureNowHour - 4.0 / 60, end: fixtureNowHour, running: true),
+])
+
+private let fixtureNowHour = fixtureNow.timeIntervalSince(fixtureCalendar.startOfDay(for: fixtureNow)) / hour
+
+private func overview(endingWith latest: [OverviewPart]) -> DayOverview {
+    let now = fixtureNowHour
     let today = [
         OverviewPart(worklog: 10, taskID: "t3", start: now - 7.25, end: now - 6.5),
         OverviewPart(worklog: 3, taskID: "t1", start: now - 6.5, end: now - 5),
         OverviewPart(worklog: 11, taskID: "t3", start: now - 5, end: now - 4.25),
         OverviewPart(worklog: 12, taskID: "t2", start: now - 3.5, end: now - 2.75),
         OverviewPart(worklog: 2, taskID: "t1", start: now - 2.75, end: now - 1.85),
-        OverviewPart(worklog: 1, taskID: "t1", start: now - 1.2, end: now, running: true),
-    ]
+    ] + latest
     // Yesterday starts with the end of a worklog from the evening before and has a long untracked night.
     let yesterday = [
         OverviewPart(worklog: 20, taskID: "t4", start: 0, end: 0.75, continuesBefore: true),
@@ -186,15 +200,22 @@ private let fixtureOverview: DayOverview = {
             OverviewPart(worklog: 41, taskID: "t6", start: 14.5, end: 15.5),
             OverviewPart(worklog: 34, taskID: "t4", start: 15, end: 17.5),
         ]),
+        // Gaps after worklogs that are drawn taller than their time, and an archived task among overlapping worklogs.
         overviewDay(daysAgo: 2, [
-            OverviewPart(worklog: 35, taskID: "t3", start: 9, end: 12.5),
+            OverviewPart(worklog: 35, taskID: "t6", start: 9, end: 9 + 1.0 / 60),
+            OverviewPart(worklog: 45, taskID: "t6", start: 9.5, end: 11),
+            OverviewPart(worklog: 46, taskID: "t2", start: 11, end: 11 + 5.0 / 60),
+            OverviewPart(worklog: 47, taskID: "t2", start: 11.85, end: 12.35),
+            OverviewPart(worklog: 48, taskID: "t1", start: 13, end: 13.85),
+            OverviewPart(worklog: 49, taskID: "t8", start: 13.3, end: 14.5),
+            OverviewPart(worklog: 52, taskID: "t3", start: 13.4, end: 15),
             OverviewPart(worklog: 36, taskID: "t4", start: 22.5, end: 24, continuesAfter: true),
         ]),
         overviewDay(daysAgo: 1, yesterday),
         overviewDay(daysAgo: 0, today),
     ]
     return DayOverview(days: days)
-}()
+}
 
 private struct Scenario {
     let name: String
@@ -205,6 +226,7 @@ private struct Scenario {
     var showsHover = false
     /// Selects the day overview and steps back this many days.
     var overviewDaysAgo: Int? = nil
+    var overview = fixtureOverview
     /// Selects this fixture worklog on the overview's day once the window shows, which opens its inspector and scrolls
     /// the timeline to it.
     var selectedWorklog: Int? = nil
@@ -229,6 +251,11 @@ private let scenarios: [Scenario] = [
         name: "overview-lanes", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 3),
     Scenario(
         name: "overview-empty-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 5),
+    Scenario(
+        name: "overview-switched", tasks: fixtureTasks, active: fixtureSwitched, select: "t1", overviewDaysAgo: 0,
+        overview: fixtureSwitchedOverview),
+    Scenario(
+        name: "overview-short-worklogs", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 2),
     Scenario(
         name: "overview-late-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 6),
     Scenario(
@@ -436,6 +463,7 @@ private struct FixtureClient {
     let tasks: [TaskItem]
     let active: WorklogItem?
     var readsFail = false
+    var overview = fixtureOverview
     private let projects = FixtureProjectList()
 
     init(tasks: [TaskItem], active: WorklogItem?) {
@@ -530,7 +558,7 @@ private struct FixtureClient {
     }
     func dayOverview(timeZone: String, now: String) async throws -> DayOverview {
         if readsFail { throw unreachable() }
-        return fixtureOverview
+        return overview
     }
 }
 
@@ -582,6 +610,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
 {
     var client = FixtureClient(tasks: scenario.tasks, active: scenario.active)
     client.readsFail = scenario.readsFail
+    client.overview = scenario.overview
     let features = TrackerFeatures(
         client: client, rules: RustWorklogRules(), clock: FixedClock(), scheduler: RunLoopTrackerScheduler(),
         settings: MemorySettings(), trackingPreferences: MemoryPreferences(), reports: client, calendar: fixtureCalendar)
