@@ -199,7 +199,10 @@ public final class TrackerSync {
         dayOverview.acceptTaskList(
             runningChanged: previousActive != tracking.active, connectionWasStale: connectionWasStale)
         // The reload after a write can end an outage too. The poll may then be far away, or cancelled by a mismatch.
-        if connectionWasStale { schedulePolling() }
+        if connectionWasStale {
+            unansweredPolls = 0
+            schedulePolling()
+        }
     }
 
     /// Marks today's totals as cached, whichever request noticed the failure, and makes sure that a poll follows, which
