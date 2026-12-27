@@ -12,7 +12,7 @@
 //! [`read_switch_time`] reads a time the user types. Both work in local time,
 //! so a client passes its IANA time zone.
 
-use jiff::civil::Time;
+use jiff::civil::{Date, Time};
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{SignedDuration, Timestamp};
 
@@ -23,6 +23,11 @@ const SUGGESTION_LIMIT: usize = 5;
 
 /// The interval whose marks stand in when no mark on the chosen interval fits.
 pub const FALLBACK_INTERVAL: SwitchTimeInterval = SwitchTimeInterval::Five;
+
+/// How long ago a typed clock time can lie on the previous day. That only
+/// happens in the first six hours after midnight. A typing error later in the
+/// day stays a time that is still ahead.
+const PREVIOUS_DAY_LIMIT: SignedDuration = SignedDuration::from_hours(6);
 
 /// How far apart suggested switch times are. Suggestions sit on multiples of
 /// it within the local hour, such as :00, :15, :30 and :45.
@@ -109,8 +114,9 @@ pub fn suggest_switch_times(
 /// Reads a typed switch time and checks it against the running worklog.
 ///
 /// Reads `9:45`, `9.45`, `945` and `9` as that local time today, and `-15`
-/// and `15m` as that many minutes before `now`. Surrounding spaces and case
-/// are ignored. A local time that occurs twice, when the clocks go back, is
+/// and `15m` as that many minutes before `now`. A local time that is still
+/// ahead today is yesterday's when that was at most six hours ago, so `23:50`
+/// works just after midnight. Surrounding spaces and case are ignored. A local time that occurs twice, when the clocks go back, is
 /// the later occurrence unless that one is still ahead. Problems come in this
 /// order: unreadable, skipped, in the future, not after the start.
 pub fn read_switch_time(
@@ -173,7 +179,8 @@ fn minutes_ago(digits: &str, now: Timestamp) -> Result<Timestamp, SwitchTimeProb
         .map_err(|_| SwitchTimeProblem::Unreadable)
 }
 
-/// `9:45`, `9.45`, `945` or `9`, as that local time on today's date.
+/// `9:45`, `9.45`, `945` or `9`, as that local time today, or yesterday when
+/// it is still ahead today and was at most [`PREVIOUS_DAY_LIMIT`] ago.
 fn clock_time(
     text: &str,
     now: Timestamp,
@@ -199,8 +206,30 @@ fn clock_time(
             Time::new(hour.try_into().ok()?, minute.try_into().ok()?, 0, 0).ok()
         })
         .ok_or(SwitchTimeProblem::Unreadable)?;
-    let local = timezone.to_datetime(now).date().to_datetime(time);
-    let ambiguous = timezone.to_ambiguous_timestamp(local);
+    let on_the_date_of = |instant: Timestamp| {
+        let date = timezone.to_datetime(instant).date();
+        on_date(date, time, now, timezone)
+    };
+    let today = on_the_date_of(now)?;
+    if today <= now {
+        return Ok(today);
+    }
+    let earlier = now
+        .checked_sub(PREVIOUS_DAY_LIMIT)
+        .ok()
+        .and_then(|limit| on_the_date_of(limit).ok().filter(|time| *time >= limit));
+    Ok(earlier.unwrap_or(today))
+}
+
+/// The local `time` on `date`. When it occurs twice, the later occurrence
+/// unless that one is after `now`.
+fn on_date(
+    date: Date,
+    time: Time,
+    now: Timestamp,
+    timezone: &TimeZone,
+) -> Result<Timestamp, SwitchTimeProblem> {
+    let ambiguous = timezone.to_ambiguous_timestamp(date.to_datetime(time));
     // A time past the supported instants has no instant either, as chrono
     // reported it; only a `now` near the limits, which a client never sends,
     // gets there.
@@ -426,16 +455,37 @@ mod tests {
     }
 
     #[test]
-    fn a_clock_time_is_always_today() {
-        // At 00:10 in &berlin(), 23:50 is later today, not yesterday evening.
+    fn a_time_still_ahead_today_is_yesterdays_up_to_six_hours_ago() {
+        // The running worklog started at 17:00 in Berlin on 17 November.
+        let read_at = |text: &str, now: &str| {
+            read_switch_time(text, at("2026-11-17T16:00:00Z"), at(now), &berlin())
+        };
+        let yesterday = Ok(at("2026-11-17T22:50:00Z"));
+        assert_eq!(read_at("23:50", "2026-11-17T23:10:00Z"), yesterday, "00:10");
+        assert_eq!(read_at("23:50", "2026-11-18T04:50:00Z"), yesterday, "05:50");
+        assert_eq!(
+            read_at("23:50", "2026-11-18T04:51:00Z"),
+            Err(SwitchTimeProblem::InFuture),
+            "05:51"
+        );
+        assert_eq!(
+            read_at("16:59", "2026-11-17T21:00:00Z"),
+            Err(SwitchTimeProblem::NotAfterStart),
+            "a time that passed today stays today"
+        );
+    }
+
+    #[test]
+    fn yesterdays_time_is_checked_against_the_running_start() {
+        // 00:10 in Berlin, and the running worklog started at 23:55.
         assert_eq!(
             read_switch_time(
                 "23:50",
-                at("2026-11-17T20:00:00Z"),
+                at("2026-11-17T22:55:00Z"),
                 at("2026-11-17T23:10:00Z"),
                 &berlin()
             ),
-            Err(SwitchTimeProblem::InFuture)
+            Err(SwitchTimeProblem::NotAfterStart)
         );
     }
 
@@ -559,14 +609,28 @@ mod tests {
         }
 
         #[test]
-        fn every_minute_that_passed_today_can_be_typed(
+        fn a_time_on_another_day_is_at_most_six_hours_ago(
+            (timezone, now) in local_instants(),
+            (hour, minute) in (0..24, 0..60),
+        ) {
+            let start = now - SignedDuration::from_hours(72);
+            let text = format!("{hour}:{minute:02}");
+            if let Ok(time) = read_switch_time(&text, start, now, &timezone)
+                && timezone.to_datetime(time).date() != timezone.to_datetime(now).date()
+            {
+                prop_assert!(now.duration_since(time) <= SignedDuration::from_hours(6));
+            }
+        }
+
+        #[test]
+        fn every_minute_that_passed_today_or_up_to_six_hours_ago_can_be_typed(
             (timezone, now) in local_instants(),
             minutes in 0..600_i64,
         ) {
             let passed = timezone.to_datetime(now - SignedDuration::from_mins(minutes));
-            // A clock time is always today. `prop_assume!` would abort long runs
-            // here, because it allows only 1,024 rejected inputs.
-            if passed.date() == timezone.to_datetime(now).date() {
+            // `prop_assume!` would abort long runs here, because it allows only
+            // 1,024 rejected inputs.
+            if minutes < 360 || passed.date() == timezone.to_datetime(now).date() {
                 let start = now - SignedDuration::from_hours(48);
                 let text = format!("{}:{:02}", passed.hour(), passed.minute());
                 let read = read_switch_time(&text, start, now, &timezone).unwrap();
