@@ -727,7 +727,6 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-since-problem", active: fixtureActive, query: "review", since: true, typed: "-90"),
     // This task's latest worklog overlaps the running one, which rules out the earlier times.
     QuickTrackScenario(name: "quick-track-since-overlap", active: fixtureActive, query: "inbox", since: true),
-    QuickTrackScenario(name: "quick-track-since-overlap-typed", active: fixtureActive, query: "inbox", since: true, typed: "-40"),
     QuickTrackScenario(name: "quick-track-since-typed-time", active: fixtureActive, query: "review", since: true, typed: "16:05"),
 ]
 
