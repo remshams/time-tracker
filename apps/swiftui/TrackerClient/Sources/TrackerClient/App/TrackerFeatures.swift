@@ -142,7 +142,7 @@ public final class TrackerFeatures {
             client: client, clock: clock, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         taskArchiving = TaskArchivingStore(
-            client: client, clock: clock, catalog: taskCatalog, tracking: tracking,
+            client: client, clock: clock, catalog: taskCatalog, groups: taskGroups, tracking: tracking,
             gate: presentationGate, reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         taskCreation = TaskCreationStore(
             client: client, clock: clock, projects: projects, gate: presentationGate,

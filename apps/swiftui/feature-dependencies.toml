@@ -221,8 +221,9 @@ uses = [
     "Features/TrackingAutomation",
 ]
 
+# A restored task expands its project in the sidebar.
 [targets.TrackerClient.nodes."Features/TaskArchiving"]
-uses = ["Features/Presentation", "Features/TaskCatalog", "Features/Tracking"]
+uses = ["Features/Presentation", "Features/TaskCatalog", "Features/TaskGroups", "Features/Tracking"]
 
 [targets.TrackerClient.nodes."Features/TaskCatalog"]
 uses = []

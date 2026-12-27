@@ -9,7 +9,7 @@ public enum TaskArchivingAction: Equatable, Sendable {
 /// Holds the task archive dialog and sends archive and unarchive requests.
 ///
 /// The sheet, the context menus and the toolbar read this store from the SwiftUI environment. Unarchiving sends its
-/// request without showing the dialog, and only a failure presents it. Closing leaves the content in place, because
+/// request without showing the dialog, and only a failure presents it. It expands the task's project in the sidebar. Closing leaves the content in place, because
 /// SwiftUI renders the sheet during its dismissal animation. The next action replaces it.
 @Observable
 public final class TaskArchivingStore {
@@ -25,18 +25,20 @@ public final class TaskArchivingStore {
     private let client: any TrackerClient
     private let clock: any TrackerClock
     private let catalog: TaskCatalogStore
+    private let groups: TaskGroupStore
     private let tracking: TrackingStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
         client: any TrackerClient, clock: any TrackerClock, catalog: TaskCatalogStore,
-        tracking: TrackingStore, gate: PresentationGate,
+        groups: TaskGroupStore, tracking: TrackingStore, gate: PresentationGate,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
         self.clock = clock
         self.catalog = catalog
+        self.groups = groups
         self.tracking = tracking
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
@@ -109,7 +111,9 @@ public final class TaskArchivingStore {
                 isPresented = false
                 isSubmitting = false
                 await reloadAfterWrite {
-                    if action == .unarchive { self.catalog.rememberRestoredTask(taskID) }
+                    guard action == .unarchive else { return }
+                    self.catalog.rememberRestoredTask(taskID)
+                    if let restored = self.task(withID: taskID) { self.groups.expand(projectID: restored.projectId) }
                 }
             } catch {
                 // An unarchive starts without the dialog, so its failure presents it.

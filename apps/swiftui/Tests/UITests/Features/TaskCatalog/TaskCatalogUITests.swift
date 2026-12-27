@@ -110,13 +110,14 @@ final class TaskSelectionScrollUITests: TrackerUITestCase {
     // toolbar's own menu in UI tests, so this test uses today's summary.
     func testShowingATaskFromTodaysSummaryScrollsToIt() throws {
         let backlog = try createBacklog(count: backlogSize)
-        // The running task has the latest start, so "Most recently logged first" puts it at the top.
-        let running = backlog[backlogSize - 1]
+        // The project tracked last comes first, so the running task is at the top.
+        let project = try fixture.createProject("Acme")
+        let running = try fixture.create("Release review", in: project)
         _ = try fixture.start(running)
         launch()
-        scrollSidebarToBottom(showing: backlog[backlogSize - 2])
+        scrollSidebarToBottom(showing: backlog[backlogSize - 1])
         // A row from the middle of the visible part, so no edge cuts it off.
-        let visible = backlog[backlogSize - 6]
+        let visible = backlog[backlogSize - 5]
         let visibleTop = taskRow(visible).frame.minY
         select(visible)
         // The native list shifts by a point on a click, with or without the scroll to the selection.
@@ -127,6 +128,13 @@ final class TaskSelectionScrollUITests: TrackerUITestCase {
         XCTAssertTrue(share.waitForExistence(timeout: timeout))
         share.click()
         waitUntil("The share selects the running task") { self.element("task-details.task.\(running.id)").exists }
+        waitUntilVisibleInSidebar(running)
+
+        // The task stays selected while its project hides it, so only the project's expansion can scroll the list.
+        element("task-sidebar.group.\(project.id)").click()
+        waitUntil("The click hides the running task") { !self.taskRow(running).exists }
+        scrollSidebarToBottom(showing: backlog[backlogSize - 1])
+        share.click()
         waitUntilVisibleInSidebar(running)
     }
 

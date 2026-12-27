@@ -33,7 +33,8 @@ public final class TaskDailyTotal {
 /// requests the report, checks it and records a failure, and starts the next day at midnight. `TrackerSync` decides
 /// when to load. The store refreshes its values whenever their inputs change: a report, a task list, a failure, a new
 /// day or a `DisplayClock` tick. It reads the tasks from `TaskCatalogStore` and the running worklog from
-/// `TrackingStore`, and assigns each value only when it changes, so a tick redraws only the running task's label.
+/// `TrackingStore`, and assigns each value only when it changes, so a tick redraws only the running task's label
+/// and the sidebar's few project headings.
 @Observable
 public final class DailyTotalsStore: ChangeGuardedStore {
     struct Request {

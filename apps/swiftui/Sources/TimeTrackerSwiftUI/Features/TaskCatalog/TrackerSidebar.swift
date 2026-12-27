@@ -2,7 +2,8 @@ import SwiftUI
 import TrackerClient
 
 /// Today's summary, the Active and Archived switch, and one two-line row for each task in the tab, under a heading for
-/// each project once there is one. When the selected task or its project changes, the list scrolls the task into view.
+/// each project once there is one. When the selected task or its project changes, or its project expands, the list scrolls the task into
+/// view.
 struct TrackerSidebar: View {
     let availability: TrackingAvailability
     @Environment(TaskCatalogStore.self) private var catalog
@@ -18,9 +19,11 @@ struct TrackerSidebar: View {
         Binding(get: { navigation.shownTaskID }, set: { if let taskID = $0 { navigation.showTask(id: taskID) } })
     }
 
-    /// The task the list keeps in view, and the project it's listed under.
-    private var shownPosition: [String?] {
-        [navigation.shownTaskID, navigation.shownTask?.projectId]
+    /// The task the list keeps in view, and the group that shows its row. A collapsed group shows none, so expanding it
+    /// counts as a change.
+    private func shownPosition(in groups: [TaskGroup]) -> [String?] {
+        let taskID = navigation.shownTaskID
+        return [taskID, groups.first { $0.visibleTasks.contains { $0.id == taskID } }?.id]
     }
 
     var body: some View {
@@ -76,7 +79,7 @@ struct TrackerSidebar: View {
                 }
                 // Without an anchor, the list moves only as far as it must to show the whole row, so a fully visible
                 // row stays put. The list may not show a new row yet, so the scroll runs after the current update.
-                .onChange(of: shownPosition) {
+                .onChange(of: shownPosition(in: groups)) {
                     guard let taskID = navigation.shownTaskID else { return }
                     Task { proxy.scrollTo(taskID) }
                 }

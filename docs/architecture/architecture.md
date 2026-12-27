@@ -422,8 +422,8 @@ such as `Features/WorklogCorrection` in both targets.
   `TaskMoveStore` moves a task to another project, to none or, with the same two
   writes, to a new one. `ProjectManagementStore` holds the Projects dialog and
   adds and renames projects through `ProjectStore`.
-  `NavigationStore`, `TaskMoveStore` and `QuickTrackStore` expand a task's project through
-  `TaskGroupStore` when they show, move or create the task.
+  `NavigationStore`, `TaskMoveStore`, `TaskArchivingStore` and `QuickTrackStore` expand a
+  task's project through `TaskGroupStore` when they show, move, restore or create the task.
   The dialog stores and `TrackingStore` also share one
   `Features/Presentation/PresentationGate`, which a dialog store claims while
   its sheet shows and `TrackingStore` and `TaskMoveStore` claim while their
