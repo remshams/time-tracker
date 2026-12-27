@@ -359,8 +359,8 @@ such as `Features/WorklogCorrection` in both targets.
   bar observer reads these stores, the last tracked task from `MenuBarStore` and
   the start and stop checks from `TrackingAvailability` through one
   `Observations` loop, and `TrackerMenuSources` computes the names of the
-  running task and its project from the connection, tracking, catalog and project stores. `QuickTrackStore` builds
-  the Quick Track dialog from `QuickTrackInputs`, which `QuickTrackSources`
+  running task and its project from the connection, tracking, catalog and
+  project stores. `QuickTrackStore` builds the Quick Track dialog from `QuickTrackInputs`, which `QuickTrackSources`
   reads from the stores, and the task IDs that the client's `searchTasks`
   returns, and starts and stops tracking through `TrackingStore`. While the
   dialog shows, it observes the task list in `TaskCatalogStore` and searches

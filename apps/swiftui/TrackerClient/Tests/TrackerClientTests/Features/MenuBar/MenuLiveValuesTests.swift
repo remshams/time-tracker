@@ -110,13 +110,18 @@ final class MenuLiveValuesTests: XCTestCase {
     func testConnectionChangeWithReusedIDsCannotUpdateCapturedMenuValues() async throws {
         let fixture = Fixture(reports: true)
         defer { fixture.cleanup() }
-        let resources = TaskListResources(tasks: [firstTask], active: activeWorklog)
+        let project = ProjectItem(id: "acme", name: "Acme", archived: false)
+        let inProject = TaskItem(
+            id: secondTask.id, name: secondTask.name, archived: false, latestStart: nil, projectId: project.id)
+        let resources = TaskListResources(
+            tasks: [firstTask, inProject], projects: [project], active: activeWorklog)
         try await fixture.start(
             resources,
             rows: [
                 TaskReportTotal(
                     taskId: firstTask.id,
-                    durationMicroseconds: 10_000_000)
+                    durationMicroseconds: 10_000_000),
+                TaskReportTotal(taskId: inProject.id, durationMicroseconds: 20_000_000),
             ])
         let menu = MenuHarness(fixture, showDailyTotal: true)
         let observer = menu.observer
@@ -129,7 +134,8 @@ final class MenuLiveValuesTests: XCTestCase {
             TaskListTotalsRefresh(
                 taskList: resources,
                 rows: [
-                    TaskReportTotal(taskId: firstTask.id, durationMicroseconds: 900_000_000)
+                    TaskReportTotal(taskId: firstTask.id, durationMicroseconds: 900_000_000),
+                    TaskReportTotal(taskId: inProject.id, durationMicroseconds: 800_000_000),
                 ]))
         let history = try await fixture.client.next()
         history.succeed(emptyPage)
@@ -143,7 +149,8 @@ final class MenuLiveValuesTests: XCTestCase {
         XCTAssertEqual(observer.content.connectionSettings, .local)
         XCTAssertNil(observer.values.elapsedText)
         XCTAssertEqual(observer.values.totalText.text, "Unavailable")
-        XCTAssertEqual(observer.values.taskDurationTexts.mapValues(\.text), [firstTask.id: "-"])
+        XCTAssertEqual(observer.values.taskDurationTexts.mapValues(\.text), [firstTask.id: "-", inProject.id: "-"])
+        XCTAssertEqual(observer.values.projectDurationTexts.map(\.text), ["-", "-"])
         XCTAssertEqual(
             observer.values.totalsExplanation,
             "The connection changed. Reopen the menu to see the current tracker.")
