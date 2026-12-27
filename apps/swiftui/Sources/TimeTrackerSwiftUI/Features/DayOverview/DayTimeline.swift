@@ -127,12 +127,11 @@ private struct DayTimelineCanvas: View {
         let format = DayOverviewFormat(store: store)
         // Only the last part of the running worklog runs, and it lies on today.
         let running = day.segments.first(where: \.running)
-        let runningTimeY = running.map { y($0.endHour) }
         let placement = timeline.placement(
             hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight, minimumBlock: TimelineMetrics.minimumBlock,
             labeledGap: TimelineMetrics.gapLabel + Spacing.xSmall)
         ZStack(alignment: .topLeading) {
-            hourGrid(format, runningTimeY: runningTimeY)
+            hourGrid(format, runningTimeY: running.map { y($0.endHour) })
             bands(format)
             ForEach(placement.gaps) { mark in
                 LaneColumns(lane: mark.lane, height: max(0, mark.height - Spacing.xSmall)) {
@@ -156,9 +155,9 @@ private struct DayTimelineCanvas: View {
                 // A selected block's outline stays above the blocks in the next lanes.
                 .zIndex(segment.worklogId == store.selectedWorklogID ? 1 : 0)
             }
-            if let running, let runningTimeY {
+            if let running {
                 RunningTime(segment: running, format: format)
-                    .offset(y: runningTimeY - Spacing.small)
+                    .offset(y: y(running.endHour) - Spacing.small)
             }
         }
         .frame(

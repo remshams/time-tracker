@@ -15,8 +15,8 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         case fold(from: Double, to: Double, untrackedSeconds: Int?)
     }
 
-    /// The column of a segment or a gap's mark among those it overlaps. Worklogs of different tasks may overlap (ADR 0052), so the
-    /// overlapping ones share the width side by side instead of covering each other.
+    /// The column of a segment or a gap's mark among those it overlaps. Worklogs of different tasks may overlap (ADR
+    /// 0052), so the overlapping ones share the width side by side instead of covering each other.
     public struct Lane: Equatable, Sendable {
         /// The segment's column, 0 for the leftmost.
         public let index: Int
@@ -135,9 +135,9 @@ public struct DayOverviewTimeline: Equatable, Sendable {
     }
 
     /// Where a scroll view of `visibleHeight` points opens a past day, as its anchor from 0 at the top to 1 at the
-    /// bottom. With `padding` points above and below the timeline, the earliest worklog starts `padding` points below the
-    /// visible part's top, or as close to that as the timeline's end allows. A day that fits, or one without worklogs,
-    /// gives 0.
+    /// bottom. With `padding` points above and below the timeline, the earliest worklog starts `padding` points below
+    /// the visible part's top, or as close to that as the timeline's end allows. A day that fits, or one without
+    /// worklogs, gives 0.
     public func earliestStartAnchor(
         hourHeight: Double, foldHeight: Double, padding: Double, visibleHeight: Double
     ) -> Double {
@@ -153,13 +153,13 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         return min(maximum, max(minimum, fitted.rounded(.down)))
     }
 
-    /// Places the blocks and the gaps' marks, for blocks drawn with `hourHeight` points per hour, `foldHeight` points per
-    /// band and at least `minimumBlock` points tall. A short block drawn taller than its time counts as overlapping the
-    /// next one, so the next one doesn't cover it.
+    /// Places the blocks and the gaps' marks, for blocks drawn with `hourHeight` points per hour, `foldHeight` points
+    /// per band and at least `minimumBlock` points tall. A short block drawn taller than its time counts as overlapping
+    /// the next one, so the next one doesn't cover it.
     ///
-    /// Such a block also reaches into the gap after it, whose mark then starts below the block. When that leaves less than
-    /// the `labeledGap` points a mark needs to show its length, the mark takes a lane next to the block instead. A gap too low for its length
-    /// keeps its whole mark, partly behind the block.
+    /// Such a block also reaches into the gap after it, whose mark then starts below the block. When that leaves less
+    /// than the `labeledGap` points a mark needs to show its length, the mark takes a lane next to the block instead. A
+    /// gap too low for its length keeps its whole mark, partly behind the block.
     public func placement(
         hourHeight: Double, foldHeight: Double, minimumBlock: Double, labeledGap: Double
     ) -> Placement {
