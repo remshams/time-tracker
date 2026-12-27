@@ -9,8 +9,9 @@ public enum TaskArchivingAction: Equatable, Sendable {
 /// Holds the task archive dialog and sends archive and unarchive requests.
 ///
 /// The sheet, the context menus and the toolbar read this store from the SwiftUI environment. Unarchiving sends its
-/// request without showing the dialog, and only a failure presents it. It expands the task's project in the sidebar. Closing leaves the content in place, because
-/// SwiftUI renders the sheet during its dismissal animation. The next action replaces it.
+/// request without showing the dialog, only a failure presents it, and success expands the task's project in the
+/// sidebar. Closing leaves the content in place, because SwiftUI renders the sheet during its dismissal animation. The
+/// next action replaces it.
 @Observable
 public final class TaskArchivingStore {
     public private(set) var isPresented = false {
