@@ -88,6 +88,11 @@ they differ. It repeats this before each later command. If the app isn't running
 }
 ```
 
+A window can also have an `order`, its place among the app's windows. A lower number is further in front. The core
+refuses to click an element under a window further in front, and lets nothing of a window further back cover it, whatever
+its role. An open `Menu` lies above all windows. Windows that the driver can't tell apart share a number. Leave `order`
+out if it knows nothing about a window, and for one that lets clicks through, such as a tooltip.
+
 An element without a `frame` isn't shown, such as an item of a closed menu. The core gives a few roles a meaning. What
 lies outside its `Window`, `Dialog`, `Sheet` or `ScrollView` isn't visible. A `Sheet`, `Dialog`, `Menu` or `Popover`
 covers what lies under it, and a `Sheet` blocks its whole window. `tree` leaves out a nameless `Group`, `Other` or

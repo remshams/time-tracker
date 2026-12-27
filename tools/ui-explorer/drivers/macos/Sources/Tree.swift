@@ -14,8 +14,17 @@ struct Tree {
 
     // MARK: - Elements
 
-    func node() -> [String: Any] {
-        describe(snapshot, focus: keyboardFocus())
+    func node(of pid: pid_t?) -> [String: Any] {
+        var root = describe(snapshot, focus: keyboardFocus())
+        guard var children = root["children"] as? [[String: Any]] else { return root }
+        // XCTest doesn't say which window is in front, but macOS does. Two windows with the same frame both get the place
+        // of the one in front, because nobody can tell them apart. A tooltip is a window too, but clicks go through it.
+        let windows = ScreenWindow.all().filter { $0.owner == pid }.map(\.frame)
+        for (index, child) in snapshot.children.enumerated() where [.window, .dialog].contains(child.elementType) {
+            if let place = windows.firstIndex(of: child.frame) { children[index]["order"] = place }
+        }
+        root["children"] = children
+        return root
     }
 
     private func describe(_ element: any XCUIElementSnapshot, focus: (any XCUIElementSnapshot)?) -> [String: Any] {

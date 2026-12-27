@@ -43,24 +43,20 @@ struct Input {
     /// Refuses a point where another app would get the input, such as the installed copy of the tested one. Only
     /// Finder's windows may, because a click on the desktop is a way to leave the tested app.
     private func checkReceiver(of point: CGPoint) throws {
-        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
         let menuBar = Int(CGWindowLevelForKey(.mainMenuWindow))
         let screenWidth = NSScreen.screens.first?.frame.width ?? 0
-        // The list begins with the window in front.
-        for window in windows {
-            guard let bounds = window[kCGWindowBounds as String] as? NSDictionary,
-                let frame = CGRect(dictionaryRepresentation: bounds), frame.contains(point),
-                let owner = window[kCGWindowOwnerPID as String] as? pid_t
-            else { continue }
-            if owner == target.pid { return }
-            if window[kCGWindowLayer as String] as? Int == menuBar {
+        for window in ScreenWindow.all() where window.frame.contains(point) {
+            if window.owner == target.pid { return }
+            if window.layer == menuBar {
                 return try checkMenuBar(at: point)
             }
-            guard let app = NSRunningApplication(processIdentifier: owner) else { continue }
+            guard let app = NSRunningApplication(processIdentifier: window.owner) else { continue }
             if app.bundleIdentifier == Self.finderID { return }
             // Parts of the system, such as the Dock, cover the whole screen with windows that let clicks through. A
             // smaller one is a dialog or a panel, and nobody but the user may answer a system dialog.
-            guard frame.width < screenWidth || app.activationPolicy == .regular || app.bundleIdentifier == target.identifier
+            guard
+                window.frame.width < screenWidth || app.activationPolicy == .regular
+                    || app.bundleIdentifier == target.identifier
             else { continue }
             throw DriverError(
                 "A window of \(app.localizedName ?? "another app") lies at \(Int(point.x)),\(Int(point.y)) and would "
