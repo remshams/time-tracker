@@ -215,7 +215,7 @@ fn example(name: &str) -> PathBuf {
         .expect("run the tests without a filter once, so that Cargo builds the examples")
 }
 
-/// How long a test waits, and how long all of them may still wait after the first one failed.
+/// How long one wait may take, and how long all tests may still wait after the first one failed.
 const PATIENCE: Duration = Duration::from_secs(20);
 
 /// When the first test failed.
@@ -224,10 +224,7 @@ static FAILED: OnceLock<Instant> = OnceLock::new();
 /// When a wait that starts now has failed. A program that hangs can fail many tests, one after the other. Together they
 /// must take less time than cargo-mutants allows, or it reports a timeout instead of a caught mutant.
 fn deadline() -> Instant {
-    let own = Instant::now() + PATIENCE;
-    FAILED
-        .get()
-        .map_or(own, |failed| own.min(*failed + PATIENCE))
+    FAILED.get().copied().unwrap_or_else(Instant::now) + PATIENCE
 }
 
 /// Runs the program to its end.
@@ -245,11 +242,10 @@ fn output(command: &mut Command) -> Ran {
 /// Waits for the end of the program, and kills one that hangs.
 #[track_caller]
 fn finish(program: Child) -> Ran {
-    let deadline = deadline();
     let pid = program.id();
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || sender.send(program.wait_with_output()));
-    match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+    match receiver.recv_timeout(deadline().saturating_duration_since(Instant::now())) {
         Ok(output) => output.unwrap().into(),
         Err(_) => {
             // It may have ended just now.
