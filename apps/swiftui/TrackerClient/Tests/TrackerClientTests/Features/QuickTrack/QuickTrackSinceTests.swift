@@ -291,6 +291,77 @@ final class QuickTrackSinceTests: XCTestCase {
     }
 
     @MainActor
+    func testReturnWaitsForTheTasksLatestWorklog() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        XCTAssertEqual(store.content.since?.chosen, date("2025-01-01T00:00:00.000Z"))
+        store.activate()
+        XCTAssertTrue(store.isPresented)
+        XCTAssertFalse(fixture.client.operations.contains { if case .start = $0 { true } else { false } })
+        try await answerHistory(fixture, latestEnd: "2024-12-31T22:30:00.000Z")
+        XCTAssertFalse(store.isPresented)
+        let start = try await fixture.client.next()
+        XCTAssertEqual(
+            start.operation, .start(task: secondTask.id, expected: running.id, at: "2025-01-01T00:00:00.000Z"))
+    }
+
+    @MainActor
+    func testAWaitingReturnIsRejectedWhenItsTimeOverlaps() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        fixture.rules.switchTimesAnswer = { request in
+            request.taskEnd == nil
+                ? answer(quarterHours, preselected: 2) : answer(Array(quarterHours.suffix(2)), preselected: 1)
+        }
+        var rejected = 0
+        store.onReject = { rejected += 1 }
+        store.beginSince()
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:30:00.000Z"))
+        store.activate()
+        try await answerHistory(fixture, latestEnd: "2024-12-31T23:40:00.000Z")
+        XCTAssertEqual(rejected, 1)
+        XCTAssertTrue(store.isPresented, "Return didn't mean the newly highlighted time.")
+        XCTAssertFalse(fixture.client.hasPendingRequests)
+    }
+
+    @MainActor
+    func testChangingTheTimeDropsAWaitingReturn() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        for change in [{ store.setFieldText("-20") }, { _ = store.moveSince(earlier: true) }] {
+            store.beginSince()
+            store.activate()
+            change()
+            try await answerHistory(fixture, latestEnd: nil)
+            XCTAssertTrue(store.isPresented)
+            store.cancel()
+        }
+    }
+
+    @MainActor
+    func testAWaitingReturnSwitchesAtATypedTimeWhenTheReadFails() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        store.setFieldText("-20")
+        store.activate()
+        let history = try await fixture.client.next()
+        try await fixture.update("the failed read") {
+            history.fail(BridgeFailure(message: "offline"))
+        } until: {
+            !store.isPresented
+        }
+        let start = try await fixture.client.next()
+        XCTAssertEqual(
+            start.operation, .start(task: secondTask.id, expected: running.id, at: "2024-12-31T23:40:00.000Z"))
+    }
+
+    @MainActor
     func testArrowsMoveTheSuggestionAndStopAtTheEnds() async throws {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }

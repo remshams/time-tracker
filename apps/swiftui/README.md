@@ -218,7 +218,7 @@ This step asks when the chosen task started. The running task stops at that time
 - The step suggests up to five times on the interval from Settings > Quick Track, 15 minutes at first. The newest full or half hour is highlighted. Left and Right move the highlight, and Return or a click switches at that time.
 - You can type a time instead: `9:45`, `9.45`, `945` or `9`, or `-15` or `15m` for 15 minutes ago.
 - A typed time that is still ahead today means yesterday if that was at most six hours ago. So `23:50` typed at 00:10 is 20 minutes ago, while `17:30` typed at 16:40 is refused.
-- The time must be after the running worklog started and not before the chosen task's latest worklog ended. The step suggests only such times and gives the reason when none is left or when it refuses a typed one. Until it has read that worklog, or when the read fails, it can still offer a time that the switch then refuses.
+- The time must be after the running worklog started and not before the chosen task's latest worklog ended. The step suggests only such times and gives the reason when none is left or when it refuses a typed one. If it can't read that worklog, it can still offer a time that the switch then refuses.
 - Escape goes back to the list.
 
 ## Formatting and linting

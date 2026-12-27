@@ -211,7 +211,7 @@ fn minutes_ago(digits: &str, now: Timestamp) -> Result<Timestamp, SwitchTimeProb
 }
 
 /// `9:45`, `9.45`, `945` or `9`, as that local time today, or yesterday when
-/// it is still ahead today and was at most [`PREVIOUS_DAY_LIMIT`] ago.
+/// it hasn't passed today and was at most [`PREVIOUS_DAY_LIMIT`] ago.
 fn clock_time(
     text: &str,
     now: Timestamp,
@@ -241,16 +241,16 @@ fn clock_time(
         let date = timezone.to_datetime(instant).date();
         on_date(date, time, now, timezone)
     };
-    let today = on_the_date_of(now)?;
-    if today <= now {
-        return Ok(today);
+    let today = on_the_date_of(now);
+    if today.is_ok_and(|time| time <= now) {
+        return today;
     }
     // Not the calendar day before today, which Apia skipped once.
     let earlier = now
         .checked_sub(PREVIOUS_DAY_LIMIT)
         .ok()
         .and_then(|limit| on_the_date_of(limit).ok().filter(|time| *time >= limit));
-    Ok(earlier.unwrap_or(today))
+    earlier.map_or(today, Ok)
 }
 
 /// The local `time` on `date`. When it occurs twice, the later occurrence
