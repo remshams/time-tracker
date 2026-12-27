@@ -28,6 +28,17 @@ const SETTINGS_VARIABLE: &str = "UI_EXPLORER_SETTINGS";
 /// Below this many seconds, each command says how much time is left.
 const LITTLE_TIME: f64 = 90.0;
 const POLL: Duration = Duration::from_millis(100);
+/// What `find --field` can print of an `Element`.
+const FIELDS: [&str; 8] = [
+    "role",
+    "id",
+    "label",
+    "title",
+    "value",
+    "placeholder",
+    "flags",
+    "frame",
+];
 
 /// Drive a real app step by step, for exploratory testing.
 ///
@@ -106,8 +117,8 @@ enum Control {
         /// Wait until no element matches
         #[arg(long)]
         gone: bool,
-        /// Print one field: role, id, label, title, value, placeholder, flags or frame
-        #[arg(long)]
+        /// Print one field
+        #[arg(long, value_parser = FIELDS)]
         field: Option<String>,
     },
     /// Click an element or a point
@@ -609,11 +620,10 @@ fn control(app: &App, command: Control) -> Result<String> {
             let Some(field) = field else {
                 return Ok(element.to_string());
             };
-            match serde_json::to_value(element)?.get(&field) {
-                None => Err(Failure::Usage(format!("No field {field:?} in {element}"))),
-                Some(Value::String(text)) => Ok(text.clone()),
-                Some(value) => Ok(value.to_string()),
-            }
+            Ok(match &serde_json::to_value(element)?[field] {
+                Value::String(text) => text.clone(),
+                value => value.to_string(),
+            })
         }
         Control::Click {
             target,
@@ -761,12 +771,23 @@ fn clock(seconds: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::elements::{Node, Screen};
 
     fn options(words: &[&str]) -> Result<Options> {
         start_options(
             words.iter().map(ToString::to_string).collect(),
             Path::new("/explorer.toml"),
         )
+    }
+
+    #[test]
+    fn find_offers_exactly_the_fields_of_an_element() {
+        let screen = Screen::new(Node::default());
+        let element = serde_json::to_value(screen.element(0)).unwrap();
+        let mut offered = FIELDS;
+        offered.sort_unstable();
+        let fields = element.as_object().unwrap().keys();
+        assert!(fields.eq(offered.iter()), "{element}");
     }
 
     #[test]
