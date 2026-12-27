@@ -79,6 +79,9 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   don't show projects yet. Owner:
   [project model](../../crates/tracker-domain/src/project.rs)
   ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)).
+- **Project totals**: a day's task totals added up per project, with the tasks
+  without a project last. Owner:
+  [project totals](../../crates/tracker-application/src/project_totals.rs).
 - **Daily note**: what was worked on for one task on one local calendar date,
   separate from its worklogs. The client picks the date; each task has at most
   one note per date, and saving empty text deletes it. Owner:
@@ -319,8 +322,8 @@ such as `Features/WorklogCorrection` in both targets.
   write only when it carries reviewed values; create, restore, resume and bulk
   archive can apply to state that changed since the last read
   ([ADR 0048](adr/0048-let-the-server-refuse-stale-writes.md)).
-  `tt_bridge_worklog_days`, `tt_bridge_preview_worklog_correction` and
-  `tt_bridge_switch_times` take a JSON request and need no open bridge.
+  `tt_bridge_worklog_days`, `tt_bridge_preview_worklog_correction`,
+  `tt_bridge_switch_times` and `tt_bridge_project_totals` take a JSON request and need no open bridge.
   `tt_bridge_day_overview` reads the last seven local days for a time zone and
   returns the day overview, with task names on segments and totals and each
   segment's whole worklog start and end
@@ -332,12 +335,13 @@ such as `Features/WorklogCorrection` in both targets.
   ([ADR 0026](adr/0026-use-swift-observation-for-native-presentation.md),
   [ADR 0029](adr/0029-send-native-requests-directly.md)). Views read the task
   list, tab and each tab's selected task from the observable `TaskCatalogStore`,
-  the projects from `ProjectStore`,
+  the projects from `ProjectStore`, the tab's tasks per project and which projects
+  are collapsed from `TaskGroupStore`,
   whether the detail pane shows the day overview or that task from
   `NavigationStore`, the shown task's worklogs from `WorklogHistoryStore`, the last seven days, the
   selected day and the selected worklog from `DayOverviewStore`, the
   connection settings and status from `ConnectionStore`, the running worklog, tracking error and timer
-  text from `TrackingStore`, today's status and task totals from
+  text from `TrackingStore`, today's status, task totals and project totals from
   `DailyTotalsStore`, the auto-pause preference and status from
   `TrackingAutomationStore`, whether tracking can start or stop from
   `TrackingAvailability`, what the toolbar's tracking pill shows from
@@ -418,6 +422,8 @@ such as `Features/WorklogCorrection` in both targets.
   `TaskMoveStore` moves a task to another project, to none or, with the same two
   writes, to a new one. `ProjectManagementStore` holds the Projects dialog and
   adds and renames projects through `ProjectStore`.
+  `NavigationStore`, `TaskMoveStore` and `QuickTrackStore` expand a task's project through
+  `TaskGroupStore` when they show, move or create the task.
   The dialog stores and `TrackingStore` also share one
   `Features/Presentation/PresentationGate`, which a dialog store claims while
   its sheet shows and `TrackingStore` and `TaskMoveStore` claim while their
@@ -486,12 +492,12 @@ such as `Features/WorklogCorrection` in both targets.
   serial
   [`TrackerWorker`](../../apps/swiftui/Sources/TimeTrackerSwiftUI/Infrastructure/RustBridge/TrackerWorker.swift)
   keeps bridge calls and decoding off the UI thread and runs them in order.
-  The history, the correction sheet and Quick Track take worklog days, the
-  correction check and switch times from the Rust core through the package's
+  The history, the correction sheet, Quick Track and the daily totals take worklog days, the
+  correction check, switch times and project totals from the Rust core through the package's
   `WorklogRules` contract, and
   the day overview reads its days from `tt_bridge_day_overview` through `TrackerWorker`;
   [`RustWorklogRules`](../../apps/swiftui/Sources/TimeTrackerSwiftUI/Infrastructure/RustBridge/RustWorklogRules.swift)
-  passes the JSON to the three bridge exports on the calling thread, because
+  passes the JSON to the four bridge exports on the calling thread, because
   they need no connection
   ([ADR 0049](adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)).
   The views take spacing, radii, fonts, opacities, colors, icon sizes, border
