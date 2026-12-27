@@ -275,10 +275,10 @@ public final class QuickTrackStore: ChangeGuardedStore {
         set(\.highlight, row)
     }
 
-    /// Runs Return: starts the highlighted task or stops the running one, then closes the dialog. Calls `onReject`
-    /// when the highlighted row can't act right now. While a search for a typed query runs, Return waits for its
-    /// result, so it acts on the current query's first match. In the since step it waits for the read of the task's
-    /// latest worklog, so it doesn't switch at a time that overlaps.
+    /// Runs Return: starts the highlighted task or stops the running one. The dialog closes once the tracker accepted
+    /// the request, so a failure shows in it. Calls `onReject` when the highlighted row can't act right now. While a
+    /// search for a typed query runs, Return waits for its result, so it acts on the current query's first match. In
+    /// the since step it waits for the read of the task's latest worklog, so it doesn't switch at a time that overlaps.
     public func activate() {
         guard isPresented else { return }
         if sinceStep != nil && shownSinceStep == nil {
@@ -304,9 +304,9 @@ public final class QuickTrackStore: ChangeGuardedStore {
         runHighlightedRow()
     }
 
-    /// Starts the since step's task at the chosen time, which stops the running worklog there, then closes the dialog.
+    /// Starts the since step's task at the chosen time, which stops the running worklog there.
     private func switchSince(_ step: QuickTrackSinceStep) {
-        // `startTracking` ignores a task that can't start; checking here lets Return beep instead of closing.
+        // `startTracking` ignores a task that can't start; checking here lets Return beep.
         guard let since = content.since, let chosen = since.chosen,
             sources.availability.canStart(taskID: step.taskID)
         else { return onReject() }
@@ -315,19 +315,23 @@ public final class QuickTrackStore: ChangeGuardedStore {
             waiting.switchesAfterRead = true
             return set(\.sinceStep, waiting)
         }
-        tracking.startTracking(taskID: step.taskID, at: chosen)
-        close()
+        tracking.startTracking(taskID: step.taskID, at: chosen, accepted: closeThisOpening())
+    }
+
+    /// Closes the dialog unless the user closed it and opened it again in the meantime.
+    private func closeThisOpening() -> @MainActor () -> Void {
+        { [weak self, session] in
+            if session == self?.session { self?.close() }
+        }
     }
 
     private func runHighlightedRow() {
         let content = content
-        guard !isCreating else { return onReject() }
+        guard !isCreating, !tracking.isSubmitting else { return onReject() }
         if content.highlight == .create {
             guard content.canCreate, let name = content.createName else { return onReject() }
             create(name)
-        } else if performHighlightedAction(content) {
-            close()
-        } else {
+        } else if !performHighlightedAction(content) {
             onReject()
         }
     }
@@ -348,18 +352,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
                 let created = try await client.createTask(name: name, projectID: nil, occurredAt: occurredAt).task
                 groups.expand(projectID: created.projectId)
                 await reloadAfterWrite({})
-                guard sources.availability.canStart(taskID: created.id) else {
-                    return keepOpenAfterFailedStart(of: created, in: session)
-                }
-                tracking.startTracking(taskID: created.id) { [weak self] in
-                    guard let self else { return }
-                    if tracking.active?.taskId == created.id {
-                        set(\.isCreating, false)
-                        if session == self.session { close() }
-                    } else {
-                        keepOpenAfterFailedStart(of: created, in: session)
-                    }
-                }
+                startCreated(created, in: session)
             } catch {
                 showCreateError(writeFailure(error).localizedDescription, in: session)
                 await reloadAfterWrite({})
@@ -371,10 +364,33 @@ public final class QuickTrackStore: ChangeGuardedStore {
         }
     }
 
+    /// Starts the new task and closes the dialog once the tracker accepted the start.
+    private func startCreated(_ created: TaskItem, in session: Int) {
+        guard sources.availability.canStart(taskID: created.id) else {
+            return showFailedStart(of: created, in: session)
+        }
+        let closeAfterStart: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            set(\.isCreating, false)
+            if session == self.session { close() }
+        }
+        tracking.startTracking(
+            taskID: created.id,
+            then: { [weak self] in
+                guard let self, isCreating else { return }
+                // A start whose reply got lost may still have worked.
+                if tracking.active?.taskId == created.id {
+                    closeAfterStart()
+                } else {
+                    showFailedStart(of: created, in: session)
+                }
+            }, accepted: closeAfterStart)
+    }
+
     /// Ends a create whose new task didn't start: searches again, because the last search ran before the task
     /// existed, and shows the error. A successful start closes the dialog without searching, so the new task never
     /// shows as a highlighted row before the dialog closes.
-    private func keepOpenAfterFailedStart(of created: TaskItem, in session: Int) {
+    private func showFailedStart(of created: TaskItem, in session: Int) {
         set(\.isCreating, false)
         if isPresented && session == self.session { search() }
         showCreateError("Created \(created.name), but tracking couldn't start.", in: session)
@@ -406,10 +422,10 @@ public final class QuickTrackStore: ChangeGuardedStore {
         switch content.highlight {
         case .header:
             guard content.header.canStop, let worklogID = tracking.active?.id else { return false }
-            tracking.stopTracking(worklogID: worklogID)
+            tracking.stopTracking(worklogID: worklogID, accepted: closeThisOpening())
         case .task(let taskID):
             guard content.tasks.first(where: { $0.id == taskID })?.canStart == true else { return false }
-            tracking.startTracking(taskID: taskID)
+            tracking.startTracking(taskID: taskID, accepted: closeThisOpening())
         case .create, nil:
             return false
         }

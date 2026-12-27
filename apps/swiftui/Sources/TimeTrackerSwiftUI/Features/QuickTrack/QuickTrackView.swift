@@ -60,6 +60,13 @@ struct QuickTrackView: View {
         .onChange(of: announcement(content)) { _, text in
             if let text { AccessibilityNotification.Announcement(text).post() }
         }
+        .onChange(of: content.statusLines) { old, new in
+            // The focus stays in the search field, so VoiceOver wouldn't read an error that appears here.
+            let added = new.filter { !old.contains($0) }
+            if store.isPresented, !added.isEmpty {
+                AccessibilityNotification.Announcement(added.joined(separator: " ")).post()
+            }
+        }
     }
 
     private func searchField(isPickingTime: Bool) -> some View {

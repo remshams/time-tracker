@@ -122,13 +122,18 @@ final class QuickTrackStoreTests: XCTestCase {
         store.moveHighlight(down: true)
         XCTAssertEqual(store.content.highlight, .task(secondTask.id))
         store.activate()
-        XCTAssertFalse(store.isPresented)
         let start = try await fixture.client.next()
         guard case .start(let task, let expected, _) = start.operation else {
             return XCTFail("Expected a start request, got \(start.operation)")
         }
         XCTAssertEqual(task, secondTask.id)
         XCTAssertEqual(expected, activeWorklog.id)
+        XCTAssertTrue(store.isPresented, "The dialog waits, so it can show a failure.")
+        try await fixture.update("the accepted request") {
+            start.succeed(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
+        } until: {
+            !store.isPresented
+        }
     }
 
     @MainActor
@@ -140,12 +145,101 @@ final class QuickTrackStoreTests: XCTestCase {
         store.moveHighlight(down: false)
         XCTAssertEqual(store.content.highlight, .header)
         store.activate()
-        XCTAssertFalse(store.isPresented)
         let stop = try await fixture.client.next()
         guard case .stop(let worklog, _) = stop.operation else {
             return XCTFail("Expected a stop request, got \(stop.operation)")
         }
         XCTAssertEqual(worklog, activeWorklog.id)
+        try await fixture.update("the accepted request") {
+            stop.succeed(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
+        } until: {
+            !store.isPresented
+        }
+    }
+
+    @MainActor
+    func testAFailedStartKeepsTheDialogOpenWithTheErrorUntilItCloses() async throws {
+        let resources = TaskListResources(tasks: [firstTask, secondTask], active: nil)
+        let fixture = try await started(resources)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        let tracking = fixture.features.tracking
+        tracking.setTrackerWindowOpen(true)
+        try await open(fixture, results: [firstTask.id, secondTask.id])
+        store.activate(.task(secondTask.id))
+        let start = try await fixture.client.next()
+        start.fail(BridgeFailure(message: "Start rejected"))
+        let reload = try await fixture.client.next()
+        try await fixture.update("the reload") {
+            reload.succeed(resources)
+        } until: {
+            !tracking.isSubmitting
+        }
+        XCTAssertTrue(store.isPresented)
+        XCTAssertEqual(store.content.statusLines, ["Start rejected"])
+        XCTAssertEqual(store.content.highlight, .task(secondTask.id), "Return can try again.")
+        XCTAssertFalse(tracking.showsAlert, "The alert would take the focus and close the dialog.")
+        XCTAssertTrue(fixture.features.presentationGate.canPresent)
+        store.close()
+        XCTAssertNil(tracking.error, "The user saw the error in the dialog.")
+    }
+
+    @MainActor
+    func testAFailureAfterTheDialogClosedShowsInTheTrackerWindow() async throws {
+        let resources = TaskListResources(tasks: [firstTask, secondTask], active: nil)
+        let fixture = try await started(resources)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        let tracking = fixture.features.tracking
+        tracking.setTrackerWindowOpen(true)
+        try await open(fixture, results: [firstTask.id, secondTask.id])
+        store.activate(.task(secondTask.id))
+        let start = try await fixture.client.next()
+        start.fail(BridgeFailure(message: "Start rejected"))
+        let reload = try await fixture.client.next()
+        store.close()
+        try await fixture.update("the reload") {
+            reload.succeed(resources)
+        } until: {
+            !tracking.isSubmitting
+        }
+        XCTAssertEqual(tracking.error, "Start rejected")
+        XCTAssertTrue(tracking.showsAlert)
+    }
+
+    @MainActor
+    func testAnAcceptedStartLeavesALaterOpeningAlone() async throws {
+        let resources = TaskListResources(tasks: [firstTask, secondTask], active: nil)
+        let fixture = try await started(resources)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        try await open(fixture, results: [firstTask.id, secondTask.id])
+        store.activate(.task(secondTask.id))
+        let start = try await fixture.client.next()
+        store.close()
+        try await open(fixture, results: [firstTask.id, secondTask.id])
+        try await fixture.update("the accepted request and its reload") {
+            start.succeed(resources)
+        } until: {
+            !fixture.features.tracking.isSubmitting
+        }
+        XCTAssertTrue(store.isPresented)
+    }
+
+    @MainActor
+    func testReturnOnTheCreateRowWhileARequestRunsIsRejected() async throws {
+        let fixture = try await started(TaskListResources(tasks: [firstTask], active: nil))
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        var rejections = 0
+        store.onReject = { rejections += 1 }
+        try await open(fixture, results: [firstTask.id])
+        store.setQuery("Brand new")
+        try await answer(fixture, query: "Brand new", with: [])
+        fixture.features.tracking.beginSubmitting()
+        store.activate()
+        XCTAssertEqual(rejections, 1, "The new task couldn't start while another request runs.")
+        XCTAssertFalse(store.isCreating)
     }
 
     @MainActor
@@ -186,7 +280,6 @@ final class QuickTrackStoreTests: XCTestCase {
             return XCTFail("Expected a start request, got \(start.operation)")
         }
         XCTAssertEqual(task, secondTask.id)
-        XCTAssertFalse(store.isPresented)
     }
 
     @MainActor
@@ -278,7 +371,6 @@ final class QuickTrackStoreTests: XCTestCase {
         store.setQuery("sec")
         _ = try await fixture.client.next()
         store.activate(.task(firstTask.id))
-        XCTAssertFalse(store.isPresented)
         let start = try await fixture.client.next()
         guard case .start(let task, _, _) = start.operation else {
             return XCTFail("Expected a start request, got \(start.operation)")
