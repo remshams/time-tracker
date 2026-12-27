@@ -16,6 +16,8 @@ Partially superseded by [ADR 0037](0037-let-daily-totals-load-and-roll-over-in-t
 
 Partially superseded by [ADR 0039](0039-let-the-stores-keep-their-own-values-current.md) for `TrackerSync` owning the display timer; all other decisions remain accepted.
 
+Partially superseded by [ADR 0071](0071-reload-the-shown-worklogs-by-one-rule.md) for when a refresh reloads the history; all other decisions remain accepted.
+
 ## Date
 
 2026-10-20
