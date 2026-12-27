@@ -472,7 +472,8 @@ fn wait_until_ready(session: &Session, supervisor: u32) -> Result<State> {
     Ok(state)
 }
 
-/// Whether the user hasn't read this reason yet. Remembers it, so that they read it once.
+/// Whether `start` should print this reason: it isn't empty and differs from the last one printed. Remembers it, so the
+/// next call with the same reason returns false.
 fn is_news(reason: &str, reported: &mut String) -> bool {
     if reason.is_empty() || reason == reported {
         return false;
