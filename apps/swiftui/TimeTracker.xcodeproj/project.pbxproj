@@ -403,6 +403,14 @@
 			path = DailyTotals;
 			sourceTree = "<group>";
 		};
+		E504000000000000000000C1 /* TaskGroups */ = {
+			isa = PBXGroup;
+			children = (
+				E504000000000000000000A1 /* TaskGroupHeading.swift */,
+			);
+			path = TaskGroups;
+			sourceTree = "<group>";
+		};
 		8C0E2AD77BE57DADA769AAA5 /* Durations */ = {
 			isa = PBXGroup;
 			children = (
@@ -442,6 +450,7 @@
 				D0A0E00000000000000000F0 /* DayOverview */,
 				67815C35FE40B6535CB0E7B6 /* MenuBar */,
 				402A9F1B1FD9A87989A87012 /* DailyTotals */,
+				E504000000000000000000C1 /* TaskGroups */,
 				7B61613478C091D18A157689 /* TaskCreation */,
 				7896A35DF77F32F16827239B /* TaskEditing */,
 				BE4D9B64CE3A03D89BC64072 /* ProjectManagement */,
@@ -519,7 +528,6 @@
 				8778858BF38637F9573E8E50 /* TaskContextMenu.swift */,
 				F84EC8BE0183FD9E1DC76705 /* EmptyTasksView.swift */,
 				75631B989F572350EFA93FB4 /* TaskHeader.swift */,
-				E504000000000000000000A1 /* TaskGroupHeading.swift */,
 				1114FD27618CA688748B0C4F /* TrackerSidebarToolbar.swift */,
 				06B499A2444EA3FAAE07ED5E /* TaskDetails.swift */,
 			);

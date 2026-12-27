@@ -57,7 +57,7 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     /// Each catalog task's part of today's total in the order the bar shows them. Empty while no report covers today.
     public private(set) var shares: [DailyTotalShare] = []
     /// Each project's part of today's total, longest first, and the time without a project. Empty while no report covers
-    /// today and while no task has a project.
+    /// today.
     public private(set) var projectTotals: [ProjectDailyTotal] = []
     /// The current local day. It changes at midnight, so the views that read it, such as last tracked, change with it.
     public private(set) var day: DateInterval?

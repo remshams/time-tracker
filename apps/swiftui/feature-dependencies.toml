@@ -74,6 +74,7 @@ uses = []
 uses = [
     "Features/Connection",
     "Features/DailyTotals",
+    "Features/TaskGroups",
     "Features/TaskMove",
     "Features/WorklogHistory",
 ]
@@ -85,6 +86,9 @@ uses = []
 uses = ["Features/TaskEditing"]
 
 [targets.TimeTrackerSwiftUI.nodes."Features/TaskEditing"]
+uses = []
+
+[targets.TimeTrackerSwiftUI.nodes."Features/TaskGroups"]
 uses = []
 
 [targets.TimeTrackerSwiftUI.nodes."Features/TaskMove"]
@@ -203,6 +207,7 @@ uses = ["Features/Presentation", "Features/Projects", "Features/TaskCatalog", "F
 [targets.TrackerClient.nodes."Features/Projects"]
 uses = []
 
+# A created task expands its project in the sidebar.
 [targets.TrackerClient.nodes."Features/QuickTrack"]
 uses = [
     "Features/Connection",
@@ -210,7 +215,6 @@ uses = [
     "Features/TaskCatalog",
     "Features/TaskCopying",
     "Features/TaskEditing",
-    # A created task expands its group in the sidebar.
     "Features/TaskGroups",
     "Features/Tracking",
     "Features/TrackingAutomation",
@@ -231,6 +235,7 @@ uses = ["Features/Presentation", "Features/Projects", "Features/TaskEditing"]
 [targets.TrackerClient.nodes."Features/TaskEditing"]
 uses = []
 
+# Groups the catalog's tasks by project.
 [targets.TrackerClient.nodes."Features/TaskGroups"]
 uses = ["Features/Projects", "Features/TaskCatalog"]
 

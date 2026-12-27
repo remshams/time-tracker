@@ -17,8 +17,8 @@ pub struct ProjectTotal {
     pub duration: SignedDuration,
 }
 
-/// Adds up `tasks`, each task's project and time, longest first and then by
-/// project ID, with no project last. Projects without time have no total.
+/// Adds up `tasks`, each task's project and time, longest first. Among
+/// equal times the project ID decides, and no project comes last. Projects without time have no total.
 pub fn project_totals(
     tasks: impl IntoIterator<Item = (Option<ProjectId>, SignedDuration)>,
 ) -> Vec<ProjectTotal> {
