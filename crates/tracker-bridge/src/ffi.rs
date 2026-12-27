@@ -7,7 +7,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::Bridge;
-use crate::backend::BridgeError;
+use crate::failure::BridgeError;
 
 pub(super) fn timestamp(value: Timestamp) -> String {
     tracker_protocol::timestamp::format_microseconds(value)

@@ -7,7 +7,7 @@ use tracker_domain::{TaskId, Worklog, WorklogSplitHalf, WorklogSplitMove, Worklo
 use tracker_protocol::{WorklogCursorDto, WorklogSplitHalfDto, parse_worklog_cursor};
 
 use crate::Bridge;
-use crate::backend::BridgeError;
+use crate::failure::BridgeError;
 use crate::ffi::{read_optional_text, read_text, timestamp, with_bridge};
 
 #[derive(Serialize)]

@@ -4,7 +4,7 @@ use serde::Serialize;
 use tracker_domain::{DailyNote, DailyNoteText, NoteDate, TaskId};
 
 use crate::Bridge;
-use crate::backend::BridgeError;
+use crate::failure::BridgeError;
 use crate::ffi::{read_optional_text, read_text, with_bridge};
 
 #[derive(Serialize)]

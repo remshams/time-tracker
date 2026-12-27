@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use tracker_domain::TaskName;
 
 use crate::Bridge;
-use crate::backend::BridgeError;
+use crate::failure::BridgeError;
 use crate::ffi::{read_optional_text, read_text, timestamp, with_bridge};
 
 #[derive(Serialize)]

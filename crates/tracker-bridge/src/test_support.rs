@@ -13,7 +13,8 @@ use tracker_protocol::{
     WorklogDto,
 };
 
-use crate::backend::{Backend, BridgeError};
+use crate::backend::Backend;
+use crate::failure::BridgeError;
 use crate::lifecycle::open_fixture;
 use crate::task_list::TaskListJson;
 use crate::{Bridge, tt_bridge_refresh_resources, tt_bridge_string_free};

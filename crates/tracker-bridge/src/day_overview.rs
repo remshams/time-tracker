@@ -9,7 +9,7 @@ use tracker_domain::Task;
 use tracker_domain::calendar::format_date;
 
 use crate::Bridge;
-use crate::backend::BridgeError;
+use crate::failure::BridgeError;
 use crate::ffi::{read_text, timestamp, with_bridge};
 use crate::worklog_days::{AxisJson, SegmentJson, segment_json};
 

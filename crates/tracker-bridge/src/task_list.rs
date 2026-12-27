@@ -4,7 +4,8 @@ use serde::Serialize;
 use tracker_domain::TrackingState;
 
 use crate::Bridge;
-use crate::backend::{Backend, BridgeError};
+use crate::backend::Backend;
+use crate::failure::BridgeError;
 use crate::ffi::with_bridge;
 use crate::projects::ProjectJson;
 use crate::tasks::{TaskJson, task_json};

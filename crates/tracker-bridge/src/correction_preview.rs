@@ -9,7 +9,7 @@ use tracker_application::worklog_correction::{
 };
 use tracker_domain::{WorklogCorrectionError, WorklogTimes};
 
-use crate::backend::BridgeError;
+use crate::failure::BridgeError;
 use crate::ffi::{parse, timestamp, with_request};
 
 #[derive(Deserialize)]
