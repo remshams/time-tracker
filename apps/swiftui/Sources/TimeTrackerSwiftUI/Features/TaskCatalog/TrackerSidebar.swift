@@ -1,11 +1,12 @@
 import SwiftUI
 import TrackerClient
 
-/// Today's summary, the Active and Archived switch, and one two-line row for each task in the tab. When the selected task
-/// changes, the list scrolls it into view.
+/// Today's summary, the Active and Archived switch, and one two-line row for each task in the tab, under a heading for
+/// each project once there is one. When the selected task or its project changes, the list scrolls the task into view.
 struct TrackerSidebar: View {
     let availability: TrackingAvailability
     @Environment(TaskCatalogStore.self) private var catalog
+    @Environment(TaskGroupStore.self) private var taskGroups
     @Environment(NavigationStore.self) private var navigation
     @FocusState private var isListFocused: Bool
 
@@ -17,7 +18,14 @@ struct TrackerSidebar: View {
         Binding(get: { navigation.shownTaskID }, set: { if let taskID = $0 { navigation.showTask(id: taskID) } })
     }
 
+    /// The task the list keeps in view, and the project it's listed under.
+    private var shownPosition: [String?] {
+        let taskID = navigation.shownTaskID
+        return [taskID, catalog.tasks.first { $0.id == taskID }?.projectId]
+    }
+
     var body: some View {
+        let groups = taskGroups.groups
         VStack(spacing: 0) {
             if !catalog.tasks.isEmpty {
                 // The summary pads its own selection background, so its content lines up with the rows below.
@@ -39,9 +47,16 @@ struct TrackerSidebar: View {
 
             ScrollViewReader { proxy in
                 List(selection: selectionBinding) {
-                    ForEach(catalog.visibleTasks) { task in
-                        TrackerSidebarRow(task: task, availability: availability)
-                            .id(task.id)
+                    if groups.isEmpty {
+                        rows(catalog.visibleTasks)
+                    } else {
+                        ForEach(groups) { group in
+                            Section {
+                                rows(group.visibleTasks)
+                            } header: {
+                                TaskGroupHeading(group: group)
+                            }
+                        }
                     }
                 }
                 .listStyle(.sidebar)
@@ -56,14 +71,14 @@ struct TrackerSidebar: View {
                     TaskContextMenu(task: nil)
                 }
                 .overlay {
-                    if catalog.visibleTasks.isEmpty {
+                    if catalog.visibleTasks.isEmpty && groups.isEmpty {
                         TrackerSidebarEmptyList()
                     }
                 }
                 // Without an anchor, the list moves only as far as it must to show the whole row, so a fully visible
                 // row stays put. The list may not show a new row yet, so the scroll runs after the current update.
-                .onChange(of: navigation.shownTaskID) { _, taskID in
-                    guard let taskID else { return }
+                .onChange(of: shownPosition) {
+                    guard let taskID = navigation.shownTaskID else { return }
                     Task { proxy.scrollTo(taskID) }
                 }
             }
@@ -71,6 +86,13 @@ struct TrackerSidebar: View {
             ConnectionSummary()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func rows(_ tasks: [TaskItem]) -> some View {
+        ForEach(tasks) { task in
+            TrackerSidebarRow(task: task, availability: availability)
+                .id(task.id)
+        }
     }
 }
 
