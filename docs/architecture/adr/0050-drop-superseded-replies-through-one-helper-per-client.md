@@ -38,7 +38,7 @@ Each native client has one helper that drops superseded replies, and every store
 
 `Shared/LatestRequest` in the TrackerClient package holds two counters. `start(_:deliver:)` sends a request in a new task and calls `deliver` with its outcome while no later `start` or `reset` happened. `run(_:)` serves a caller that waits, such as `DailyTotalsStore.load()`: it returns the outcome, or `nil` when a `reset` happened while the request ran.
 
-`BulkTaskArchivingStore` (previews), `QuickTrackStore` (searches), `WorklogDestinationSearch` (move and split destinations) and `WorklogHistoryStore` (history pages) use `start`. `DailyTotalsStore` runs today's report through `run` and resets it on a connection change. The move and split dialogs drop the search reply when they close, so the search takes the source task as a value instead of reading the dialog again.
+`BulkTaskArchivingStore` (previews), `QuickTrackStore` (searches and the end of the chosen task's latest worklog), `WorklogDestinationSearch` (move and split destinations) and `WorklogHistoryStore` (history pages) use `start`. `DailyTotalsStore` runs today's report through `run` and resets it on a connection change. The move and split dialogs drop the search reply when they close, so the search takes the source task as a value instead of reading the dialog again.
 
 `scripts/swift-style.py` rejects a `generation` or `revision` variable in the package's sources and names `LatestRequest` in its error. The check is a name match: it catches the counters the stores used before, not every possible hand-written guard. Review covers the rest.
 

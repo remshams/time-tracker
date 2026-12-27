@@ -5,15 +5,17 @@ use jiff::{SignedDuration, Timestamp};
 use proptest::prelude::*;
 
 /// Zones whose clocks do unusual things: Lord Howe moves them by half an hour,
-/// Kathmandu is 5:45 ahead of UTC, Apia skipped a whole day, and Sao Paulo,
-/// Havana, Beirut and Cairo skipped or repeated midnight.
-const TIME_ZONES: [&str; 10] = [
+/// Kathmandu is 5:45 ahead of UTC, Apia skipped a whole day, Nuuk skips the
+/// hour before midnight, and Sao Paulo, Havana, Beirut and Cairo skipped or
+/// repeated midnight.
+const TIME_ZONES: [&str; 11] = [
     "UTC",
     "Europe/Berlin",
     "America/New_York",
     "Australia/Lord_Howe",
     "Asia/Kathmandu",
     "Pacific/Apia",
+    "America/Nuuk",
     "America/Sao_Paulo",
     "America/Havana",
     "Asia/Beirut",

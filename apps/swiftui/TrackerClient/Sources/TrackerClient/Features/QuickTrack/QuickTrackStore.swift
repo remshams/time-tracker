@@ -138,6 +138,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         guard var step = liveSinceStep() else { return setQuery(value) }
         guard isPresented, value != step.typed else { return }
         step.typed = value
+        step.switchesAfterRead = false
         set(\.sinceStep, step)
     }
 
@@ -171,18 +172,27 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// history starts with the newest worklog, and worklogs of one task don't overlap, so its end is the latest one.
     private func readTaskEnd(_ taskID: String) {
         taskEnds.start({ [client] in try await client.history(taskID: taskID, cursor: nil) }) { [weak self] outcome in
-            guard let self, var step = sinceStep, case .success(let page) = outcome, let end = page.worklogs.first?.end
-            else { return }
-            step.taskEnd = end
-            set(\.sinceStep, step)
-            // A chosen time that the core no longer suggests gives way to its new preselection.
-            guard let chosen = step.selected ?? pinnedSince,
-                content.since?.options.contains(where: { $0.date == chosen }) != true
-            else { return }
+            self?.finishTaskEnd(try? outcome.get().worklogs.first?.end)
+        }
+    }
+
+    private func finishTaskEnd(_ end: String?) {
+        guard var step = sinceStep else { return }
+        let switches = step.switchesAfterRead
+        step.isReadingTaskEnd = false
+        step.switchesAfterRead = false
+        step.taskEnd = end
+        set(\.sinceStep, step)
+        // A chosen time that the core no longer suggests gives way to its new preselection. Return didn't mean that one.
+        if end != nil, let chosen = step.selected ?? pinnedSince,
+            content.since?.options.contains(where: { $0.date == chosen }) != true
+        {
             step.selected = nil
             pinnedSince = nil
             set(\.sinceStep, step)
+            if switches && step.typedTime == nil { return onReject() }
         }
+        if switches { activate() }
     }
 
     /// Leaves the since step and drops the reply to its read.
@@ -202,6 +212,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
                 ? since.options.last(where: { $0.date < chosen }) : since.options.first(where: { $0.date > chosen })
         else { return true }
         step.selected = next.date
+        step.switchesAfterRead = false
         set(\.sinceStep, step)
         return true
     }
@@ -271,7 +282,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
 
     /// Runs Return: starts the highlighted task or stops the running one, then closes the dialog. Calls `onReject`
     /// when the highlighted row can't act right now. While a search for a typed query runs, Return waits for its
-    /// result, so it acts on the current query's first match.
+    /// result, so it acts on the current query's first match. In the since step it waits for the read of the task's
+    /// latest worklog, so it doesn't switch at a time that overlaps.
     public func activate() {
         guard isPresented else { return }
         if sinceStep != nil && shownSinceStep == nil {
@@ -303,6 +315,11 @@ public final class QuickTrackStore: ChangeGuardedStore {
         guard let since = content.since, let chosen = since.chosen,
             sources.availability.canStart(taskID: step.taskID)
         else { return onReject() }
+        if step.isReadingTaskEnd {
+            var waiting = step
+            waiting.switchesAfterRead = true
+            return set(\.sinceStep, waiting)
+        }
         tracking.startTracking(taskID: step.taskID, at: chosen)
         close()
     }

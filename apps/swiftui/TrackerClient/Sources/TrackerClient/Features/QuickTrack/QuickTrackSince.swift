@@ -6,10 +6,14 @@ struct QuickTrackSinceStep: Equatable, Sendable {
     let taskID: String
     /// The worklog that ran when the step opened. The step shows only while it still runs.
     let runningWorklogID: String
-    /// The end of the task's latest worklog, before which the core offers and accepts no time. `nil` while the read
-    /// that opening the step sends runs, after it failed, and for a task without worklogs. Then the server refuses a
-    /// time that overlaps (ADR 0048).
+    /// The end of the task's latest worklog, before which the core offers and accepts no time. `nil` for a task without
+    /// worklogs, while the read that opening the step sends runs, and after it failed. After a failure the server
+    /// refuses a time that overlaps (ADR 0048).
     var taskEnd: String?
+    /// Whether the read of `taskEnd` still runs.
+    var isReadingTaskEnd = true
+    /// Whether Return waits for that read.
+    var switchesAfterRead = false
     /// The suggestion the user chose, used while `typed` is blank. A chosen time that newer suggestions push out stays
     /// chosen. `nil` takes the first suggestion the core preselected for the step, which the store pins.
     var selected: Date?
