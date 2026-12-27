@@ -114,6 +114,10 @@ fn problem_text(problem: CorrectionProblem) -> (&'static str, &'static str) {
             WorklogCorrectionError::EndAfterOccurredAt => {
                 ("endInFuture", "End must not be in the future.")
             }
+            WorklogCorrectionError::TooEarly(_) => (
+                "tooEarly",
+                "Start and End must not be before 1970. Enter the year with four digits.",
+            ),
             WorklogCorrectionError::CompletionStateChanged => (
                 "completionStateChanged",
                 "A correction can't stop or restart a running worklog.",
@@ -244,6 +248,11 @@ mod tests {
                 request(Value::Null, local("2026-11-18", "13:01")),
                 "endInFuture",
                 "End must not be in the future.",
+            ),
+            (
+                request(Value::Null, json!({ "at": "0026-11-18T09:45:00Z" })),
+                "tooEarly",
+                "Start and End must not be before 1970. Enter the year with four digits.",
             ),
             (
                 running,
