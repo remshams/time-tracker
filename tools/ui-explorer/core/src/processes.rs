@@ -163,6 +163,11 @@ mod tests {
         spawn(Command::new("sh").args(["-c", script]), file(), file()).unwrap()
     }
 
+    fn wait_for(file: &Path) {
+        let exists = within(Duration::from_secs(10), || Ok(file.exists()));
+        assert!(exists.unwrap(), "{file:?} is missing");
+    }
+
     #[test]
     fn the_process_list_reads_ids_and_whole_command_lines() {
         let rows = parse(
@@ -218,9 +223,7 @@ mod tests {
             ready.display()
         );
         let mut child = spawn(Command::new(&program).args(["-c", &script]), log(), log()).unwrap();
-        while !ready.exists() {
-            std::thread::sleep(POLL);
-        }
+        wait_for(&ready);
         // The process stays in the list until its parent, this test, asks for its status.
         let stopping = std::thread::spawn({
             let program = program.clone();
@@ -232,6 +235,20 @@ mod tests {
     }
 
     #[test]
+    fn stopping_a_group_leaves_time_to_react_to_the_first_signal() {
+        let folder = tempfile::tempdir().unwrap();
+        let ready = folder.path().join("ready");
+        let mut child = shell(&format!(
+            "trap 'sleep 0.2; exit 7' TERM; : > '{}'; while :; do sleep 0.05; done",
+            ready.display()
+        ));
+        wait_for(&ready);
+        stop_group(&mut child, Duration::from_secs(10)).unwrap();
+        let status = child.try_wait().unwrap().expect("a stopped child");
+        assert_eq!(status.code(), Some(7));
+    }
+
+    #[test]
     fn stopping_a_group_ends_what_the_child_started() {
         let folder = tempfile::tempdir().unwrap();
         let pid = folder.path().join("pid");
@@ -239,9 +256,7 @@ mod tests {
             "sleep 60 & echo $! > '{0}.new'; mv '{0}.new' '{0}'; wait",
             pid.display()
         ));
-        while !pid.exists() {
-            std::thread::sleep(POLL);
-        }
+        wait_for(&pid);
         let sleeper: u32 = std::fs::read_to_string(&pid)
             .unwrap()
             .trim()
