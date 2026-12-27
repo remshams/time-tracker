@@ -1,0 +1,10 @@
+#!/bin/sh
+# Builds the app, and a second copy of it at another path.
+set -eu
+cd "$(dirname "$0")"
+rm -rf .build
+program=.build/Check.app/Contents/MacOS/Check
+mkdir -p "$(dirname "$program")" .build/copy
+cp Info.plist .build/Check.app/Contents/
+xcrun swiftc -swift-version 6 -o "$program" main.swift
+cp -R .build/Check.app .build/copy/
