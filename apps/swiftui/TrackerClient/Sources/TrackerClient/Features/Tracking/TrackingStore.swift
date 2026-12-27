@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Holds the running worklog, the tracking error, the in-flight flag and the elapsed time for the whole app, and starts
-/// and stops tracking from the window and the menu bar.
+/// and stops tracking from the window, the menu bar and Quick Track.
 ///
 /// Views read the public properties, start and stop tracking and dismiss the error; `TrackerSync` hands in each loaded
 /// task list. `TrackingAvailability` decides which requests are possible right now. Each observed property is assigned
@@ -10,8 +10,14 @@ import Observation
 @Observable
 public final class TrackingStore: ChangeGuardedStore {
     public private(set) var active: WorklogItem?
+    /// The failure of the last tracking request. The menu and Quick Track show it as text.
     public private(set) var error: String? {
-        didSet { gate.update(self, kind: .alert, isShown: error != nil) }
+        didSet { showAlertIfPossible() }
+    }
+    /// Whether the tracker window shows `error` as an alert. Only an open window does, because presenting an alert
+    /// opens a closed one, and not for an error that Quick Track shows.
+    public private(set) var showsAlert = false {
+        didSet { gate.update(self, kind: .alert, isShown: showsAlert) }
     }
     public private(set) var isSubmitting = false
     /// The whole seconds of the running worklog, or `nil` while nothing runs or before the tracker state is confirmed.
@@ -29,6 +35,8 @@ public final class TrackingStore: ChangeGuardedStore {
     // A failed tracking request, auto-pause or auto-resume records its error here. The flow that sent the request
     // shows it once its reload returns, so the alert appears over the reloaded state.
     @ObservationIgnored private(set) var recordedError: String?
+    @ObservationIgnored private var trackerWindowOpen = false
+    @ObservationIgnored private var quickTrackOpen = false
     // The elapsed time is measured from these with the monotonic uptime, so views don't observe them.
     @ObservationIgnored private var timerBase: TimeInterval = 0
     @ObservationIgnored private var timerAnchor: TimeInterval = 0
@@ -64,27 +72,32 @@ public final class TrackingStore: ChangeGuardedStore {
     }
 
     /// Starts tracking `taskID`, which stops the running worklog first, and calls `finished` once the request and
-    /// its reload end. `at` backdates the start, and the stop of the running worklog, to an earlier time; the core
-    /// rejects a time that isn't after the running worklog's start. Does nothing when
-    /// `TrackingAvailability.canStart(taskID:)` is false.
+    /// its reload end. `accepted` runs before the reload, and only when the tracker accepted the request. `at` backdates
+    /// the start, and the stop of the running worklog, to an earlier time; the core rejects a time that isn't after the
+    /// running worklog's start. Does nothing when `TrackingAvailability.canStart(taskID:)` is false.
     public func startTracking(
-        taskID: String, at time: Date? = nil, then finished: @escaping @MainActor () -> Void = {}
+        taskID: String, at time: Date? = nil, then finished: @escaping @MainActor () -> Void = {},
+        accepted: @escaping @MainActor () -> Void = {}
     ) {
         guard availability.canStart(taskID: taskID) else { return }
         let expectedActiveID = active?.id
         let occurredAt = formatTimestamp(time ?? clock.now)
-        sendTracking(then: finished) { client in
+        sendTracking(then: finished, accepted: accepted) { client in
             _ = try await client.startTracking(
                 taskID: taskID, expectedActiveID: expectedActiveID, occurredAt: occurredAt)
         }
     }
 
-    /// Stops the running worklog `worklogID` and calls `finished` once the request and its reload end. Does nothing
-    /// when another worklog runs or `TrackingAvailability.canStop` is false.
-    public func stopTracking(worklogID: String, then finished: @escaping @MainActor () -> Void = {}) {
+    /// Stops the running worklog `worklogID` and calls `finished` once the request and its reload end. `accepted` runs
+    /// before the reload, and only when the tracker accepted the request. Does nothing when another worklog runs or
+    /// `TrackingAvailability.canStop` is false.
+    public func stopTracking(
+        worklogID: String, then finished: @escaping @MainActor () -> Void = {},
+        accepted: @escaping @MainActor () -> Void = {}
+    ) {
         guard availability.canStop, active?.id == worklogID else { return }
         let occurredAt = formatTimestamp(clock.now)
-        sendTracking(then: finished) { client in
+        sendTracking(then: finished, accepted: accepted) { client in
             _ = try await client.stopTracking(worklogID: worklogID, occurredAt: occurredAt)
         }
     }
@@ -92,8 +105,25 @@ public final class TrackingStore: ChangeGuardedStore {
     /// Hides the tracking error.
     public func dismissError() { clearError() }
 
+    /// Reports whether the tracker window is open. An error that appeared while it was closed shows once it opens.
+    public func setTrackerWindowOpen(_ open: Bool) {
+        trackerWindowOpen = open
+        showAlertIfPossible()
+    }
+
+    /// `TrackerSync` reports whether the Quick Track dialog shows. Closing it drops the error it showed, because the
+    /// user saw it there. A failure that still waits for its reload stays recorded.
+    func setQuickTrackOpen(_ open: Bool) {
+        quickTrackOpen = open
+        if !open && !showsAlert && error != nil { clearError() }
+    }
+
+    private func showAlertIfPossible() {
+        set(\.showsAlert, error != nil && (showsAlert || trackerWindowOpen && !quickTrackOpen))
+    }
+
     private func sendTracking(
-        then finished: @escaping @MainActor () -> Void,
+        then finished: @escaping @MainActor () -> Void, accepted: @escaping @MainActor () -> Void,
         _ request: @escaping @MainActor (any TrackerClient) async throws -> Void
     ) {
         cancelAutoResume()
@@ -103,6 +133,7 @@ public final class TrackingStore: ChangeGuardedStore {
             guard let self else { return }
             do {
                 try await request(client)
+                accepted()
             } catch {
                 recordFailure(error)
             }

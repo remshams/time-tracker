@@ -98,10 +98,12 @@ public final class TrackerSync {
         visibilityChanged(previouslyVisible: previouslyVisible)
     }
 
-    /// Reports whether the Quick Track dialog shows. It counts as visible UI like the window and the menu.
+    /// Reports whether the Quick Track dialog shows. It counts as visible UI like the window and the menu, and it shows
+    /// tracking errors itself.
     func setQuickTrackVisible(_ visible: Bool) {
         let previouslyVisible = uiVisible
         quickTrackOpen = visible
+        tracking.setQuickTrackOpen(visible)
         visibilityChanged(previouslyVisible: previouslyVisible)
     }
 

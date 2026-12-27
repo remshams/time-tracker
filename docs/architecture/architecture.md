@@ -368,7 +368,7 @@ such as `Features/WorklogCorrection` in both targets.
   depends on the other's folder. `GlobalShortcuts` holds the Open menu and Open Quick Track
   shortcuts and depends on neither feature. `QuickTrackStore` reports
   whether the dialog shows to `TrackerSync` through a closure that
-  `TrackerFeatures` sets
+  `TrackerFeatures` sets, and `TrackerSync` passes it on to `TrackingStore`
   ([ADR 0044](adr/0044-show-quick-track-in-a-non-activating-panel.md)).
   `TrackerSync` loads,
   refreshes and polls the stores, handles visibility, sleep
@@ -405,7 +405,9 @@ such as `Features/WorklogCorrection` in both targets.
   daily total. `TrackingStore` cancels a pending
   auto-resume and reloads the task list through closures that
   `TrackerFeatures` sets, so `Tracking` doesn't depend on `TrackingAutomation`.
-  It shows a failed request's error once that reload returns.
+  It shows a failed request's error once that reload returns: in Quick Track
+  while that is open, otherwise as an alert in the tracker window, which waits
+  while the window is closed.
   `TrackingAutomationStore` pauses the running timer when the screen locks and
   resumes its task when the screen unlocks. It records and shows failures on
   `TrackingStore` directly, and reloads through a closure that

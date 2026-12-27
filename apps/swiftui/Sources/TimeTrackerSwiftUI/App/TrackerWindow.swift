@@ -62,7 +62,11 @@ struct TrackerWindow: View {
         .toolbar(removing: .title)
         .navigationTitle(destination.title)
         .frame(minWidth: 760, minHeight: 480)
-        .onAppear { runtime.installSceneOpener(openWindow) }
+        .onAppear {
+            runtime.installSceneOpener(openWindow)
+            runtime.features.tracking.setTrackerWindowOpen(true)
+        }
+        .onDisappear { runtime.features.tracking.setTrackerWindowOpen(false) }
     }
 }
 
