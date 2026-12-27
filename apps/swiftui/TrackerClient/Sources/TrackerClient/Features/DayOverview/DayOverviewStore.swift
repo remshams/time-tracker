@@ -165,9 +165,9 @@ public final class DayOverviewStore: ChangeGuardedStore {
         let dayChanged =
             shown && loadedDay != nil && calendar.dateInterval(of: .day, for: clock.now) != loadedDay
         if dayChanged { scheduleMidnight() }
-        if dayChanged
-            || ReloadRule.reloads(
-                changed: runningChanged, connectionWasStale: connectionWasStale, loadedAt: loadedAt, now: clock.now)
+        if ReloadRule.reloads(
+            changed: runningChanged || dayChanged, connectionWasStale: connectionWasStale, loadedAt: loadedAt,
+            now: clock.now)
         {
             load()
         }

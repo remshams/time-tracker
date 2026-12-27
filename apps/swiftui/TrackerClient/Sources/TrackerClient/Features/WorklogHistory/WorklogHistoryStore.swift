@@ -151,8 +151,8 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
     }
 
     /// Loads the page at `cursor`, or the first page without one. A first page replaces the rows, also when the tracker
-    /// sends it instead of an older page because the history changed. The pages after it then follow until there are
-    /// no fewer rows than before, or more after a request for an older page.
+    /// sends it instead of an older page because the cursor no longer fits. The pages after it then follow until there
+    /// are no fewer rows than before, or more after a request for an older page.
     private func load(taskID: String, cursor: String?) {
         let wantedRows = cursor == nil ? loadedWorklogs.count : loadedWorklogs.count + 1
         pages.start({ [client] in
@@ -161,7 +161,7 @@ public final class WorklogHistoryStore: ChangeGuardedStore {
                 let older = try await client.history(taskID: taskID, cursor: next)
                 page = HistoryPage(
                     worklogs: older.reset ? older.worklogs : page.worklogs + older.worklogs,
-                    nextCursor: older.nextCursor, reset: page.reset || older.reset)
+                    nextCursor: older.nextCursor, reset: page.reset)
             }
             return page
         }) { [weak self] outcome in
