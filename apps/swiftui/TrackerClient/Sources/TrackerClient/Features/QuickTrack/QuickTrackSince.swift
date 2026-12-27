@@ -6,6 +6,10 @@ struct QuickTrackSinceStep: Equatable, Sendable {
     let taskID: String
     /// The worklog that ran when the step opened. The step shows only while it still runs.
     let runningWorklogID: String
+    /// The end of the task's latest worklog, before which the core offers and accepts no time. `nil` while the read
+    /// that opening the step sends runs, after it failed, and for a task without worklogs. Then the server refuses a
+    /// time that overlaps (ADR 0048).
+    var taskEnd: String?
     /// The suggestion the user chose, used while `typed` is blank. A chosen time that newer suggestions push out stays
     /// chosen. `nil` takes the first suggestion the core preselected for the step, which the store pins.
     var selected: Date?
@@ -21,6 +25,10 @@ struct SwitchTimesRequest: Codable, Equatable {
     let runningStart: String
     /// Names the running task in the problem messages.
     let runningTaskName: String
+    /// Names the chosen task in the problem messages.
+    let taskName: String
+    /// The end of the chosen task's latest worklog, or `nil` when it has none or it isn't known.
+    let taskEnd: String?
     let now: String
     /// An IANA time zone name, such as "Europe/Berlin".
     let timeZone: String

@@ -208,7 +208,18 @@ The search field has the focus. The header shows the running task with its elaps
 - Down and Up move the highlight. Up from the first task highlights the header, and Return there stops tracking.
 - Command-C copies the highlighted task's name, Command-T its exact time today and Command-S its rounded time today. Right-clicking a task offers the same actions. With text selected in the search field, Command-C copies the text.
 - When no active task has the typed name, the last row offers to create a task with that name and start it. A rejected name keeps the dialog open with the error.
+- While a task runs, Tab or Started earlier on the highlighted row switches as of an earlier time, for a switch you forgot. See [Started earlier](#started-earlier).
 - Escape clears the search, or closes the dialog when the search is empty. Clicking outside, switching apps or pressing the shortcut again also closes it.
+
+### Started earlier
+
+This step asks when the chosen task started. The running task stops at that time and the chosen one starts there. A preview shows how long each part gets.
+
+- The step suggests up to five times on the interval from Settings > Quick Track, 15 minutes at first. The newest full or half hour is highlighted. Left and Right move the highlight, and Return or a click switches at that time.
+- You can type a time instead: `9:45`, `9.45`, `945` or `9`, or `-15` or `15m` for 15 minutes ago.
+- A typed time that is still ahead today means yesterday if that was at most six hours ago. So `23:50` typed at 00:10 is 20 minutes ago, while `17:30` typed at 16:40 is refused.
+- The time must be after the running worklog started and not before the chosen task's latest worklog ended. The step suggests only such times and gives the reason when none is left or when it refuses a typed one. Until it has read that worklog, or when the read fails, it can still offer a time that the switch then refuses.
+- Escape goes back to the list.
 
 ## Formatting and linting
 

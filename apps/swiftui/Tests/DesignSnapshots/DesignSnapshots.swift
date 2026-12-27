@@ -54,6 +54,8 @@ private let fixtureHistory: [WorklogItem] = [
     // 22:42 to 01:42 UTC, for the dialogs' overnight span. Its scenario opens it in UTC, so it crosses midnight in
     // every host time zone.
     WorklogItem(id: worklogID(9), taskId: "t3", start: stamp(-1 * day + 7 * hour), end: stamp(-1 * day + 10 * hour)),
+    // Ended 27 minutes ago, while the running worklog of another task ran.
+    WorklogItem(id: worklogID(10), taskId: "t5", start: stamp(-2 * hour), end: stamp(-0.45 * hour)),
 ]
 
 /// The fixture task `id`, as a sidebar row hands it to a dialog.
@@ -709,6 +711,9 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-since-earlier", active: fixtureActive, query: "review", since: true, earlier: 2),
     QuickTrackScenario(name: "quick-track-since-typed", active: fixtureActive, query: "review", since: true, typed: "-20"),
     QuickTrackScenario(name: "quick-track-since-problem", active: fixtureActive, query: "review", since: true, typed: "-90"),
+    // This task's latest worklog overlaps the running one, which rules out the earlier times.
+    QuickTrackScenario(name: "quick-track-since-overlap", active: fixtureActive, query: "inbox", since: true),
+    QuickTrackScenario(name: "quick-track-since-overlap-typed", active: fixtureActive, query: "inbox", since: true, typed: "-40"),
     QuickTrackScenario(name: "quick-track-since-typed-time", active: fixtureActive, query: "review", since: true, typed: "16:05"),
 ]
 
