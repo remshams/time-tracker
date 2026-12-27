@@ -16,9 +16,14 @@ private func stamp(_ offset: TimeInterval) -> String {
 private let hour: TimeInterval = 3600
 private let day: TimeInterval = 86400
 
+/// A fixture project's ID. The Rust core's totals per project need real project UUIDs.
+private func projectID(_ number: Int) -> String {
+    "00000000-0000-4000-9000-\(String(format: "%012d", number))"
+}
+
 private let fixtureTasks: [TaskItem] = [
-    TaskItem(id: "t1", name: "Checkout redesign", archived: false, latestStart: stamp(-1.2 * hour), projectId: "p1"),
-    TaskItem(id: "t2", name: "Code review", archived: false, latestStart: stamp(-3.5 * hour), projectId: "p2"),
+    TaskItem(id: "t1", name: "Checkout redesign", archived: false, latestStart: stamp(-1.2 * hour), projectId: projectID(1)),
+    TaskItem(id: "t2", name: "Code review", archived: false, latestStart: stamp(-3.5 * hour), projectId: projectID(2)),
     TaskItem(id: "t3", name: "Team sync and planning", archived: false, latestStart: stamp(-5 * hour)),
     TaskItem(
         id: "t4", name: "Invoice export for the quarterly finance report", archived: false,
@@ -30,9 +35,9 @@ private let fixtureTasks: [TaskItem] = [
 ]
 
 private let fixtureProjects: [ProjectItem] = [
-    ProjectItem(id: "p1", name: "Acme", archived: false),
-    ProjectItem(id: "p2", name: "Northwind shop relaunch and customer data migration 2027", archived: false),
-    ProjectItem(id: "p3", name: "Globex", archived: false),
+    ProjectItem(id: projectID(1), name: "Acme", archived: false),
+    ProjectItem(id: projectID(2), name: "Northwind shop relaunch and customer data migration 2027", archived: false),
+    ProjectItem(id: projectID(3), name: "Globex", archived: false),
 ]
 
 /// A fixture worklog's ID. The Rust core's worklog days need real worklog UUIDs.
@@ -235,6 +240,10 @@ private struct Scenario {
     /// Also renders the sheet in the window that the native UI tests get on the CI runner, and fails the run when the
     /// sheet's bottom edge comes closer to that window's bottom edge than `sheetFitMargin`.
     var mustFitUITestWindow = false
+    /// The projects the tracker has, or none for the plain list of tasks without a project.
+    var projects = fixtureProjects
+    /// Collapses the sidebar's groups with these titles.
+    var collapsed: Set<String> = []
     /// Fails the history and day overview reads as an unreachable tracker would, so the panels show their error.
     var readsFail = false
 }
@@ -242,6 +251,15 @@ private struct Scenario {
 private let scenarios: [Scenario] = [
     Scenario(name: "tracking", tasks: fixtureTasks, active: fixtureActive, select: "t1"),
     Scenario(name: "tracking-hover", tasks: fixtureTasks, active: fixtureActive, select: "t1", showsHover: true),
+    Scenario(
+        name: "projects-collapsed", tasks: fixtureTasks, active: fixtureActive, select: "t3",
+        collapsed: ["Acme", "Northwind shop relaunch and customer data migration 2027"]),
+    Scenario(
+        name: "projects-none",
+        tasks: fixtureTasks.map {
+            TaskItem(id: $0.id, name: $0.name, archived: $0.archived, latestStart: $0.latestStart)
+        },
+        active: fixtureActive, select: "t1", projects: []),
     Scenario(name: "idle", tasks: fixtureTasks, active: nil, select: "t2"),
     Scenario(name: "empty", tasks: [], active: nil, select: nil),
     Scenario(name: "overview-today", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 0),
@@ -282,7 +300,7 @@ private let scenarios: [Scenario] = [
         sheet: { features in
             features.taskCreation.open()
             features.taskCreation.setName("Quarterly planning")
-            features.taskCreation.setProject(.existing("p2"))
+            features.taskCreation.setProject(.existing(projectID(2)))
         }),
     Scenario(
         name: "sheet-task-new-first", tasks: [], active: nil, select: nil,
@@ -467,10 +485,10 @@ private struct FixtureClient {
     var taskListFails = false
     private let projects = FixtureProjectList()
 
-    init(tasks: [TaskItem], active: WorklogItem?) {
+    init(tasks: [TaskItem], projects: [ProjectItem] = fixtureProjects, active: WorklogItem?) {
         self.tasks = tasks
         self.active = active
-        projects.items = tasks.isEmpty ? [] : fixtureProjects
+        self.projects.items = tasks.isEmpty ? [] : projects
     }
 
     private var resources: TaskListResources {
@@ -506,7 +524,7 @@ private struct FixtureClient {
     /// create a project.
     func createProject(name: String, occurredAt: String) async throws -> ProjectCommandResult {
         if name == "Globex" { throw BridgeFailure(message: "Another project already has this name") }
-        let created = ProjectItem(id: "p4", name: name, archived: false)
+        let created = ProjectItem(id: projectID(4), name: name, archived: false)
         projects.items.append(created)
         return ProjectCommandResult(project: created)
     }
@@ -614,7 +632,7 @@ private let sheetFitMargin: CGFloat = 24
 private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: NSSize, to directory: URL) throws
     -> (url: URL, flat: Bool, sheetGap: CGFloat?)
 {
-    var client = FixtureClient(tasks: scenario.tasks, active: scenario.active)
+    var client = FixtureClient(tasks: scenario.tasks, projects: scenario.projects, active: scenario.active)
     client.readsFail = scenario.readsFail
     client.overview = scenario.overview
     let features = TrackerFeatures(
@@ -624,6 +642,9 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     features.sync.start()
     features.sync.setWindowVisible(true)
     spinRunLoop(0.5)
+    for group in features.taskGroups.groups where scenario.collapsed.contains(group.title) {
+        features.taskGroups.toggle(group)
+    }
     if let select = scenario.select { features.navigation.showTask(id: select) }
     spinRunLoop(0.5)
     if let daysAgo = scenario.overviewDaysAgo {
@@ -635,6 +656,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
 
     let root = TrackerWindow(runtime: runtime)
         .environment(features.taskCatalog)
+        .environment(features.taskGroups)
         .environment(features.navigation)
         .environment(features.worklogHistory)
         .environment(features.connection)
