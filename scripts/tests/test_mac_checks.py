@@ -37,9 +37,11 @@ class MacChecksTests(unittest.TestCase):
         self.git("update-ref", check.MAIN, self.commit("README.md"))
         self.statuses = []
         self.run_checks = mock.Mock()
+        self.run_driver_check = mock.Mock()
         for patch in (mock.patch.object(check, "ROOT", self.root),
                       mock.patch.object(mac, "report", lambda *status: self.statuses.append(status)),
-                      mock.patch.object(mac, "run_checks", self.run_checks),
+                      mock.patch.object(mac, "run_app_checks", self.run_checks),
+                      mock.patch.object(mac, "run_driver_check", self.run_driver_check),
                       mock.patch.object(mac.sys, "platform", "darwin")):
             patch.start()
             self.addCleanup(patch.stop)
@@ -79,7 +81,19 @@ class MacChecksTests(unittest.TestCase):
         with mock.patch.object(mac.sys, "platform", "linux"):
             self.assertEqual(self.main(), 0)
         self.run_checks.assert_not_called()
-        self.assertEqual(self.statuses, [(commit, "success", "Not needed, no change affects the macOS app")])
+        self.assertEqual(self.statuses, [
+            (commit, "success", "Not needed, no change affects the macOS app or the UI explorer's driver")])
+
+    def test_each_part_runs_only_its_own_checks(self):
+        self.commit("tools/ui-explorer/core/src/elements.rs")
+        self.assertEqual(self.main(), 0)
+        self.run_driver_check.assert_called_once_with()
+        self.run_checks.assert_not_called()
+        self.commit(APP)
+        self.git("update-ref", check.MAIN, "HEAD~1")
+        self.assertEqual(self.main(), 0)
+        self.run_driver_check.assert_called_once_with()
+        self.run_checks.assert_called_once_with()
 
     def test_an_app_change_on_linux_gets_no_status(self):
         self.commit(APP)
@@ -225,7 +239,7 @@ class CommandTests(unittest.TestCase):
         with mock.patch.object(mac, "run", lambda *command: events.append(command[0])), \
                 mock.patch.object(mac, "require_arm64_only", lambda: events.append("arm64")), \
                 mock.patch.object(mac.NATIVE_UI, "screen_lock", screen_lock):
-            mac.run_checks()
+            mac.run_app_checks()
         self.assertEqual(events, ["xcodebuild", "xcodebuild", "arm64", "apps/swiftui/check-native-ui.sh",
                                   "lock", "apps/swiftui/check-native-layout.sh", "unlock"])
 

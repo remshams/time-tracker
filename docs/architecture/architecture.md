@@ -755,8 +755,9 @@ CI has no macOS job for a pull request. Before the merge, an agent runs
 `scripts/mac-checks.py` on a linked Mac that is set aside for agent work. It builds the
 app, runs three UI smoke tests and the layout check, and reports the commit status
 `Mac checks`, which `main` requires
-([ADR 0065](adr/0065-check-the-macos-app-on-the-mac-mini.md)). A change that can't
-affect the app gets the status without a run.
+([ADR 0065](adr/0065-check-the-macos-app-on-the-mac-mini.md)). For a change to
+`tools/ui-explorer`, it checks what the tool's macOS driver refuses. A change that can't
+affect the app or the driver gets the status without a run.
 
 All
 Rust and Swift mutants ([ADR 0062](adr/0062-run-every-mutation-test-at-night.md)) and

@@ -164,6 +164,19 @@ class NativeScopeTests(unittest.TestCase):
             ".cargo/config.toml", ".github/actions/setup-rust/action.yml", ".github/workflows/ci.yml",
             "scripts/ci-native-scope.py"))
 
+    def test_listed_paths_require_the_check_of_the_macos_driver(self):
+        self.assert_each_change_requires("ui_explorer_driver", (
+            "tools/ui-explorer/Cargo.lock", "tools/ui-explorer/core/src/replay.rs",
+            "tools/ui-explorer/drivers/macos/Sources/Target.swift", "tools/ui-explorer/drivers/macos/check/run",
+            ".cargo/config.toml", "scripts/ci-native-scope.py", "scripts/mac-checks.py"))
+
+    def test_the_linux_tests_of_the_tool_skip_the_check_of_the_macos_driver(self):
+        self.write("tools/ui-explorer/core/examples/fake_driver.rs", "// changed\n")
+        self.write("tools/ui-explorer/core/tests/sessions.rs", "// changed\n")
+        self.commit("Change the Linux tests of the tool")
+        required, reason = self.scope(check="ui_explorer_driver")
+        self.assertFalse(required, reason)
+
     def test_the_exploratory_tool_skips_the_checks_of_the_app_it_drives(self):
         self.write("tools/ui-explorer/core/src/replay.rs", "// changed\n")
         self.write("apps/swiftui/explore/time_tracker.py", "pass\n")
