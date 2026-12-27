@@ -5,7 +5,7 @@ use std::fs::{File, TryLockError};
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::{LazyLock, mpsc};
+use std::sync::{OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
@@ -178,6 +178,9 @@ impl Computer {
 
 impl Drop for Computer {
     fn drop(&mut self) {
+        if std::thread::panicking() {
+            FAILED.get_or_init(Instant::now);
+        }
         for (pid, _) in self.running() {
             let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
         }
@@ -212,19 +215,31 @@ fn example(name: &str) -> PathBuf {
         .expect("run the tests without a filter once, so that Cargo builds the examples")
 }
 
-/// When a wait that starts now has failed. All tests together get a minute, several times what they need. So a program
-/// that hangs fails them before cargo-mutants gives up, which would count as a timeout and not as a caught mutant.
+/// How long a test waits, and how long all of them may still wait after the first one failed.
+const PATIENCE: Duration = Duration::from_secs(20);
+
+/// When the first test failed.
+static FAILED: OnceLock<Instant> = OnceLock::new();
+
+/// When a wait that starts now has failed. A program that hangs can fail many tests, one after the other. Together they
+/// must take less time than cargo-mutants allows, or it reports a timeout instead of a caught mutant.
 fn deadline() -> Instant {
-    static ALL_TESTS: LazyLock<Instant> =
-        LazyLock::new(|| Instant::now() + Duration::from_secs(60));
-    (*ALL_TESTS).min(Instant::now() + Duration::from_secs(20))
+    let own = Instant::now() + PATIENCE;
+    FAILED
+        .get()
+        .map_or(own, |failed| own.min(*failed + PATIENCE))
 }
 
 /// Runs the program to its end.
 #[track_caller]
 fn output(command: &mut Command) -> Ran {
-    let command = command.stdout(Stdio::piped()).stderr(Stdio::piped());
-    finish(command.spawn().unwrap())
+    finish(
+        command
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    )
 }
 
 /// Waits for the end of the program, and kills one that hangs.
@@ -237,8 +252,9 @@ fn finish(program: Child) -> Ran {
     match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
         Ok(output) => output.unwrap().into(),
         Err(_) => {
-            kill("-KILL", &pid.into());
-            panic!("the program hangs, or all tests together took too long");
+            // It may have ended just now.
+            let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
+            panic!("the program hangs, or it took too long after another test failed");
         }
     }
 }
