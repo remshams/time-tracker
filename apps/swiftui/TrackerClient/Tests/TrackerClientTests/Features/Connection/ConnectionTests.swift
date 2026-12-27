@@ -288,14 +288,12 @@ final class ConnectionTests: XCTestCase {
         try await fixture.client.next().fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
         try await fixture.settled()
         XCTAssertEqual(probes.changed(), [])
-        XCTAssertEqual(fixture.features.connection.failures, 2)
         fixture.scheduler.poll?.fire()
         try await fixture.client.next().succeed(resources)
         try await fixture.settled()
         XCTAssertEqual(probes.changed(), ["statusText", "message", "stale"])
         XCTAssertEqual(fixture.features.connection.statusText, "Connected")
         XCTAssertNil(fixture.features.connection.message)
-        XCTAssertEqual(fixture.features.connection.failures, 0)
     }
 
     @MainActor

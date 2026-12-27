@@ -22,8 +22,7 @@ public final class ConnectionStore: ChangeGuardedStore {
     public private(set) var failure: String?
     /// Whether the tracker can't be reached, unlike `stale`, which also holds while the first task list loads.
     public var isUnavailable: Bool { failure != nil }
-    // Only polling and refresh read these.
-    @ObservationIgnored private(set) var failures = 0
+    // Only polling reads this.
     @ObservationIgnored private(set) var protocolBlocked = false
     /// Opens the given settings, saves them and resets and reloads the stores, so that `TrackerSync` can switch the
     /// connection. Throws when the tracker rejects the settings. `TrackerFeatures` sets it once, after it creates
@@ -33,7 +32,7 @@ public final class ConnectionStore: ChangeGuardedStore {
     /// Reloads the task list now. `TrackerFeatures` sets it to `TrackerSync`'s refresh.
     // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var refreshTaskList: @MainActor () -> Void = {}
-    /// Reports a recorded failure once it counts, because the backoff of the next poll depends on the count.
+    /// Reports a recorded failure once `protocolBlocked` is set, because it decides whether a poll follows.
     /// `TrackerFeatures` sets it to `TrackerSync.connectionFailed()`.
     // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var connectionFailed: @MainActor () -> Void = {}
@@ -70,22 +69,20 @@ public final class ConnectionStore: ChangeGuardedStore {
     /// Takes in the settings of a new connection.
     func acceptConnection(_ settings: ConnectionSettings) { set(\.settings, settings) }
 
-    /// Marks the connection as confirmed and current after the tracker sent a task list: resets the failure count,
-    /// lifts an incompatible-server block, shows the connected status and clears the message.
+    /// Marks the connection as confirmed and current after the tracker sent a task list: lifts an
+    /// incompatible-server block, shows the connected status and clears the message.
     func acceptTaskList() {
         set(\.confirmed, true)
         set(\.stale, false)
-        failures = 0
         protocolBlocked = false
         set(\.statusText, settings.mode == .local ? "Local database" : "Connected")
         set(\.message, nil)
         set(\.failure, nil)
     }
 
-    /// Marks the connection as failed, counts the failure and then calls `connectionFailed`.
+    /// Marks the connection as failed and then calls `connectionFailed`.
     func recordFailure(_ failure: Error) {
         set(\.stale, true)
-        failures += 1
         protocolBlocked = (failure as? BridgeFailure)?.kind == "protocol"
         set(\.statusText, protocolBlocked ? "Incompatible server" : "Unavailable")
         set(\.message, failure.localizedDescription)
@@ -105,9 +102,9 @@ public final class ConnectionStore: ChangeGuardedStore {
 }
 
 public enum TrackerPollingPolicy {
-    public static func interval(visible: Bool, failures: Int) -> TimeInterval {
+    public static func interval(visible: Bool, unansweredPolls: Int) -> TimeInterval {
         let base: TimeInterval = visible ? 5 : 60
-        let backoff = 5 * pow(2, Double(min(max(failures - 1, 0), 4)))
+        let backoff = 5 * pow(2, Double(min(max(unansweredPolls - 1, 0), 4)))
         return max(base, min(60, backoff))
     }
 }

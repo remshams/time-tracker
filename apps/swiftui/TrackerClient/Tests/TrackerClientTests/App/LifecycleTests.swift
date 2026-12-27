@@ -23,6 +23,12 @@ final class LifecycleTests: XCTestCase {
             try await fixture.settled()
             XCTAssertEqual(fixture.scheduler.poll?.delay, delay)
         }
+        for _ in 1...3 {
+            fixture.features.connection.refresh()
+            try await fixture.client.next().fail(BridgeFailure(message: "Offline", kind: "unavailable"))
+            try await fixture.settled()
+            XCTAssertEqual(fixture.scheduler.poll?.delay, 5, "Retry starts the backoff over.")
+        }
         fixture.sync.refresh()
         let incompatible = try await fixture.client.next()
         incompatible.fail(BridgeFailure(message: "Unsupported version", kind: "protocol"))
@@ -37,6 +43,36 @@ final class LifecycleTests: XCTestCase {
         XCTAssertEqual(fixture.scheduler.poll?.delay, 5)
         fixture.sync.setWindowVisible(false)
         XCTAssertEqual(fixture.scheduler.poll?.delay, 60)
+    }
+
+    @MainActor
+    func testAReloadAfterAWriteThatEndsAnOutageRestartsPolling() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start()
+        fixture.sync.setWindowVisible(true)
+        try await fixture.client.next().fail(BridgeFailure(message: "Unsupported version", kind: "protocol"))
+        try await fixture.settled()
+        XCTAssertNil(fixture.scheduler.poll)
+
+        let reload = Task { await fixture.sync.reloadTaskList() }
+        try await fixture.client.next().succeed(emptyTaskListResources)
+        await reload.value
+        XCTAssertEqual(fixture.scheduler.poll?.delay, 5)
+    }
+
+    @MainActor
+    func testAFailedReportWithoutAnOutageKeepsThePollingInterval() async throws {
+        let fixture = Fixture(reports: true)
+        defer { fixture.cleanup() }
+        fixture.sync.setWindowVisible(true)
+        try await fixture.start()
+        for _ in 1...3 {
+            fixture.scheduler.poll?.fire()
+            try await fixture.client.next().fail(BridgeFailure(message: "Database is busy"))
+            try await fixture.settled()
+            XCTAssertEqual(fixture.scheduler.poll?.delay, 5)
+        }
     }
 
     @MainActor
@@ -159,11 +195,11 @@ final class LifecycleTests: XCTestCase {
     }
 
     @MainActor
-    func testPollingPolicyClampsFailureCountAndNeverPollsHiddenWindowFasterThanMinute() {
-        XCTAssertEqual(TrackerPollingPolicy.interval(visible: true, failures: -10), 5)
-        XCTAssertEqual(TrackerPollingPolicy.interval(visible: true, failures: 3), 20)
-        XCTAssertEqual(TrackerPollingPolicy.interval(visible: true, failures: 100), 60)
-        XCTAssertEqual(TrackerPollingPolicy.interval(visible: false, failures: 0), 60)
-        XCTAssertEqual(TrackerPollingPolicy.interval(visible: false, failures: 100), 60)
+    func testPollingPolicyClampsPollCountAndNeverPollsHiddenWindowFasterThanMinute() {
+        XCTAssertEqual(TrackerPollingPolicy.interval(visible: true, unansweredPolls: -10), 5)
+        XCTAssertEqual(TrackerPollingPolicy.interval(visible: true, unansweredPolls: 3), 20)
+        XCTAssertEqual(TrackerPollingPolicy.interval(visible: true, unansweredPolls: 100), 60)
+        XCTAssertEqual(TrackerPollingPolicy.interval(visible: false, unansweredPolls: 0), 60)
+        XCTAssertEqual(TrackerPollingPolicy.interval(visible: false, unansweredPolls: 100), 60)
     }
 }

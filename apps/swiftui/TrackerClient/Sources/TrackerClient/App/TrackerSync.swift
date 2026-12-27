@@ -30,6 +30,9 @@ public final class TrackerSync {
     private var started = false
     // One poll at a time: no poll is scheduled while a refresh is waiting.
     private var refreshing = false
+    // Failed polls of this outage since the last refresh somebody asked for. Each one lengthens the wait for the next
+    // poll. Other failed requests don't count, so clicks in an outage can't delay the recovery.
+    private var unansweredPolls = 0
     private var sleeping = false
     private var windowVisible = false
     private var menuOpen = false
@@ -120,9 +123,19 @@ public final class TrackerSync {
         refresh()
     }
 
-    /// Reloads the task list now unless the sync hasn't started, sleeps or already refreshes. Polling, waking,
-    /// `ConnectionStore.refresh()` and `DailyTotalsStore` at midnight call it.
+    /// Reloads the task list now unless the sync hasn't started, sleeps or already refreshes, and starts the backoff of
+    /// the polls over. Opening the UI, waking, `ConnectionStore.refresh()` and `DailyTotalsStore` at midnight call it.
     func refresh() {
+        unansweredPolls = 0
+        startRefresh()
+    }
+
+    private func poll() {
+        unansweredPolls += 1
+        startRefresh()
+    }
+
+    private func startRefresh() {
         guard started, !sleeping, !refreshing else { return }
         refreshing = true
         cancelPolling()
@@ -185,24 +198,28 @@ public final class TrackerSync {
         history.acceptTaskList(historyMayHaveChanged: historyMayHaveChanged, connectionWasStale: connectionWasStale)
         dayOverview.acceptTaskList(
             runningChanged: previousActive != tracking.active, connectionWasStale: connectionWasStale)
+        // The reload after a write can end an outage too. The poll may then be far away, or cancelled by a mismatch.
+        if connectionWasStale { schedulePolling() }
     }
 
-    /// Marks today's totals as cached, whichever request noticed the failure, and schedules the poll that recovers the
-    /// connection. `ConnectionStore` calls it.
+    /// Marks today's totals as cached, whichever request noticed the failure, and makes sure that a poll follows, which
+    /// recovers the connection. A poll that already waits keeps its time. An incompatible server cancels it.
+    /// `ConnectionStore` calls it.
     func connectionFailed() {
         dailyTotals.connectionFailed()
-        schedulePolling()
+        if pollTimer == nil || connection.protocolBlocked { schedulePolling() }
     }
 
-    /// Schedules the next task list poll, with a backoff that grows with the connection's failures. Does nothing
+    /// Schedules the next task list poll, with a backoff that grows with each unanswered poll. Does nothing
     /// before the start, while the Mac sleeps, while a refresh runs or while an incompatible server blocks polling.
     private func schedulePolling() {
         cancelPolling()
         guard started, !sleeping, !refreshing, !connection.protocolBlocked else { return }
-        let interval = TrackerPollingPolicy.interval(visible: uiVisible, failures: connection.failures)
+        if !connection.stale { unansweredPolls = 0 }
+        let interval = TrackerPollingPolicy.interval(visible: uiVisible, unansweredPolls: unansweredPolls)
         pollTimer = scheduler.schedule(after: interval, repeating: false, tolerance: min(5, interval * 0.2)) {
             [weak self] in
-            self?.refresh()
+            self?.poll()
         }
     }
 

@@ -258,7 +258,7 @@ final class HistoryTests: XCTestCase {
     }
 
     @MainActor
-    func testEachUnavailableHistoryPageLengthensTheNextPoll() async throws {
+    func testFailedClicksInAnOutageDoNotDelayTheRecovery() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let resources = TaskListResources(tasks: [firstTask], active: nil)
@@ -268,12 +268,18 @@ final class HistoryTests: XCTestCase {
         try await fixture.settled()
         XCTAssertEqual(fixture.scheduler.poll?.delay, 5)
 
-        for delay: TimeInterval in [5, 10, 20] {
+        let pending = try XCTUnwrap(fixture.scheduler.poll)
+        for _ in 1...4 {
             fixture.features.worklogHistory.reload()
             try await fixture.client.next().fail(BridgeFailure(message: "Server unavailable", kind: "unavailable"))
             try await fixture.settled()
-            XCTAssertEqual(fixture.scheduler.poll?.delay, delay, "The poll backs off like after a failed task list.")
+            XCTAssertTrue(fixture.scheduler.poll === pending, "A failed click must not restart the wait for the poll.")
         }
+
+        pending.fire()
+        try await fixture.client.next().fail(BridgeFailure(message: "Server unavailable", kind: "unavailable"))
+        try await fixture.settled()
+        XCTAssertEqual(fixture.scheduler.poll?.delay, 5, "Only the poll counts for the backoff, not the clicks.")
     }
 
     @MainActor
