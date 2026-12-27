@@ -12,6 +12,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
     public private(set) var isPresented = false
     public private(set) var query = ""
     private(set) var results: [String] = []
+    /// The latest result without a search text, in rank order.
+    @ObservationIgnored private var unfilteredResults: [String] = []
     private(set) var highlight: QuickTrackHighlight?
     /// The step that picks when the chosen task started, or `nil` while the task list shows.
     private(set) var sinceStep: QuickTrackSinceStep?
@@ -371,9 +373,15 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return true
     }
 
-    /// Searches for the current query. `close` and the next search drop the reply.
+    /// Searches for the current query. `close` and the next search drop the reply. The reply can take a while, for
+    /// example behind a start that still runs. Without a search text, the list shows all tasks right away, and not the
+    /// matches of the previous search: in the latest known order, followed by the tasks that result didn't have.
     private func search() {
         set(\.isSearching, true)
+        if QuickTrackContent.isBlank(query) {
+            let known = Set(unfilteredResults)
+            set(\.results, unfilteredResults + sources.catalog.tasks.map(\.id).filter { !known.contains($0) })
+        }
         let query = TaskNameEditingPolicy.normalized(query)
         searches.start({ [client] in try await client.searchTasks(query: query) }) { [weak self] outcome in
             self?.finishSearch(outcome)
@@ -385,6 +393,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         switch outcome {
         case .success(let found):
             set(\.results, found)
+            if QuickTrackContent.isBlank(query) { unfilteredResults = found }
             error = nil
         case .failure(let failure):
             set(\.results, [])
