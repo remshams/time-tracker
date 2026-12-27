@@ -32,7 +32,7 @@ impl ReportRequest {
     ) -> Result<T, RemoteError> {
         if report_cooldown_active(session.last_unavailable_at(), Instant::now()) {
             return Err(RemoteError::Unavailable(
-                "tracker server is unavailable".into(),
+                "request skipped, because one failed less than five seconds ago".into(),
             ));
         }
         session.ensure_version().await?;
