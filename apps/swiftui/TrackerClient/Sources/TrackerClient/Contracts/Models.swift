@@ -100,6 +100,8 @@ nonisolated public struct ProjectItem: Decodable, Identifiable, Equatable, Senda
     public let id: String
     public let name: String
     public let archived: Bool
+    /// Whether tasks can be created in the project or moved to it.
+    public var takesTasks: Bool { !archived }
 
     public init(id: String, name: String, archived: Bool) {
         self.id = id

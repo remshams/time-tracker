@@ -79,8 +79,8 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   don't show projects yet. Owner:
   [project model](../../crates/tracker-domain/src/project.rs)
   ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)).
-- **Project totals**: a day's task totals added up per project, with the tasks
-  without a project last. Owner:
+- **Project totals**: a day's task totals added up per project, longest first. The
+  tasks without a project have a total of their own. Owner:
   [project totals](../../crates/tracker-application/src/project_totals.rs).
 - **Daily note**: what was worked on for one task on one local calendar date,
   separate from its worklogs. The client picks the date; each task has at most

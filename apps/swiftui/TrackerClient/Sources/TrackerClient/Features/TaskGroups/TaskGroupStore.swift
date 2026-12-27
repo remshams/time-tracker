@@ -28,8 +28,8 @@ public final class TaskGroupStore {
         let tasks = Dictionary(grouping: catalog.visibleTasks, by: \.projectId)
         var groups = projectsByLatestStart().compactMap { project -> TaskGroup? in
             let own = tasks[project.id] ?? []
-            let takesTasks = isActiveTab && !project.archived
-            return takesTasks || !own.isEmpty ? group(project, tasks: own, offersNewTask: takesTasks) : nil
+            let offersNewTask = isActiveTab && project.takesTasks
+            return offersNewTask || !own.isEmpty ? group(project, tasks: own, offersNewTask: offersNewTask) : nil
         }
         if let own = tasks[nil] { groups.append(group(nil, tasks: own, offersNewTask: false)) }
         return groups

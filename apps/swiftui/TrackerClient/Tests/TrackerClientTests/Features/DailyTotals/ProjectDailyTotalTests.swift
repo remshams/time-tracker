@@ -40,11 +40,10 @@ final class ProjectDailyTotalTests: XCTestCase {
         XCTAssertEqual(totals.projectSeconds(projectID: nil), 5)
     }
 
-    func testWithoutATaskInAProjectTheCoreIsntAsked() async throws {
+    func testTimeWithoutAProjectCountsBeforeAnyTaskHasOne() async throws {
         let fixture = try await start([task("a", projectID: nil)])
         defer { fixture.cleanup() }
-        XCTAssertEqual(fixture.features.dailyTotals.projectTotals, [])
-        XCTAssertEqual(fixture.rules.projectTotalsRequests, [])
+        XCTAssertEqual(fixture.features.dailyTotals.projectSeconds(projectID: nil), 1)
     }
 
     func testARejectedRequestShowsNoTotals() async throws {

@@ -16,7 +16,7 @@ public final class ProjectStore: ChangeGuardedStore {
     }
 
     /// The projects that take tasks, which leaves out the archived ones.
-    public var openProjects: [ProjectItem] { projects.filter { !$0.archived } }
+    public var openProjects: [ProjectItem] { projects.filter(\.takesTasks) }
 
     /// The project of `task`, or `nil` without one.
     public func project(of task: TaskItem) -> ProjectItem? {
