@@ -108,6 +108,26 @@ final class QuickTrackCreationTests: XCTestCase {
     }
 
     @MainActor
+    func testAnAcceptedStartClosesTheDialogAlthoughItsReloadFails() async throws {
+        let fixture = try await typed("New task")
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.activate()
+        (try await fixture.client.next()).created(task: created)
+        let reload = try await fixture.client.next()
+        reload.succeed(TaskListResources(tasks: [firstTask, created], active: nil))
+        let start = try await skippingHistory(fixture)
+        // The reload keeps the old state, like one that fails.
+        try await fixture.update("the accepted start") {
+            start.succeed(TaskListResources(tasks: [firstTask, created], active: nil))
+        } until: {
+            !store.isCreating && !fixture.features.tracking.isSubmitting
+        }
+        XCTAssertFalse(store.isPresented)
+        XCTAssertNil(store.createError, "The task runs, so the dialog doesn't say that it couldn't start.")
+    }
+
+    @MainActor
     func testCreateErrorAfterReopeningIsDropped() async throws {
         let fixture = try await typed("New task")
         defer { fixture.cleanup() }

@@ -304,7 +304,6 @@ final class QuickTrackSinceTests: XCTestCase {
         XCTAssertTrue(store.isPresented)
         XCTAssertFalse(fixture.client.operations.contains { if case .start = $0 { true } else { false } })
         try await answerHistory(fixture, latestEnd: "2024-12-31T22:30:00.000Z")
-        XCTAssertFalse(store.isPresented)
         let start = try await fixture.client.next()
         XCTAssertEqual(
             start.operation, .start(task: secondTask.id, expected: running.id, at: "2025-01-01T00:00:00.000Z"))
@@ -373,11 +372,7 @@ final class QuickTrackSinceTests: XCTestCase {
         store.setFieldText("-20")
         store.activate()
         let history = try await fixture.client.next()
-        try await fixture.update("the failed read") {
-            history.fail(BridgeFailure(message: "offline"))
-        } until: {
-            !store.isPresented
-        }
+        history.fail(BridgeFailure(message: "offline"))
         let start = try await fixture.client.next()
         XCTAssertEqual(
             start.operation, .start(task: secondTask.id, expected: running.id, at: "2024-12-31T23:40:00.000Z"))
@@ -439,10 +434,15 @@ final class QuickTrackSinceTests: XCTestCase {
         try await pickTime(fixture)
         store.moveSince(earlier: true)
         store.activate()
-        XCTAssertFalse(store.isPresented)
         let start = try await fixture.client.next()
         XCTAssertEqual(
             start.operation, .start(task: secondTask.id, expected: running.id, at: "2024-12-31T23:45:00.000Z"))
+        XCTAssertNotNil(store.content.since, "The step stays while the request runs.")
+        try await fixture.update("the accepted switch") {
+            start.succeed(TaskListResources(tasks: [firstTask, secondTask], active: running))
+        } until: {
+            !store.isPresented
+        }
     }
 
     @MainActor
@@ -587,7 +587,8 @@ final class QuickTrackSinceTests: XCTestCase {
         XCTAssertEqual(rejected, 1, "Return meant the backdated switch.")
         store.activate()
         XCTAssertEqual(rejected, 1, "The next Return starts the highlighted task.")
-        XCTAssertFalse(store.isPresented)
+        let start = try await fixture.client.next()
+        XCTAssertEqual(start.operation, .start(task: secondTask.id, expected: nil, at: "2025-01-01T00:00:00.000Z"))
     }
 
     @MainActor
