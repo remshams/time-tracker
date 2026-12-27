@@ -178,9 +178,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
 
     private func finishTaskEnd(_ end: String?) {
         guard var step = sinceStep else { return }
-        let switches = step.switchesAfterRead
         step.isReadingTaskEnd = false
-        step.switchesAfterRead = false
         step.taskEnd = end
         set(\.sinceStep, step)
         // A chosen time that the core no longer suggests gives way to its new preselection. Return didn't mean that one.
@@ -190,9 +188,9 @@ public final class QuickTrackStore: ChangeGuardedStore {
             step.selected = nil
             pinnedSince = nil
             set(\.sinceStep, step)
-            if switches && step.typedTime == nil { return onReject() }
+            if step.switchesAfterRead && step.typedTime == nil { return onReject() }
         }
-        if switches { activate() }
+        if step.switchesAfterRead { activate() }
     }
 
     /// Leaves the since step and drops the reply to its read.

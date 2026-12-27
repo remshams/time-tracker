@@ -328,6 +328,25 @@ final class QuickTrackSinceTests: XCTestCase {
     }
 
     @MainActor
+    func testClosingTheDialogDropsAWaitingReturn() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        fixture.rules.switchTimesAnswer = { request in
+            request.taskEnd == nil ? answer(quarterHours, preselected: 2) : answer([], message: "Tracked until 00:00.")
+        }
+        var rejected = 0
+        store.onReject = { rejected += 1 }
+        store.beginSince()
+        XCTAssertNotNil(store.content.since?.chosen)
+        store.activate()
+        store.close()
+        try await answerHistory(fixture, latestEnd: "2025-01-01T00:00:00.000Z")
+        XCTAssertEqual(rejected, 0, "The closed dialog doesn't beep.")
+        XCTAssertFalse(fixture.client.hasPendingRequests, "No switch is sent.")
+    }
+
+    @MainActor
     func testChangingTheTimeDropsAWaitingReturn() async throws {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
