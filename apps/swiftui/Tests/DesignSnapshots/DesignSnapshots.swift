@@ -203,11 +203,9 @@ private struct Scenario {
     var showsHover = false
     /// Selects the day overview and steps back this many days.
     var overviewDaysAgo: Int? = nil
-    /// Selects this fixture worklog on the overview's day, which opens its inspector.
+    /// Selects this fixture worklog on the overview's day once the window shows, which opens its inspector and scrolls
+    /// the timeline to it.
     var selectedWorklog: Int? = nil
-    /// Selects the worklog in the shown window instead of before it opens, so the capture shows where the selection
-    /// scrolls the timeline.
-    var selectsInWindow = false
     /// Opens a dialog once the window has loaded. The capture then shows the sheet over the window.
     var sheet: ((TrackerFeatures) -> Void)? = nil
     /// Also renders the sheet in the window that the native UI tests get on the CI runner, and fails the run when the
@@ -232,10 +230,8 @@ private let scenarios: [Scenario] = [
     Scenario(
         name: "overview-late-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 6),
     Scenario(
-        name: "overview-long-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 4),
-    Scenario(
         name: "overview-selection", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 4,
-        selectedWorklog: 44, selectsInWindow: true),
+        selectedWorklog: 44),
     Scenario(name: "history-unavailable", tasks: fixtureTasks, active: fixtureActive, select: "t1", readsFail: true),
     Scenario(
         name: "overview-unavailable", tasks: fixtureTasks, active: fixtureActive, select: "t1",
@@ -598,7 +594,6 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         spinRunLoop(0.5)
         for _ in 0..<daysAgo { features.dayOverview.selectPreviousDay() }
         spinRunLoop(0.5)
-        if let worklog = scenario.selectedWorklog, !scenario.selectsInWindow { features.dayOverview.selectWorklog(worklogID(worklog)) }
     }
 
     let root = TrackerWindow(runtime: runtime)
@@ -640,7 +635,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
     window.orderFrontRegardless()
     spinRunLoop(1.5)
-    if let worklog = scenario.selectedWorklog, scenario.selectsInWindow {
+    if let worklog = scenario.selectedWorklog {
         features.dayOverview.selectWorklog(worklogID(worklog))
         spinRunLoop(1)
     }
