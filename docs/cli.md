@@ -103,7 +103,7 @@ Without `--task`, history includes all active and archived tasks. Each page cont
 
 For mutations, copy the expected start and end from the previously read worklog. Pass `running` when the old end is null. Moves and deletion also require the previously read task ID. The application compares these values with storage before writing. A stale selection fails instead of replacing the guard with fresh values.
 
-Correction preserves any omitted replacement field and cannot change whether a worklog is running. Moving preserves the worklog's ID, timestamps, and running state. The application rejects same-task overlap and archived destinations. Completed worklogs can be permanently deleted with `--yes`; running worklogs cannot be deleted.
+Correction preserves any omitted replacement field and cannot change whether a worklog is running. Corrections, starts and stops refuse a time before 1970, and a correction also checks the field it keeps. Moving preserves the worklog's ID, timestamps, and running state. The application rejects same-task overlap and archived destinations. Completed worklogs can be permanently deleted with `--yes`; running worklogs cannot be deleted.
 
 ## Reports
 

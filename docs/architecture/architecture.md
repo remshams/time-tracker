@@ -18,7 +18,8 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   [ADR 0009](adr/0009-task-search.md)).
 - **Worklog**: a recorded interval owned by one task; without an end it is
   active. Intervals include their start and exclude their end, must have a
-  positive duration and can't overlap within one task. A split cuts one
+  positive duration and can't overlap within one task. A correction, split,
+  start or stop can't set a time before 1970. A split cuts one
   worklog into two adjacent ones at an instant; the earlier half keeps the ID
   and either half can move to another task in the same write. Owner:
   [worklog model](../../crates/tracker-domain/src/worklog.rs)
