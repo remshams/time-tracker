@@ -110,11 +110,11 @@ private func segment(_ key: String, _ startHour: Double, _ endHour: Double) -> D
 }
 
 @MainActor
-private func timeline(_ segments: [DayOverviewSegment]) -> DayOverviewTimeline {
+private func timeline(_ segments: [DayOverviewSegment], gaps: [DayOverviewGap] = []) -> DayOverviewTimeline {
     DayOverviewTimeline(
         day: DayOverviewDay(
             date: "2026-12-09", totalSeconds: 0, trackedSeconds: 0, untrackedSeconds: 0, firstStart: nil, lastEnd: nil,
-            axis: DayOverviewAxis(startHour: 8, endHour: 18), segments: segments, gaps: [], taskTotals: []))
+            axis: DayOverviewAxis(startHour: 8, endHour: 18), segments: segments, gaps: gaps, taskTotals: []))
 }
 
 @MainActor
@@ -162,6 +162,73 @@ final class DayOverviewTimelineEarliestStartTests: XCTestCase {
     }
 }
 
+extension DayOverviewTimeline {
+    fileprivate func lanes(hourHeight: Double, minimumBlock: Double) -> [String: Lane] {
+        placement(hourHeight: hourHeight, foldHeight: 30, minimumBlock: minimumBlock, labeledGap: 18).lanes
+    }
+}
+
+@MainActor
+final class DayOverviewTimelineGapTests: XCTestCase {
+    /// Places a worklog from 9:00 to `end`, a gap up to `next` and a worklog after it. 9:00 is drawn at 30 + 64 points,
+    /// and a block is at least 18 points tall.
+    private func placement(end: Double, next: Double) -> DayOverviewTimeline.Placement {
+        timeline([segment("a", 9, end), segment("b", next, 12)], gaps: [gap(end, next)])
+            .placement(hourHeight: 64, foldHeight: 30, minimumBlock: 18, labeledGap: 18)
+    }
+
+    func testAMarkFillsItsGap() async throws {
+        let mark = try XCTUnwrap(placement(end: 9.5, next: 10).gaps.first)
+
+        XCTAssertEqual(mark.top, 126)
+        XCTAssertEqual(mark.height, 32)
+        XCTAssertEqual(mark.lane, .fullWidth)
+    }
+
+    func testAMarkStartsBelowAShortBlockThatReachesIntoItsGap() async throws {
+        // The block is drawn from 94 to 112. The gap ends at 130, which leaves exactly the 18 points a label needs.
+        let placement = placement(end: 9.125, next: 9.5625)
+        let mark = try XCTUnwrap(placement.gaps.first)
+
+        XCTAssertEqual(mark.top, 112)
+        XCTAssertEqual(mark.height, 18)
+        XCTAssertEqual(mark.lane, .fullWidth)
+        XCTAssertEqual(placement.lanes["a@2026-12-09"], .fullWidth)
+    }
+
+    func testAMarkWithTooLittleRoomBelowAShortBlockSitsNextToIt() async throws {
+        // The whole gap is 18 points tall, just enough for a label.
+        let placement = placement(end: 9.125, next: 9.40625)
+        let mark = try XCTUnwrap(placement.gaps.first)
+
+        XCTAssertEqual(mark.top, 102)
+        XCTAssertEqual(mark.height, 18)
+        XCTAssertEqual(mark.lane, DayOverviewTimeline.Lane(index: 1, count: 2))
+        XCTAssertEqual(placement.lanes["a@2026-12-09"], DayOverviewTimeline.Lane(index: 0, count: 2))
+        XCTAssertEqual(placement.lanes["b@2026-12-09"], .fullWidth)
+    }
+
+    func testAGapTooShortForItsLengthTakesNoLane() async throws {
+        // 16 points are too low for a label anyway. The block covers 10 of them, and all of a gap of 8 points.
+        let short = placement(end: 9.125, next: 9.375)
+        XCTAssertEqual(short.gaps.first?.height, 6)
+        XCTAssertEqual(short.gaps.first?.lane, .fullWidth)
+        XCTAssertEqual(short.lanes["a@2026-12-09"], .fullWidth)
+
+        XCTAssertEqual(placement(end: 9.125, next: 9.25).gaps.first?.height, 0)
+    }
+
+    func testEachMarkTakesItsOwnLane() async throws {
+        let day = timeline(
+            [segment("a", 9, 9.125), segment("b", 9.5, 10), segment("c", 11, 11.125), segment("d", 11.5, 12)],
+            gaps: [gap(9.125, 9.5), gap(10, 11), gap(11.125, 11.5)])
+        let gaps = day.placement(hourHeight: 64, foldHeight: 30, minimumBlock: 18, labeledGap: 18).gaps
+
+        XCTAssertEqual(gaps.map(\.lane.count), [2, 1, 2])
+        XCTAssertEqual(gaps.map(\.gap.startHour), [9.125, 10, 11.125])
+    }
+}
+
 @MainActor
 final class DayOverviewTimelineLaneTests: XCTestCase {
     func testOverlappingSegmentsShareTheWidthAndTheOthersKeepIt() async {
@@ -169,7 +236,7 @@ final class DayOverviewTimelineLaneTests: XCTestCase {
             segment("a", 9, 11), segment("b", 9.5, 10), segment("c", 10, 10.5), segment("d", 10.25, 12),
             segment("e", 12, 13), segment("f", 14, 15),
         ]
-        let lanes = timeline(segments).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 0)
+        let lanes = timeline(segments).lanes(hourHeight: 40, minimumBlock: 0)
         let laneList = segments.map { lanes[$0.key] }
 
         // a runs through b, c and d; b ends where c starts, so c takes b's column; d needs a third column.
@@ -183,12 +250,12 @@ final class DayOverviewTimelineLaneTests: XCTestCase {
     func testAShortBlockDrawnTallerThanItsTimeKeepsItsOwnColumn() async {
         // Five minutes at 40 points an hour draw 3.3 points; the minimum height draws 18, into the next worklog.
         let segments = [segment("short", 9, 9 + 5.0 / 60), segment("next", 9 + 5.0 / 60, 10)]
-        let drawn = timeline(segments).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
+        let drawn = timeline(segments).lanes(hourHeight: 40, minimumBlock: 18)
         XCTAssertEqual(segments.map { drawn[$0.key]?.index }, [0, 1])
         XCTAssertEqual(segments.map { drawn[$0.key]?.count }, [2, 2])
 
         // At 240 points an hour the short worklog is 20 points tall, so the next one starts below it.
-        let tall = timeline(segments).lanes(hourHeight: 240, foldHeight: 30, minimumHeight: 18)
+        let tall = timeline(segments).lanes(hourHeight: 240, minimumBlock: 18)
         XCTAssertEqual(segments.map { tall[$0.key]?.count }, [1, 1])
     }
 
@@ -196,17 +263,17 @@ final class DayOverviewTimelineLaneTests: XCTestCase {
         // 27 minutes at 40 points an hour are 18 points, but after the 30-point fold the end lands a rounding error
         // above the start plus 18.
         let segments = [segment("a", 8, 8 + 27.0 / 60), segment("b", 8 + 27.0 / 60, 9)]
-        let lanes = timeline(segments).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
+        let lanes = timeline(segments).lanes(hourHeight: 40, minimumBlock: 18)
         XCTAssertEqual(segments.map { lanes[$0.key]?.count }, [1, 1])
 
         // Blocks that overlap by a whole point still share the width.
         let overlapping = [segment("a", 8, 8 + 27.0 / 60), segment("b", 8 + 25.5 / 60, 9)]
-        let shared = timeline(overlapping).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
+        let shared = timeline(overlapping).lanes(hourHeight: 40, minimumBlock: 18)
         XCTAssertEqual(overlapping.map { shared[$0.key]?.count }, [2, 2])
 
         // b starts where a ends, so a closes its group alone even though c then overlaps b.
         let three = [segment("a", 8, 8 + 27.0 / 60), segment("b", 8 + 27.0 / 60, 9), segment("c", 8 + 40.0 / 60, 9)]
-        let grouped = timeline(three).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
+        let grouped = timeline(three).lanes(hourHeight: 40, minimumBlock: 18)
         XCTAssertEqual(three.map { grouped[$0.key]?.count }, [1, 2, 2])
     }
 
@@ -216,7 +283,7 @@ final class DayOverviewTimelineLaneTests: XCTestCase {
         let segments = [
             segment("a", 9, 9 + 5.0 / 60), segment("b", 9 + 50.0 / 60, 9 + 55.0 / 60), segment("c", 9, 9.5),
         ]
-        let lanes = timeline(segments).lanes(hourHeight: 40, foldHeight: 30, minimumHeight: 18)
+        let lanes = timeline(segments).lanes(hourHeight: 40, minimumBlock: 18)
         XCTAssertEqual(segments.map { lanes[$0.key]?.index }, [0, 0, 1])
         XCTAssertEqual(segments.map { lanes[$0.key]?.count }, [2, 1, 2])
     }
