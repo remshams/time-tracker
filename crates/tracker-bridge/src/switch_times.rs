@@ -77,19 +77,7 @@ fn switch_times(request: SwitchTimesRequest) -> Result<SwitchTimesJson, BridgeEr
             ),
         },
         None if suggestions.is_empty() => {
-            let minutes = FALLBACK_INTERVAL.minutes();
-            // The later of the two limits leaves no mark.
-            let message = match task_end.filter(|end| *end > running_start) {
-                Some(end) => format!(
-                    "{} was tracked until {}, less than {minutes} minutes ago.",
-                    request.task_name,
-                    clock(end, &timezone)
-                ),
-                None => format!(
-                    "{} started less than {minutes} minutes ago.",
-                    request.running_task_name
-                ),
-            };
+            let message = no_suggestions(&request, running_start, task_end, &timezone);
             (None, Some(("noSuggestions", message)))
         }
         None => (None, None),
@@ -102,6 +90,27 @@ fn switch_times(request: SwitchTimesRequest) -> Result<SwitchTimesJson, BridgeEr
         problem,
         message,
     })
+}
+
+/// The message for an empty list: the later of the two limits leaves no mark.
+fn no_suggestions(
+    request: &SwitchTimesRequest,
+    running_start: Timestamp,
+    task_end: Option<Timestamp>,
+    timezone: &TimeZone,
+) -> String {
+    let minutes = FALLBACK_INTERVAL.minutes();
+    match task_end.filter(|end| *end > running_start) {
+        Some(end) => format!(
+            "{} was tracked until {}, less than {minutes} minutes ago.",
+            request.task_name,
+            clock(end, timezone)
+        ),
+        None => format!(
+            "{} started less than {minutes} minutes ago.",
+            request.running_task_name
+        ),
+    }
 }
 
 /// The stable kind a client can match on, and an English message to show.
