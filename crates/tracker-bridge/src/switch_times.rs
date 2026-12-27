@@ -8,7 +8,7 @@ use tracker_application::switch_times::{
     suggest_switch_times,
 };
 
-use crate::backend::BridgeError;
+use crate::failure::BridgeError;
 use crate::ffi::{parse, timestamp, with_request};
 
 #[derive(Deserialize)]

@@ -9,7 +9,7 @@ use tracker_application::worklog_days::{
 use tracker_domain::calendar::format_date;
 use tracker_domain::{WorklogId, WorklogTimes};
 
-use crate::backend::BridgeError;
+use crate::failure::BridgeError;
 use crate::ffi::{parse, timestamp, with_request};
 
 #[derive(Deserialize)]

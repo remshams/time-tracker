@@ -5,6 +5,7 @@ mod correction_preview;
 mod daily_notes;
 mod database;
 mod day_overview;
+mod failure;
 mod ffi;
 mod inactive;
 mod lifecycle;

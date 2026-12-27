@@ -7,7 +7,8 @@ use tracker_application::timestamps::canonical_timestamp as canonical;
 use tracker_domain::InactivityPeriod;
 
 use crate::Bridge;
-use crate::backend::{BridgeError, InactivePreview};
+use crate::backend::InactivePreview;
+use crate::failure::BridgeError;
 use crate::ffi::{read_text, timestamp, with_bridge};
 use crate::tasks::{TaskJson, task_json};
 

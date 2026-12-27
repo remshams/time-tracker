@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tracker_domain::{Project, ProjectName};
 
 use crate::Bridge;
-use crate::backend::BridgeError;
+use crate::failure::BridgeError;
 use crate::ffi::{read_text, with_bridge};
 
 #[derive(Serialize)]
