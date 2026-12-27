@@ -35,7 +35,7 @@ public final class NavigationStore: ChangeGuardedStore {
     /// The task the detail pane shows, or `nil` while the overview or nothing is selected.
     public var shownTaskID: String? { showsDayOverview ? nil : catalog.selectedTaskID }
 
-    public var shownTask: TaskItem? { showsDayOverview ? nil : catalog.selectedTask }
+    var shownTask: TaskItem? { showsDayOverview ? nil : catalog.selectedTask }
 
     /// What the detail pane, the window title and the tracking pill follow.
     public var destination: DetailDestination {

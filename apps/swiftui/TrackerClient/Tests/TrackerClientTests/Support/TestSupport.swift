@@ -739,7 +739,7 @@ final class MemoryTrackingPreferences: TrackingPreferencesRepository {
 final class MemoryCollapsedGroups: CollapsedGroupsRepository {
     private(set) var saved: Set<String>
     private(set) var saves = 0
-    init(_ saved: Set<String> = []) { self.saved = saved }
+    init(_ saved: Set<String>) { self.saved = saved }
     func load() -> Set<String> { saved }
     func save(_ groups: Set<String>) {
         saved = groups

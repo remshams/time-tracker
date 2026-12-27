@@ -73,7 +73,7 @@ public final class TaskGroupStore {
         return projects.projects.enumerated().sorted { left, right in
             let leftStart = latest[left.element.id] ?? .distantPast
             let rightStart = latest[right.element.id] ?? .distantPast
-            return leftStart != rightStart ? leftStart > rightStart : left.offset < right.offset
+            return (rightStart, left.offset) < (leftStart, right.offset)
         }.map(\.element)
     }
 }

@@ -159,6 +159,21 @@ final class TaskGroupTests: XCTestCase {
         }
     }
 
+    func testARestoredTaskExpandsItsProject() async throws {
+        let (fixture, _, saved) = try await start(
+            list([task("a", in: acme, archived: true)], [acme]), collapsed: [acme.id])
+        defer { fixture.cleanup() }
+        fixture.taskArchiving.unarchive(taskID: "a")
+        let request = try await fixture.client.next()
+        request.saved(task: task("a", in: acme))
+        let reload = try await fixture.client.next()
+        reload.succeed(list([task("a", in: acme)], [acme]))
+        let history = try await fixture.client.next()
+        history.succeed(emptyPage)
+        try await fixture.settled()
+        XCTAssertEqual(saved.saved, [])
+    }
+
     func testTheHeadingsPlusOpensNewTaskWithItsProjectAndCreatingExpandsIt() async throws {
         let (fixture, groups, _) = try await start(list([task("a", in: acme)], [acme]), collapsed: [acme.id])
         defer { fixture.cleanup() }

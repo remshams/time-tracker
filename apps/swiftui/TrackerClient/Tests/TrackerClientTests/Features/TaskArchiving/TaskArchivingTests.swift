@@ -596,7 +596,8 @@ final class TaskArchivingTests: XCTestCase {
         let client = FakeClient()
         let archiving = TaskArchivingStore(
             client: client, clock: FakeClock(), catalog: catalog,
-            tracking: TrackingStore(), gate: PresentationGate(), reloadAfterWrite: { _ in })
+            groups: TaskGroupStore(catalog: catalog, projects: ProjectStore(client: client)), tracking: TrackingStore(),
+            gate: PresentationGate(), reloadAfterWrite: { _ in })
         XCTAssertFalse(archiving.canArchive(taskID: firstTask.id))
         XCTAssertFalse(archiving.canUnarchive(taskID: archivedTask.id))
         archiving.openArchive(task: firstTask)

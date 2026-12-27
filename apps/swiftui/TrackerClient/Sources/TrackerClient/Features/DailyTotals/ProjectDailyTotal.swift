@@ -21,8 +21,8 @@ public struct ProjectDailyTotal: Equatable, Sendable {
 }
 
 /// The request of `tt_bridge_project_totals`.
-struct ProjectTotalsRequest: Codable, Equatable {
-    struct Entry: Codable, Equatable {
+struct ProjectTotalsRequest: Codable {
+    struct Entry: Codable {
         let projectId: String?
         let durationMicroseconds: Int64
     }
