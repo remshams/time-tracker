@@ -26,7 +26,8 @@ private enum TimelineMetrics {
 }
 
 /// The selected day on a vertical hour axis that scrolls when the day is taller than the detail. The hours stretch to
-/// fill the detail and shrink for a long day down to a readable height. Today opens scrolled to its latest worklog.
+/// fill the detail and shrink for a long day down to a readable height. Today opens scrolled to its latest worklog
+/// and a past day to its first one. Selecting a worklog scrolls it into view.
 ///
 /// A click on a block selects its worklog and a click on empty space clears the selection. While the timeline has the
 /// keyboard focus, the up and down arrows select the previous or next worklog and Escape clears the selection.
@@ -62,15 +63,20 @@ struct DayTimeline: View {
                     .padding(.vertical, Spacing.medium)
                 }
                 .defaultScrollAnchor(
-                    store.isTodaySelected ? latestEndAnchor(timeline, hourHeight: hourHeight) : .top,
+                    store.isTodaySelected
+                        ? latestEndAnchor(timeline, hourHeight: hourHeight)
+                        : earliestStartAnchor(
+                            timeline, hourHeight: hourHeight, visibleHeight: proxy.size.height),
                     for: .initialOffset
                 )
                 .defaultScrollAnchor(.top, for: .alignment)
                 // A new scroll view per day and opening, so that each opens at its own anchor.
                 .id(Opening(date: day.date, count: store.answeredOpenings))
-                .onChange(of: store.selectedWorklogID) { _, worklogID in
-                    guard let worklogID else { return }
-                    withAnimation(Motion.standard) { scroller.scrollTo(worklogID) }
+                .onChange(of: store.selectedSegment?.key) { _, key in
+                    guard let key else { return }
+                    // The key is the block's identity in the canvas's `ForEach`. A second identity from an `id` modifier on
+                    // the block doesn't work here, `scrollTo` then does nothing.
+                    withAnimation(Motion.standard) { scroller.scrollTo(key) }
                 }
             }
         }
@@ -98,6 +104,16 @@ struct DayTimeline: View {
     private func latestEndAnchor(_ timeline: DayOverviewTimeline, hourHeight: Double) -> UnitPoint {
         UnitPoint(
             x: 0.5, y: timeline.latestEndFraction(hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight))
+    }
+
+    private func earliestStartAnchor(
+        _ timeline: DayOverviewTimeline, hourHeight: Double, visibleHeight: Double
+    ) -> UnitPoint {
+        UnitPoint(
+            x: 0.5,
+            y: timeline.earliestStartAnchor(
+                hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight, padding: Spacing.medium,
+                visibleHeight: visibleHeight))
     }
 }
 
@@ -148,9 +164,9 @@ private struct DayTimelineCanvas: View {
                         }
                     }
                 }
-                .id(segment.worklogId)
                 .padding(.leading, TimelineMetrics.gutter)
-                .offset(y: top)
+                // `scrollTo` reads the block's layout frame. An offset or padding would leave that frame's top at 0.
+                .alignmentGuide(.top) { _ in -top }
                 // A selected block's outline stays above the blocks in the next lanes.
                 .zIndex(segment.worklogId == store.selectedWorklogID ? 1 : 0)
             }

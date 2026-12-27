@@ -133,6 +133,36 @@ final class DayOverviewTimelineLatestEndTests: XCTestCase {
 }
 
 @MainActor
+final class DayOverviewTimelineEarliestStartTests: XCTestCase {
+    /// The scroll offset at which a scroll view of `visibleHeight` points opens. Two 30-point bands around 10 hours of
+    /// 40 points and 10 points of padding on both sides make 480 points of content.
+    private func openingOffset(_ segments: [DayOverviewSegment], visibleHeight: Double) -> Double {
+        timeline(segments).earliestStartAnchor(
+            hourHeight: 40, foldHeight: 30, padding: 10, visibleHeight: visibleHeight) * (480 - visibleHeight)
+    }
+
+    func testAPastDayOpensAtItsEarliestStart() async {
+        // 11:00 is drawn at 30 + 3 * 40. The clock can go back, so the first segment isn't always the highest.
+        let segments = [segment("later", 12, 13), segment("earliest", 11, 11.5)]
+
+        XCTAssertEqual(openingOffset(segments, visibleHeight: 200), 150, accuracy: 1e-9)
+    }
+
+    func testALateStartOpensAtTheBottom() async {
+        XCTAssertEqual(openingOffset([segment("late", 17, 18)], visibleHeight: 200), 280, accuracy: 1e-9)
+    }
+
+    func testADayThatFitsAndADayWithoutWorklogsOpenAtTheTop() async {
+        let fits = timeline([segment("a", 11, 12)])
+        for visibleHeight in [480.0, 600] {
+            XCTAssertEqual(
+                fits.earliestStartAnchor(hourHeight: 40, foldHeight: 30, padding: 10, visibleHeight: visibleHeight), 0)
+        }
+        XCTAssertEqual(openingOffset([], visibleHeight: 200), 0)
+    }
+}
+
+@MainActor
 final class DayOverviewTimelineLaneTests: XCTestCase {
     func testOverlappingSegmentsShareTheWidthAndTheOthersKeepIt() async {
         let segments = [

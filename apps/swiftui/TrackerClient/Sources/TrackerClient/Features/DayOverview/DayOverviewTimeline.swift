@@ -117,6 +117,18 @@ public struct DayOverviewTimeline: Equatable, Sendable {
             / height(hourHeight: hourHeight, foldHeight: foldHeight)
     }
 
+    /// Where a scroll view of `visibleHeight` points opens a past day, as its anchor from 0 at the top to 1 at the
+    /// bottom. With `padding` points above and below the timeline, the earliest worklog starts `padding` points below the
+    /// visible part's top, or as close to that as the timeline's end allows. A day that fits, or one without worklogs,
+    /// gives 0.
+    public func earliestStartAnchor(
+        hourHeight: Double, foldHeight: Double, padding: Double, visibleHeight: Double
+    ) -> Double {
+        let hidden = height(hourHeight: hourHeight, foldHeight: foldHeight) + 2 * padding - visibleHeight
+        guard hidden > 0, let earliestStart = segments.map(\.startHour).min() else { return 0 }
+        return min(1, offset(ofHour: earliestStart, hourHeight: hourHeight, foldHeight: foldHeight) / hidden)
+    }
+
     /// The hour height that fills `available` points, between `minimum` and `maximum` and rounded down to whole
     /// points, so a short day fills the window and a long one stays readable and scrolls.
     public func fittedHourHeight(available: Double, foldHeight: Double, minimum: Double, maximum: Double) -> Double {
