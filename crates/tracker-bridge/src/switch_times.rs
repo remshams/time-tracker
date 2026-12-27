@@ -240,7 +240,8 @@ mod tests {
         let mut just_tracked = request(Value::Null);
         just_tracked["taskEnd"] = json!("2026-11-18T15:41:00Z");
         let mut tracked_before = fresh.clone();
-        tracked_before["taskEnd"] = json!("2026-11-18T15:20:00Z");
+        // The running task followed the chosen one without a gap.
+        tracked_before["taskEnd"] = tracked_before["runningStart"].clone();
         let mut overlapping = request(json!("16:19"));
         overlapping["taskEnd"] = json!("2026-11-18T15:20:00Z");
         for (body, kind, message) in [

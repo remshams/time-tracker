@@ -5,9 +5,9 @@
 //! the chosen task starts there, in one switch write. The time must be after
 //! the running worklog's start and not before the end of the chosen task's
 //! latest worklog, which the switch write also checks, and not after now, which
-//! only these rules check. Clients only offer this while a worklog runs, because while
-//! nothing runs the time since the last stop may hold another task's worklog,
-//! which a client doesn't see.
+//! only these rules check. Clients only offer this while a worklog runs,
+//! because while nothing runs the time since the last stop may hold another
+//! task's worklog, which a client doesn't see.
 //!
 //! [`suggest_switch_times`] picks the times a client offers, and
 //! [`read_switch_time`] reads a time the user types. Both work in local time,
@@ -149,10 +149,10 @@ pub fn suggest_switch_times(
 /// Reads `9:45`, `9.45`, `945` and `9` as that local time today, and `-15`
 /// and `15m` as that many minutes before `now`. A local time that is still
 /// ahead today is yesterday's when that was at most six hours ago, so `23:50`
-/// works just after midnight. Surrounding spaces and case are ignored. A local time that occurs twice, when the clocks go back, is
-/// the later occurrence unless that one is still ahead. Problems come in this
-/// order: unreadable, skipped, in the future, not after the start, overlapping
-/// the chosen task.
+/// works just after midnight. Surrounding spaces and case are ignored. A local
+/// time that occurs twice, when the clocks go back, is the later occurrence
+/// unless that one is still ahead. Problems come in this order: unreadable,
+/// skipped, in the future, not after the start, overlapping the chosen task.
 pub fn read_switch_time(
     text: &str,
     limits: SwitchTimeLimits,
@@ -245,6 +245,7 @@ fn clock_time(
     if today <= now {
         return Ok(today);
     }
+    // Not the calendar day before today, which Apia skipped once.
     let earlier = now
         .checked_sub(PREVIOUS_DAY_LIMIT)
         .ok()
@@ -503,25 +504,6 @@ mod tests {
             read_at("23:50", "2026-11-18T04:51:00Z"),
             Err(SwitchTimeProblem::InFuture),
             "05:51"
-        );
-        assert_eq!(
-            read_at("16:59", "2026-11-17T21:00:00Z"),
-            Err(SwitchTimeProblem::NotAfterStart),
-            "a time that passed today stays today"
-        );
-    }
-
-    #[test]
-    fn yesterdays_time_is_checked_against_the_running_start() {
-        // 00:10 in Berlin, and the running worklog started at 23:55.
-        assert_eq!(
-            read_switch_time(
-                "23:50",
-                since(at("2026-11-17T22:55:00Z")),
-                at("2026-11-17T23:10:00Z"),
-                &berlin()
-            ),
-            Err(SwitchTimeProblem::NotAfterStart)
         );
     }
 

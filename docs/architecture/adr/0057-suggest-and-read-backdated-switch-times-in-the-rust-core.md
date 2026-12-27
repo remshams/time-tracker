@@ -28,12 +28,11 @@ A proof of concept in the macOS app kept those rules in Swift. `tt-desktop` will
 - `tracker-bridge` exports `tt_bridge_switch_times`, a pure function with a JSON request like `tt_bridge_worklog_days`. The answer has the suggestions with their whole minutes ago, the preselected index, the instant a typed text names, and a problem kind with an English message. The messages name the running or the chosen task, so the request carries both names. The client sends the chosen instant as the switch's operation instant.
 - Clients keep presentation and the setting: chip labels, the preview bars and durations, which suggestion is highlighted after the user moves, and the saved interval. The macOS app stores the interval in `UserDefaults`, like the task order.
 - The macOS app asks the export again only when the request changes, at most once a second while the step shows, and it remembers the chosen suggestion by its instant, from the preselected one on, so a new minute that shifts the suggestions doesn't move the choice. A chosen time that newer suggestions push out stays chosen.
-
-- The macOS app reads the end of the chosen task's latest worklog with the existing history read when the step opens, so the server needs no new resource. The step doesn't wait for the reply: until it arrives, or when the read fails, the step offers the times the running start allows, and the server refuses one that overlaps. A chosen time that the reply rules out gives way to the newly preselected one.
+- The macOS app reads the end of the chosen task's latest worklog with the existing history read when the step opens, so the server needs no new resource. The step doesn't wait for the reply: until it arrives, or when the read fails, the step offers the times the running start allows, and the server refuses one that overlaps. The history starts with the newest worklog, and worklogs of one task don't overlap, so the first one has the latest end. A chosen time that the core no longer suggests after the reply gives way to the newly preselected one.
 
 ## Consequences
 
-`tt-desktop` can add the step with one bridge call and no copy of the rules. The rules get Rust's mutation checks.
+`tt-desktop` can add the step with the history read, one bridge call and no copy of the rules. The rules get Rust's mutation checks.
 
 The switch's operation instant now comes from the user rather than the clock in this one flow. The server's checks against the running start and the task's other worklogs stay the guard against a stale or wrong time; the client doesn't refuse the write on its own ([ADR 0048](0048-let-the-server-refuse-stale-writes.md)).
 
