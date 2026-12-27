@@ -10,7 +10,7 @@ use jiff::Timestamp;
 
 use crate::ids::{TaskId, WorklogId};
 use crate::task::Task;
-use crate::worklog::{ActiveWorklog, Worklog};
+use crate::worklog::{ActiveWorklog, TimeTooEarly, Worklog, check_new_time};
 
 /// Why a tracking command was rejected.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -46,6 +46,9 @@ pub enum TrackingError {
     /// A recovered worklog was already stopped, so it cannot resume.
     #[error("worklog {id} is stopped and cannot resume")]
     WorklogNotActive { id: WorklogId },
+    /// The start or stop time lies before 1970.
+    #[error(transparent)]
+    TooEarly(#[from] TimeTooEarly),
 }
 
 /// The result of a successful switch.
@@ -113,8 +116,9 @@ impl Tracker {
 
     /// Starts a new worklog with the supplied identifier at the given instant.
     ///
-    /// Fails when another worklog is active or the task is archived. Restarting
-    /// a task that has stopped worklogs still creates a new worklog.
+    /// Fails when another worklog is active, the task is archived or `at` lies
+    /// before 1970. Restarting a task that has stopped worklogs still creates a
+    /// new worklog.
     pub fn start(
         &mut self,
         task: &Task,
@@ -127,6 +131,7 @@ impl Tracker {
         if task.is_archived() {
             return Err(TrackingError::TaskArchived { id: task.id() });
         }
+        check_new_time(at)?;
         let active = ActiveWorklog::begin(worklog_id, task.id(), at);
         let worklog = active.to_worklog();
         self.state = TrackingState::Running { worklog: active };
@@ -135,8 +140,8 @@ impl Tracker {
 
     /// Stops the active worklog at the given instant.
     ///
-    /// Fails when nothing is running or when `at` is not later than the worklog's start.
-    /// On failure the worklog stays active.
+    /// Fails when nothing is running or when `at` lies before 1970 or is not
+    /// later than the worklog's start. On failure the worklog stays active.
     pub fn stop(&mut self, at: Timestamp) -> Result<Worklog, TrackingError> {
         let active = match &self.state {
             TrackingState::Idle => return Err(TrackingError::NotRunning),
@@ -152,8 +157,8 @@ impl Tracker {
     ///
     /// Fails, leaving the current worklog active, when nothing is running, when
     /// the target is the active task, when the target is archived, or when `at`
-    /// is not later than the active worklog's start. Callers persist both halves
-    /// of the switch in one transaction.
+    /// lies before 1970 or is not later than the active worklog's start. Callers
+    /// persist both halves of the switch in one transaction.
     pub fn switch(
         &mut self,
         task: &Task,

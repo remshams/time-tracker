@@ -7,6 +7,25 @@ use jiff::Timestamp;
 
 use crate::ids::{TaskId, WorklogId};
 
+/// A correction, split, start or stop names a time before
+/// 1970-01-01T00:00:00Z.
+///
+/// Nobody tracked work then, and a year typed with two digits lands there: a
+/// date field reads `26` as the year 26. Reading doesn't check the limit, so a
+/// stored earlier time stays readable. A correction must leave both times in
+/// 1970 or later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("times before 1970 can't be saved; enter the year with four digits")]
+pub struct TimeTooEarly;
+
+/// Requires a time that a write is about to store to lie in 1970 or later.
+pub(crate) fn check_new_time(at: Timestamp) -> Result<(), TimeTooEarly> {
+    if at < Timestamp::UNIX_EPOCH {
+        return Err(TimeTooEarly);
+    }
+    Ok(())
+}
+
 /// The editable timestamps of a worklog.
 ///
 /// This value carries no identity or task identifier. Callers can use it as
@@ -62,6 +81,9 @@ impl WorklogTimes {
         if self.is_active() != replacement.is_active() {
             return Err(WorklogCorrectionError::CompletionStateChanged);
         }
+        // Before the order, because an end in the year 26 also precedes its start.
+        check_new_time(replacement.start)?;
+        replacement.end.map_or(Ok(()), check_new_time)?;
         replacement
             .validate()
             .map_err(WorklogCorrectionError::from_interval)?;
@@ -117,6 +139,9 @@ pub enum WorklogCorrectionError {
     /// The corrected end is later than the operation timestamp.
     #[error("corrected worklog end must not be later than occurred_at")]
     EndAfterOccurredAt,
+    /// The corrected start or end lies before 1970.
+    #[error(transparent)]
+    TooEarly(#[from] TimeTooEarly),
 }
 
 impl WorklogCorrectionError {
@@ -155,6 +180,9 @@ pub enum WorklogSplitError {
     /// The half to move already belongs to the destination task.
     #[error("a split half must move to a different task")]
     DestinationUnchanged,
+    /// The split time lies before 1970.
+    #[error(transparent)]
+    TooEarly(#[from] TimeTooEarly),
 }
 
 /// One half of a split worklog.
@@ -249,7 +277,8 @@ impl Worklog {
     ///
     /// Completed worklogs may change both timestamps. Active worklogs may
     /// change only their start because a correction cannot stop or reactivate
-    /// a worklog. Corrected timestamps cannot be later than `occurred_at`.
+    /// a worklog. Corrected timestamps cannot be later than `occurred_at` or
+    /// lie before 1970.
     pub fn corrected(
         &self,
         replacement: WorklogTimes,
@@ -286,10 +315,10 @@ impl Worklog {
     /// The earlier half keeps this worklog's identity and ends at `at`. The
     /// later half gets `later_id`, starts at `at` and keeps the original end,
     /// so it stays active when this worklog is active. `at` must lie strictly
-    /// inside the interval; for an active worklog it must also be earlier than
-    /// `occurred_at`. With `movement`, the chosen half belongs to the
-    /// destination task. Repository implementations enforce that the
-    /// destination exists, accepts worklogs and has no overlapping worklog.
+    /// inside the interval and not before 1970; for an active worklog it must
+    /// also be earlier than `occurred_at`. With `movement`, the chosen half
+    /// belongs to the destination task. Repository implementations enforce that
+    /// the destination exists, accepts worklogs and has no overlapping worklog.
     pub fn split_at(
         &self,
         at: Timestamp,
@@ -300,6 +329,7 @@ impl Worklog {
         if later_id == self.id {
             return Err(WorklogSplitError::LaterIdUnchanged);
         }
+        check_new_time(at)?;
         if at <= self.start {
             return Err(WorklogSplitError::AtOrBeforeStart);
         }
@@ -372,8 +402,10 @@ impl ActiveWorklog {
 
     /// Stops the worklog at the given instant.
     ///
-    /// Fails when `at` is not later than the start time. The worklog stays untouched.
+    /// Fails when `at` lies before 1970 or is not later than the start time.
+    /// The worklog stays untouched.
     pub fn stop(self, at: Timestamp) -> Result<Worklog, crate::tracking::TrackingError> {
+        check_new_time(at)?;
         if at < self.start {
             return Err(crate::tracking::TrackingError::StopBeforeStart {
                 worklog_id: self.id,
@@ -411,6 +443,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+    use crate::task::{Task, TaskName};
+    use crate::tracking::{Tracker, TrackingError};
 
     fn worklog_id(tag: u32) -> WorklogId {
         WorklogId::from_uuid(uuid::Uuid::from_u128(tag as u128))
@@ -755,7 +789,59 @@ mod tests {
         worklog.start() <= at(second) && worklog.end().is_none_or(|end| at(second) < end)
     }
 
+    /// Any instant after the earliest one, half of them within a second of the
+    /// limit.
+    fn new_times() -> impl Strategy<Value = Timestamp> {
+        const SECOND: i64 = 1_000_000;
+        prop_oneof![
+            Timestamp::MIN.as_microsecond() + 1..=Timestamp::MAX.as_microsecond(),
+            -SECOND..=SECOND,
+        ]
+        .prop_map(|microseconds| Timestamp::from_microsecond(microseconds).unwrap())
+    }
+
     proptest! {
+        /// The stored worklogs start at the earliest instant, so only the limit
+        /// can refuse a new time.
+        #[test]
+        fn every_write_refuses_exactly_the_times_before_1970(new_time in new_times()) {
+            let refused = new_time < Timestamp::UNIX_EPOCH;
+            let expected = if refused { Err(TimeTooEarly) } else { Ok(()) };
+            let stored = Worklog::begin(worklog_id(1), task_id(1), Timestamp::MIN);
+            prop_assert_eq!(
+                stored
+                    .corrected(WorklogTimes::new(new_time, None), Timestamp::MAX)
+                    .map(|_| ()),
+                expected.map_err(WorklogCorrectionError::from)
+            );
+            // An end in the year 26 precedes a start in this century, and the
+            // message must still name the year.
+            let early_end = WorklogTimes::new(Timestamp::MIN, Some(at(0)))
+                .validate_correction(WorklogTimes::new(at(0), Some(new_time)), Timestamp::MAX);
+            prop_assert_eq!(
+                early_end == Err(WorklogCorrectionError::TooEarly(TimeTooEarly)),
+                refused
+            );
+            prop_assert_eq!(
+                stored
+                    .split_at(new_time, worklog_id(2), Timestamp::MAX, None)
+                    .map(|_| ()),
+                expected.map_err(WorklogSplitError::from)
+            );
+            let other = Task::create(task_id(2), TaskName::new("other").unwrap(), at(0));
+            let expected = expected.map_err(TrackingError::from);
+            let running = Tracker::resume(stored).unwrap();
+            prop_assert_eq!(running.clone().stop(new_time).map(|_| ()), expected.clone());
+            prop_assert_eq!(
+                running.clone().switch(&other, worklog_id(2), new_time).map(|_| ()),
+                expected.clone()
+            );
+            prop_assert_eq!(
+                Tracker::idle().start(&other, worklog_id(2), new_time).map(|_| ()),
+                expected
+            );
+        }
+
         #[test]
         fn worklogs_overlap_exactly_when_they_share_a_second(
             first in short_worklogs(1),
