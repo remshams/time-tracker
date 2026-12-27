@@ -664,8 +664,8 @@ fn remote_read_error(error: RemoteError) -> BridgeError {
         false,
     );
     if refused {
-        mapped.message = "The tracker server refused this address. Use the IP address that the \
-                          server listens on."
+        mapped.message = "The tracker server refused this address. Use the IP address and port \
+                          that the server listens on."
             .to_owned();
     }
     mapped
