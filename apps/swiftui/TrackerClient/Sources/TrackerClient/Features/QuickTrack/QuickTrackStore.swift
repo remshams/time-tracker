@@ -126,7 +126,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// The shown since step for an action. Drops a step that can no longer show, so the action applies to the task
     /// list and the step doesn't come back later.
     private func liveSinceStep() -> QuickTrackSinceStep? {
-        if sinceStep != nil && shownSinceStep == nil { endSince() }
+        if sinceStep != nil && shownSinceStep == nil { set(\.sinceStep, nil) }
         return sinceStep
     }
 
@@ -177,13 +177,14 @@ public final class QuickTrackStore: ChangeGuardedStore {
     }
 
     private func finishTaskEnd(_ end: String?) {
+        // Without a step, the user went back to the list and the reply is dropped.
         guard var step = sinceStep else { return }
         step.isReadingTaskEnd = false
         step.taskEnd = end
         set(\.sinceStep, step)
         // A chosen time that the core no longer suggests gives way to its new preselection. Return didn't mean that one.
-        if end != nil, let chosen = step.selected ?? pinnedSince,
-            content.since?.options.contains(where: { $0.date == chosen }) != true
+        if end != nil, let since = content.since, let chosen = step.selected ?? pinnedSince,
+            !since.options.contains(where: { $0.date == chosen })
         {
             step.selected = nil
             pinnedSince = nil
@@ -191,12 +192,6 @@ public final class QuickTrackStore: ChangeGuardedStore {
             if step.switchesAfterRead && step.typedTime == nil { return onReject() }
         }
         if step.switchesAfterRead { activate() }
-    }
-
-    /// Leaves the since step and drops the reply to its read.
-    private func endSince() {
-        taskEnds.reset()
-        set(\.sinceStep, nil)
     }
 
     /// Moves the highlighted suggestion to an earlier (`earlier`) or later time. Returns `false` while a typed time
@@ -263,7 +258,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
 
     /// Esc clears the search text, or closes the dialog when the text is empty.
     public func cancel() {
-        if liveSinceStep() != nil { return endSince() }
+        if liveSinceStep() != nil { return set(\.sinceStep, nil) }
         if query.isEmpty { close() } else { setQuery("") }
     }
 
@@ -286,7 +281,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         guard isPresented else { return }
         if sinceStep != nil && shownSinceStep == nil {
             // Tracking stopped or the task left the list while the step showed; the user meant a backdated switch.
-            endSince()
+            set(\.sinceStep, nil)
             return onReject()
         }
         if let step = sinceStep { return switchSince(step) }

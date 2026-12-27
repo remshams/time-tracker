@@ -270,9 +270,12 @@ final class QuickTrackSinceTests: XCTestCase {
             request.taskEnd == nil
                 ? answer(quarterHours, preselected: 2) : answer(Array(quarterHours.suffix(2)), preselected: 1)
         }
+        var rejected = 0
+        store.onReject = { rejected += 1 }
         store.beginSince()
         XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:30:00.000Z"))
         try await answerHistory(fixture, latestEnd: "2024-12-31T23:40:00.000Z")
+        XCTAssertEqual(rejected, 0, "Nobody pressed Return.")
         XCTAssertEqual(fixture.rules.switchTimesRequests.last?.taskEnd, "2024-12-31T23:40:00.000Z")
         XCTAssertEqual(store.content.since?.options.map(\.time), ["23:45", "00:00"])
         XCTAssertEqual(store.content.since?.chosen, date("2025-01-01T00:00:00.000Z"))
@@ -567,6 +570,24 @@ final class QuickTrackSinceTests: XCTestCase {
         XCTAssertTrue(store.isPresented)
         fixture.features.tracking.acceptTaskList(active: running)
         XCTAssertNil(store.content.since, "The dropped step doesn't come back.")
+    }
+
+    @MainActor
+    func testAWaitingReturnEndsAStepThatNoLongerShows() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        var rejected = 0
+        store.onReject = { rejected += 1 }
+        store.beginSince()
+        XCTAssertNotNil(store.content.since?.chosen)
+        store.activate()
+        fixture.features.tracking.acceptTaskList(active: nil)
+        try await answerHistory(fixture, latestEnd: "2024-12-31T22:30:00.000Z")
+        XCTAssertEqual(rejected, 1, "Return meant the backdated switch.")
+        store.activate()
+        XCTAssertEqual(rejected, 1, "The next Return starts the highlighted task.")
+        XCTAssertFalse(store.isPresented)
     }
 
     @MainActor
