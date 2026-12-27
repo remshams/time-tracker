@@ -67,6 +67,26 @@ final class QuickTrackSinceTests: XCTestCase {
         return fixture
     }
 
+    /// Opens the step for the highlighted second task, which has no worklogs.
+    @MainActor
+    private func pickTime(_ fixture: Fixture) async throws {
+        XCTAssertTrue(fixture.features.quickTrack.beginSince())
+        try await answerHistory(fixture, latestEnd: nil)
+    }
+
+    /// Answers the step's read of the second task's worklogs, the latest of which ended at `latestEnd`.
+    @MainActor
+    private func answerHistory(_ fixture: Fixture, latestEnd: String?) async throws {
+        let history = try await fixture.client.next()
+        XCTAssertEqual(history.operation, .history(task: secondTask.id, cursor: nil))
+        let latest = latestEnd.map {
+            WorklogItem(id: "worklog-latest", taskId: secondTask.id, start: "2024-12-31T22:00:00.000Z", end: $0)
+        }
+        try await fixture.update("the task's latest worklog") {
+            history.succeed(HistoryPage(worklogs: [latest].compactMap { $0 }, nextCursor: nil, reset: false))
+        }
+    }
+
     @MainActor
     func testTabOpensTheStepWithTheCoresSuggestionsAndAPreview() async throws {
         let fixture = try await opened(active: running)
@@ -79,7 +99,8 @@ final class QuickTrackSinceTests: XCTestCase {
         XCTAssertEqual(
             fixture.rules.switchTimesRequests.last,
             SwitchTimesRequest(
-                runningStart: running.start, runningTaskName: firstTask.name, now: "2025-01-01T00:00:00.000Z",
+                runningStart: running.start, runningTaskName: firstTask.name, taskName: secondTask.name, taskEnd: nil,
+                now: "2025-01-01T00:00:00.000Z",
                 timeZone: utc.timeZone.identifier, intervalMinutes: 15, typed: nil))
         XCTAssertEqual(since.task, secondTask)
         XCTAssertEqual(since.options.map(\.time), ["23:00", "23:15", "23:30", "23:45", "00:00"])
@@ -136,7 +157,7 @@ final class QuickTrackSinceTests: XCTestCase {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
         let store = fixture.features.quickTrack
-        store.beginSince()
+        try await pickTime(fixture)
         for _ in 0..<4 { store.moveSince(earlier: true) }
         XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:00:00.000Z"))
         // 15 minutes later the core drops 23:00 and adds 00:15.
@@ -227,7 +248,7 @@ final class QuickTrackSinceTests: XCTestCase {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
         let store = fixture.features.quickTrack
-        store.beginSince()
+        try await pickTime(fixture)
         XCTAssertEqual(store.content.since?.chosen, date("2025-01-01T00:00:00.000Z"))
         // The clock goes back a minute; the core no longer suggests midnight.
         fixture.rules.switchTimesAnswer = { _ in answer(Array(quarterHours.dropLast()), preselected: 2) }
@@ -237,6 +258,36 @@ final class QuickTrackSinceTests: XCTestCase {
         let start = try await fixture.client.next()
         XCTAssertEqual(
             start.operation, .start(task: secondTask.id, expected: running.id, at: "2024-12-31T23:30:00.000Z"))
+    }
+
+    @MainActor
+    func testTheChosenTimeMovesOnceTheTasksLatestWorklogRulesItOut() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        // The core preselects 23:30 until it knows that the task was tracked until 23:40.
+        fixture.rules.switchTimesAnswer = { request in
+            request.taskEnd == nil
+                ? answer(quarterHours, preselected: 2) : answer(Array(quarterHours.suffix(2)), preselected: 1)
+        }
+        store.beginSince()
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:30:00.000Z"))
+        try await answerHistory(fixture, latestEnd: "2024-12-31T23:40:00.000Z")
+        XCTAssertEqual(fixture.rules.switchTimesRequests.last?.taskEnd, "2024-12-31T23:40:00.000Z")
+        XCTAssertEqual(store.content.since?.options.map(\.time), ["23:45", "00:00"])
+        XCTAssertEqual(store.content.since?.chosen, date("2025-01-01T00:00:00.000Z"))
+    }
+
+    @MainActor
+    func testTheTasksLatestWorklogKeepsAChosenTimeThatStillWorks() async throws {
+        let fixture = try await opened(active: running)
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        store.beginSince()
+        store.moveSince(earlier: true)
+        try await answerHistory(fixture, latestEnd: "2024-12-31T22:30:00.000Z")
+        XCTAssertEqual(fixture.rules.switchTimesRequests.last?.taskEnd, "2024-12-31T22:30:00.000Z")
+        XCTAssertEqual(store.content.since?.chosen, date("2024-12-31T23:45:00.000Z"))
     }
 
     @MainActor
@@ -292,7 +343,7 @@ final class QuickTrackSinceTests: XCTestCase {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
         let store = fixture.features.quickTrack
-        store.beginSince()
+        try await pickTime(fixture)
         store.moveSince(earlier: true)
         store.activate()
         XCTAssertFalse(store.isPresented)
@@ -306,7 +357,7 @@ final class QuickTrackSinceTests: XCTestCase {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
         let store = fixture.features.quickTrack
-        store.beginSince()
+        try await pickTime(fixture)
         store.setFieldText("-20")
         store.activate()
         let start = try await fixture.client.next()
@@ -319,7 +370,7 @@ final class QuickTrackSinceTests: XCTestCase {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
         let store = fixture.features.quickTrack
-        store.beginSince()
+        try await pickTime(fixture)
         var rejected = 0
         store.onReject = { rejected += 1 }
         store.chooseSince(date("2024-12-31T22:45:00.000Z"))
@@ -333,7 +384,7 @@ final class QuickTrackSinceTests: XCTestCase {
         let fixture = try await opened(active: running)
         defer { fixture.cleanup() }
         let store = fixture.features.quickTrack
-        store.beginSince()
+        try await pickTime(fixture)
         store.setFieldText("-5")
         store.chooseSince(date("2024-12-31T23:30:00.000Z"))
         let start = try await fixture.client.next()

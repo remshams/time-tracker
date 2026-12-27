@@ -32,6 +32,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// Whether a search for the current query is still running.
     public private(set) var isSearching = false
     private let searches = LatestRequest()
+    private let taskEnds = LatestRequest()
     /// Counts the openings, so a create request that ends after the dialog closed doesn't touch a later opening.
     @ObservationIgnored private var session = 0
     /// Return or Tab pressed while a search ran. It runs once the result arrives, so it acts on the current query's
@@ -78,7 +79,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         var step = shownSinceStep
         if step?.selected == nil { step?.selected = pinnedSince }
         let since = QuickTrackSinceContent(
-            step, inputs: inputs, times: step.flatMap { askSwitchTimes(typed: $0.typedTime, inputs: inputs, at: now) },
+            step, inputs: inputs, times: step.flatMap { askSwitchTimes($0, inputs: inputs, at: now) },
             now: now, calendar: calendar)
         if let step, step.selected == nil, step.typedTime == nil, let chosen = since?.chosen { pinnedSince = chosen }
         return QuickTrackContent(
@@ -86,16 +87,19 @@ public final class QuickTrackStore: ChangeGuardedStore {
             messages: [searchError, createError].compactMap { $0 }, isCreating: isCreating, since: since)
     }
 
-    /// The core's switch times for the running worklog at `now`, or `nil` while nothing runs (ADR 0057). The store
-    /// asks again only when the request changes, which happens at most once a second.
+    /// The core's switch times for `step` at `now`, or `nil` while nothing runs or the step's task is gone (ADR 0057).
+    /// The store asks again only when the request changes, which happens at most once a second.
     private func askSwitchTimes(
-        typed: String?, inputs: QuickTrackInputs, at now: Date
+        _ step: QuickTrackSinceStep, inputs: QuickTrackInputs, at now: Date
     ) -> Result<SwitchTimes, any Error>? {
-        guard let active = inputs.active else { return nil }
+        guard let active = inputs.active, let task = inputs.tasks.first(where: { $0.id == step.taskID })
+        else { return nil }
         let request = SwitchTimesRequest(
-            runningStart: active.start, runningTaskName: inputs.runningTaskName,
+            runningStart: active.start, runningTaskName: inputs.runningTaskName, taskName: task.name,
+            taskEnd: step.taskEnd,
             now: formatTimestamp(Date(timeIntervalSince1970: now.timeIntervalSince1970.rounded(.down))),
-            timeZone: calendar.timeZone.identifier, intervalMinutes: switchTimeInterval.rawValue, typed: typed)
+            timeZone: calendar.timeZone.identifier, intervalMinutes: switchTimeInterval.rawValue,
+            typed: step.typedTime)
         if let switchTimes, switchTimes.request == request { return switchTimes.answer }
         let answer = Result { try SwitchTimes.ask(request, rules: rules) }
         switchTimes = (request, answer)
@@ -159,7 +163,26 @@ public final class QuickTrackStore: ChangeGuardedStore {
         set(\.highlight, .task(taskID))
         pinnedSince = nil
         set(\.sinceStep, QuickTrackSinceStep(taskID: taskID, runningWorklogID: running.id))
+        readTaskEnd(taskID)
         return true
+    }
+
+    /// Reads the end of the task's latest worklog for the since step, so the step offers no time that overlaps it.
+    private func readTaskEnd(_ taskID: String) {
+        taskEnds.start({ [client] in try await client.history(taskID: taskID, cursor: nil) }) { [weak self] outcome in
+            // Opening the step for another task starts a new read, so the reply belongs to the open step.
+            guard let self, var step = sinceStep, case .success(let page) = outcome, let end = page.worklogs.first?.end
+            else { return }
+            let chosen = step.selected ?? pinnedSince
+            step.taskEnd = end
+            step.selected = nil
+            pinnedSince = nil
+            set(\.sinceStep, step)
+            // Keeps the chosen time unless the core no longer offers it.
+            guard let chosen, content.since?.options.contains(where: { $0.date == chosen }) == true else { return }
+            step.selected = chosen
+            set(\.sinceStep, step)
+        }
     }
 
     /// Moves the highlighted suggestion to an earlier (`earlier`) or later time. Returns `false` while a typed time
