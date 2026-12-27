@@ -136,17 +136,12 @@ fn task_total_json(total: &TaskTotal) -> TaskTotalJson {
 
 /// Maps a failed read.
 fn read_error(error: ApplicationError) -> BridgeError {
-    let failure = error.failure();
-    let kind = match failure.source() {
+    let kind = match error.failure().source() {
         ApplicationFailureSource::RemoteUnavailable => "unavailable",
         ApplicationFailureSource::RemoteProtocol => "protocol",
         _ => "general",
     };
-    BridgeError {
-        message: failure.message().to_owned(),
-        kind,
-        uncertain: false,
-    }
+    BridgeError::new(&error, kind, false)
 }
 
 fn overview(

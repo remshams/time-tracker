@@ -301,7 +301,9 @@ such as `Features/WorklogCorrection` in both targets.
   explicit loopback or Tailscale bind address and defaults to `tt-server.db`.
 - [tracker-bridge](../../crates/tracker-bridge/src/backend.rs): the
   [C interface](../../crates/tracker-bridge/include/TrackerBridge.h)
-  of the Rust static library that both desktop apps link. Rename, archive,
+  of the Rust static library that both desktop apps link. A failed request to
+  the server returns a message for the user and, as `detail`, the technical
+  reason, which the apps only log. Rename, archive,
   stop, switch and worklog writes carry the reviewed values, and so do project renames, moves of a
   task to a project and daily note saves
   (`tt_bridge_save_daily_note_at`); `tt_bridge_daily_notes` reads one day's notes. A refresh

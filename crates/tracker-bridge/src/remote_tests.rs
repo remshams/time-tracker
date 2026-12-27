@@ -490,6 +490,31 @@ fn remote_rename_conflicts_and_outages_require_reconciliation_without_changing_c
     assert_eq!(first.refresh()["kind"], "unavailable");
 }
 
+/// The user reads a message without the request URL. The URL goes to the client's log.
+#[test]
+fn a_server_failure_explains_itself_and_keeps_the_technical_reason_apart() {
+    let mut server = Server::start();
+    let mut client = Client::open(&server.endpoint());
+    let initial = client.refresh();
+    let id = initial["data"]["tasks"][0]["id"].as_str().unwrap();
+    server.stop();
+    for failure in [
+        client.refresh(),
+        client.rename(id, "Offline name", Timestamp::now()),
+    ] {
+        assert_eq!(
+            failure["error"],
+            "The tracker server is unavailable. Check that it's running without errors and that \
+             this computer can reach it.",
+            "{failure}"
+        );
+        let detail = failure["detail"].as_str().unwrap();
+        assert!(detail.contains(&server.endpoint()), "{failure}");
+        // The cause, which depends on whether an open connection broke or a new one was refused.
+        assert!(detail.contains(": client error"), "{failure}");
+    }
+}
+
 /// The bridge keeps no write gate (ADR 0048): after a failed write, the next
 /// write goes to the server, which refuses it only when the reviewed values are stale.
 #[test]
