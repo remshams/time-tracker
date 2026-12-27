@@ -1,25 +1,46 @@
 import SwiftUI
 import TrackerClient
 
-/// The last 7 days, oldest first. Each chip shows its weekday, date and total, and a bar split by task. A narrow
-/// detail leaves the total to the chip's tooltip and VoiceOver. Clicking a chip selects its day.
+/// The last 7 days, oldest first. Each chip shows its weekday, date and total, and a bar split by task. The chips
+/// tighten together when a total doesn't fit, and a narrow detail leaves the totals to the chips' tooltips and
+/// VoiceOver. Clicking a chip selects its day.
 struct DayStrip: View {
     let compact: Bool
     @Environment(DayOverviewStore.self) private var store
 
     var body: some View {
-        let longest = store.days.map(\.totalSeconds).max() ?? 0
-        HStack(spacing: compact ? Spacing.xSmall : Spacing.small) {
-            ForEach(store.days) { day in
-                DayChip(
-                    day: day, isSelected: day.date == store.selectedDay?.date,
-                    isToday: day.date == store.days.last?.date,
-                    longestSeconds: longest, compact: compact)
+        Group {
+            if compact {
+                chips(.withoutTotal)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    chips(.regular)
+                    chips(.tight)
+                }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("day-overview.strip")
     }
+
+    private func chips(_ style: ChipStyle) -> some View {
+        let longest = store.days.map(\.totalSeconds).max() ?? 0
+        return HStack(spacing: compact ? Spacing.xSmall : Spacing.small) {
+            ForEach(store.days) { day in
+                DayChip(
+                    day: day, isSelected: day.date == store.selectedDay?.date,
+                    isToday: day.date == store.days.last?.date,
+                    longestSeconds: longest, style: style)
+            }
+        }
+    }
+}
+
+private enum ChipStyle {
+    case regular
+    /// Two letters of the weekday, a smaller total and less padding.
+    case tight
+    case withoutTotal
 }
 
 private enum ChipMetrics {
@@ -32,7 +53,7 @@ private struct DayChip: View {
     let isSelected: Bool
     let isToday: Bool
     let longestSeconds: Int
-    let compact: Bool
+    let style: ChipStyle
     @Environment(DayOverviewStore.self) private var store
     @Environment(TrackingStore.self) private var tracking
 
@@ -48,26 +69,33 @@ private struct DayChip: View {
         } label: {
             VStack(alignment: .leading, spacing: Spacing.xSmall) {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.xSmall) {
-                    Text(compact ? String(weekday.prefix(2)) : weekday)
+                    // Every text keeps its width, so a chip with a long total takes more room than the others.
+                    Text(style == .regular ? weekday : String(weekday.prefix(2)))
                         .font(TextRole.captionEmphasis)
                         .foregroundStyle(isToday ? Color.accentColor : isSelected ? Color.primary : Color.secondary)
+                        .fixedSize()
                     Text(format.dayOfMonth(of: day))
                         .font(TextRole.caption)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                    if !compact {
-                        Spacer(minLength: 0)
+                        .fixedSize()
+                    if style != .withoutTotal {
                         Text(DurationText(seconds: seconds).hoursAndMinutes)
-                            .font(TextRole.duration(.callout).weight(.semibold))
+                            .font(TextRole.duration(style == .tight ? .caption : .callout).weight(.semibold))
                             .foregroundStyle(seconds > 0 ? Color.primary : Color.secondary)
+                            .fixedSize()
+                            .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
                 .lineLimit(1)
                 DayShareBar(day: day, longestSeconds: longestSeconds)
             }
             .padding(.vertical, Spacing.xSmall)
-            .padding(.horizontal, compact ? Spacing.xSmall : Spacing.small)
-            .frame(maxWidth: .infinity, minHeight: compact ? ChipMetrics.compactHeight : ChipMetrics.height)
+            .padding(.horizontal, style == .regular ? Spacing.small : Spacing.xSmall)
+            .frame(
+                maxWidth: .infinity,
+                minHeight: style == .withoutTotal ? ChipMetrics.compactHeight : ChipMetrics.height
+            )
             .background(shape.fill(isSelected ? AnyShapeStyle(.quinary) : AnyShapeStyle(.clear)))
             .overlay {
                 shape.strokeBorder(
