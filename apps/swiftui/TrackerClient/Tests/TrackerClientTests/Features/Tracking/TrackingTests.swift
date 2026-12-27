@@ -287,6 +287,47 @@ final class TrackingTests: XCTestCase {
     }
 
     @MainActor
+    func testAnAcceptedStartReportsBeforeTheReloadChangesTheRunningWorklog() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
+        let tracking = fixture.features.tracking
+        var runningWhenAccepted: [WorklogItem?] = []
+        tracking.startTracking(taskID: firstTask.id, accepted: { runningWhenAccepted.append(tracking.active) })
+        let start = try await fixture.client.next()
+        try await fixture.update("the start and its reload") {
+            start.succeed(TaskListResources(tasks: [firstTask], active: activeWorklog))
+        } until: {
+            tracking.active == activeWorklog
+        }
+        XCTAssertEqual(runningWhenAccepted, [nil], "Quick Track closes before its rows change.")
+    }
+
+    @MainActor
+    func testAnErrorWhileTheTrackerWindowIsClosedShowsItsAlertOnceTheWindowOpens() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
+        let tracking = fixture.features.tracking
+        tracking.setTrackerWindowOpen(true)
+        tracking.setTrackerWindowOpen(false)
+        tracking.recordFailure(BridgeFailure(message: "Start rejected"))
+        tracking.showRecordedError()
+        XCTAssertEqual(tracking.error, "Start rejected", "The menu shows it.")
+        XCTAssertFalse(tracking.showsAlert, "An alert would open the window.")
+        XCTAssertTrue(fixture.features.presentationGate.canPresent, "An unseen alert blocks no dialog.")
+        tracking.setTrackerWindowOpen(true)
+        XCTAssertTrue(tracking.showsAlert)
+        fixture.features.quickTrack.open()
+        fixture.features.quickTrack.close()
+        XCTAssertTrue(tracking.showsAlert, "Opening Quick Track leaves an alert that already shows.")
+        XCTAssertEqual(tracking.error, "Start rejected")
+        tracking.dismissError()
+        XCTAssertFalse(tracking.showsAlert)
+        XCTAssertNil(tracking.error)
+    }
+
+    @MainActor
     func testANewTrackingRequestClearsTheShownErrorWhenItStarts() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }

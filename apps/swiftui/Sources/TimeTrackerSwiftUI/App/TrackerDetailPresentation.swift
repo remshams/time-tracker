@@ -83,7 +83,8 @@ struct TrackerDetailPresentation: View {
             }
             .modifier(
                 FailureAlert(
-                    title: "Could not change tracking", message: { tracking.error }, dismiss: tracking.dismissError)
+                    title: "Could not change tracking", message: { tracking.showsAlert ? tracking.error : nil },
+                    dismiss: tracking.dismissError)
             )
             .modifier(
                 FailureAlert(

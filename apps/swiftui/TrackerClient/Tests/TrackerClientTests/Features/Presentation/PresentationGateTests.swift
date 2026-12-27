@@ -120,6 +120,7 @@ final class PresentationGateTests: XCTestCase {
         let dialogs = dialogs(fixture)
         let gate = fixture.features.presentationGate
 
+        fixture.features.tracking.setTrackerWindowOpen(true)
         fixture.features.tracking.recordFailure(BridgeFailure(message: "Start rejected"))
         fixture.features.tracking.showRecordedError()
         XCTAssertFalse(gate.canPresent)
