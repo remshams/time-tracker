@@ -57,7 +57,12 @@ fn encode(result: Result<Value, BridgeError>) -> *mut c_char {
     let value = match result {
         Ok(data) => json!({ "data": data }),
         Err(error) => {
-            json!({ "error": error.message, "kind": error.kind, "uncertain": error.uncertain })
+            let mut envelope =
+                json!({ "error": error.message, "kind": error.kind, "uncertain": error.uncertain });
+            if let Some(detail) = error.detail {
+                envelope["detail"] = detail.into();
+            }
+            envelope
         }
     };
     let bytes = serde_json::to_string(&value)
