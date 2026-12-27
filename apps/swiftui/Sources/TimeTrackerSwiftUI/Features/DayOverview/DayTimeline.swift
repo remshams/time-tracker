@@ -17,8 +17,8 @@ private enum TimelineMetrics {
     /// Worklogs shorter than this many hours show only the task name; the times move to the tooltip.
     static let shortWorklog = 20.0 / 60
     static let hourLabelLift: CGFloat = 7
-    /// An hour label closer than this to the needle's time gives way to it.
-    static let needleLabelClearance: CGFloat = 14
+    /// An hour label closer than this to the running worklog's time gives way to it.
+    static let runningTimeClearance: CGFloat = 14
     /// How far the needle reaches past the block on each side.
     static let needleOverhang: CGFloat = 4
     static let hatchSpacing: CGFloat = 7
@@ -127,13 +127,12 @@ private struct DayTimelineCanvas: View {
         let format = DayOverviewFormat(store: store)
         // Only the last part of the running worklog runs, and it lies on today.
         let running = day.segments.first(where: \.running)
-        // The needle ends the block as drawn, so it doesn't cross the name in a block that has just started.
-        let needleY = running.map { max(y($0.endHour), y($0.startHour) + TimelineMetrics.minimumBlock) }
+        let runningTimeY = running.map { y($0.endHour) }
         let placement = timeline.placement(
             hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight, minimumBlock: TimelineMetrics.minimumBlock,
             labeledGap: TimelineMetrics.gapLabel + Spacing.xSmall)
         ZStack(alignment: .topLeading) {
-            hourGrid(format, needleY: needleY)
+            hourGrid(format, runningTimeY: runningTimeY)
             bands(format)
             ForEach(placement.gaps) { mark in
                 LaneColumns(lane: mark.lane, height: max(0, mark.height - Spacing.xSmall)) {
@@ -157,9 +156,9 @@ private struct DayTimelineCanvas: View {
                 // A selected block's outline stays above the blocks in the next lanes.
                 .zIndex(segment.worklogId == store.selectedWorklogID ? 1 : 0)
             }
-            if let running, let needleY {
+            if let running, let runningTimeY {
                 RunningTime(segment: running, format: format)
-                    .offset(y: needleY - Spacing.small)
+                    .offset(y: runningTimeY - Spacing.small)
             }
         }
         .frame(
@@ -172,7 +171,7 @@ private struct DayTimelineCanvas: View {
         .onTapGesture { select(nil) }
     }
 
-    private func hourGrid(_ format: DayOverviewFormat, needleY: CGFloat?) -> some View {
+    private func hourGrid(_ format: DayOverviewFormat, runningTimeY: CGFloat?) -> some View {
         ForEach(timeline.labeledHours, id: \.self) { hour in
             let lineY = y(Double(hour))
             ZStack(alignment: .topLeading) {
@@ -181,7 +180,7 @@ private struct DayTimelineCanvas: View {
                     .frame(height: BorderWidth.hairline)
                     .padding(.leading, TimelineMetrics.gutter - Spacing.xSmall)
                     .offset(y: lineY)
-                if needleY.map({ abs($0 - lineY) >= TimelineMetrics.needleLabelClearance }) ?? true {
+                if runningTimeY.map({ abs($0 - lineY) >= TimelineMetrics.runningTimeClearance }) ?? true {
                     Text(format.hour(hour))
                         .font(TextRole.duration(.caption))
                         .foregroundStyle(.tertiary)
@@ -217,16 +216,15 @@ private struct LaneColumns<Content: View>: View {
         HStack(alignment: .top, spacing: Spacing.xxSmall) {
             ForEach(0..<lane.count, id: \.self) { column in
                 if column == lane.index {
-                    // Without a minimum width, long content would widen its column and cover the next one.
-                    content.frame(minWidth: 0, maxWidth: .infinity, minHeight: height, maxHeight: height)
+                    content
                 } else {
                     Color.clear
-                        .frame(maxWidth: .infinity, maxHeight: height)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
             }
         }
+        .frame(height: height, alignment: .top)
     }
 }
 
@@ -365,7 +363,7 @@ private struct WorklogBlock: View {
                 .padding(.vertical, showsTwoLines ? Spacing.xSmall : 0)
                 .frame(maxHeight: .infinity, alignment: showsTwoLines ? .topLeading : .leading)
         }
-        // The label can't make the block taller than its time, or it would cover the next block.
+        // The label can't make the block taller than its time or wider than its lane, or it would cover the next block.
         .frame(
             minWidth: 0, maxWidth: .infinity, minHeight: drawnHeight, maxHeight: drawnHeight, alignment: .topLeading
         )
@@ -377,8 +375,8 @@ private struct WorklogBlock: View {
                 shape.strokeBorder(color, lineWidth: BorderWidth.hairline)
             }
         }
-        // The needle ends the running block at the time of the last reload. It stays in the block's lane, so it doesn't
-        // cross the names in the other lanes.
+        // The needle marks the end of the running block at the last reload. It stays in the block's lane and at its drawn
+        // end, so it crosses no name, also when the block has just started and is drawn taller than its time.
         .overlay(alignment: .bottom) {
             if segment.running {
                 Capsule().fill(color)
@@ -491,7 +489,7 @@ private struct WorklogBlock: View {
     }
 }
 
-/// The time of the last reload in the hour column, next to the needle that ends the running block.
+/// The time of the last reload, at its place in the hour column.
 private struct RunningTime: View {
     let segment: DayOverviewSegment
     let format: DayOverviewFormat

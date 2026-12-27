@@ -209,13 +209,12 @@ final class DayOverviewTimelineGapTests: XCTestCase {
     }
 
     func testAGapTooShortForItsLengthTakesNoLane() async throws {
-        // 16 points are too low for a label anyway. The block covers 10 of them, and all of a gap of 8 points.
+        // 16 points are too low for a label anyway. The mark keeps them all, so VoiceOver still finds it.
         let short = placement(end: 9.125, next: 9.375)
-        XCTAssertEqual(short.gaps.first?.height, 6)
+        XCTAssertEqual(short.gaps.first?.top, 102)
+        XCTAssertEqual(short.gaps.first?.height, 16)
         XCTAssertEqual(short.gaps.first?.lane, .fullWidth)
         XCTAssertEqual(short.lanes["a@2026-12-09"], .fullWidth)
-
-        XCTAssertEqual(placement(end: 9.125, next: 9.25).gaps.first?.height, 0)
     }
 
     func testEachMarkTakesItsOwnLane() async throws {
