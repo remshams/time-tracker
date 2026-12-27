@@ -1,12 +1,16 @@
 import Foundation
+import OSLog
 import TrackerClient
+
+nonisolated private let log = Logger(subsystem: "com.timetracker.swiftui", category: "bridge")
 
 nonisolated private struct BridgeEnvelope<Value: Decodable>: Decodable {
     let data: Value?
     let error: String?
     let kind: String?
     let uncertain: Bool?
-    private enum CodingKeys: String, CodingKey { case data, error, kind, uncertain }
+    let detail: String?
+    private enum CodingKeys: String, CodingKey { case data, error, kind, uncertain, detail }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -14,6 +18,7 @@ nonisolated private struct BridgeEnvelope<Value: Decodable>: Decodable {
         error = try values.decodeIfPresent(String.self, forKey: .error)
         kind = try values.decodeIfPresent(String.self, forKey: .kind)
         uncertain = try values.decodeIfPresent(Bool.self, forKey: .uncertain)
+        detail = try values.decodeIfPresent(String.self, forKey: .detail)
     }
 
 }
@@ -63,6 +68,10 @@ nonisolated private final class RustBridge {
             throw malformed("The tracker bridge returned an invalid result: \(error.localizedDescription)")
         }
         if let error = envelope.error {
+            if let detail = envelope.detail {
+                // The message leaves out the request URL and the cause. Private text would be unreadable in the log.
+                log.error("\(detail, privacy: .public)")
+            }
             throw BridgeFailure(
                 message: error, kind: envelope.kind ?? "general",
                 uncertain: envelope.uncertain ?? false)

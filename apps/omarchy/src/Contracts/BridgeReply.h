@@ -4,7 +4,7 @@
 #include <QString>
 
 // One decoded bridge envelope. The bridge answers every call with either
-// {"data": ...} or {"error", "kind", "uncertain"}.
+// {"data": ...} or {"error", "kind", "uncertain"}, with a "detail" for the log after a failed request to the server.
 struct BridgeReply {
     bool ok = false;
     QJsonValue data;
