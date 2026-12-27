@@ -4,10 +4,13 @@ import XCTest
 final class QuickTrackCreationTests: XCTestCase {
     private let created = TaskItem(id: "task-new", name: "New task", archived: false, latestStart: nil)
 
+    /// The tasks without a project start collapsed, and a created task has none.
+    @MainActor private lazy var collapsedGroups = MemoryCollapsedGroups([TaskGroup.noProjectID])
+
     /// Opens the dialog with the first task in the catalog, types `query` and answers the search with no match.
     @MainActor
     private func typed(_ query: String) async throws -> Fixture {
-        let fixture = Fixture()
+        let fixture = Fixture(collapsedGroups: collapsedGroups)
         fixture.sync.setWindowVisible(true)
         try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
         let store = fixture.features.quickTrack
@@ -51,6 +54,7 @@ final class QuickTrackCreationTests: XCTestCase {
         creation.created(task: created)
         let reload = try await fixture.client.next()
         XCTAssertEqual(reload.operation, .refresh(.local))
+        XCTAssertEqual(collapsedGroups.saved, [], "The sidebar shows the new task.")
         XCTAssertTrue(store.isPresented, "The dialog stays open until the task starts.")
         let searchesBefore = fixture.client.operations.count { if case .search = $0 { true } else { false } }
         reload.succeed(TaskListResources(tasks: [firstTask, created], active: nil))

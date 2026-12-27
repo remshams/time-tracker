@@ -51,10 +51,11 @@ public final class TaskCreationStore {
             && (project != .new || !TaskNameEditingPolicy.normalized(newProjectName).isEmpty)
     }
 
-    public func open() {
+    /// Opens the dialog with the project `projectID` chosen, or none when it is `nil`.
+    public func open(projectID: String? = nil) {
         guard gate.canPresent else { return }
         name = ""
-        project = .none
+        project = projectID.map(TaskCreationProject.existing) ?? TaskCreationProject.none
         newProjectName = ""
         error = nil
         isPresented = true

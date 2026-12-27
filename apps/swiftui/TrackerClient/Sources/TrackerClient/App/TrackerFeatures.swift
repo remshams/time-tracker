@@ -16,6 +16,9 @@ public final class TrackerFeatures {
     /// Views and the dialog stores read the projects here, and the dialog stores create and rename them; the sync
     /// writes them with the task list.
     public let projects: ProjectStore
+    /// The sidebar reads the tasks grouped by project here and collapses and expands the groups. The navigation, the
+    /// move and Quick Track expand the group of a task they show, move or create.
+    public let taskGroups: TaskGroupStore
     /// Views read what the detail pane shows here and show the day overview or a task.
     public let navigation: NavigationStore
     /// Views read the shown task's worklog pages and the history panel's state here, retry and load older pages;
@@ -73,6 +76,7 @@ public final class TrackerFeatures {
         trackingPreferences: any TrackingPreferencesRepository,
         lastTrackedTasks: (any LastTrackedTaskRepository)? = nil,
         taskOrder: (any TaskOrderRepository)? = nil,
+        collapsedGroups: (any CollapsedGroupsRepository)? = nil,
         switchTimeInterval: (any SwitchTimeIntervalRepository)? = nil,
         reports: (any ReportClient)? = nil, calendar: Calendar = .autoupdatingCurrent
     ) {
@@ -80,7 +84,8 @@ public final class TrackerFeatures {
         let displayClock = DisplayClock(scheduler: scheduler)
         taskCatalog = TaskCatalogStore(orderRepository: taskOrder)
         projects = ProjectStore(client: client)
-        navigation = NavigationStore(catalog: taskCatalog)
+        taskGroups = TaskGroupStore(catalog: taskCatalog, projects: projects, repository: collapsedGroups)
+        navigation = NavigationStore(catalog: taskCatalog, groups: taskGroups)
         connection = ConnectionStore(settings: settings.load() ?? .local)
         presentationGate = PresentationGate(connection: connection)
         worklogHistory = WorklogHistoryStore(
@@ -92,7 +97,8 @@ public final class TrackerFeatures {
             client: client, clock: clock, scheduler: scheduler, calendar: calendar, navigation: navigation,
             tracking: tracking, connection: connection)
         dailyTotals = DailyTotalsStore(
-            reports: reports, connection: connection, catalog: taskCatalog, tracking: tracking, clock: clock,
+            reports: reports, rules: rules, connection: connection, catalog: taskCatalog, tracking: tracking,
+            clock: clock,
             scheduler: scheduler, displayClock: displayClock, calendar: calendar)
         trackingAutomation = TrackingAutomationStore(
             repository: trackingPreferences, client: client, clock: clock, tracking: tracking)
@@ -128,7 +134,8 @@ public final class TrackerFeatures {
             sources: QuickTrackSources(
                 catalog: taskCatalog, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
                 automation: trackingAutomation, availability: trackingAvailability),
-            taskCopying: taskCopying, tracking: tracking, switchTimeIntervalRepository: switchTimeInterval,
+            taskCopying: taskCopying, tracking: tracking, groups: taskGroups,
+            switchTimeIntervalRepository: switchTimeInterval,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         quickTrack.setVisible = sync.setQuickTrackVisible(_:)
         taskRename = TaskRenameStore(
@@ -141,7 +148,7 @@ public final class TrackerFeatures {
             client: client, clock: clock, projects: projects, gate: presentationGate,
             showTask: navigation.show(_:), reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         taskMove = TaskMoveStore(
-            client: client, clock: clock, projects: projects, gate: presentationGate,
+            client: client, clock: clock, projects: projects, groups: taskGroups, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         projectManagement = ProjectManagementStore(
             clock: clock, projects: projects, catalog: taskCatalog, gate: presentationGate,

@@ -1,7 +1,7 @@
 import Foundation
 
-/// The Rust core's pure calendar rules: the worklog days, the correction preview (ADR 0049) and the times of a
-/// backdated switch (ADR 0057).
+/// The Rust core's pure rules: the worklog days, the correction preview (ADR 0049), the times of a backdated switch
+/// (ADR 0057) and the totals per project.
 ///
 /// Each call passes a JSON request to the bridge export and returns its JSON answer, `{"data": ...}` or
 /// `{"error": ...}`. The package encodes the requests and decodes the answers, so its tests cover the JSON contract;
@@ -13,6 +13,8 @@ public protocol WorklogRules: Sendable {
     func previewWorklogCorrection(_ request: String) -> String
     /// Calls `tt_bridge_switch_times`.
     func switchTimes(_ request: String) -> String
+    /// Calls `tt_bridge_project_totals`.
+    func projectTotals(_ request: String) -> String
 }
 
 /// Sends `request` through `export` and returns the answer's data. Throws the answer's error, or a failure when the

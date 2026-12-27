@@ -55,6 +55,17 @@ final class UserDefaultsTaskOrder: TaskOrderRepository {
     func save(_ order: TaskOrder) { defaults.set(order.rawValue, forKey: key) }
 }
 
+final class UserDefaultsCollapsedGroups: CollapsedGroupsRepository {
+    private let defaults: UserDefaults
+    private let key = "tracker.collapsedProjects"
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    func load() -> Set<String> { Set(defaults.stringArray(forKey: key) ?? []) }
+
+    func save(_ groups: Set<String>) { defaults.set(groups.sorted(), forKey: key) }
+}
+
 final class UserDefaultsSwitchTimeInterval: SwitchTimeIntervalRepository {
     private let defaults: UserDefaults
     private let key = "tracker.quickTrackSwitchTimeInterval"

@@ -500,6 +500,9 @@ final class FakeWorklogRules: WorklogRules {
     var previewAnswer: (@MainActor (WorklogCorrectionPreviewRequest) -> String)?
     private(set) var dayRequests: [WorklogDaysRequest] = []
     private(set) var previewRequests: [WorklogCorrectionPreviewRequest] = []
+    /// The recorded requests. Without a set answer, the tasks add up as in the core, whose tests cover the sums.
+    private(set) var projectTotalsRequests: [ProjectTotalsRequest] = []
+    var projectTotalsAnswer: String?
     var switchTimesAnswer: (@MainActor (SwitchTimesRequest) -> String)?
     private(set) var switchTimesRequests: [SwitchTimesRequest] = []
 
@@ -509,6 +512,24 @@ final class FakeWorklogRules: WorklogRules {
         }
         dayRequests.append(decoded)
         return daysAnswer
+    }
+
+    func projectTotals(_ request: String) -> String {
+        guard let decoded = try? JSONDecoder().decode(ProjectTotalsRequest.self, from: Data(request.utf8)) else {
+            return Self.unreadable
+        }
+        projectTotalsRequests.append(decoded)
+        if let projectTotalsAnswer { return projectTotalsAnswer }
+        let sums = Dictionary(grouping: decoded.tasks, by: \.projectId).mapValues {
+            $0.reduce(0) { $0 + $1.durationMicroseconds }
+        }
+        let totals = sums.sorted { $0.value > $1.value }.map {
+            ProjectTotalsRequest.Entry(projectId: $0.key, durationMicroseconds: $0.value)
+        }
+        guard let answer = try? JSONEncoder().encode(ProjectTotalsAnswer(totals: totals)) else {
+            return Self.unreadable
+        }
+        return #"{"data":\#(String(decoding: answer, as: UTF8.self))}"#
     }
 
     func previewWorklogCorrection(_ request: String) -> String {
@@ -577,6 +598,7 @@ final class Fixture {
         reports: Bool = false, calendar: Calendar = .autoupdatingCurrent,
         lastTrackedTasks: (any LastTrackedTaskRepository)? = nil,
         taskOrder: (any TaskOrderRepository)? = nil,
+        collapsedGroups: (any CollapsedGroupsRepository)? = nil,
         switchTimeInterval: (any SwitchTimeIntervalRepository)? = nil
     ) {
         reportsEnabled = reports
@@ -587,7 +609,7 @@ final class Fixture {
         features = TrackerFeatures(
             client: client, rules: rules, clock: clock, scheduler: scheduler, settings: settings,
             trackingPreferences: preferences, lastTrackedTasks: lastTrackedTasks, taskOrder: taskOrder,
-            switchTimeInterval: switchTimeInterval,
+            collapsedGroups: collapsedGroups, switchTimeInterval: switchTimeInterval,
             reports: reports ? client : nil, calendar: calendar)
     }
 
@@ -716,6 +738,17 @@ final class MemoryTrackingPreferences: TrackingPreferencesRepository {
     func save(_ preferences: TrackingPreferences) { saved = preferences; writes.append(preferences) }
 }
 
+final class MemoryCollapsedGroups: CollapsedGroupsRepository {
+    private(set) var saved: Set<String>
+    private(set) var saves = 0
+    init(_ saved: Set<String> = []) { self.saved = saved }
+    func load() -> Set<String> { saved }
+    func save(_ groups: Set<String>) {
+        saved = groups
+        saves += 1
+    }
+}
+
 final class MemoryTaskOrder: TaskOrderRepository {
     private(set) var saved: TaskOrder
     private(set) var writes: [TaskOrder] = []
@@ -740,4 +773,12 @@ extension TaskListTotalsRefresh {
 @MainActor
 final class CallCount {
     var count = 0
+}
+
+extension NavigationStore {
+    /// Builds the store for tests that don't look at the sidebar's groups.
+    convenience init(catalog: TaskCatalogStore) {
+        self.init(
+            catalog: catalog, groups: TaskGroupStore(catalog: catalog, projects: ProjectStore(client: FakeClient())))
+    }
 }
