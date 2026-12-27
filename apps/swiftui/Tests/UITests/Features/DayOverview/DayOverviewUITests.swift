@@ -167,6 +167,54 @@ final class DayOverviewUITests: TrackerUITestCase {
         }
     }
 
+    func testAPastDayOpensAtItsFirstWorklogAndTheArrowKeysScrollToTheSelectedOne() throws {
+        // The fixture, the overview and the test must share one local day.
+        let calendar = Calendar.current
+        let day = try XCTUnwrap(calendar.dateInterval(of: .day, for: Date()))
+        try XCTSkipIf(
+            day.end.timeIntervalSince(Date()) < 300, "The test doesn't run within 5 minutes before midnight.")
+        func time(daysAgo: Int, hour: Int, minute: Int = 0) throws -> Date {
+            let start = try XCTUnwrap(calendar.date(byAdding: .day, value: -daysAgo, to: day.start))
+            return try XCTUnwrap(calendar.date(bySettingHour: hour, minute: minute, second: 0, of: start))
+        }
+        let task = try fixture.create("Overview scrolling")
+        // The axis starts at 8:00, so the smallest window doesn't show this worklog from the top.
+        let late = try fixture.completed(
+            task, start: time(daysAgo: 2, hour: 22), end: time(daysAgo: 2, hour: 22, minute: 30))
+        // Gaps under three hours don't fold, so the first and the last worklog don't fit the smallest window together.
+        let long = try stride(from: 5, through: 23, by: 3).map { hour in
+            try fixture.completed(
+                task, start: time(daysAgo: 1, hour: hour), end: time(daysAgo: 1, hour: hour, minute: 30))
+        }
+        let first = try XCTUnwrap(long.first)
+        let last = try XCTUnwrap(long.last)
+        launch()
+        resizeWindow(to: CGSize(width: 760, height: 480))
+
+        let timeline = element("day-overview.timeline")
+        func block(_ worklog: FixtureWorklog, daysAgo: Int) throws -> XCUIElement {
+            element("day-overview.block.\(worklog.id)@\(localDate(try time(daysAgo: daysAgo, hour: 0)))")
+        }
+        func isInView(_ block: XCUIElement) -> Bool {
+            block.exists && timeline.frame.contains(CGPoint(x: block.frame.midX, y: block.frame.midY))
+        }
+        element("today-summary.total").click()
+        waitUntil("The overview shows") { self.element("day-overview.title").exists }
+
+        app.typeKey("[", modifierFlags: .command)
+        let firstBlock = try block(first, daysAgo: 1)
+        let lastBlock = try block(last, daysAgo: 1)
+        waitUntil("Yesterday opens at its first worklog") { isInView(firstBlock) }
+        XCTAssertFalse(isInView(lastBlock), "The whole day doesn't fit the smallest window.")
+        firstBlock.click()
+        for _ in long.dropFirst() { app.typeKey(.downArrow, modifierFlags: []) }
+        waitUntil("The down arrow scrolls to the last worklog") { isInView(lastBlock) }
+
+        app.typeKey("[", modifierFlags: .command)
+        let lateBlock = try block(late, daysAgo: 2)
+        waitUntil("A day with only late work opens at that work") { isInView(lateBlock) }
+    }
+
     func testEveryTaskTotalIsReachableAtTheMinimumWindowSize() throws {
         // The fixture, the overview and the test must share one local day.
         let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: Date()))
