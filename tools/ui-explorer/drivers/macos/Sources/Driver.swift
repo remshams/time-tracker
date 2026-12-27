@@ -147,7 +147,7 @@ final class Driver: XCTestCase {
             target.app.terminate()
             return [:]
         case "tree":
-            return try Tree(target.app).node()
+            return try Tree(target.app).node(of: target.pid)
         case "screenshot":
             guard let path = command.path else { throw DriverError("The command needs a file.") }
             try Tree(target.app).screenshot(to: path)

@@ -48,9 +48,9 @@ For example, `explore click --role Button --name New` does this:
 1. The core asks the driver for the `tree`, which holds all elements with their positions.
 2. It looks for a button with the name New. If there is none, it asks again, for up to 10 seconds. If several match,
    the command fails and lists them, unless `--nth` chooses one.
-3. It works out the center of the element. If the element is out of sight, disabled, or covered by a sheet, dialog, menu
-   or popover of the app, it asks again for up to 2 seconds, because a dialog may just be closing. Then the command
-   fails and names the reason. It doesn't notice another window of the app on top.
+3. It works out the center of the element. If the element is out of sight, disabled, or covered by a sheet, dialog, menu,
+   popover or another window of the app, it asks again for up to 2 seconds, because a dialog may just be closing. Then
+   the command fails and names the reason.
 4. It sends the driver a `click` with that point.
 5. The driver checks that it still controls the right app and that no other app's window lies there. Then it clicks.
 
@@ -128,8 +128,8 @@ ends the session.
 - **Global shortcuts that another copy gets too.** If `explorer.toml` names them in `keys.global`, no session starts
   while another copy of the app runs. The driver looks again right before it sends one of these keys.
 - **Clicks that would hit something else.** Only one element may match, or `--nth` chooses one. It must be visible, in
-  the window's scrolled area, and not under a sheet, menu or dialog. The driver also refuses a point where another app's
-  window is on top.
+  the window's scrolled area, and not under a sheet, menu, dialog or another window of the app. The driver also
+  refuses a point where another app's window is on top.
 - **Keys for another app.** When another app is in front, plain keys work only while the tested app shows an element from
   `keys.receivers`.
 
@@ -237,6 +237,8 @@ so XCTest launches this very bundle, also while another copy with the same bundl
 
 Its limits:
 
+- The driver finds the order of the app's windows by comparing their frames with the list of macOS. If two windows have
+  the same frame, it can't tell which one is in front, so a click on the one behind hits the other.
 - `resize` needs a hook in the app. With one, every session starts with the default size, which macOS also saves for the
   installed copy of the app. The default size comes back at `end`, but only while the app still runs. Dragging, tooltips
   and several displays are untested.

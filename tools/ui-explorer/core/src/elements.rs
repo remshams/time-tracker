@@ -1,5 +1,6 @@
 //! What is on the screen, as the driver reports it: naming, matching and printing elements.
 
+use std::cmp::Ordering;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,8 @@ pub struct Node {
     pub selected: bool,
     pub focused: bool,
     pub frame: Option<Frame>,
+    /// Its place among the app's windows, lower is further in front. None when the driver can't tell.
+    pub order: Option<i64>,
     pub children: Vec<Node>,
 }
 
@@ -73,6 +76,8 @@ pub struct Element {
     pub placeholder: Option<String>,
     pub flags: Vec<Flag>,
     pub frame: Option<Frame>,
+    #[serde(skip)]
+    order: Option<i64>,
     /// Positions in the `Screen`, the outermost first.
     #[serde(skip)]
     ancestors: Vec<usize>,
@@ -250,6 +255,7 @@ impl Screen {
             placeholder: node.placeholder,
             flags,
             frame: node.frame,
+            order: node.order,
             ancestors: ancestors.to_vec(),
         });
         let path = [ancestors, &[position]].concat();
@@ -289,11 +295,23 @@ impl Screen {
             );
         }
         let center = element.frame.ok_or("it isn't shown")?.center();
+        let order = self.window_order(position);
         for (other, overlay) in self.0.iter().enumerate() {
             let related = other == position
                 || element.ancestors.contains(&other)
                 || overlay.ancestors.contains(&position);
-            if related || !overlay.has_role(OVERLAYS) {
+            let covers = overlay.has_role(OVERLAYS);
+            if related || !(covers || overlay.order.is_some()) {
+                continue;
+            }
+            // The roles decide within one window and when the driver can't tell the order.
+            let places = self.window_order(other).zip(order);
+            let is_above = match places.map(|(other, own)| other.cmp(&own)) {
+                Some(Ordering::Less) => true,
+                Some(Ordering::Greater) => false,
+                _ => covers,
+            };
+            if !is_above {
                 continue;
             }
             if overlay.contains(center) {
@@ -316,6 +334,17 @@ impl Screen {
             return Err("it is disabled. Click with --at if you want to try it anyway".into());
         }
         Ok(center)
+    }
+
+    /// The place of an element's window among the windows of the app. An open menu lies above all of them.
+    fn window_order(&self, position: usize) -> Option<i64> {
+        let path = self.0[position].ancestors.iter().chain([&position]);
+        path.rev()
+            .map(|&position| &self.0[position])
+            .find_map(|element| match element.role.as_str() {
+                "Menu" => Some(-1),
+                _ => element.order,
+            })
     }
 
     /// The window, sheet, menu, popover or dialog that an element lies in.
@@ -580,6 +609,35 @@ mod tests {
         assert_eq!(problem(&screen, "button"), None);
         // The dialog is a part of the window, so a click on the window may hit it.
         assert_eq!(problem(&screen, "window"), None);
+    }
+
+    #[test]
+    fn only_a_window_in_front_covers_an_element_and_never_an_open_menu() {
+        let screen = screen(json!({"role": "Application", "children": [
+            {"role": "Window", "label": "back", "order": 1, "frame": [0, 0, 100, 100], "children": [
+                {"role": "Button", "label": "covered", "frame": [50, 0, 10, 10]},
+                {"role": "Button", "label": "beside", "frame": [0, 0, 10, 10]},
+                {"role": "Popover", "frame": [90, 40, 30, 20]},
+                {"role": "Menu", "frame": [50, 70, 50, 50], "children": [
+                    {"role": "MenuItem", "label": "item", "frame": [50, 80, 50, 10]}]}]},
+            {"role": "Window", "label": "front", "order": 0, "frame": [50, 0, 100, 100], "children": [
+                {"role": "Button", "label": "on top", "frame": [100, 40, 10, 10]},
+                {"role": "Button", "label": "below the menu", "frame": [80, 80, 10, 10]},
+                {"role": "Button", "label": "below the hint", "frame": [120, 80, 10, 10]},
+                {"role": "Popover", "label": "hint", "frame": [115, 75, 20, 20]}]},
+            {"role": "Dialog", "label": "last", "order": 2, "frame": [0, 0, 200, 100]},
+            {"role": "Window", "label": "unknown", "frame": [0, 0, 200, 100]}]}));
+        for (name, above) in [
+            ("covered", "Window \"front\" "),
+            ("below the menu", "Menu "),
+            ("below the hint", "Popover \"hint\" "),
+        ] {
+            let problem = problem(&screen, name).unwrap();
+            assert!(problem.starts_with(above), "{name}: {problem}");
+        }
+        for reachable in ["beside", "item", "on top", "front"] {
+            assert_eq!(problem(&screen, reachable), None, "{reachable}");
+        }
     }
 
     #[test]
