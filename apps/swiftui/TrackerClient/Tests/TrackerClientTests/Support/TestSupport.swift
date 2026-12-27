@@ -500,8 +500,7 @@ final class FakeWorklogRules: WorklogRules {
     var previewAnswer: (@MainActor (WorklogCorrectionPreviewRequest) -> String)?
     private(set) var dayRequests: [WorklogDaysRequest] = []
     private(set) var previewRequests: [WorklogCorrectionPreviewRequest] = []
-    /// The recorded requests. Without a set answer, the tasks add up as in the core, whose tests cover the sums.
-    private(set) var projectTotalsRequests: [ProjectTotalsRequest] = []
+    /// Without a set answer, the tasks add up as in the core, whose tests cover the sums.
     var projectTotalsAnswer: String?
     var switchTimesAnswer: (@MainActor (SwitchTimesRequest) -> String)?
     private(set) var switchTimesRequests: [SwitchTimesRequest] = []
@@ -518,7 +517,6 @@ final class FakeWorklogRules: WorklogRules {
         guard let decoded = try? JSONDecoder().decode(ProjectTotalsRequest.self, from: Data(request.utf8)) else {
             return Self.unreadable
         }
-        projectTotalsRequests.append(decoded)
         if let projectTotalsAnswer { return projectTotalsAnswer }
         let sums = Dictionary(grouping: decoded.tasks, by: \.projectId).mapValues {
             $0.reduce(0) { $0 + $1.durationMicroseconds }

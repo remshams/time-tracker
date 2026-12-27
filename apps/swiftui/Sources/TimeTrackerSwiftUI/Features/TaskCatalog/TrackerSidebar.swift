@@ -20,8 +20,7 @@ struct TrackerSidebar: View {
 
     /// The task the list keeps in view, and the project it's listed under.
     private var shownPosition: [String?] {
-        let taskID = navigation.shownTaskID
-        return [taskID, catalog.tasks.first { $0.id == taskID }?.projectId]
+        [navigation.shownTaskID, navigation.shownTask?.projectId]
     }
 
     var body: some View {
