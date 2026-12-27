@@ -161,10 +161,7 @@ final class DayOverviewUITests: TrackerUITestCase {
         let late = try fixture.completed(task, start: end.addingTimeInterval(-600), end: end)
         element("today-summary.total").click()
         let lateBlock = element("day-overview.block.\(late.id)@\(localDate(day.start))")
-        let timeline = element("day-overview.timeline")
-        waitUntil("The overview opens at the later worklog") {
-            lateBlock.exists && timeline.frame.contains(CGPoint(x: lateBlock.frame.midX, y: lateBlock.frame.midY))
-        }
+        waitUntil("The overview opens at the later worklog") { self.isInView(lateBlock) }
     }
 
     func testAPastDayOpensAtItsFirstWorklogAndTheArrowKeysScrollToTheSelectedOne() throws {
@@ -191,12 +188,8 @@ final class DayOverviewUITests: TrackerUITestCase {
         launch()
         resizeWindow(to: CGSize(width: 760, height: 480))
 
-        let timeline = element("day-overview.timeline")
         func block(_ worklog: FixtureWorklog, daysAgo: Int) throws -> XCUIElement {
             element("day-overview.block.\(worklog.id)@\(localDate(try time(daysAgo: daysAgo, hour: 0)))")
-        }
-        func isInView(_ block: XCUIElement) -> Bool {
-            block.exists && timeline.frame.contains(CGPoint(x: block.frame.midX, y: block.frame.midY))
         }
         element("today-summary.total").click()
         waitUntil("The overview shows") { self.element("day-overview.title").exists }
@@ -204,15 +197,15 @@ final class DayOverviewUITests: TrackerUITestCase {
         app.typeKey("[", modifierFlags: .command)
         let firstBlock = try block(first, daysAgo: 1)
         let lastBlock = try block(last, daysAgo: 1)
-        waitUntil("Yesterday opens at its first worklog") { isInView(firstBlock) }
+        waitUntil("Yesterday opens at its first worklog") { self.isInView(firstBlock) }
         XCTAssertFalse(isInView(lastBlock), "The whole day doesn't fit the smallest window.")
         firstBlock.click()
         for _ in long.dropFirst() { app.typeKey(.downArrow, modifierFlags: []) }
-        waitUntil("The down arrow scrolls to the last worklog") { isInView(lastBlock) }
+        waitUntil("The down arrow scrolls to the last worklog") { self.isInView(lastBlock) }
 
         app.typeKey("[", modifierFlags: .command)
         let lateBlock = try block(late, daysAgo: 2)
-        waitUntil("A day with only late work opens at that work") { isInView(lateBlock) }
+        waitUntil("A day with only late work opens at that work") { self.isInView(lateBlock) }
     }
 
     func testEveryTaskTotalIsReachableAtTheMinimumWindowSize() throws {
@@ -271,6 +264,12 @@ final class DayOverviewUITests: TrackerUITestCase {
         XCTAssertTrue(
             zip(tops, tops.dropFirst()).allSatisfy { $0 < $1 },
             "\(place) doesn't list the actions top to bottom: \(tops).", line: line)
+    }
+
+    /// Whether the middle of a timeline block lies in the timeline's visible part.
+    private func isInView(_ block: XCUIElement) -> Bool {
+        block.exists
+            && element("day-overview.timeline").frame.contains(CGPoint(x: block.frame.midX, y: block.frame.midY))
     }
 
     private func displayed(_ element: XCUIElement) -> String {
