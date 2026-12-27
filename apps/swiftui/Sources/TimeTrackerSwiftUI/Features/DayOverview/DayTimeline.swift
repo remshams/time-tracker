@@ -7,8 +7,8 @@ private enum TimelineMetrics {
     static let minimumHourHeight: Double = 40
     static let compactMinimumHourHeight: Double = 30
     static let foldHeight: Double = 32
-    /// The hour labels' column.
-    static let gutter: CGFloat = 48
+    /// The hour labels' column. It fits the running worklog's time in the 12-hour format, such as "12:48 PM".
+    static let gutter: CGFloat = 56
     static let stripe: CGFloat = 3
     static let minimumBlock: CGFloat = 18
     static let twoLineBlock: CGFloat = 34
@@ -127,37 +127,29 @@ private struct DayTimelineCanvas: View {
         let format = DayOverviewFormat(store: store)
         // Only the last part of the running worklog runs, and it lies on today.
         let running = day.segments.first(where: \.running)
-        let needleY = running.map { y($0.endHour) }
-        let lanes = timeline.lanes(
-            hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight, minimumHeight: TimelineMetrics.minimumBlock)
+        // The needle ends the block as drawn, so it doesn't cross the name in a block that has just started.
+        let needleY = running.map { max(y($0.endHour), y($0.startHour) + TimelineMetrics.minimumBlock) }
+        let placement = timeline.placement(
+            hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight, minimumBlock: TimelineMetrics.minimumBlock,
+            labeledGap: TimelineMetrics.gapLabel + Spacing.xSmall)
         ZStack(alignment: .topLeading) {
             hourGrid(format, needleY: needleY)
             bands(format)
-            ForEach(timeline.gaps) { gap in
-                GapMark(gap: gap, format: format)
-                    .frame(height: max(0, y(gap.endHour) - y(gap.startHour) - Spacing.xSmall))
-                    .padding(.leading, TimelineMetrics.gutter)
-                    .offset(y: y(gap.startHour) + Spacing.xxSmall)
+            ForEach(placement.gaps) { mark in
+                LaneColumns(lane: mark.lane, height: max(0, mark.height - Spacing.xSmall)) {
+                    GapMark(gap: mark.gap, format: format)
+                }
+                .padding(.leading, TimelineMetrics.gutter)
+                .offset(y: mark.top + Spacing.xxSmall)
             }
             ForEach(day.segments) { segment in
                 let top = y(segment.startHour)
                 let height = max(TimelineMetrics.minimumBlock, y(segment.endHour) - top)
-                let lane = lanes[segment.key] ?? .fullWidth
-                // Overlapping worklogs of different tasks split the width; the empty columns let clicks through.
-                HStack(alignment: .top, spacing: Spacing.xxSmall) {
-                    ForEach(0..<lane.count, id: \.self) { column in
-                        if column == lane.index {
-                            WorklogBlock(
-                                segment: segment, day: day, height: height, sharesWidth: lane.count > 1,
-                                format: format, isSelected: segment.worklogId == store.selectedWorklogID,
-                                select: select)
-                        } else {
-                            Color.clear
-                                .frame(maxWidth: .infinity, maxHeight: height)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                        }
-                    }
+                let lane = placement.lanes[segment.key] ?? .fullWidth
+                LaneColumns(lane: lane, height: height) {
+                    WorklogBlock(
+                        segment: segment, day: day, height: height, sharesWidth: lane.count > 1, format: format,
+                        isSelected: segment.worklogId == store.selectedWorklogID, select: select)
                 }
                 .padding(.leading, TimelineMetrics.gutter)
                 // `scrollTo` reads the block's layout frame. An offset or padding would leave that frame's top at 0.
@@ -166,9 +158,8 @@ private struct DayTimelineCanvas: View {
                 .zIndex(segment.worklogId == store.selectedWorklogID ? 1 : 0)
             }
             if let running, let needleY {
-                RunningNeedle(segment: running, format: format)
+                RunningTime(segment: running, format: format)
                     .offset(y: needleY - Spacing.small)
-                    .zIndex(2)
             }
         }
         .frame(
@@ -194,6 +185,8 @@ private struct DayTimelineCanvas: View {
                     Text(format.hour(hour))
                         .font(TextRole.duration(.caption))
                         .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .fixedSize()
                         .frame(width: TimelineMetrics.gutter - Spacing.small, alignment: .trailing)
                         .offset(y: lineY - TimelineMetrics.hourLabelLift)
                 }
@@ -209,6 +202,29 @@ private struct DayTimelineCanvas: View {
                     .frame(height: TimelineMetrics.foldHeight - Spacing.small)
                     .padding(.leading, TimelineMetrics.gutter)
                     .offset(y: y(from) + Spacing.xSmall)
+            }
+        }
+    }
+}
+
+/// Puts a block or a gap's mark into its lane. What overlaps splits the width, and the empty columns let clicks through.
+private struct LaneColumns<Content: View>: View {
+    let lane: DayOverviewTimeline.Lane
+    let height: CGFloat
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Spacing.xxSmall) {
+            ForEach(0..<lane.count, id: \.self) { column in
+                if column == lane.index {
+                    // Without a minimum width, long content would widen its column and cover the next one.
+                    content.frame(minWidth: 0, maxWidth: .infinity, minHeight: height, maxHeight: height)
+                } else {
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: height)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
         }
     }
@@ -350,13 +366,25 @@ private struct WorklogBlock: View {
                 .frame(maxHeight: .infinity, alignment: showsTwoLines ? .topLeading : .leading)
         }
         // The label can't make the block taller than its time, or it would cover the next block.
-        .frame(maxWidth: .infinity, minHeight: drawnHeight, maxHeight: drawnHeight, alignment: .topLeading)
+        .frame(
+            minWidth: 0, maxWidth: .infinity, minHeight: drawnHeight, maxHeight: drawnHeight, alignment: .topLeading
+        )
         .clipShape(shape)
         .overlay {
             if isSelected {
                 shape.strokeBorder(color, lineWidth: BorderWidth.focus)
             } else if segment.running {
                 shape.strokeBorder(color, lineWidth: BorderWidth.hairline)
+            }
+        }
+        // The needle ends the running block at the time of the last reload. It stays in the block's lane, so it doesn't
+        // cross the names in the other lanes.
+        .overlay(alignment: .bottom) {
+            if segment.running {
+                Capsule().fill(color)
+                    .frame(height: BorderWidth.needle)
+                    .padding(.horizontal, -TimelineMetrics.needleOverhang)
+                    .offset(y: BorderWidth.needle / 2)
             }
         }
         // The chevrons sit on the flat edge, half outside the block, so they don't cover its text.
@@ -374,7 +402,9 @@ private struct WorklogBlock: View {
                 Label($0.title, systemImage: $0.systemImage)
             }
         }
-        .help("\(segment.taskName), \(format.range(of: segment, on: day))")
+        .help(
+            "\(segment.taskName)\(segment.taskArchived ? " (archived)" : ""), \(format.range(of: segment, on: day))"
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(format.spokenSegment(segment, on: day, seconds: seconds))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -400,12 +430,24 @@ private struct WorklogBlock: View {
     }
 
     @ViewBuilder private func label(seconds: Int) -> some View {
+        if segment.taskArchived {
+            // The tag gives way to the other texts; the tooltip and VoiceOver still say that the task is archived.
+            ViewThatFits(in: .horizontal) {
+                label(seconds: seconds, tagged: true)
+                label(seconds: seconds, tagged: false)
+            }
+        } else {
+            label(seconds: seconds, tagged: false)
+        }
+    }
+
+    @ViewBuilder private func label(seconds: Int, tagged: Bool) -> some View {
         if segment.endHour - segment.startHour < TimelineMetrics.shortWorklog {
-            name
+            name(tagged: tagged)
         } else if showsTwoLines {
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-                    name
+                    name(tagged: tagged)
                     Spacer(minLength: Spacing.xSmall)
                     duration(seconds)
                 }
@@ -413,7 +455,7 @@ private struct WorklogBlock: View {
             }
         } else {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-                name
+                name(tagged: tagged)
                 // A lane leaves no room for the times on one line; the tooltip and VoiceOver still name them.
                 if !sharesWidth { range }
                 Spacer(minLength: Spacing.xSmall)
@@ -422,13 +464,13 @@ private struct WorklogBlock: View {
         }
     }
 
-    private var name: some View {
+    private func name(tagged: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.xSmall) {
             Text(segment.taskName)
                 .font(TextRole.captionEmphasis)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            if segment.taskArchived { ArchivedTag() }
+            if tagged { ArchivedTag() }
         }
     }
 
@@ -449,28 +491,18 @@ private struct WorklogBlock: View {
     }
 }
 
-/// The end of the running worklog at the last reload: a needle in its task's color across the block's end, and the
-/// time in the hour column.
-private struct RunningNeedle: View {
+/// The time of the last reload in the hour column, next to the needle that ends the running block.
+private struct RunningTime: View {
     let segment: DayOverviewSegment
     let format: DayOverviewFormat
 
     var body: some View {
-        let color = ColorRole.task(TaskColor.forTaskID(segment.taskId))
-        HStack(spacing: 0) {
-            Text(format.time(of: segment.end))
-                .font(TextRole.duration(.caption).weight(.semibold))
-                .foregroundStyle(color)
-                .lineLimit(1)
-                .fixedSize()
-                .frame(width: TimelineMetrics.gutter - Spacing.small, alignment: .trailing)
-                .padding(.trailing, Spacing.small - TimelineMetrics.needleOverhang)
-            Capsule()
-                .fill(color)
-                .frame(height: BorderWidth.needle)
-                .padding(.trailing, -TimelineMetrics.needleOverhang)
-        }
-        .frame(height: Spacing.large)
-        .accessibilityHidden(true)
+        Text(format.time(of: segment.end))
+            .font(TextRole.duration(.caption).weight(.semibold))
+            .foregroundStyle(ColorRole.task(TaskColor.forTaskID(segment.taskId)))
+            .lineLimit(1)
+            .fixedSize()
+            .frame(width: TimelineMetrics.gutter - Spacing.small, height: Spacing.large, alignment: .trailing)
+            .accessibilityHidden(true)
     }
 }

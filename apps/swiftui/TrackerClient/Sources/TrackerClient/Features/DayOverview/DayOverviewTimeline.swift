@@ -27,6 +27,23 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         public static let fullWidth = Lane(index: 0, count: 1)
     }
 
+    /// Where a gap's mark sits, in points from the top of the timeline.
+    public struct GapMark: Equatable, Identifiable, Sendable {
+        public let gap: DayOverviewGap
+        public let top: Double
+        public let height: Double
+        public let lane: Lane
+
+        public var id: String { gap.id }
+    }
+
+    /// How the blocks and the gaps' marks share the timeline.
+    public struct Placement: Equatable, Sendable {
+        /// Each segment's lane by its key.
+        public let lanes: [String: Lane]
+        public let gaps: [GapMark]
+    }
+
     /// Untracked time this long folds, keeping `foldMargin` hours of it to scale on each side.
     static let foldedGapHours = 3.0
     static let foldMargin = 0.5
@@ -136,39 +153,71 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         return min(maximum, max(minimum, fitted.rounded(.down)))
     }
 
-    /// Each segment's lane by its key, for blocks drawn with `hourHeight` points per hour, `foldHeight` points per band
-    /// and at least `minimumHeight` points tall. A short block drawn taller than its time counts as overlapping the
+    /// Places the blocks and the gaps' marks, for blocks drawn with `hourHeight` points per hour, `foldHeight` points per
+    /// band and at least `minimumBlock` points tall. A short block drawn taller than its time counts as overlapping the
     /// next one, so the next one doesn't cover it.
     ///
-    /// Each segment, highest on the timeline first, takes the leftmost column that is free at its top. That order can
-    /// differ from the segments' order when the clock goes back an hour at the end of daylight saving time. Segments that overlap, directly
-    /// or through others, form a group whose segments all get the group's column count.
-    public func lanes(hourHeight: Double, foldHeight: Double, minimumHeight: Double) -> [String: Lane] {
-        var lanes: [String: Lane] = [:]
-        var group: [(key: String, index: Int)] = []
+    /// Such a block also reaches into the gap after it, whose mark then starts below the block. When that leaves less than
+    /// the `labeledGap` points a mark needs to show its length, the mark takes a lane next to the block instead.
+    public func placement(
+        hourHeight: Double, foldHeight: Double, minimumBlock: Double, labeledGap: Double
+    ) -> Placement {
+        let y = { (hour: Double) in offset(ofHour: hour, hourHeight: hourHeight, foldHeight: foldHeight) }
+        let blocks = segments.map { segment in
+            let top = y(segment.startHour)
+            return Span(top: top, bottom: max(y(segment.endHour), top + minimumBlock))
+        }
+        let marks = gaps.map { gap in
+            let whole = Span(top: y(gap.startHour), bottom: y(gap.endHour))
+            let covered = blocks.filter { $0.top < whole.top }.map(\.bottom).max() ?? whole.top
+            let visible = Span(top: min(whole.bottom, max(whole.top, covered)), bottom: whole.bottom)
+            let needsLane = whole.height >= labeledGap && visible.height < labeledGap
+            return (gap: gap, span: needsLane ? whole : visible, needsLane: needsLane)
+        }
+        let lanes = Self.lanes(of: blocks + marks.filter(\.needsLane).map(\.span))
+        var markLanes = lanes.dropFirst(blocks.count)
+        return Placement(
+            lanes: Dictionary(uniqueKeysWithValues: zip(segments.map(\.key), lanes)),
+            gaps: marks.map { mark in
+                GapMark(
+                    gap: mark.gap, top: mark.span.top, height: mark.span.height,
+                    lane: mark.needsLane ? markLanes.removeFirst() : .fullWidth)
+            })
+    }
+
+    /// A stretch of the timeline in points from its top.
+    private struct Span {
+        let top: Double
+        let bottom: Double
+        var height: Double { bottom - top }
+    }
+
+    /// The lane of each span, in the order of `spans`.
+    ///
+    /// Each span, highest on the timeline first, takes the leftmost column that is free at its top. That order can
+    /// differ from the segments' order when the clock goes back an hour at the end of daylight saving time. Spans that
+    /// overlap, directly or through others, form a group whose spans all get the group's column count.
+    private static func lanes(of spans: [Span]) -> [Lane] {
+        var lanes = Array(repeating: Lane.fullWidth, count: spans.count)
+        var group: [(span: Int, column: Int)] = []
         var columnBottoms: [Double] = []
         var groupBottom = -Double.infinity
         func closeGroup() {
-            for member in group { lanes[member.key] = Lane(index: member.index, count: columnBottoms.count) }
+            for member in group { lanes[member.span] = Lane(index: member.column, count: columnBottoms.count) }
             group = []
             columnBottoms = []
         }
-        let drawnOrder = segments.enumerated().sorted {
-            ($0.element.startHour, $0.offset) < ($1.element.startHour, $1.offset)
-        }
-        for (_, segment) in drawnOrder {
-            let top = offset(ofHour: segment.startHour, hourHeight: hourHeight, foldHeight: foldHeight)
-            let bottom = max(
-                offset(ofHour: segment.endHour, hourHeight: hourHeight, foldHeight: foldHeight), top + minimumHeight)
-            if top + Self.laneTolerance >= groupBottom { closeGroup() }
-            let index = columnBottoms.firstIndex { $0 <= top + Self.laneTolerance } ?? columnBottoms.count
-            if index == columnBottoms.count {
-                columnBottoms.append(bottom)
+        for (index, span) in spans.enumerated().sorted(by: { ($0.element.top, $0.offset) < ($1.element.top, $1.offset) }
+        ) {
+            if span.top + laneTolerance >= groupBottom { closeGroup() }
+            let column = columnBottoms.firstIndex { $0 <= span.top + laneTolerance } ?? columnBottoms.count
+            if column == columnBottoms.count {
+                columnBottoms.append(span.bottom)
             } else {
-                columnBottoms[index] = bottom
+                columnBottoms[column] = span.bottom
             }
-            group.append((segment.key, index))
-            groupBottom = max(groupBottom, bottom)
+            group.append((index, column))
+            groupBottom = max(groupBottom, span.bottom)
         }
         closeGroup()
         return lanes
