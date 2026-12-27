@@ -46,6 +46,45 @@ final class TaskCatalogUITests: TrackerUITestCase {
         XCTAssertEqual(taskDetailsNameText, selected.name)
         XCTAssertTrue(element("worklog-history.row.\(log.id)").exists)
     }
+
+    func testProjectsCollapseAcrossARelaunchAndTakeNewTasks() throws {
+        let acme = try fixture.createProject("Acme")
+        let globex = try fixture.createProject("Globex")
+        let hidden = try fixture.create("Checkout redesign", in: acme)
+        let first = try fixture.create("Code review", in: globex)
+        let last = try fixture.create("Support inbox", in: globex)
+        let loose = try fixture.create("Hiring interviews")
+        _ = try fixture.start(first)
+        launch()
+        // The running task's project comes first, and the tasks without a project come last.
+        waitForSidebarOrder([first, last, hidden, loose])
+
+        let heading = element("task-sidebar.group.\(acme.id)")
+        heading.click()
+        waitUntil("The click hides the project's task") { !self.taskRow(hidden).exists }
+        waitUntil("The heading says so") { (heading.value as? String) == "Collapsed, 1 task" }
+        select(last)
+        app.typeKey(.downArrow, modifierFlags: [])
+        waitUntil("The keyboard skips the hidden task") { self.element("task-details.task.\(loose.id)").exists }
+
+        relaunch()
+        XCTAssertTrue(taskRow(last).waitForExistence(timeout: timeout))
+        XCTAssertFalse(taskRow(hidden).exists, "The project stays collapsed.")
+
+        // The plus button isn't an element of its own, because macOS merges the heading into one.
+        heading.rightClick()
+        let newTask = app.menuItems["New task in Acme"]
+        XCTAssertTrue(newTask.waitForExistence(timeout: timeout))
+        newTask.click()
+        XCTAssertTrue(element("task-name.input").waitForExistence(timeout: timeout))
+        app.textFields["task-name.input"].typeText("Planning")
+        app.buttons["task-name.submit"].click()
+        waitUntil("Creation sheet closes") { !self.element("task-name.input").exists }
+        let created = try XCTUnwrap(fixture.tasks().first { $0.name == "Planning" })
+        XCTAssertEqual(created.projectID, acme.id)
+        waitUntilVisibleInSidebar(created)
+        XCTAssertTrue(taskRow(hidden).exists, "The new task expands its project.")
+    }
 }
 
 /// The sidebar scrolls to the selected task when something other than a click changes the selection.
