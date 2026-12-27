@@ -114,8 +114,8 @@ final class OpenDialogUITests: TrackerUITestCase {
         window.buttons[XCUIIdentifierCloseWindow].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
         // A closed window takes the alert along, so check it before the steps that need the alert.
         XCTAssertTrue(window.exists, "The close button closed the window behind the alert.")
-        // The app handles clicks in order, so once OK has closed the alert, the click before it had its effect.
-        dismissTrackingFailure(containing: "changed")
+        // The app handles events in order, so once Return has closed the alert, the click before it had its effect.
+        app.typeKey(.return, modifierFlags: [])
         waitUntil("The alert closes") { self.openDialogCount == 0 }
         XCTAssertTrue(window.exists, "The close button closed the window behind the alert.")
         assertNoDialogRemains()

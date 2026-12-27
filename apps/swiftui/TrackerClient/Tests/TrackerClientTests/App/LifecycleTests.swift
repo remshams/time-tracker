@@ -62,6 +62,27 @@ final class LifecycleTests: XCTestCase {
     }
 
     @MainActor
+    func testATaskListStartsTheBackoffOverEvenWhenItsReportFails() async throws {
+        let fixture = Fixture(reports: true)
+        defer { fixture.cleanup() }
+        fixture.sync.setWindowVisible(true)
+        try await fixture.start()
+        let offline = BridgeFailure(message: "Offline", kind: "unavailable")
+        for _ in 1...4 {
+            fixture.scheduler.poll?.fire()
+            try await fixture.client.next().fail(offline)
+            try await fixture.settled()
+        }
+        XCTAssertEqual(fixture.scheduler.poll?.delay, 40)
+
+        fixture.scheduler.poll?.fire()
+        try await fixture.client.next().succeed(emptyTaskListResources)
+        try await fixture.client.next().fail(offline)
+        try await fixture.settled()
+        XCTAssertEqual(fixture.scheduler.poll?.delay, 5)
+    }
+
+    @MainActor
     func testAFailedReportWithoutAnOutageKeepsThePollingInterval() async throws {
         let fixture = Fixture(reports: true)
         defer { fixture.cleanup() }
