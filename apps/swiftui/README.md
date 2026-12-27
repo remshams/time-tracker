@@ -204,7 +204,7 @@ Native interaction checks require a Mac. Open the menu with the global shortcut 
 
 Control-Option-Space opens Quick Track, a floating dialog for starting and stopping tasks from the keyboard. It opens over the app in front, also in full screen, on the screen with the pointer. It doesn't activate Time Tracker or bring its window forward. Settings > Global shortcuts records another binding for it.
 
-The search field has the focus. The header shows the running task with its elapsed time and a Stop button, or Not tracking, and today's total. Below it, without a search, come today's tasks with their time, then the other active tasks, each group by recent activity. The running and archived tasks don't show in the list. Typing filters the tasks with the same rule as the TUI's task search and highlights the first match.
+The search field has the focus. The header shows the running task with its elapsed time and a Stop button, or Not tracking, and today's total. While the app hasn't loaded a task list yet, the header shows the connection status instead, such as Unavailable. Below it, without a search, come today's tasks with their time, then the other active tasks, each group by recent activity. The running and archived tasks don't show in the list. Typing filters the tasks with the same rule as the TUI's task search and highlights the first match.
 
 - Return starts the highlighted task, switching from the running one, and closes the dialog. With nothing highlighted, Return does nothing.
 - Down and Up move the highlight. Up from the first task highlights the header, and Return there stops tracking.
