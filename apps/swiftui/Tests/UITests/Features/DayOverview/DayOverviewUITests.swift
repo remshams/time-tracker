@@ -44,6 +44,12 @@ final class DayOverviewUITests: TrackerUITestCase {
         XCTAssertLessThan(
             earlierBlock.frame.height, element("day-overview.timeline").frame.height / 2,
             "The only block of a day has its own accessibility frame, not the timeline's.")
+        earlierBlock.click()
+        let summary = element("day-overview.inspector.summary")
+        waitUntil("Clicking the block selects its worklog") { summary.exists }
+        // The worklog ends at 11:00 and the axis at 18:00, so nothing lies this far down.
+        element("day-overview.timeline").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).click()
+        waitUntil("Clicking empty space clears the selection") { !summary.exists }
 
         app.typeKey("]", modifierFlags: .command)
         waitUntil("⌘] steps forward to yesterday") { self.displayed(title) == "Yesterday" }

@@ -425,15 +425,14 @@ private struct WorklogBlock: View {
             .foregroundStyle(color)
     }
 
-    private var showsTwoLines: Bool {
-        segment.endHour - segment.startHour >= TimelineMetrics.shortWorklog
-            && drawnHeight >= TimelineMetrics.twoLineBlock
-    }
+    private var isShort: Bool { segment.endHour - segment.startHour < TimelineMetrics.shortWorklog }
 
-    /// The name goes last: without room for everything, the archived tag gives way first and then the duration. The
+    private var showsTwoLines: Bool { !isShort && drawnHeight >= TimelineMetrics.twoLineBlock }
+
+    /// Without room for everything, the archived tag gives way first and then the duration; the name always stays. The
     /// tooltip and VoiceOver still say that the task is archived, and the inspector shows the duration.
     @ViewBuilder private func label(seconds: Int) -> some View {
-        if segment.endHour - segment.startHour < TimelineMetrics.shortWorklog {
+        if isShort {
             ViewThatFits(in: .horizontal) {
                 if segment.taskArchived { taggedName }
                 name
@@ -452,7 +451,7 @@ private struct WorklogBlock: View {
         ViewThatFits(in: .horizontal) {
             if segment.taskArchived { line(seconds: seconds) { taggedName } }
             line(seconds: seconds) { name }
-            line(seconds: seconds) { name.frame(idealWidth: TimelineMetrics.nameBesideDuration, alignment: .leading) }
+            line(seconds: seconds) { name.frame(idealWidth: TimelineMetrics.nameBesideDuration) }
             name
         }
     }
