@@ -158,10 +158,7 @@ async fn remote_client_round_trips_every_application_operation() {
         .set_active_task(first.id(), at + SignedDuration::from_secs(23))
         .await
         .unwrap_err();
-    assert_eq!(
-        archived.failure().message(),
-        format!("task {} is archived", first.id())
-    );
+    assert_eq!(archived.failure().message(), "Task is archived");
     client
         .unarchive_task(first.id(), at + SignedDuration::from_secs(23))
         .await

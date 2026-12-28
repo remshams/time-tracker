@@ -199,10 +199,7 @@ fn start_rejects_missing_and_newly_archived_tasks_without_switching() {
     archive_cached_task(&mut other.application, tasks[1].task.id(), Timestamp::now()).unwrap();
 
     let archived = start_tracking(&mut bridge, tasks[1].task.id());
-    assert_eq!(
-        archived["error"],
-        format!("task {} is archived", tasks[1].task.id())
-    );
+    assert_eq!(archived["error"], "Task is archived");
     assert_eq!(
         start_tracking(&mut bridge, TaskId::generate())["error"],
         "Task not found"

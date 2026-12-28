@@ -217,7 +217,7 @@ fn active_task_domain_failures_have_the_active_task_category() {
     assert_eq!(failure.category(), ApplicationFailureCategory::ActiveTask);
     assert_eq!(
         failure.message(),
-        format!("task {id} is active and cannot be archived")
+        "This task is running and can't be archived"
     );
 }
 
