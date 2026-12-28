@@ -201,10 +201,14 @@ final class TaskMoveTests: XCTestCase {
         XCTAssertEqual(
             retry.operation, .moveTask(task: "t", expectedProject: globex.id, project: umbrella.id, at: now))
         retry.fail(BridgeFailure(message: "Timed out", kind: "unavailable", uncertain: true))
-        try await reload([task], [globex, initech, umbrella], in: fixture)
+        try await reload([moved(to: umbrella.id)], [globex, initech, umbrella], in: fixture)
         XCTAssertEqual(
             store.error,
             #"The project "Umbrella" was created. "#
                 + "Could not confirm the change. Check the reloaded data before trying again. Timed out")
+
+        store.submit()
+        XCTAssertFalse(store.isPresented, "The reloaded task shows that the move succeeded.")
+        XCTAssertEqual(fixture.client.operations.last, .refresh(.local), "The move isn't sent again.")
     }
 }

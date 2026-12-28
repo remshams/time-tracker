@@ -244,9 +244,15 @@ uses = ["Features/Projects", "Features/TaskCatalog"]
 [targets.TrackerClient.nodes."Features/TaskIndicators"]
 uses = []
 
-# A moved task expands its new project in the sidebar.
+# A moved task expands its new project in the sidebar, and the reloaded task shows whether an unanswered move succeeded.
 [targets.TrackerClient.nodes."Features/TaskMove"]
-uses = ["Features/Presentation", "Features/Projects", "Features/TaskEditing", "Features/TaskGroups"]
+uses = [
+    "Features/Presentation",
+    "Features/Projects",
+    "Features/TaskCatalog",
+    "Features/TaskEditing",
+    "Features/TaskGroups",
+]
 
 [targets.TrackerClient.nodes."Features/TaskRename"]
 uses = ["Features/Presentation", "Features/TaskEditing"]

@@ -146,8 +146,8 @@ public final class TrackerFeatures {
             client: client, clock: clock, projects: projects, gate: presentationGate,
             showTask: navigation.show(_:), reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         taskMove = TaskMoveStore(
-            client: client, clock: clock, projects: projects, groups: taskGroups, gate: presentationGate,
-            reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
+            client: client, clock: clock, catalog: taskCatalog, projects: projects, groups: taskGroups,
+            gate: presentationGate, reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         projectManagement = ProjectManagementStore(
             clock: clock, projects: projects, catalog: taskCatalog, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
