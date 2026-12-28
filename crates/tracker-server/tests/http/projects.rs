@@ -182,7 +182,7 @@ async fn project_writes_replay_their_receipt_and_refuse_taken_names_and_stale_re
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["code"], "conflict");
-    assert_eq!(body["message"], "Project changed in another client");
+    assert_eq!(body["message"], "Project changed in the meantime");
     let (status, body) = call(
         &router,
         Method::PATCH,

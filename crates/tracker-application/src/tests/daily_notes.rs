@@ -111,7 +111,7 @@ fn a_stale_reviewed_text_is_rejected_as_a_changed_daily_note() {
             failure.category(),
             ApplicationFailureCategory::DailyNoteChanged
         );
-        assert_eq!(failure.message(), "Daily note changed in another client");
+        assert_eq!(failure.message(), "Daily note changed in the meantime");
         assert_eq!(failure.source(), ApplicationFailureSource::Operation);
     }
     assert_eq!(

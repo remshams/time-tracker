@@ -525,7 +525,7 @@ fn remote_move_sends_original_task_and_microsecond_times_and_classifies_failures
                       Json(body): Json<Value>| {
                     *captured.lock().unwrap() = Some((id, body));
                     let message = if code == ErrorCode::Conflict {
-                        "Tracker state changed in another client"
+                        "Tracker state changed in the meantime"
                     } else {
                         "Move failed"
                     };

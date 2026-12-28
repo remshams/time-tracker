@@ -98,7 +98,7 @@ fn a_stale_local_save_reports_a_changed_note() {
     assert_eq!(
         result,
         json!({
-            "error": "Daily note changed in another client",
+            "error": "Daily note changed in the meantime",
             "kind": "note_changed",
             "uncertain": false,
         })

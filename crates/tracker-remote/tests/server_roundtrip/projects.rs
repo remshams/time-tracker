@@ -150,7 +150,7 @@ async fn stale_and_refused_project_writes_change_nothing_and_reload_the_projects
         )
         .await
         .unwrap_err();
-    assert_eq!(message(&stale), "Project changed in another client");
+    assert_eq!(message(&stale), "Project changed in the meantime");
     assert!(names(&client).contains(&"Globex Corp"));
 
     for name in ["GLOBEX CORP", "initech"] {
@@ -164,7 +164,7 @@ async fn stale_and_refused_project_writes_change_nothing_and_reload_the_projects
         .move_task_to_project(task.id(), None, None, at(60))
         .await
         .unwrap_err();
-    assert_eq!(message(&stale_move), "Task changed in another client");
+    assert_eq!(message(&stale_move), "Task changed in the meantime");
     let archived = client
         .move_task_to_project(
             task.id(),

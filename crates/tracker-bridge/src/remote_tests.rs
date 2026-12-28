@@ -536,7 +536,7 @@ fn after_an_unreachable_server_the_server_refuses_stale_writes_instead_of_the_br
     assert!(concurrent.get("error").is_none(), "{concurrent}");
     let stale = first.rename(id, "Updated name", Timestamp::now());
     assert_eq!(stale["kind"], "conflict", "{stale}");
-    assert_eq!(stale["error"], "Task changed in another client", "{stale}");
+    assert_eq!(stale["error"], "Task changed in the meantime", "{stale}");
     // The conflict reloaded the task, so the reviewed name is current again.
     let renamed = first.rename(id, "Updated name", Timestamp::now());
     assert_eq!(renamed["data"]["task"]["name"], "Updated name", "{renamed}");

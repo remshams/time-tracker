@@ -394,7 +394,7 @@ async fn archive_confirmation_preserves_the_name_reviewed_before_polling() {
         .archive_task_with_expected_name(task.id(), task.name(), at + SignedDuration::from_secs(2))
         .await
         .unwrap_err();
-    assert_eq!(error.failure().message(), "Task changed in another client");
+    assert_eq!(error.failure().message(), "Task changed in the meantime");
     assert!(second.last_write_attempted());
     first.refresh_task_list().await.unwrap();
     assert!(!first.task(task.id()).unwrap().is_archived());

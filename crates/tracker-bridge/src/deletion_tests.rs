@@ -200,7 +200,7 @@ fn remote_deletion_sends_the_expected_worklog_and_classifies_failures() {
     for (code, message, status, kind, uncertain) in [
         (
             ErrorCode::WorklogChanged,
-            "Worklog changed in another client",
+            "Worklog changed in the meantime",
             StatusCode::CONFLICT,
             "worklog_changed",
             false,
@@ -221,7 +221,7 @@ fn remote_deletion_sends_the_expected_worklog_and_classifies_failures() {
         ),
         (
             ErrorCode::Conflict,
-            "Tracker state changed in another client",
+            "Tracker state changed in the meantime",
             StatusCode::CONFLICT,
             "conflict",
             false,
