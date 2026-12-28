@@ -14,14 +14,7 @@ extension TrackerUITestCase {
         let item = app.menuItems[label].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: timeout))
         item.click()
-        if let endpoint {
-            let field = app.textFields["connection.server-url"]
-            XCTAssertTrue(field.waitForExistence(timeout: timeout))
-            field.click()
-            field.typeKey("a", modifierFlags: .command)
-            if endpoint.isEmpty { field.typeKey(.delete, modifierFlags: []) }
-            else { field.typeText(endpoint) }
-        }
+        if let endpoint { replaceText(app.textFields["connection.server-url"], endpoint) }
     }
 
     func closeConnectionSettings() {

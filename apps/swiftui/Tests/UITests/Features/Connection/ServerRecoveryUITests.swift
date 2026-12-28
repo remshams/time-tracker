@@ -1,6 +1,6 @@
 import XCTest
 
-final class ServerRecoveryUITests: ConnectionUITestCase {
+final class ServerRecoveryUITests: TrackerUITestCase {
     override var fixtureSource: TrackerFixture.Source { .server }
 
     func testInitialOutageShowsUnavailableAndRetryRecoversWithoutLocalFallback() throws {

@@ -10,7 +10,7 @@ final class WorklogCorrectionUITests: TrackerUITestCase {
         launch()
         select(task)
         openCorrection(log)
-        stepMinute("worklog-correction.end", direction: .downArrow)
+        stepMinuteBack("worklog-correction.end")
         let save = app.buttons["worklog-correction.save"]
         for _ in 0..<16 {
             if hasKeyboardFocus(save) { break }
@@ -25,7 +25,6 @@ final class WorklogCorrectionUITests: TrackerUITestCase {
         XCTAssertEqual(saved.start, log.start)
         XCTAssertNotEqual(saved.end, log.end)
         let savedEnd = try XCTUnwrap(saved.end)
-        assertMinutePrecision(savedEnd)
         let originalEnd = try XCTUnwrap(TrackerFixture.date(try XCTUnwrap(log.end)))
         XCTAssertEqual(try XCTUnwrap(TrackerFixture.date(savedEnd)).timeIntervalSince1970,
                        floor(originalEnd.timeIntervalSince1970 / 60) * 60 - 60, accuracy: 0.001)
@@ -75,11 +74,5 @@ final class WorklogCorrectionUITests: TrackerUITestCase {
         waitUntil("Correction closes") { !self.element("worklog-correction.start").exists }
         let saved = try XCTUnwrap(fixture.worklogs(task).first)
         XCTAssertEqual(TrackerFixture.date(saved.start), hour.addingTimeInterval(900))
-    }
-
-    private func assertMinutePrecision(_ timestamp: String, file: StaticString = #filePath, line: UInt = #line) {
-        guard let date = TrackerFixture.date(timestamp) else { XCTFail("Invalid saved timestamp \(timestamp)", file: file, line: line); return }
-        XCTAssertEqual(date.timeIntervalSince1970.truncatingRemainder(dividingBy: 60), 0,
-                       accuracy: 0.001, file: file, line: line)
     }
 }

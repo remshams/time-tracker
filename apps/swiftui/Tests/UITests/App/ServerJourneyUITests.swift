@@ -39,7 +39,7 @@ final class ServerJourneyUITests: TrackerUITestCase {
         XCTAssertNotNil(tracked.end)
 
         openCorrection(log)
-        stepMinute("worklog-correction.start", direction: .downArrow)
+        stepMinuteBack("worklog-correction.start")
         app.buttons["worklog-correction.save"].click()
         waitUntil("Correction closes") { !self.element("worklog-correction.start").exists }
         let corrected = try XCTUnwrap(fixture.worklogs(task).first { $0.id == log.id })

@@ -119,8 +119,7 @@ class TrackerUITestCase: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: timeout))
         field.click()
         field.typeKey("a", modifierFlags: .command)
-        if text.isEmpty { field.typeKey(XCUIKeyboardKey.delete, modifierFlags: []) }
-        else { field.typeText(text) }
+        field.typeText(text)
     }
     func waitUntil(_ description: String, file: StaticString = #filePath, line: UInt = #line,
                    condition: @escaping () -> Bool) {

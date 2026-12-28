@@ -93,11 +93,11 @@ final class OpenDialogUITests: TrackerUITestCase {
             .init(method: "GET", path: "/v1/state/daily-overview", mode: .holdAfter),
             .init(method: "PUT", path: "/v1/tracking", mode: .holdBefore),
         ])
-        _ = try proxy.waitForHeldRequest()
+        try proxy.waitForHeldRequest()
         app.buttons["Start tracking"].click()
         try proxy.release()
         // Hold the start before the server sees it while the competing client starts a timer.
-        _ = try proxy.waitForHeldRequest()
+        try proxy.waitForHeldRequest()
         _ = try fixture.start(competing)
         try proxy.release()
 
