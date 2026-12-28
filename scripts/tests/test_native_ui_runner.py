@@ -34,6 +34,18 @@ class NativeUIRunnerTests(unittest.TestCase):
         self.fake_ps = self.directory / "processes/ps"
         self.fake_ps.parent.mkdir()
         self.set_processes("")
+        # No test may change the real setting.
+        self.keyboard = self.directory / "keyboard"
+        defaults = self.fake_ps.with_name("defaults")
+        defaults.write_text(f"""#!/bin/sh
+case "$1 $2 $3" in
+    "read -g AppleKeyboardUIMode") cat '{self.keyboard}' 2>/dev/null ;;
+    "write -g AppleKeyboardUIMode") [ "$4" = -int ] && echo "$5" >'{self.keyboard}' ;;
+    "delete -g AppleKeyboardUIMode") rm '{self.keyboard}' ;;
+    *) exit 64 ;;
+esac
+""")
+        defaults.chmod(0o755)
         self.enterContext(mock.patch.dict(os.environ, PATH=f"{self.fake_ps.parent}{os.pathsep}{os.environ['PATH']}"))
         spec = importlib.util.spec_from_file_location("native_ui_runner", SCRIPT)
         self.runner = importlib.util.module_from_spec(spec)
@@ -152,10 +164,10 @@ class NativeUIRunnerTests(unittest.TestCase):
     def test_a_second_project_waits_for_the_screen_and_then_gives_up_naming_the_first(self):
         path = self.directory / "agent-screen/screen.lock"
         with self.runner.screen_lock(path):
-            with self.assertRaisesRegex(self.runner.ScreenError, f"process {os.getpid()}"):
-                with self.runner.screen_lock(path, wait=0.05, poll=0.01):
+            with self.assertRaisesRegex(self.runner.ScreenError, f"process {os.getpid()}"), redirect_stdout(io.StringIO()):
+                with self.runner.screen_lock(path, wait=self.runner.Wait(0.05, poll=0.01)):
                     self.fail("Two projects held the screen at once")
-        with self.runner.screen_lock(path, wait=0):
+        with self.runner.screen_lock(path, wait=self.runner.Wait(0)):
             self.assertIn("Time Tracker", path.read_text())
         self.assertEqual(path.read_text(), "")
 
@@ -180,13 +192,72 @@ class NativeUIRunnerTests(unittest.TestCase):
         self.set_processes("  501 /bin/zsh\n96408 /Users/me/Applications/TimeTracker.app/Contents/MacOS/TimeTracker")
         with mock.patch.object(sys, "argv", arguments), mock.patch.object(sys, "platform", "darwin"), \
                 mock.patch.object(signal, "signal"), redirect_stderr(io.StringIO()) as output:
-            self.assertEqual(self.runner.main(), 75)
+            with mock.patch.object(self.runner, "SCREEN_WAIT_SECONDS", 0):
+                self.assertEqual(self.runner.main(), 75)
             self.assertFalse(started.exists())
             self.assertIn("Process: 96408 /Users/me/Applications/TimeTracker.app", output.getvalue())
             self.set_processes("  501 /bin/zsh")
             with redirect_stdout(io.StringIO()):
                 self.assertEqual(self.runner.main(), 0)
         self.assertTrue(started.exists())
+
+    def test_the_tests_wait_without_the_screen_until_another_copy_of_the_app_quits(self):
+        self.set_processes("96408 /old/TimeTracker.app/Contents/MacOS/TimeTracker")
+        path = self.directory / "screen.lock"
+        lock = self.runner.screen_lock
+        reasons = []
+
+        def pause(_wait, reason):
+            reasons.append(reason)
+            # The other copy may belong to a job that needs the screen.
+            with lock(path, wait=self.runner.Wait(0)):
+                self.set_processes("")
+
+        with mock.patch.object(self.runner, "screen_lock", lambda wait: lock(path, wait=wait)), \
+                mock.patch.object(self.runner.Wait, "pause", pause), self.runner.screen_without_the_app():
+            self.assertIn("Time Tracker UI tests", path.read_text())
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("Process: 96408 /old/TimeTracker.app", reasons[0])
+
+    def test_a_wait_tells_a_new_reason_at_once_and_the_time_every_five_minutes(self):
+        wait = self.runner.Wait(3600, poll=0)
+
+        def told(reason):
+            with redirect_stdout(io.StringIO()) as output:
+                wait.pause(reason)
+            return output.getvalue()
+
+        self.assertIn("one", told("one"))
+        self.assertEqual(told("one"), "")
+        self.assertIn("two", told("two"))
+        wait.told_at -= 300
+        wait.began -= 300
+        self.assertIn("5 min so far. two", told("two"))
+        self.assertEqual(told("two"), "")
+
+    def test_a_lock_file_with_odd_content_does_not_stop_the_wait(self):
+        path = self.directory / "screen.lock"
+        for content, owner in ((b"", "somebody who left no name"), (b"\xff one\n\n two\n", "one two")):
+            with self.subTest(content=content), self.runner.screen_lock(path):
+                path.write_bytes(content)
+                with self.assertRaisesRegex(self.runner.ScreenError, owner):
+                    with self.runner.screen_lock(path, wait=self.runner.Wait(0)):
+                        self.fail("Two projects held the screen at once")
+
+    def test_only_the_keyboard_setting_of_the_tests_is_undone(self):
+        for before, after, expected in (("0", "3", "0"), (None, "3", None), ("0", "2", "2"), ("2", None, None),
+                                        ("3", "3", "3"), ("3", "0", "0")):
+            with self.subTest(before=before, after=after), redirect_stdout(io.StringIO()):
+                self.set_keyboard(before)
+                with self.assertRaises(SystemExit), self.runner.restored_keyboard_setting():
+                    self.set_keyboard(after)
+                    raise SystemExit(143)
+                self.assertEqual(self.runner.keyboard_setting(), expected)
+
+    def set_keyboard(self, value):
+        self.keyboard.unlink(missing_ok=True)
+        if value is not None:
+            self.keyboard.write_text(f"{value}\n")
 
     def test_diagnostics_share_one_deadline_across_process_listing_and_samples(self):
         commands = self.diagnostic_budget()
@@ -212,7 +283,8 @@ class NativeUIRunnerTests(unittest.TestCase):
         report = json.loads((self.directory / "native-ui-timings.json").read_text())
         self.assertEqual(report["exit_status"], 124)
 
-    def test_shell_runner_preserves_suite_selection_and_xcode_failure_with_execution_limits(self):
+    def shell_repository(self, xcodebuild):
+        """A checkout with the shell script, the runner and fake tools. Returns it and the environment for the script."""
         repository = self.directory / "repository"
         scripts = repository / "scripts"
         application = repository / "apps/swiftui"
@@ -237,16 +309,52 @@ class NativeUIRunnerTests(unittest.TestCase):
             "uname": '#!/bin/sh\nif [ "$1" = -s ]; then echo Darwin; else echo arm64; fi\n',
             "cargo": f'#!{sys.executable}\nimport json, sys\n'
                      f'if sys.argv[1] == "metadata": print(json.dumps({{"target_directory": {str(target.parent)!r}}}))\n',
-            "xcodebuild": f'#!{sys.executable}\nimport json, os, sys\n'
-                          'print(json.dumps(sys.argv[1:]))\n'
-                          'print(json.dumps({key: os.environ.get(key) for key in '
-                          '("TT_UI_HISTORY_BINDING", "TEST_RUNNER_TT_UI_HISTORY_BINDING")}))\n'
-                          'sys.exit(7)\n',
+            "xcodebuild": xcodebuild,
         }
         for name, source in commands.items():
             path = tools / name
             path.write_text(source)
             path.chmod(0o755)
+        return repository, tools
+
+    def test_stopping_the_shell_script_restores_the_keyboard_setting(self):
+        repository, tools = self.shell_repository(
+            "#!/bin/sh\ndefaults write -g AppleKeyboardUIMode -int 3\necho changed\nexec sleep 30\n")
+        # The runner takes the screen and restores the setting only on a Mac.
+        python = tools / "python3"
+        python.write_text(f"""#!/bin/sh
+[ "$1" != -c ] || exec {sys.executable} "$@"
+exec {sys.executable} -c 'import runpy, subprocess, sys
+sys.platform = "darwin"
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")' "$@"
+""")
+        python.chmod(0o755)
+        self.set_keyboard("0")
+        log = repository / ".build/native-ui.log"
+        process = subprocess.Popen(["bash", str(repository / "apps/swiftui/check-native-ui.sh")],
+                                   env={**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"]},
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            deadline = time.monotonic() + 10
+            while not log.exists() or "changed" not in log.read_text():
+                self.assertIsNone(process.poll())
+                self.assertLess(time.monotonic(), deadline, "The fixture never started")
+                time.sleep(0.01)
+            self.assertEqual(self.keyboard.read_text(), "3\n")
+        finally:
+            # As scripts/mac-checks.py does it.
+            self.runner.terminate_group(process, 10)
+        self.assertEqual(self.keyboard.read_text(), "0\n")
+
+    def test_shell_runner_preserves_suite_selection_and_xcode_failure_with_execution_limits(self):
+        repository, tools = self.shell_repository(
+            f'#!{sys.executable}\nimport json, os, sys\n'
+            'print(json.dumps(sys.argv[1:]))\n'
+            'print(json.dumps({key: os.environ.get(key) for key in '
+            '("TT_UI_HISTORY_BINDING", "TEST_RUNNER_TT_UI_HISTORY_BINDING")}))\n'
+            'sys.exit(7)\n')
+        application = repository / "apps/swiftui"
         output_directory = self.directory / "benchmark" / "run-1"
         result = subprocess.run(["bash", str(application / "check-native-ui.sh"), "--suite", "QuickTrackUITests"],
                                 env={**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"],

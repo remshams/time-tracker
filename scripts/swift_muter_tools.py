@@ -19,12 +19,13 @@ def descendants(root: int) -> list[int]:
     return found[1:]
 
 
-def terminate_group(process: subprocess.Popen) -> None:
+def terminate_group(process: subprocess.Popen, grace: float = 2) -> None:
+    """Stops the process and everything it started. Its group gets `grace` seconds to end by itself."""
     # SwiftPM runs the tests in a process group of their own, which killpg doesn't reach. A process that ended has no
     # descendants left to find, and its ID can belong to another process by now.
     started = descendants(process.pid) if process.poll() is None else []
     try:
-        stop_group(process)
+        stop_group(process, grace)
     finally:
         for pid in started:
             try:
@@ -33,7 +34,7 @@ def terminate_group(process: subprocess.Popen) -> None:
                 pass
 
 
-def stop_group(process: subprocess.Popen) -> None:
+def stop_group(process: subprocess.Popen, grace: float = 2) -> None:
     # macOS answers with PermissionError when only zombies are left in the group.
     try:
         os.killpg(process.pid, signal.SIGTERM)
@@ -41,7 +42,7 @@ def stop_group(process: subprocess.Popen) -> None:
         process.wait()
         return
     try:
-        process.wait(timeout=2)
+        process.wait(timeout=grace)
     except subprocess.TimeoutExpired:
         pass
     try:

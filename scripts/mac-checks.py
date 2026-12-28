@@ -27,8 +27,10 @@ NATIVE_UI = check.load("run-native-ui")
 
 CONTEXT = "Mac checks"
 STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
-# Longer than the smoke tests can take, which wait up to ten minutes for the screen and then stop after 24.
-COMMAND_TIMEOUT = 2700
+# Longer than the smoke tests can take: a build, the wait for the screen, and the 24 minutes after which they stop.
+COMMAND_TIMEOUT = NATIVE_UI.SCREEN_WAIT_SECONDS + 2100
+# How long a stopped command may clean up. The smoke tests need up to 2 seconds to stop Xcode and then restore a setting.
+STOP_SECONDS = 10
 # apps/swiftui/check-native-ui.sh builds into this folder too, so the smoke tests find everything built.
 DEBUG_BUILD = ".build/native-debug"
 # Apart from the signed build of scripts/install-macos-app.py.
@@ -66,7 +68,7 @@ def run(*command: str) -> None:
         raise check.CheckError(f"{Path(command[0]).name} took longer than {COMMAND_TIMEOUT} seconds") from None
     finally:
         # A stopped run must not leave a build or UI test behind that keeps using the screen.
-        NATIVE_UI.terminate_group(process)
+        NATIVE_UI.terminate_group(process, STOP_SECONDS)
     if status == NATIVE_UI.SCREEN_TAKEN_STATUS:
         raise NATIVE_UI.ScreenError("The check didn't start. The output above says why.")
     if status:
