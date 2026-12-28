@@ -33,7 +33,7 @@ All projects on a Mac share one screen and pointer, so UI tests that run at the 
 
 - For a visible change, push the branch and have a delegate on such a Mac capture before and after screenshots. Use `apps/swiftui/render-design-snapshots.sh`, which keeps its windows off the screen and so needs no lock, or the running app when the snapshots don't show the change. Without them, say so in the PR description.
 - For a large change to the app's behavior, run the full UI suite with `gh workflow run native-ui.yml --ref <branch>`. It also runs every night.
-- Run `apps/swiftui/check-native-ui.sh --group <group>` or `apps/swiftui/check-native-layout.sh` only to work on its tests or to debug a failure.
+- Run `apps/swiftui/check-native-ui.sh --suite <test class>` or `apps/swiftui/check-native-layout.sh` only to work on its tests or to debug a failure.
 
 ## Before the merge
 
