@@ -281,11 +281,12 @@ class NativeUIRunnerTests(unittest.TestCase):
         self.assertIn("-retry-tests-on-failure", arguments)
         report = json.loads((repository / ".build/native-ui-timings.json").read_text())
         self.assertEqual(report["timeout_seconds"], 3600)
-        result = subprocess.run(["bash", str(application / "check-native-ui.sh"), "--suite", "MissingUITests"],
-                                env={**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"]},
-                                capture_output=True, text=True, timeout=5)
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("MissingUITests", result.stderr)
+        for name in ("MissingUITests", "Quick.*"):
+            result = subprocess.run(["bash", str(application / "check-native-ui.sh"), "--suite", name],
+                                    env={**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"]},
+                                    capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(name, result.stderr)
 
         pagination_output = self.directory / "benchmark" / "pagination"
         result = subprocess.run(["bash", str(application / "check-native-ui.sh"), "--pagination"],
