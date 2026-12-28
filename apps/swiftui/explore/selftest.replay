@@ -1,5 +1,5 @@
-# The tool itself: a seed, the tree, clicks, keys, typing, the Quick Track panel, the status menu, a screenshot, an
-# outage and tt-cli.
+# The tool itself: a seed, the tree, clicks, keys, typing, the Quick Track panel, the focus in a dialog, the status
+# menu, a screenshot, an outage and tt-cli.
 start --seed workday --server
 expect --id connection-summary.status --name Connected
 let STATE = cli --field data.state tracking status
@@ -10,6 +10,13 @@ expect --id quick-track.search --value support
 expect --role Button --contains $WORKDAY_SECOND --value Highlighted
 key escape escape
 expect-gone --id quick-track.search
+click --id projects.open
+type Website
+expect --id projects.new-name --value Website
+let FLAGS = find --id projects.new-name --field flags
+equal $FLAGS '["focused"]'
+key escape
+expect-gone --id projects.new-name
 key ctrl+alt+t
 expect --role MenuItem --name "Open Time Tracker"
 key escape
