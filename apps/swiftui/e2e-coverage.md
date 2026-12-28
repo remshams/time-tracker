@@ -54,7 +54,7 @@ Paths below are relative to this directory.
 | 11 | End correction with minute precision, saving from the keyboard with the focus on the button or in a date field, and a click on Save, both right after a typed digit, the preview after a deleted digit and a digit typed after it | [WorklogCorrectionUITests](Tests/UITests/Features/WorklogCorrection/WorklogCorrectionUITests.swift) |
 | 12 | A completed worklog moved from an archived task with a fuzzy destination search and Return | [WorklogMoveUITests](Tests/UITests/Features/WorklogMove/WorklogMoveUITests.swift) |
 | 13 | Deleting a completed worklog keeps the others | [ServerJourneyUITests](Tests/UITests/App/ServerJourneyUITests.swift), [DayOverviewUITests](Tests/UITests/Features/DayOverview/DayOverviewUITests.swift) |
-| 14 | Test/adopt connection, distinct sources, saved settings, the local database kept in use after a failed connect | [ConnectionUITests](Tests/UITests/Features/Connection/ConnectionUITests.swift) |
+| 14 | Test/adopt connection, distinct sources, saved settings, the local database kept in use after a failed connect, the last tracked task remembered for each source | [ConnectionUITests](Tests/UITests/Features/Connection/ConnectionUITests.swift) |
 | 15 | Initial/later outage, cached state, disabled writes, Retry | [ServerRecoveryUITests](Tests/UITests/Features/Connection/ServerRecoveryUITests.swift) |
 | 16 | A server-rejected tracking conflict and an unconfirmed start show their alert; the other write failures run in the portable and Rust tests | [OpenDialogUITests](Tests/UITests/App/OpenDialogUITests.swift), `ServerLifecycleUITests` in [LifecycleUITests.swift](Tests/UITests/Infrastructure/MacLifecycle/LifecycleUITests.swift) |
 | 17 | Native menu opening, navigation, Return and dismissal, including the shortcut from another app without bringing Time Tracker forward | [MenuBarUITests](Tests/UITests/Features/MenuBar/MenuBarUITests.swift) |
@@ -88,7 +88,7 @@ Record the macOS/Xcode version, application revision, backend, steps, result, an
 
 While a native popup tracks, its label and actions retain the captured task. Live durations continue updating, and the sidebar reconciles current state. Reopening the popup captures the current task.
 
-Changing the data source through Settings closes an open native menu. Source-switch/reopen journeys therefore cover the reachable native interaction. Captured-source invalidation while a menu snapshot exists remains covered by portable state tests rather than an artificial native session hook.
+Changing the data source through Settings closes an open native menu. Captured-source invalidation while a menu snapshot exists remains covered by portable state tests rather than an artificial native session hook.
 
 ## Local validation
 
