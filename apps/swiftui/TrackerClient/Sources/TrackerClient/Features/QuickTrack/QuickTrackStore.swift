@@ -487,7 +487,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
         set(\.isSearching, false)
         let pending = afterSearch
         afterSearch = nil
-        // A failed search leaves only the create row, so a pending Return must not create a task from it.
+        // A failed search leaves only the create row. A pending Return must not create a task from it, even if the user
+        // chose that row.
         guard error == nil else { return }
         switch pending {
         case .activate: activate()
