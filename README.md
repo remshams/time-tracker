@@ -265,7 +265,7 @@ A change to the scope script runs every set, and so does a failed comparison. Ma
 runs, pushes without a previous commit, and changes to `ci.yml` run both Swift sets. Swift mutations still run only
 on pull requests.
 
-The nightly UI job has an 85-minute limit and its UI step 62 minutes. The UI step has per-test XCTest limits and a
+The nightly UI job has a 95-minute limit and its UI step 70 minutes. The UI step has per-test XCTest limits and a
 process watchdog that fails on prolonged silence.
 A failed UI test runs once more before the job fails, and the timing report lists
 every test that passed only on that retry. Pagination benchmarks run without retries.
