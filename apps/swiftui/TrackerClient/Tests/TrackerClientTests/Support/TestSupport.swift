@@ -67,7 +67,7 @@ final class FakeClient {
         let complete: (Result<Reply, Error>) -> Void
         let publishAfterCommand: (TaskListResources) -> Void
 
-        func succeed(_ resources: TaskListResources, applyingTaskCommand: Bool = false) {
+        func succeed(_ resources: TaskListResources, applyingTaskCommand: Bool = false, stopped: WorklogItem? = nil) {
             switch operation {
             case .rename(let id, _, _, _), .archive(let id, _, _), .unarchive(let id, _):
                 var task =
@@ -87,7 +87,7 @@ final class FakeClient {
                 complete(.success(.task(TaskCommandResult(task: task))))
             case .start, .stop, .resume:
                 publishAfterCommand(resources)
-                complete(.success(.tracking(TrackingCommandResult(active: resources.active))))
+                complete(.success(.tracking(TrackingCommandResult(active: resources.active, stopped: stopped))))
             default: complete(.success(.taskList(resources)))
             }
         }
@@ -103,9 +103,10 @@ final class FakeClient {
         func succeed(_ page: HistoryPage) { complete(.success(.history(page))) }
         func succeed(_ overview: DayOverview) { complete(.success(.dayOverview(overview))) }
         func succeed(_ report: TaskListTotalsRefresh) { complete(.success(.report(report))) }
-        func paused(_ resources: TaskListResources, didStop: Bool = true) {
+        func paused(_ resources: TaskListResources, didStop: Bool = true, stopped: WorklogItem? = nil) {
             publishAfterCommand(resources)
-            complete(.success(.paused(TrackingPauseResult(active: resources.active, didStop: didStop))))
+            complete(
+                .success(.paused(TrackingPauseResult(active: resources.active, stopped: stopped, didStop: didStop))))
         }
         func created(task: TaskItem) {
             complete(.success(.created(TaskCreationResult(task: task))))

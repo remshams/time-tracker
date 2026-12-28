@@ -139,6 +139,7 @@ public final class TrackingAutomationStore: ChangeGuardedStore {
             guard let self else { return }
             do {
                 let result = try await client.pauseTracking(worklogID: worklog.id, occurredAt: occurredAt)
+                tracking.recordStopped(result.stopped)
                 if let resume = paused(taskID: worklog.taskId, didStop: result.didStop) {
                     await resumeTracking(resume)
                 }

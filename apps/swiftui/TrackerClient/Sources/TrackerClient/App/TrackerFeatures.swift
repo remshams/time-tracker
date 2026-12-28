@@ -161,7 +161,7 @@ public final class TrackerFeatures {
             client: client, clock: clock, connection: connection, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         worklogCorrection = WorklogCorrectionStore(
-            client: client, rules: rules, clock: clock, catalog: taskCatalog,
+            client: client, rules: rules, clock: clock, catalog: taskCatalog, tracking: tracking,
             gate: presentationGate, reloadAfterWrite: sync.reloadAfterWorklogWrite)
         worklogSplit = WorklogSplitStore(
             client: client, clock: clock, catalog: taskCatalog, gate: presentationGate,

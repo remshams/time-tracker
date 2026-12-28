@@ -214,6 +214,72 @@ final class WorklogCorrectionTests: XCTestCase {
         XCTAssertFalse(fixture.worklogCorrection.isPresented)
     }
 
+    @MainActor
+    func testSwitchingTasksShowsTheEndKeepsTheStartDraftAndSavesAgainstTheStoppedWorklog() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
+        fixture.worklogCorrection.open(worklog: activeWorklog)
+        fixture.worklogCorrection.setStart(try XCTUnwrap(parseTimestamp("2024-12-31T23:50:00.000Z")))
+
+        fixture.features.tracking.startTracking(taskID: secondTask.id)
+        let start = try await fixture.client.next()
+        let end = "2025-01-01T00:00:00.000000Z"
+        let started = WorklogItem(id: "started-log", taskId: secondTask.id, start: end, end: nil)
+        // Another client changed the start as well. The server has to refuse the save, so the dialog keeps its own.
+        let stopped = WorklogItem(
+            id: activeWorklog.id, taskId: activeWorklog.taskId, start: "2024-12-31T23:55:00.000000Z", end: end)
+        start.succeed(TaskListResources(tasks: [firstTask, secondTask], active: started), stopped: stopped)
+        try await fixture.waitUntil("the end in the dialog") { fixture.worklogCorrection.end == parseTimestamp(end) }
+        XCTAssertEqual(fixture.worklogCorrection.start, parseTimestamp("2024-12-31T23:50:00.000Z"))
+        XCTAssertEqual(fixture.worklogCorrection.durationSeconds, 600)
+
+        fixture.worklogCorrection.submit()
+        var command = try await fixture.client.next()
+        while case .history = command.operation { command = try await fixture.client.next() }
+        XCTAssertEqual(
+            command.operation,
+            .correct(
+                expected: WorklogItem(
+                    id: activeWorklog.id, taskId: activeWorklog.taskId, start: activeWorklog.start, end: end),
+                start: "2024-12-31T23:50:00.000Z", end: end, at: "2025-01-01T00:00:00.000Z"))
+    }
+
+    @MainActor
+    func testTheScreenLockPauseShowsTheEndInTheOpenDialog() async throws {
+        let fixture = Fixture(pauseOnScreenLock: true)
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask], active: activeWorklog))
+        fixture.worklogCorrection.open(worklog: activeWorklog)
+        fixture.trackingAutomation.setScreenLocked(true, at: fixture.clock.now)
+        let pause = try await fixture.client.next()
+        let end = "2025-01-01T00:00:00.000000Z"
+        pause.paused(
+            TaskListResources(tasks: [firstTask], active: nil),
+            stopped: WorklogItem(
+                id: activeWorklog.id, taskId: activeWorklog.taskId, start: activeWorklog.start, end: end))
+        try await fixture.waitUntil("the end in the dialog") { fixture.worklogCorrection.end == parseTimestamp(end) }
+    }
+
+    @MainActor
+    func testAStoppedWorklogChangesOnlyTheOpenDialogThatShowsIt() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [firstTask], active: activeWorklog))
+        let stopped = WorklogItem(
+            id: activeWorklog.id, taskId: activeWorklog.taskId, start: activeWorklog.start,
+            end: "2025-01-01T00:00:00.000000Z")
+        fixture.worklogCorrection.open(worklog: preciseLog)
+        fixture.worklogCorrection.acceptStopped(stopped)
+        XCTAssertEqual(fixture.worklogCorrection.original, preciseLog)
+
+        fixture.worklogCorrection.cancel()
+        fixture.worklogCorrection.open(worklog: activeWorklog)
+        fixture.worklogCorrection.cancel()
+        fixture.worklogCorrection.acceptStopped(stopped)
+        XCTAssertEqual(fixture.worklogCorrection.original, activeWorklog, "The content stays during the dismissal.")
+    }
+
     /// A preview answer that reports `problem` with `message`, as the Rust core does.
     @MainActor
     private func problem(_ problem: String, _ message: String) -> @MainActor (WorklogCorrectionPreviewRequest) -> String

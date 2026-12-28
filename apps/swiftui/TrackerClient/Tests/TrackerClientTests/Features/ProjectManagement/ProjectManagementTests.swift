@@ -161,9 +161,9 @@ final class ProjectManagementTests: XCTestCase {
         XCTAssertNil(store.renameError)
         store.saveRename()
         let retry = try await fixture.client.next()
-        retry.fail(BridgeFailure(message: "Project changed in another client", kind: "conflict"))
+        retry.fail(BridgeFailure(message: "Project changed in the meantime", kind: "conflict"))
         try await reload([globex, initech], in: fixture)
-        XCTAssertEqual(store.renameError, "Project changed in another client")
+        XCTAssertEqual(store.renameError, "Project changed in the meantime")
 
         store.beginRename(initech)
         XCTAssertEqual(store.changedName, "Initech")

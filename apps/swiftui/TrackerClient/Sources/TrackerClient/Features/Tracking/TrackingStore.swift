@@ -20,6 +20,8 @@ public final class TrackingStore: ChangeGuardedStore {
         didSet { gate.update(self, kind: .alert, isShown: showsAlert) }
     }
     public private(set) var isSubmitting = false
+    /// The worklog that this app stopped last, with its end. The task list only says that it no longer runs.
+    private(set) var lastStopped: WorklogItem?
     /// The whole seconds of the running worklog, or `nil` while nothing runs or before the tracker state is confirmed.
     private(set) var elapsedSeconds: Int?
 
@@ -83,7 +85,7 @@ public final class TrackingStore: ChangeGuardedStore {
         let expectedActiveID = active?.id
         let occurredAt = formatTimestamp(time ?? clock.now)
         sendTracking(then: finished, accepted: accepted) { client in
-            _ = try await client.startTracking(
+            try await client.startTracking(
                 taskID: taskID, expectedActiveID: expectedActiveID, occurredAt: occurredAt)
         }
     }
@@ -98,7 +100,7 @@ public final class TrackingStore: ChangeGuardedStore {
         guard availability.canStop, active?.id == worklogID else { return }
         let occurredAt = formatTimestamp(clock.now)
         sendTracking(then: finished, accepted: accepted) { client in
-            _ = try await client.stopTracking(worklogID: worklogID, occurredAt: occurredAt)
+            try await client.stopTracking(worklogID: worklogID, occurredAt: occurredAt)
         }
     }
 
@@ -124,7 +126,7 @@ public final class TrackingStore: ChangeGuardedStore {
 
     private func sendTracking(
         then finished: @escaping @MainActor () -> Void, accepted: @escaping @MainActor () -> Void,
-        _ request: @escaping @MainActor (any TrackerClient) async throws -> Void
+        _ request: @escaping @MainActor (any TrackerClient) async throws -> TrackingCommandResult
     ) {
         cancelAutoResume()
         clearError()
@@ -132,7 +134,7 @@ public final class TrackingStore: ChangeGuardedStore {
         Task { [weak self] in
             guard let self else { return }
             do {
-                try await request(client)
+                recordStopped(try await request(client).stopped)
                 accepted()
             } catch {
                 recordFailure(error)
@@ -172,6 +174,11 @@ public final class TrackingStore: ChangeGuardedStore {
 
     private func refreshElapsedSeconds() {
         set(\.elapsedSeconds, connection.confirmed ? elapsed().map { Int($0) } : nil)
+    }
+
+    /// Records the worklog that an accepted request stopped, if it stopped one.
+    func recordStopped(_ worklog: WorklogItem?) {
+        if let worklog { set(\.lastStopped, worklog) }
     }
 
     func beginSubmitting() { set(\.isSubmitting, true) }

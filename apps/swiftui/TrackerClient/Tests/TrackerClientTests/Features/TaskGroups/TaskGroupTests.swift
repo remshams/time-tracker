@@ -146,7 +146,7 @@ final class TaskGroupTests: XCTestCase {
                 fixture.features.taskMove.move(task("a", in: acme), to: projectID)
                 let request = try await fixture.client.next()
                 if fails {
-                    request.fail(BridgeFailure(message: "Task changed in another client", kind: "conflict"))
+                    request.fail(BridgeFailure(message: "Task changed in the meantime", kind: "conflict"))
                 } else {
                     request.saved(
                         task: TaskItem(

@@ -263,8 +263,9 @@ uses = ["Features/Connection", "Features/Navigation", "Features/Presentation", "
 [targets.TrackerClient.nodes."Features/TrackingAutomation"]
 uses = ["Features/Tracking"]
 
+# The open dialog shows the end of a worklog that this app stops.
 [targets.TrackerClient.nodes."Features/WorklogCorrection"]
-uses = ["Features/Presentation", "Features/TaskCatalog"]
+uses = ["Features/Presentation", "Features/TaskCatalog", "Features/Tracking"]
 
 [targets.TrackerClient.nodes."Features/WorklogDeletion"]
 uses = ["Features/Presentation", "Features/TaskCatalog"]

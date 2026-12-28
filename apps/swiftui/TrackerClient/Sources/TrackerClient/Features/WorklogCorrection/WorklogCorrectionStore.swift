@@ -36,7 +36,7 @@ public final class WorklogCorrectionStore {
 
     init(
         client: any TrackerClient, rules: any WorklogRules, clock: any TrackerClock, catalog: TaskCatalogStore,
-        gate: PresentationGate, reloadAfterWrite: @escaping @MainActor () async -> Void
+        tracking: TrackingStore, gate: PresentationGate, reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
         self.rules = rules
@@ -44,6 +44,13 @@ public final class WorklogCorrectionStore {
         self.catalog = catalog
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
+        // The loop ends at the first change after the store is released.
+        Task { [weak self, tracking] in
+            for await stopped in Observations({ tracking.lastStopped }) {
+                guard let self else { return }
+                if let stopped { acceptStopped(stopped) }
+            }
+        }
     }
 
     public var canEdit: Bool { isPresented && !isSubmitting }
@@ -91,6 +98,15 @@ public final class WorklogCorrectionStore {
         draftEnd = minute(value)
         error = nil
         previewDraft()
+    }
+
+    /// Shows the end of the open worklog after this app stopped it, and keeps the draft start. The expected start stays
+    /// the one the dialog opened with, so the server still refuses a start that changed elsewhere.
+    func acceptStopped(_ worklog: WorklogItem) {
+        guard isPresented, let original, original.id == worklog.id else { return }
+        self.original = WorklogItem(
+            id: original.id, taskId: original.taskId, start: original.start, end: worklog.end)
+        previewDuration()
     }
 
     public func cancel() {
