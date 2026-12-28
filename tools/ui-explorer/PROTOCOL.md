@@ -88,6 +88,8 @@ they differ. It repeats this before each later command. If the app isn't running
 }
 ```
 
+Set `focused` on the element that gets the keys. If a container around it claims the focus too, leave the container out.
+
 A window can also have an `order`, its place among the app's windows. A lower number is further in front. The core
 refuses to click an element under a window further in front, and lets nothing of a window further back cover it, whatever
 its role. An open `Menu` lies above all windows. Windows that the driver can't tell apart share a number. Leave `order`

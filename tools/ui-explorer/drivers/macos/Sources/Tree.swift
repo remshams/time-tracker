@@ -53,10 +53,20 @@ struct Tree {
 
     /// The element that gets the keys. The app's snapshot doesn't say which one it is, but a query finds it.
     private func keyboardFocus() -> (any XCUIElementSnapshot)? {
-        let focused = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-        return focused.exists ? try? focused.snapshot() : nil
+        let hasFocus = NSPredicate(format: "hasKeyboardFocus == true")
+        var scope: XCUIElement = app
+        var found: (any XCUIElementSnapshot)?
+        // A container can claim the focus of a field in it. A list is different: its cells claim the list's.
+        while found.map({ Self.containers.contains($0.elementType) }) ?? true {
+            let focused = scope.descendants(matching: .any).matching(hasFocus).firstMatch
+            guard focused.exists, let snapshot = try? focused.snapshot() else { break }
+            found = snapshot
+            scope = focused
+        }
+        return found
     }
+
+    private static let containers: Set<XCUIElement.ElementType> = [.window, .sheet, .dialog, .popover, .group, .other]
 
     /// XCTest often calls windows, rows and texts disabled, which means nothing.
     private static let controls: Set<XCUIElement.ElementType> = [
