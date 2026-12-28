@@ -55,15 +55,13 @@ class TrackerUITestCase: XCTestCase {
         finishFixturePreparation()
         let started = ProcessInfo.processInfo.systemUptime
         defer { recordUIPhase("launch-readiness", since: started) }
-        app.launchArguments = ["-tt-ui-testing", "-ApplePersistenceIgnoreState", "YES",
+        // Each name needs a value. With a bare -tt-ui-testing before the others, macOS starts the app without its window.
+        app.launchArguments = ["-tt-ui-testing", "YES", "-ApplePersistenceIgnoreState", "YES",
                                "-AppleLanguages", "(en)", "-AppleLocale", Self.appLocale.identifier]
             + additionalLaunchArguments
         app.launchEnvironment["TT_UI_TEST_DATABASE_PATH"] = fixture.database.path
         app.launchEnvironment["TT_UI_TEST_DEFAULTS_SUITE"] = fixture.defaultsSuite
         app.launch()
-        // ⌘0 would also select the day overview, so launching opens the window through the Window menu and keeps the
-        // restored selection.
-        showTrackerWindow()
         let status = element("connection-summary.status")
         var connectionText = ""
         waitUntil("Initial connection finishes") {
@@ -81,6 +79,7 @@ class TrackerUITestCase: XCTestCase {
 
     func relaunch() { app.terminate(); launch() }
 
+    /// Opens or focuses the window through the Window menu, because ⌘0 would also select the day overview.
     func showTrackerWindow() {
         app.activate()
         let windowMenu = app.menuBars.menuBarItems["Window"]

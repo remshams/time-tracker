@@ -341,11 +341,9 @@ records completed cases, their durations, and any unfinished case.
 
 The helper builds `tt-cli` and `tt-server`, then runs the `TimeTrackerUITests` target in the Debug app. Each test uses a fresh SQLite database and an isolated preferences suite. Server cases start a real `tt-server` process; an ordered fault proxy exercises delays, outages, and failed requests. The CLI creates fixtures and verifies stored results while UI actions call the production Swift-to-Rust bridge.
 
-Shared launch setup explicitly opens the tracker through Window > Show Time
-Tracker, because Command-0 also selects the day overview, and waits for the
-window and connection. Launching the app alone does not
-guarantee a tracker window. Lifecycle scenarios still exercise reopening the
-window after it closes.
+Shared launch setup starts the app, which opens its window, and waits for the
+connection. Lifecycle scenarios bring back a minimized or hidden window through
+Window > Show Time Tracker, and a closed one through the Dock or Command-0.
 
 The suite covers task creation, selection, tracking, history, rename, archive, correction, move, deletion, connection recovery, native menus, clipboard actions, settings, windows, totals, lifecycle delivery, and appearance. It covers journeys and platform behavior; single rules belong in unit tests ([ADR 0067](../../docs/architecture/adr/0067-test-journeys-in-the-native-ui-suite.md)). See the [coverage map and dedicated-Mac acceptance checklist](e2e-coverage.md) for the cases and remaining platform evidence.
 
