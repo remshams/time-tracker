@@ -27,7 +27,7 @@ The CI workflow has an opt-in `native_benchmark` dispatch. Supply the full SHA o
 
 ## Fixtures and failure evidence
 
-Each test has a private temporary directory and UUID preferences suite. The app keeps the isolated launch contract `-tt-ui-testing`, `TT_UI_TEST_DATABASE_PATH`, and `TT_UI_TEST_DEFAULTS_SUITE`. Relaunch uses the same fixture; an independent test gets a new fixture. Cleanup stops server/proxy processes, removes preferences, and deletes the whole directory, including SQLite sidecars.
+Each test has a private temporary directory and UUID preferences suite. The app keeps the isolated launch contract `-tt-ui-testing YES`, `TT_UI_TEST_DATABASE_PATH`, and `TT_UI_TEST_DEFAULTS_SUITE`. Relaunch uses the same fixture; an independent test gets a new fixture. Cleanup stops server/proxy processes, removes preferences, and deletes the whole directory, including SQLite sidecars.
 
 `TrackerFixture` uses direct CLI commands for local or real server state. `ControlledProxy` forwards UI traffic to that server while fixture writes bypass the proxy. Fault rules match in order, once per rule, using a method and path substring. A new plan releases gates from its previous plan, and waits ignore released gates. Gates can hold before a write, hold a committed response, or fail a request. The bridge runs calls one at a time on a serial worker, so a held request also delays every later call. Tracking conflict cases change server state after the adapter's read so the server receives and rejects the stale write.
 
