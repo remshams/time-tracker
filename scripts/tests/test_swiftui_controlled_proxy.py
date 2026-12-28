@@ -98,6 +98,9 @@ class ControlledProxyTests(unittest.TestCase):
             time.sleep(0.005)
         self.fail("The request did not reach the gate.")
 
+    def logged_request(self):
+        return json.loads((self.directory / "proxy-requests.json").read_text())[0]
+
     def release(self):
         PROXY.atomic_json(self.directory / "proxy-control.json", {"released": self.token})
 
@@ -146,8 +149,11 @@ class ControlledProxyTests(unittest.TestCase):
         self.wait_for_hold()
         self.assertEqual(self.backend.reads, 0)
         self.assertFalse(future.done())
+        # The exploratory tool reads here whether a new fault lets a request go on.
+        self.assertTrue(self.logged_request()["held"])
         self.release()
         self.assertEqual(future.result(timeout=3), (200, {"writes": 0}))
+        self.assertFalse(self.logged_request()["held"])
         self.assertEqual(self.backend.reads, 1)
 
     def test_hold_after_returns_the_captured_response_after_other_client_writes(self):
@@ -168,6 +174,8 @@ class ControlledProxyTests(unittest.TestCase):
         self.assertEqual(self.call(), (200, {"writes": 1}))
         requests = json.loads((self.directory / "proxy-requests.json").read_text())
         self.assertEqual(requests[0]["status"], 200)
+        # The exploratory tool reads here whether a request used the fault.
+        self.assertEqual([request.get("token") for request in requests], [self.token, None])
 
     def test_fault_plan_drops_write_then_blocks_reconciliation_once(self):
         rules = [{"token": "write", "mode": "dropAfter", "method": "POST", "path": "/v1/tasks"},
@@ -214,9 +222,9 @@ class ControlledProxyTests(unittest.TestCase):
         self.assertEqual(future.result(timeout=3), (200, {"writes": 0}))
         self.assertEqual(self.call(path="/v1/health")[0], 503)
 
-    def test_invalid_protocol_is_a_successful_http_response_with_incompatible_data(self):
+    def test_invalid_protocol_is_a_valid_health_answer_of_another_version(self):
         self.arm("invalidProtocol", path="/v1/health")
-        self.assertEqual(self.call(path="/v1/health"), (200, {"protocol_version": 999}))
+        self.assertEqual(self.call(path="/v1/health"), (200, {"status": "ok", "protocol_version": 999}))
         self.assertEqual(self.backend.reads, 0)
 
 

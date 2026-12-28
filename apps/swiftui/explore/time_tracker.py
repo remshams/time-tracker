@@ -178,12 +178,20 @@ class Session:
         self.plan([{"token": str(uuid.uuid4()), "method": method, "path": path, "mode": FAULTS[mode]}
                    for _ in range(times)])
 
+    def current_plan(self) -> dict:
+        try:
+            return json.loads((self.root / "proxy-control.json").read_text())
+        except FileNotFoundError:
+            return {"rules": [], "released": []}
+
+    def requests(self) -> list[dict]:
+        """What the app sent to the proxy, with the token of the fault that a request got."""
+        path = self.root / "proxy-requests.json"
+        return json.loads(path.read_text()) if path.exists() else []
+
     def plan(self, rules: list[dict]) -> None:
         """Replaces the proxy's plan. The requests that the old one holds go on."""
-        try:
-            old = json.loads((self.root / "proxy-control.json").read_text())
-        except FileNotFoundError:
-            old = {"rules": [], "released": []}
+        old = self.current_plan()
         released = old["released"] + [rule["token"] for rule in old["rules"]]
         self.write("proxy-control.json", {"rules": rules, "released": released})
 
@@ -301,17 +309,26 @@ def cmd_fault(session: Session, args) -> None:
     session.require_server()
     if args.mode == "release":
         session.plan([])
-    elif not args.method or not args.path:
+        print(args.mode)
+        return
+    if not args.method or not args.path:
         raise UsageError("A fault needs a method and a part of the path, for example `fault fail GET /v1/tasks`.")
-    else:
-        session.fault(args.mode, args.method.upper(), args.path, args.times)
+    replaced = session.current_plan()["rules"]
+    requests = {request.get("token"): request for request in session.requests()}
+    session.fault(args.mode, args.method.upper(), args.path, args.times)
     print(args.mode)
+    waiting = sum(rule["token"] not in requests for rule in replaced)
+    held = sum(requests.get(rule["token"], {}).get("held", False) for rule in replaced)
+    if waiting or held:
+        # All rules of a plan come from one command, so they differ only in their token.
+        old = replaced[0]
+        mode = next(name for name, value in FAULTS.items() if value == old["mode"])
+        print(f"This replaces `{mode} {old['method']} {old['path']}`. Requests it still waited for: {waiting}. "
+              f"Requests it held, which go on now: {held}. Only one fault works at a time.")
 
 
 def cmd_requests(session: Session, args) -> None:
-    path = session.root / "proxy-requests.json"
-    requests = json.loads(path.read_text()) if path.exists() else []
-    for request in requests[-args.lines:]:
+    for request in session.requests()[-args.lines:]:
         print(f"{request['id']} {request['method']} {request['path']} {request['status']} {request['body']}")
 
 

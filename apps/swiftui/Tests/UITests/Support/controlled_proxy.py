@@ -48,7 +48,6 @@ class ProxyState:
             request = {"id": self.next_id, "method": method, "path": path,
                        "body": body.decode("utf-8", errors="replace"), "status": None}
             self.requests.append(request)
-            self.save()
             control = self.control()
             for rule in control.get("rules", [control]):
                 token = rule.get("token")
@@ -57,8 +56,11 @@ class ProxyState:
                 if (rule.get("method") == method
                         and rule.get("path") in path):
                     self.consumed.add(token)
+                    request["token"] = token
+                    self.save()
                     return request, rule
                 break
+            self.save()
             return request, {}
 
     def save(self):
@@ -70,6 +72,18 @@ class ProxyState:
             self.save()
 
     def hold(self, rule, request):
+        self.mark_held(request, True)
+        try:
+            return self.wait_for_release(rule, request)
+        finally:
+            self.mark_held(request, False)
+
+    def mark_held(self, request, held):
+        with self.lock:
+            request["held"] = held
+            self.save()
+
+    def wait_for_release(self, rule, request):
         atomic_json(self.directory / "proxy-held.json", {"token": rule["token"], "request": request})
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline:
@@ -109,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if mode in ("fail", "invalidProtocol"):
             status = 503 if mode == "fail" else 200
-            payload = b'{"error":"controlled outage"}' if mode == "fail" else b'{"protocol_version":999}'
+            payload = b'{"error":"controlled outage"}' if mode == "fail" else b'{"status":"ok","protocol_version":999}'
             self.reply(status, payload)
             state.finish(request, status)
             return

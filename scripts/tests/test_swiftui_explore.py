@@ -146,6 +146,22 @@ class FaultTests(SessionTestCase):
         self.assertEqual(self.control()["released"], held)
         self.assertEqual([rule["mode"] for rule in self.control()["rules"]], ["fail"])
 
+    def test_a_new_fault_names_the_one_it_ends(self):
+        self.session.create(server=True)
+        self.run_command("fault", "hold-before", "patch", "/v1/projects", "--times", "4")
+        tokens = [rule["token"] for rule in self.control()["rules"]]
+        self.session.write("proxy-requests.json", [{"method": "GET"}, {"token": tokens[0], "held": False},
+                                                   {"token": tokens[1], "held": True}])
+        _, output, _ = self.run_command("fault", "fail", "POST", "/v1/tasks")
+        self.assertIn("replaces `hold-before PATCH /v1/projects`. Requests it still waited for: 2. "
+                      "Requests it held, which go on now: 1.", output)
+
+    def test_a_new_fault_says_nothing_about_one_that_did_its_job(self):
+        self.session.create(server=True)
+        self.run_command("fault", "fail", "GET", "/v1/tasks")
+        self.session.write("proxy-requests.json", self.control()["rules"])
+        self.assertEqual(self.run_command("fault", "fail", "POST", "/v1/tasks")[1], "fail\n")
+
     def test_release_leaves_no_fault(self):
         self.session.fault("hold-after", "GET", "/v1/tasks", 1)
         held = self.control()["rules"][0]["token"]
