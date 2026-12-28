@@ -106,7 +106,8 @@ public struct QuickTrackContent: Equatable, Sendable {
         createName = name.isEmpty || (taken && !isCreating) ? nil : name
         canCreate = !inputs.isStale && !isCreating
         self.highlight = QuickTrackContent.resolve(
-            highlight, query: query, tasks: tasks, createName: createName, headerSelectable: header.isRunning)
+            highlight, query: query, tasks: tasks, createName: createName, headerSelectable: header.isRunning,
+            matchesRunningTask: results.contains { $0 == runningTaskID })
     }
 
     /// Whether Tab can open the since step on a task: only while a worklog runs and can stop.
@@ -115,10 +116,11 @@ public struct QuickTrackContent: Equatable, Sendable {
     /// Whether `query` is empty once leading and trailing whitespace is removed.
     public static func isBlank(_ query: String) -> Bool { TaskNameEditingPolicy.normalized(query).isEmpty }
 
-    /// Keeps a highlight that still exists. While the user types, the first match is highlighted.
+    /// Keeps a highlight that still exists. While the user types, the first match is highlighted, or the create row when
+    /// no task matches. When only the running task matches, nothing is, because the user probably means that task.
     private static func resolve(
         _ highlight: QuickTrackHighlight?, query: String, tasks: [QuickTrackTask], createName: String?,
-        headerSelectable: Bool
+        headerSelectable: Bool, matchesRunningTask: Bool
     ) -> QuickTrackHighlight? {
         switch highlight {
         case .header where headerSelectable: return .header
@@ -126,9 +128,8 @@ public struct QuickTrackContent: Equatable, Sendable {
         case .create where createName != nil: return .create
         default:
             guard !isBlank(query) else { return nil }
-            // The create row gets the highlight only when it's the only row.
             if let first = tasks.first { return .task(first.id) }
-            return createName == nil ? nil : .create
+            return createName == nil || matchesRunningTask ? nil : .create
         }
     }
 
@@ -148,8 +149,8 @@ public struct QuickTrackContent: Equatable, Sendable {
         rows += tasks.map { .task($0.id) }
         if createName != nil { rows.append(.create) }
         guard let current = highlight, let index = rows.firstIndex(of: current) else {
-            // With nothing highlighted, down picks the first task and up the header.
-            if down { return tasks.first.map { .task($0.id) } }
+            // With nothing highlighted, down picks the first row below the header and up the header.
+            if down { return rows.first { $0 != .header } }
             return header.isRunning ? .header : nil
         }
         let next = down ? index + 1 : index - 1

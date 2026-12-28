@@ -181,6 +181,16 @@ final class QuickTrackContentTests: XCTestCase {
     }
 
     @MainActor
+    func testCreateRowIsNotPreselectedWhenOnlyTheRunningTaskMatches() async {
+        let running = inputs(active: activeWorklog)
+        let typed = content(running, query: "first", results: ["task-one"])
+        XCTAssertEqual(typed.createName, "first")
+        XCTAssertNil(typed.highlight, "Return must not create a task from a part of the running task's name.")
+        XCTAssertEqual(typed.movingHighlight(down: true), .create, "The arrow key still chooses the row.")
+        XCTAssertEqual(content(running, query: "New", results: []).highlight, .create)
+    }
+
+    @MainActor
     func testCreateRowKeepsTheHighlightWhileTheCreatedTaskIsListed() async {
         let creating = content(
             inputs(), query: "second task", results: ["task-two"], highlight: .create, isCreating: true)
