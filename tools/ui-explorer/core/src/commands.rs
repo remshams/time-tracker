@@ -103,8 +103,8 @@ enum Control {
         /// Include closed menus and nameless containers
         #[arg(long)]
         all: bool,
-        /// Only lines containing this text
-        #[arg(long, allow_hyphen_values = true)]
+        /// Only lines containing this plain text, in upper or lower case. It is no pattern: a|b looks for "a|b"
+        #[arg(long, allow_hyphen_values = true, conflicts_with = "json")]
         grep: Option<String>,
         /// One JSON object per element
         #[arg(long)]
@@ -713,7 +713,13 @@ fn control(app: &App, command: Control) -> Result<String> {
 fn tree(app: &App, all: bool, grep: Option<&str>, json: bool) -> Result<String> {
     let screen = app.screen()?;
     if !json {
-        return Ok(screen.lines(all, grep).join("\n"));
+        let lines = screen.lines(all, grep);
+        return Ok(match grep {
+            Some(text) if lines.is_empty() => {
+                format!("No line contains \"{text}\". --grep takes plain text, not a pattern.")
+            }
+            _ => lines.join("\n"),
+        });
     }
     let mut lines = Vec::new();
     for element in screen
