@@ -200,6 +200,9 @@ private struct QuickTrackHeaderRow: View {
                     .disabled(!header.canStop)
                     .help("Stop tracking")
                     .accessibilityLabel("Stop tracking")
+                    // Return stops the task while the header is highlighted. macOS drops the value of a container, so
+                    // the button carries it.
+                    .accessibilityValue(isHighlighted ? "Highlighted" : "")
                     .accessibilityIdentifier("quick-track.stop")
             }
             VStack(alignment: .trailing, spacing: Spacing.xxSmall) {
@@ -222,7 +225,6 @@ private struct QuickTrackHeaderRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(header.isRunning ? "Tracking \(header.title)" : header.title)
         .accessibilityIdentifier("quick-track.header")
-        .accessibilityValue(isHighlighted ? "Highlighted" : "")
     }
 }
 
