@@ -41,23 +41,19 @@ test_selection=(-only-testing:TimeTrackerUITests)
 # A failed UI test runs once more, so one flaky test doesn't cost a full CI rerun.
 # The timing report lists every test that only passed on its retry.
 retry_flags=(-retry-tests-on-failure -test-iterations 2)
-execution_timeout=7200
-if [[ "${1:-}" == --smoke ]]; then
+# The suite takes about 43 minutes. The rest leaves room for a slow machine and a retry of one test that runs up to its
+# 360-second limit. A silent hang still stops the run after 180 seconds, without a retry.
+execution_timeout=3600
+if [[ "${1:-}" == --smoke && $# == 1 ]]; then
     execution_timeout=1440
     test_selection=(-only-testing:TimeTrackerUITests/SmokeUITests)
-elif [[ "${1:-}" == --group && $# == 2 ]]; then
-    # The longest group takes about 29 minutes; the rest leaves room to retry one test that runs up to its
-    # 360-second limit. A silent hang still stops the run after 180 seconds, without a retry.
-    execution_timeout=2280
-    case "$2" in
-        data) suites=(ConnectionUITests ServerRecoveryUITests ServerJourneyUITests TaskCatalogUITests TaskSelectionScrollUITests TaskCreationUITests TaskMoveUITests ProjectManagementUITests TaskRenameUITests TaskArchivingUITests BulkTaskArchivingUITests BulkTaskArchivingExtendedUITests ServerBulkTaskArchivingUITests TrackingUITests DailyTotalsUITests DayOverviewUITests WorklogHistoryUITests ServerWorklogHistoryUITests WorklogCorrectionUITests WorklogDeletionUITests WorklogMoveUITests ServerWorklogMoveUITests WorklogSplitUITests) ;;
-        mac) suites=(SmokeUITests MenuBarUITests ServerMenuBarUITests QuickTrackUITests LifecycleUITests ServerLifecycleUITests SettingsUITests MenuSourceUITests AppearanceUITests OpenDialogUITests) ;;
-        *) echo "Unknown native UI group: $2" >&2; exit 2 ;;
-    esac
-    test_selection=()
-    for suite in "${suites[@]}"; do
-        test_selection+=("-only-testing:TimeTrackerUITests/$suite")
-    done
+elif [[ "${1:-}" == --suite && $# == 2 ]]; then
+    # xcodebuild passes when a name matches no test.
+    if ! grep -rqE "^final class $2: " "$app_dir/Tests/UITests"; then
+        echo "Unknown native UI test class: $2" >&2
+        exit 2
+    fi
+    test_selection=("-only-testing:TimeTrackerUITests/$2")
 elif [[ "${1:-}" == --pagination && $# == 1 ]]; then
     execution_timeout=1440
     # Benchmarks compare single runs, so a retry would skew their timings.
@@ -66,7 +62,7 @@ elif [[ "${1:-}" == --pagination && $# == 1 ]]; then
         -only-testing:TimeTrackerUITests/WorklogHistoryUITests/testHistoryPaginationLoadsMoreThanFiftyWithoutMissingOrDuplicateIDs
     )
 elif (( $# != 0 )); then
-    echo 'Usage: check-native-ui.sh [--smoke | --pagination | --group data|mac]' >&2
+    echo 'Usage: check-native-ui.sh [--smoke | --pagination | --suite <test class>]' >&2
     exit 2
 fi
 python3 scripts/run-native-ui.py --log "$output_dir/native-ui.log" --timeout "$execution_timeout" -- \

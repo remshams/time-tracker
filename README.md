@@ -212,7 +212,7 @@ caches, and seven-day report retention.
 | 4 | CI, `swift-mutations` job | Focused portable Swift mutation checks for changed production files; reports are uploaded as `swift-pr-mutations` | Every ready pull request only |
 | 5 | CI | `CI passed` requires every regular job to succeed. It accepts skipped Swift jobs only when the scope found no change that affects them | Every ready PR, push to `main`, and manual run |
 | 6 | [Mutation tests](.github/workflows/mutations.yml) | Full Rust mutation suite in four parts and full portable Swift mutation suite, on Linux; missed, timed-out, and unresolved mutants fail their jobs | Each night on `main`, unless a run there already tested the commit, and manual runs |
-| 7 | [Native UI tests](.github/workflows/native-ui.yml) | The full native UI E2E suite in two groups, and the full Rust workspace tests and Swift package tests on macOS, each on its own macOS runner | Each night on `main`, unless a run there already tested the commit, and manual runs |
+| 7 | [Native UI tests](.github/workflows/native-ui.yml) | The full native UI E2E suite on one macOS runner, and the full Rust workspace tests and Swift package tests on another | Each night on `main`, unless a run there already tested the commit, and manual runs |
 | 8 | [Dependency audit](.github/workflows/dependencies.yml) | `cargo audit` checks `Cargo.lock` against RustSec advisories. When a scheduled run doesn't succeed, it opens an issue or comments on the one still open | Monday at 06:23 UTC and manual runs |
 
 The T3 Code task "Check the nightly tests" starts workflows 6 and 7 at 05:30 German time, because GitHub starts
@@ -265,7 +265,7 @@ A change to the scope script runs every set, and so does a failed comparison. Ma
 runs, pushes without a previous commit, and changes to `ci.yml` run both Swift sets. Swift mutations still run only
 on pull requests.
 
-The nightly UI groups have a 63-minute limit and their UI steps 40 minutes. The UI steps have per-test XCTest limits and a
+The nightly UI job has an 85-minute limit and its UI step 62 minutes. The UI step has per-test XCTest limits and a
 process watchdog that fails on prolonged silence.
 A failed UI test runs once more before the job fails, and the timing report lists
 every test that passed only on that retry. Pagination benchmarks run without retries.

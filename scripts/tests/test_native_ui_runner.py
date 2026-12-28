@@ -6,7 +6,6 @@ import io
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import signal
 import subprocess
@@ -213,26 +212,15 @@ class NativeUIRunnerTests(unittest.TestCase):
         report = json.loads((self.directory / "native-ui-timings.json").read_text())
         self.assertEqual(report["exit_status"], 124)
 
-    def test_every_ui_test_class_is_in_exactly_one_nightly_group(self):
-        root = SCRIPT.parents[1]
-        spec = importlib.util.spec_from_file_location("swift_style", root / "scripts/swift-style.py")
-        style = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(style)
-        _, tested = style.ui_test_types(root)
-        shell = (root / "apps/swiftui/check-native-ui.sh").read_text(encoding="utf-8")
-        groups = dict(re.findall(r"^\s+(\w+)\) suites=\(([^)]*)\) ;;$", shell, re.MULTILINE))
-        workflow = (root / ".github/workflows/native-ui.yml").read_text(encoding="utf-8")
-        matrix = re.search(r"^\s+group: \[([^\]]*)\]$", workflow, re.MULTILINE)[1]
-        self.assertEqual(sorted(groups), sorted(matrix.split(", ")), "The nightly run starts every group.")
-        self.assertEqual(sorted(suite for suites in groups.values() for suite in suites.split()), sorted(tested))
-
-    def test_shell_runner_preserves_group_selection_and_xcode_failure_with_execution_limits(self):
+    def test_shell_runner_preserves_suite_selection_and_xcode_failure_with_execution_limits(self):
         repository = self.directory / "repository"
         scripts = repository / "scripts"
         application = repository / "apps/swiftui"
         scripts.mkdir(parents=True)
         (application / "Tests/UITests/Support").mkdir(parents=True)
         (application / "Tests/UITests/Support/controlled_proxy.py").touch()
+        (application / "Tests/UITests/QuickTrackUITests.swift").write_text(
+            "final class QuickTrackUITests: TrackerUITestCase {}\n")
         shutil.copy(SCRIPT, scripts)
         shutil.copy(SCRIPT.parent / "swift_muter_tools.py", scripts)
         shell = SCRIPT.parents[1] / "apps/swiftui/check-native-ui.sh"
@@ -260,7 +248,7 @@ class NativeUIRunnerTests(unittest.TestCase):
             path.write_text(source)
             path.chmod(0o755)
         output_directory = self.directory / "benchmark" / "run-1"
-        result = subprocess.run(["bash", str(application / "check-native-ui.sh"), "--group", "mac"],
+        result = subprocess.run(["bash", str(application / "check-native-ui.sh"), "--suite", "QuickTrackUITests"],
                                 env={**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"],
                                      "TT_UI_TEST_OUTPUT_DIR": str(output_directory),
                                      "TT_UI_HISTORY_BINDING": "accessibility"},
@@ -268,10 +256,7 @@ class NativeUIRunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 7, result.stderr)
         arguments = json.loads(result.stdout.splitlines()[0])
         self.assertEqual([argument for argument in arguments if argument.startswith("-only-testing:")],
-                         [f"-only-testing:TimeTrackerUITests/{suite}" for suite in
-                          ("SmokeUITests", "MenuBarUITests", "ServerMenuBarUITests", "QuickTrackUITests",
-                           "LifecycleUITests", "ServerLifecycleUITests", "SettingsUITests",
-                           "MenuSourceUITests", "AppearanceUITests", "OpenDialogUITests")])
+                         ["-only-testing:TimeTrackerUITests/QuickTrackUITests"])
         for flag, value in [("-test-timeouts-enabled", "YES"),
                             ("-default-test-execution-time-allowance", "360"),
                             ("-maximum-test-execution-time-allowance", "360"),
@@ -286,7 +271,7 @@ class NativeUIRunnerTests(unittest.TestCase):
                                                  "TEST_RUNNER_TT_UI_HISTORY_BINDING": "accessibility"})
         report = json.loads((output_directory / "native-ui-timings.json").read_text())
         self.assertEqual(report["exit_status"], 7)
-        self.assertEqual(report["timeout_seconds"], 2280)
+        self.assertEqual(report["timeout_seconds"], 3600)
         result = subprocess.run(["bash", str(application / "check-native-ui.sh")],
                                 env={**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"]},
                                 capture_output=True, text=True, timeout=5)
@@ -295,7 +280,12 @@ class NativeUIRunnerTests(unittest.TestCase):
         self.assertIn("-only-testing:TimeTrackerUITests", arguments)
         self.assertIn("-retry-tests-on-failure", arguments)
         report = json.loads((repository / ".build/native-ui-timings.json").read_text())
-        self.assertEqual(report["timeout_seconds"], 7200)
+        self.assertEqual(report["timeout_seconds"], 3600)
+        result = subprocess.run(["bash", str(application / "check-native-ui.sh"), "--suite", "MissingUITests"],
+                                env={**os.environ, "PATH": str(tools) + os.pathsep + os.environ["PATH"]},
+                                capture_output=True, text=True, timeout=5)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("MissingUITests", result.stderr)
 
         pagination_output = self.directory / "benchmark" / "pagination"
         result = subprocess.run(["bash", str(application / "check-native-ui.sh"), "--pagination"],

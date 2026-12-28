@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. Partially supersedes [ADR 0060](0060-run-the-full-native-ui-suite-at-night.md)'s four native UI groups. All other decisions of that record remain accepted.
+Proposed. Partially supersedes [ADR 0060](0060-run-the-full-native-ui-suite-at-night.md)'s four native UI groups. All other decisions of that record remain accepted. Its two groups are superseded by [ADR 0073](0073-run-the-native-ui-suite-in-one-job.md).
 
 ## Date
 

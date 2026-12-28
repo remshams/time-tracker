@@ -81,9 +81,10 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0064](0064-mutate-only-the-production-files-a-swift-branch-changed.md) | Mutate only the production files a Swift branch changed | Proposed |
 | [0065](0065-check-the-macos-app-on-the-mac-mini.md) | Check the macOS app on the Mac mini | Proposed |
 | [0066](0066-check-rules-for-every-input-with-property-tests.md) | Check rules for every input with property tests | Proposed |
-| [0067](0067-test-journeys-in-the-native-ui-suite.md) | Test journeys in the native UI suite | Proposed |
+| [0067](0067-test-journeys-in-the-native-ui-suite.md) | Test journeys in the native UI suite | Proposed; partially superseded by ADR 0073 |
 | [0068](0068-return-the-task-list-from-the-bridge-refresh.md) | Return the task list from the bridge refresh | Proposed |
 | [0069](0069-drop-the-crate-diagram-check.md) | Drop the crate diagram check and ask for reasons in the feature list | Proposed |
 | [0070](0070-keep-the-exploratory-tool-in-its-own-rust-workspace.md) | Keep the exploratory testing tool in its own Rust workspace, with a driver per platform | Proposed |
 | [0071](0071-reload-the-shown-worklogs-by-one-rule.md) | Reload the shown worklogs by one rule | Proposed |
 | [0072](0072-send-the-refresh-request-from-tracker-sync.md) | Send the refresh request from TrackerSync | Proposed |
+| [0073](0073-run-the-native-ui-suite-in-one-job.md) | Run the native UI suite in one job | Proposed |

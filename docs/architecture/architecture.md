@@ -788,7 +788,8 @@ All
 Rust and Swift mutants ([ADR 0062](adr/0062-run-every-mutation-test-at-night.md)) and
 the full native macOS UI suite with the Swift package and Rust tests on macOS
 ([ADR 0060](adr/0060-run-the-full-native-ui-suite-at-night.md),
-[ADR 0067](adr/0067-test-journeys-in-the-native-ui-suite.md)) run at night on
+[ADR 0067](adr/0067-test-journeys-in-the-native-ui-suite.md),
+[ADR 0073](adr/0073-run-the-native-ui-suite-in-one-job.md)) run at night on
 GitHub, and by hand for a branch. A scheduled T3 Code task on `saiph` starts them when
 `main` has a commit they haven't tested. On a Mac with several projects, the native UI
 tests hold a screen lock that the other projects' UI tests also take.
