@@ -32,7 +32,7 @@ public final class TrackerFeatures {
     /// Views read the running worklog, the tracking error and the elapsed time here, start and stop tracking and
     /// dismiss the error; the sync hands in each loaded task list.
     public let tracking: TrackingStore
-    /// Views read today's status and task totals here; the store loads them when the sync asks it to.
+    /// Views read today's status and task totals here; the sync loads them with the task list.
     public let dailyTotals: DailyTotalsStore
     /// The menu bar and Quick Track read what their copy actions copy here.
     let taskCopying: TaskCopying
@@ -96,8 +96,7 @@ public final class TrackerFeatures {
         dayOverview = DayOverviewStore(
             client: client, clock: clock, calendar: calendar, navigation: navigation, connection: connection)
         dailyTotals = DailyTotalsStore(
-            reports: reports, rules: rules, connection: connection, catalog: taskCatalog, tracking: tracking,
-            clock: clock,
+            rules: rules, connection: connection, catalog: taskCatalog, tracking: tracking, clock: clock,
             scheduler: scheduler, displayClock: displayClock, calendar: calendar)
         trackingAutomation = TrackingAutomationStore(
             repository: trackingPreferences, client: client, clock: clock, tracking: tracking)
@@ -113,9 +112,10 @@ public final class TrackerFeatures {
             catalog: taskCatalog, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
             menuBar: menuBar, automation: trackingAutomation, availability: trackingAvailability)
         sync = TrackerSync(
-            client: client, scheduler: scheduler, catalog: taskCatalog, projects: projects, history: worklogHistory,
-            dayOverview: dayOverview, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
-            menuBar: menuBar, automation: trackingAutomation, settings: settings, displayClock: displayClock)
+            client: client, reports: reports, scheduler: scheduler, catalog: taskCatalog, projects: projects,
+            history: worklogHistory, dayOverview: dayOverview, connection: connection, tracking: tracking,
+            dailyTotals: dailyTotals, menuBar: menuBar, automation: trackingAutomation, settings: settings,
+            displayClock: displayClock)
         // The sync holds the connection store, so these captures are weak too.
         connection.switchConnection = { [weak sync] settings in try await sync?.switchConnection(to: settings) }
         connection.refreshTaskList = { [weak sync] in sync?.refresh() }
@@ -126,7 +126,6 @@ public final class TrackerFeatures {
         // The sync holds the tracking, auto-pause and daily totals stores, so these captures are weak too.
         tracking.reloadTaskList = { [weak sync] in await sync?.reloadTaskList() }
         trackingAutomation.reloadTaskList = { [weak sync] in await sync?.reloadTaskList() }
-        dailyTotals.acceptReportedTaskList = { [weak sync] resources in sync?.acceptTaskList(resources) }
         dailyTotals.refreshTaskList = { [weak sync] in sync?.refresh() }
         quickTrack = QuickTrackStore(
             client: client, rules: rules, clock: clock, calendar: calendar,

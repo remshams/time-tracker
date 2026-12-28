@@ -1,6 +1,6 @@
 /// Drops the reply to a read once a newer read or a reset superseded it.
 ///
-/// A store keeps one per kind of read whose reply can arrive after the user moved on: a search for an older query, a
+/// The sender keeps one per kind of read whose reply can arrive after the user moved on: a search for an older query, a
 /// page of a task that is no longer selected, a preview for other days or a report for another connection. The request
 /// closure captures what it asks for, such as the task, the day or the query, so the store compares no keys when the
 /// reply arrives. The worklog history is the one exception: it reacts to a newly shown task a turn later, so it also
