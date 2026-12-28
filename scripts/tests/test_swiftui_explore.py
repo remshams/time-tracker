@@ -75,7 +75,12 @@ class PrepareTests(SessionTestCase):
         self.assertEqual(settings["environment"], {"TT_UI_TEST_DATABASE_PATH": str(self.root / "tracker.db"),
                                                    "TT_UI_TEST_DEFAULTS_SUITE": suite,
                                                    "TT_UI_TEST_APPEARANCE": "Dark"})
-        self.assertIn("-tt-ui-testing", settings["arguments"])
+        arguments = settings["arguments"]
+        self.assertIn("-tt-ui-testing", arguments)
+        # A name without a value before the others made macOS start the app without its window.
+        self.assertTrue(all(name.startswith("-") for name in arguments[::2]), arguments)
+        self.assertFalse(any(value.startswith("-") for value in arguments[1::2]), arguments)
+        self.assertEqual(len(arguments) % 2, 0, arguments)
         self.assertEqual(settings["resize"], {"hook": {"notification": f"{suite}.resize"}, "default": [1100, 760]})
 
     def test_an_unknown_seed_is_a_usage_error_before_the_session_starts(self):

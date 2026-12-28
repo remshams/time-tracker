@@ -10,8 +10,6 @@ prepare = ["python3", "time_tracker.py", "prepare"]
 clean = ["python3", "time_tracker.py", "clean"]
 
 [launch]
-# ⌘0 would also select the day overview.
-menus = [["Window", "Show Time Tracker"]]
 # The app is ready once it knows whether it reached its data.
 wait_for = [
     { id = "connection-summary.status", name = ["Local database", "Connected", "Unavailable", "Incompatible server"] },
