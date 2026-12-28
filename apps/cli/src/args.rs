@@ -96,7 +96,7 @@ pub enum Tasks {
         state: TaskState,
         #[arg(long, value_enum, default_value = "worked")]
         sort: TaskSort,
-        /// Case-insensitive subsequence search, ordered by recent activity.
+        /// Case-insensitive subsequence search. Equal names come first, then recent activity.
         #[arg(long)]
         search: Option<String>,
     },

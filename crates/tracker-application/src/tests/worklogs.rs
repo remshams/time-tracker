@@ -858,7 +858,7 @@ fn move_candidates_match_unicode_lowercase_expansion_and_never_read_storage() {
 }
 
 #[test]
-fn active_task_search_skips_archived_tasks_and_orders_by_rank() {
+fn active_task_search_skips_archived_tasks_and_orders_by_activity() {
     let mut archived = task(3, "Build release");
     archived.archive(at(200));
     let items = [

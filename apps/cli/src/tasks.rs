@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tracker_application::task_search::{SearchRank, fuzzy_match};
+use tracker_application::task_search::search_tasks;
 use tracker_application::{TaskListItem, TaskOrdering};
 use tracker_client::TrackerBackend;
 use tracker_domain::{ProjectId, TaskId, TaskName};
@@ -271,15 +271,7 @@ fn list(
         TaskState::All => true,
     });
     if let Some(query) = search {
-        items.retain(|item| fuzzy_match(item.task.name().as_str(), query));
-        items.sort_by_key(|item| {
-            SearchRank::from_task_activity(
-                item.task.id(),
-                item.task.created_at(),
-                item.task.updated_at(),
-                item.latest_work_start,
-            )
-        });
+        items = search_tasks(items, query, |item| (&item.task, item.latest_work_start));
     }
     Ok(json!({"tasks": items.iter().map(TaskItemOutput::from).collect::<Vec<_>>()}))
 }

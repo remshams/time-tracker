@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use jiff::Timestamp;
-use tracker_application::task_search::{SearchRank, fuzzy_match};
+use tracker_application::task_search::search_tasks;
 use tracker_application::{TaskListItem, TaskOrdering};
 use tracker_domain::{Task, TaskId};
 
@@ -11,20 +11,17 @@ use crate::screens::TaskView;
 pub(crate) struct TaskCatalog {
     active_tasks: Vec<Task>,
     archived_tasks: Vec<Task>,
-    search_ranks: HashMap<TaskId, SearchRank>,
     latest_work_starts: HashMap<TaskId, Option<Timestamp>>,
     ordering: TaskOrdering,
 }
 
 impl TaskCatalog {
     pub(crate) fn new(items: Vec<TaskListItem>) -> Self {
-        let search_ranks = search_ranks(&items);
         let latest_work_starts = latest_work_starts(&items);
         let (active_tasks, archived_tasks) = split_tasks(items);
         Self {
             active_tasks,
             archived_tasks,
-            search_ranks,
             latest_work_starts,
             ordering: TaskOrdering::default(),
         }
@@ -41,13 +38,9 @@ impl TaskCatalog {
         let Some(query) = query else {
             return self.tasks(view).iter().collect();
         };
-        let mut matches = self
-            .tasks(view)
-            .iter()
-            .filter(|task| fuzzy_match(task.name().as_str(), query))
-            .collect::<Vec<_>>();
-        matches.sort_by_key(|task| self.search_rank(task.id()));
-        matches
+        search_tasks(self.tasks(view), query, |task| {
+            (*task, self.latest_work_starts[&task.id()])
+        })
     }
 
     pub(crate) fn move_candidate_tasks(&self) -> Vec<TaskListItem> {
@@ -58,10 +51,6 @@ impl TaskCatalog {
                 latest_work_start: self.latest_work_starts[&task.id()],
             })
             .collect()
-    }
-
-    pub(crate) fn search_rank(&self, id: TaskId) -> SearchRank {
-        self.search_ranks[&id]
     }
 
     pub(crate) fn task(&self, id: TaskId) -> Option<&Task> {
@@ -99,7 +88,6 @@ impl TaskCatalog {
         selected: Option<TaskId>,
     ) -> Option<TaskId> {
         let previous_index = selected_index(self.tasks(view), selected);
-        self.search_ranks = search_ranks(&items);
         self.latest_work_starts = latest_work_starts(&items);
         (self.active_tasks, self.archived_tasks) = split_tasks(items);
         let visible = self.tasks(view);
@@ -118,21 +106,6 @@ fn latest_work_starts(items: &[TaskListItem]) -> HashMap<TaskId, Option<Timestam
     items
         .iter()
         .map(|item| (item.task.id(), item.latest_work_start))
-        .collect()
-}
-
-fn search_ranks(items: &[TaskListItem]) -> HashMap<TaskId, SearchRank> {
-    items
-        .iter()
-        .map(|item| {
-            let rank = SearchRank::from_task_activity(
-                item.task.id(),
-                item.task.created_at(),
-                item.task.updated_at(),
-                item.latest_work_start,
-            );
-            (item.task.id(), rank)
-        })
         .collect()
 }
 
