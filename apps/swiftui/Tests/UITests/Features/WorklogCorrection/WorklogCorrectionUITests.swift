@@ -30,6 +30,22 @@ final class WorklogCorrectionUITests: TrackerUITestCase {
                        floor(originalEnd.timeIntervalSince1970 / 60) * 60 - 60, accuracy: 0.001)
     }
 
+    func testCorrectingTheStartOfARunningWorklogKeepsItRunning() throws {
+        let task = try fixture.create("Running correction")
+        let log = try fixture.start(task, at: Date().addingTimeInterval(-3600.375))
+        launch()
+        select(task)
+        openCorrection(log)
+        XCTAssertFalse(element("worklog-correction.end").exists)
+        stepMinuteBack("worklog-correction.start")
+        app.buttons["worklog-correction.save"].click()
+        waitUntil("Running correction closes") { !self.element("worklog-correction.start").exists }
+        let saved = try XCTUnwrap(fixture.activeWorklog())
+        XCTAssertEqual(saved.id, log.id)
+        XCTAssertNotEqual(saved.start, log.start)
+        XCTAssertTrue(app.buttons["Stop tracking"].isEnabled)
+    }
+
     func testReturnAndTheSaveButtonSaveTheMinuteTypedRightBefore() throws {
         let task = try fixture.create("Typed correction")
         let hour = Self.hourStart(hoursAgo: 2)

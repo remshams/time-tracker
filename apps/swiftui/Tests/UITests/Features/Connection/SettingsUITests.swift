@@ -101,6 +101,19 @@ final class SettingsUITests: TrackerUITestCase {
         dismissStatusMenu()
     }
 
+    func testQuickTrackShortcutRejectsTheOpenMenuShortcut() throws {
+        launch()
+        openSettings()
+        element("global-shortcut.quick-track").click()
+        app.typeKey("t", modifierFlags: [.control, .option])
+        let error = element("global-shortcut.error")
+        XCTAssertTrue(error.waitForExistence(timeout: timeout))
+        XCTAssertTrue(
+            (error.value as? String ?? error.label).contains("Open Quick Track and Open menu use the same shortcut"))
+        XCTAssertEqual(element("global-shortcut.quick-track").value as? String, "⌃⌥Space")
+        XCTAssertEqual(element("global-shortcut.open-menu").value as? String, "⌃⌥T")
+    }
+
     func testShortcutsStopAtOnceWhenTheKeyboardLayoutLacksTheirKeys() throws {
         try restoreKeyboardLayoutsAfterTest()
         try selectKeyboardLayout(.us)
