@@ -3,7 +3,7 @@ import TrackerClient
 
 struct WorklogCorrectionSheet: View {
     @Environment(WorklogCorrectionStore.self) private var correction
-    @State private var hasPendingInput = false
+    @State private var pendingInput: UUID?
 
     var body: some View {
         let taskID = correction.original?.taskId
@@ -23,7 +23,7 @@ struct WorklogCorrectionSheet: View {
                     DialogDatePicker(
                         title: "Start",
                         selection: Binding(get: { correction.start }, set: { correction.setStart($0) }),
-                        hasPendingInput: $hasPendingInput, submit: save
+                        pendingInput: $pendingInput, submit: save
                     )
                     .accessibilityIdentifier("worklog-correction.start")
                 }
@@ -33,7 +33,7 @@ struct WorklogCorrectionSheet: View {
                             title: "End",
                             selection: Binding(
                                 get: { correction.end ?? correction.start }, set: { correction.setEnd($0) }),
-                            hasPendingInput: $hasPendingInput, submit: save
+                            pendingInput: $pendingInput, submit: save
                         )
                         .accessibilityIdentifier("worklog-correction.end")
                     } else {
@@ -57,14 +57,14 @@ struct WorklogCorrectionSheet: View {
                 .accessibilityIdentifier("worklog-correction.save")
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
-                .disabled(!correction.canSubmit && !(hasPendingInput && correction.canEdit))
+                .disabled(!correction.canSubmit && !(pendingInput != nil && correction.canEdit))
         }
         .environment(\.timeZone, correction.timezone)
     }
 
     private func save() {
         DialogDatePicker.commitPendingInput()
-        hasPendingInput = false
+        pendingInput = nil
         correction.submit()
     }
 }
