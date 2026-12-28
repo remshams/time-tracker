@@ -66,7 +66,8 @@ fi
 output_dir=${TT_UI_TEST_OUTPUT_DIR:-.build}
 mkdir -p "$output_dir"
 rm -rf "$output_dir/native-ui.xcresult"
-python3 scripts/run-native-ui.py --log "$output_dir/native-ui.log" --timeout "$execution_timeout" -- \
+# exec, so a signal to this script reaches the runner, which then stops the tests and restores a system setting.
+exec python3 scripts/run-native-ui.py --log "$output_dir/native-ui.log" --timeout "$execution_timeout" -- \
     xcodebuild -project apps/swiftui/TimeTracker.xcodeproj -scheme TimeTracker \
     -configuration Debug -destination "platform=macOS,arch=$(uname -m)" \
     -derivedDataPath .build/native-debug -resultBundlePath "$output_dir/native-ui.xcresult" \

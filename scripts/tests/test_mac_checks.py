@@ -156,9 +156,9 @@ class MacChecksTests(unittest.TestCase):
             "sh", "-c", f"sleep 60 & echo $! > '{started}'; kill -HUP {os.getpid()}; wait")
         terminate_group = mac.NATIVE_UI.terminate_group
 
-        def interrupted_cleanup(process):
+        def interrupted_cleanup(process, grace):
             os.kill(os.getpid(), signal.SIGHUP)
-            terminate_group(process)
+            terminate_group(process, grace)
 
         with mock.patch.object(mac.NATIVE_UI, "terminate_group", interrupted_cleanup), self.assertRaises(SystemExit):
             self.main()
