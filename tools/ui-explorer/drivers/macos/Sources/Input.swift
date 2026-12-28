@@ -43,19 +43,16 @@ struct Input {
     /// Refuses a point where another app would get the input, such as the installed copy of the tested one. Only
     /// Finder's windows may, because a click on the desktop is a way to leave the tested app.
     private func checkReceiver(of point: CGPoint) throws {
-        let menuBar = Int(CGWindowLevelForKey(.mainMenuWindow))
-        let screenWidth = NSScreen.screens.first?.frame.width ?? 0
         for window in ScreenWindow.all() where window.frame.contains(point) {
             if window.owner == target.pid { return }
-            if window.layer == menuBar {
+            if window.isMenuBar {
                 return try checkMenuBar(at: point)
             }
             guard let app = NSRunningApplication(processIdentifier: window.owner) else { continue }
             if app.bundleIdentifier == Self.finderID { return }
-            // Parts of the system, such as the Dock, cover the whole screen with windows that let clicks through. A
-            // smaller one is a dialog or a panel, and nobody but the user may answer a system dialog.
+            // Nobody but the user may answer a system dialog.
             guard
-                window.frame.width < screenWidth || app.activationPolicy == .regular
+                !window.coversADisplay || app.activationPolicy == .regular
                     || app.bundleIdentifier == target.identifier
             else { continue }
             throw DriverError(
@@ -117,19 +114,16 @@ struct Input {
     /// tested app can still count as the one in front then. Its own windows, sheets, alerts and menus belong to its own
     /// process.
     func systemDialog() -> String? {
-        let menuBar = Int(CGWindowLevelForKey(.mainMenuWindow))
         let statusItem = Int(CGWindowLevelForKey(.statusWindow))
-        let screenWidth = NSScreen.screens.first?.frame.width ?? 0
         for window in ScreenWindow.all() {
             // The desktop with its widgets lies below 0. The menu bar and its items are always on top.
-            guard let layer = window.layer, layer >= 0, layer != menuBar, layer != statusItem else { continue }
+            guard let layer = window.layer, layer >= 0, !window.isMenuBar, layer != statusItem else { continue }
             if window.owner == target.pid {
                 // An open menu or a floating panel of the app lies above a dialog that still waits for the user.
                 if layer == 0 { return nil }
                 continue
             }
-            // The Dock and Notification Center cover the whole screen with a window that lets clicks through.
-            guard window.frame.width < screenWidth,
+            guard !window.coversADisplay,
                 let app = NSRunningApplication(processIdentifier: window.owner), app.activationPolicy != .regular,
                 let bundle = app.bundleURL, bundle.path.hasPrefix("/System/"),
                 // Such a service shows a part of another app, for example its suggestions while somebody types.

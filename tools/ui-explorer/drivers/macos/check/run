@@ -1,11 +1,13 @@
 #!/bin/sh
 # Checks on a real screen that the driver refuses input which would hurt: beside another copy of the app, to another app,
-# under a system dialog and under another window. Takes a turn on the screen of about 30 seconds. Exits with 75 when the screen isn't free.
+# under a system dialog and under another window. Takes a turn on the screen of about 30 seconds. Exits with 75 when the
+# screen isn't free.
 set -eu
 cd "$(dirname "$0")"
 tool=$(cd ../../.. && pwd)
 copy=
 dialog=
+started=
 export UI_EXPLORER_SETTINGS="$PWD/explorer.toml" UI_EXPLORER_SESSION="check-$$"
 folder=$HOME/.cache/ui-explorer/driver-check/$UI_EXPLORER_SESSION
 
@@ -48,6 +50,7 @@ finish() {
     [ -z "$copy" ] || kill "$copy" 2>/dev/null || true
     [ -z "$dialog" ] || kill "$dialog" 2>/dev/null || true
     explore end >/dev/null 2>&1 || true
+    rm -f "$started"
     [ $status -ne 0 ] || rm -rf "$folder"
 }
 trap finish EXIT
@@ -56,13 +59,13 @@ trap 'exit 1' INT TERM HUP
 # With the folder, because a CARGO_TARGET_DIR of the caller would leave an old program here.
 cargo build --quiet --locked --manifest-path "$tool/Cargo.toml" --target-dir "$tool/target"
 explore build
-started=$(explore start --wait 600 2>&1) || {
-    echo "$started" >&2
-    case $started in *"still taken"* | *"No session starts now"* | *"another copy of the app runs"*) exit 75 ;; esac
+started=$(mktemp)
+# It says who has the screen while it waits, and whether the session takes a lock that other programs share.
+explore start --wait 1800 2>&1 | tee "$started"
+grep -q "ready after" "$started" || {
+    case $(cat "$started") in *"still taken"* | *"No session starts now"* | *"another copy of the app runs"*) exit 75 ;; esac
     exit 1
 }
-# It says whether the session takes a lock that other programs share.
-echo "$started"
 
 # Input works, so each refusal comes from its reason.
 explore steps "type hello" "expect --id field --value hello"

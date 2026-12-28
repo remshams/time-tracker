@@ -45,14 +45,14 @@ class MacChecksTests(unittest.TestCase):
                       mock.patch.object(mac.sys, "platform", "darwin")):
             patch.start()
             self.addCleanup(patch.stop)
-        for signum in mac.STOP_SIGNALS:
+        for signum in mac.NATIVE_UI.STOP_SIGNALS:
             self.addCleanup(signal.signal, signum, signal.getsignal(signum))
         self.reset_signals()
 
     @staticmethod
     def reset_signals():
         """As in a terminal. A stopped run ignores them afterwards, and nohup starts the tests without SIGHUP."""
-        for signum in mac.STOP_SIGNALS:
+        for signum in mac.NATIVE_UI.STOP_SIGNALS:
             signal.signal(signum, signal.SIG_DFL)
 
     def git(self, *arguments):
@@ -137,7 +137,7 @@ class MacChecksTests(unittest.TestCase):
 
     def test_a_stopped_run_leaves_an_error(self):
         self.commit(APP)
-        for signum in mac.STOP_SIGNALS:
+        for signum in mac.NATIVE_UI.STOP_SIGNALS:
             with self.subTest(signal=signum):
                 self.reset_signals()
                 self.statuses.clear()

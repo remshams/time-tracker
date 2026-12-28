@@ -60,8 +60,8 @@ enum Command {
     Build,
     /// Wait for the screen and start the app with new data. Takes --wait and --idle; the app gets the other options
     ///
-    /// --wait SECONDS ends the wait for the screen and for another copy of the app to quit, by default after 3600. --idle SECONDS ends the session when no
-    /// command came for so long, by default 150.
+    /// --wait SECONDS ends the wait for the screen and for another copy of the app to quit, by default after 3600.
+    /// --idle SECONDS ends the session when no command came for so long, by default 150.
     Start {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         options: Vec<String>,
@@ -419,7 +419,7 @@ impl Explorer {
             )
         });
         Ok(format!(
-            "{dialog}ready after {:.0} s, {} of them waiting for the screen. The session ends {}after {} s without a command. \
+            "{dialog}ready after {:.0} s, {} of them waiting. The session ends {}after {} s without a command. \
              Folder: {}\n{}",
             began.elapsed().as_secs_f64(),
             state.waited,

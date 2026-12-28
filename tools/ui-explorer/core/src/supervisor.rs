@@ -21,6 +21,8 @@ use crate::{Failure, Limits, Result, processes};
 
 const POLL: Duration = Duration::from_millis(50);
 const DRIVER_DELAY: f64 = 5.0;
+/// How long the driver's script may look for other copies of the app.
+const LOOK: Duration = Duration::from_secs(10);
 const ASK_FIRST: &str =
     "If you are an agent, ask the user before you quit a copy that you didn't start";
 
@@ -193,7 +195,7 @@ impl<'a> Supervisor<'a> {
             patience = patience.min(left);
         }
         let deadline = Instant::now() + patience;
-        let mut news = News::new(self, self.limits.silence);
+        let mut news = News::new(self);
         loop {
             let taken = match stage.take() {
                 Some(taken) => taken,
@@ -231,9 +233,11 @@ impl<'a> Supervisor<'a> {
                 format!("It would react to the same global shortcuts: {copies}. {ASK_FIRST}");
             news.tell("waiting for another copy of the app to quit", &cause);
             news.sleep(self.limits.lock_poll.min(left))?;
-            match self.other_copies()? {
-                Some(running) => copies = running,
-                None => return Ok(()),
+            match self.other_copies() {
+                Ok(Some(running)) => copies = running,
+                Ok(None) => return Ok(()),
+                // One look can fail on a busy computer, which is no reason to give up a long wait.
+                Err(_) => {}
             }
         }
     }
@@ -248,7 +252,7 @@ impl<'a> Supervisor<'a> {
         let list = self.session.file("copies");
         let log = self.session.log("driver.log")?;
         let mut child = processes::spawn(&mut script, File::create(&list)?, log)?;
-        let status = processes::wait(&mut child, self.limits.clean, &|| ())?;
+        let status = processes::wait(&mut child, LOOK, &|| ())?;
         if status.is_none() {
             processes::stop_group(&mut child, self.limits.signal)?;
         }

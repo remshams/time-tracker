@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import importlib.util
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -26,10 +25,9 @@ SPEC.loader.exec_module(check)
 NATIVE_UI = check.load("run-native-ui")
 
 CONTEXT = "Mac checks"
-STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 # Longer than the smoke tests can take: a build, the wait for the screen, and the 24 minutes after which they stop.
 COMMAND_TIMEOUT = NATIVE_UI.SCREEN_WAIT_SECONDS + 2100
-# How long a stopped command may clean up. The smoke tests need up to 2 seconds to stop Xcode and then restore a setting.
+# How long a stopped command may clean up. The smoke tests need up to 2 seconds to stop Xcode, then restore a setting.
 STOP_SECONDS = 10
 # apps/swiftui/check-native-ui.sh builds into this folder too, so the smoke tests find everything built.
 DEBUG_BUILD = ".build/native-debug"
@@ -129,7 +127,7 @@ def check_commit(commit: str) -> None:
         check.require_clean_checkout(commit)
         state, description = "success", f"Passed in {time.monotonic() - started:.0f}s"
     except NATIVE_UI.ScreenError as error:
-        description = "The screen wasn't free, so not every check ran"
+        description = "The screen wasn't free or another copy of the app ran, so not every check ran"
         raise check.CheckError(f"{description}. {error}") from None
     except check.CheckError as error:
         state, description = "failure", str(error)[:140]
@@ -139,17 +137,8 @@ def check_commit(commit: str) -> None:
 
 
 def main() -> int:
-    def interrupted(signum, _frame):
-        # Closing a terminal sends SIGHUP twice. The second one must not interrupt the cleanup or the last status.
-        for repeated in STOP_SIGNALS:
-            signal.signal(repeated, signal.SIG_IGN)
-        raise SystemExit(128 + signum)
-
     # Otherwise a stopped run leaves the status pending.
-    for signum in STOP_SIGNALS:
-        # nohup ignores SIGHUP, so that the run outlives its terminal.
-        if signal.getsignal(signum) is not signal.SIG_IGN:
-            signal.signal(signum, interrupted)
+    NATIVE_UI.exit_on_stop_signals()
     try:
         check_commit(check.git("rev-parse", "HEAD"))
     except check.CheckError as error:

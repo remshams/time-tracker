@@ -728,6 +728,10 @@ fn a_session_waits_without_the_screen_until_another_copy_quits() {
     let errors = || std::fs::read_to_string(&errors).unwrap();
     wait_until(|| errors().contains("shortcuts: process 7, /old/Notes."));
     assert!(computer.screen_is_free());
+    // A look that fails doesn't end the wait.
+    std::fs::write(computer.path("driver/copies"), "exit 1").unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    std::fs::write(computer.path("driver/copies"), COPIES).unwrap();
     std::fs::write(computer.path("copies"), "process 8, /new/Notes\n").unwrap();
     wait_until(|| errors().contains("shortcuts: process 8, /new/Notes."));
     std::fs::remove_file(computer.path("copies")).unwrap();
