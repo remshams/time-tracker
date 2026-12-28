@@ -26,15 +26,15 @@ public final class TaskDailyTotal {
     fileprivate init(content: TaskDailyTotalPresentation?) { self.content = content }
 }
 
-/// Loads today's task totals and holds them for the whole app.
+/// Holds today's task totals for the whole app.
 ///
 /// Views read `status`, the day's total, the shares, each task's `TaskDailyTotal`, and `day` through `lastTracked(_:)`,
-/// so last tracked changes at midnight; the menu bar also reads the explanation and each task's duration. The store
-/// requests the report, checks it and records a failure, and starts the next day at midnight. `TrackerSync` decides
-/// when to load. The store refreshes its values whenever their inputs change: a report, a task list, a failure, a new
-/// day or a `DisplayClock` tick. It reads the tasks from `TaskCatalogStore` and the running worklog from
-/// `TrackingStore`, and assigns each value only when it changes, so a tick redraws only the running task's label
-/// and the sidebar's few project headings.
+/// so last tracked changes at midnight; the menu bar also reads the explanation and each task's duration. `TrackerSync`
+/// requests the report together with the task list. The store says which day to request, checks the reply, records a
+/// failure and starts the next day at midnight. It refreshes its values whenever their inputs change: a report, a task
+/// list, a failure, a new day or a `DisplayClock` tick. It reads the tasks from `TaskCatalogStore` and the running
+/// worklog from `TrackingStore`, and assigns each value only when it changes, so a tick redraws only the running
+/// task's label and the sidebar's few project headings.
 @Observable
 public final class DailyTotalsStore: ChangeGuardedStore {
     struct Request {
@@ -62,14 +62,9 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     public private(set) var projectTotals: [ProjectDailyTotal] = []
     /// The current local day. It changes at midnight, so the views that read it, such as last tracked, change with it.
     public private(set) var day: DateInterval?
-    /// Takes in the task list that came with a report. `TrackerFeatures` sets it to `TrackerSync`'s task list
-    /// handling.
-    // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
-    @ObservationIgnored var acceptReportedTaskList: @MainActor (TaskListResources) -> Void = { _ in }
     /// Reloads the task list when a new day starts. `TrackerFeatures` sets it to `TrackerSync`'s refresh.
     // owned-state-exception: a command that `TrackerFeatures` points at `TrackerSync` once, which needs this store.
     @ObservationIgnored var refreshTaskList: @MainActor () -> Void = {}
-    private let reports: (any ReportClient)?
     private let rules: any WorklogRules
     private let connection: ConnectionStore
     private let clock: any TrackerClock
@@ -80,8 +75,6 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     // Views observe only the public values and each task's model. Ignoring the rest keeps a tick from redrawing
     // views that read the store, such as the sidebar that looks up task models with `taskTotal(taskID:)`.
     @ObservationIgnored private var request: Request?
-    /// Drops a report that a connection change superseded.
-    private let reportRequests = LatestRequest()
     @ObservationIgnored private var rows: [String: Int64] = [:]
     @ObservationIgnored private var reportedActive: WorklogItem?
     @ObservationIgnored private var anchorDate: Date?
@@ -96,11 +89,9 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     @ObservationIgnored private var running = false
 
     init(
-        reports: (any ReportClient)?, rules: any WorklogRules, connection: ConnectionStore,
-        catalog: TaskCatalogStore, tracking: TrackingStore,
+        rules: any WorklogRules, connection: ConnectionStore, catalog: TaskCatalogStore, tracking: TrackingStore,
         clock: any TrackerClock, scheduler: any TrackerScheduler, displayClock: DisplayClock, calendar: Calendar
     ) {
-        self.reports = reports
         self.rules = rules
         self.connection = connection
         self.catalog = catalog
@@ -119,9 +110,6 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     isolated deinit {
         rolloverTimer?.cancel()
     }
-
-    /// Whether loading the report also loads the task list, which needs a report client.
-    var loadsTaskList: Bool { reports != nil }
 
     /// Starts the day's rollover timer. `TrackerSync` calls this when it starts.
     func start() {
@@ -157,33 +145,37 @@ public final class DailyTotalsStore: ChangeGuardedStore {
 
     /// Starts the next day when the current one has ended, which each display tick checks.
     private func rollOverIfDayEnded() {
-        guard reports != nil, updateDay() else { return }
+        guard updateDay() else { return }
         rollOver()
     }
 
-    /// Requests today's report, which also returns the task list. Does nothing without a report client. Otherwise
-    /// refreshes the totals on every path: before a first request, through the accepted task list, and after a
-    /// failure. A connection change drops the reply, and the new connection's task list refreshes the totals.
-    func load() async {
-        guard let reports, let requested = begin() else { return }
-        // A first request shows the loading status, which the menu reads from the store.
+    /// Returns what to request for today's report. A first request shows the loading status until `finish` takes in
+    /// its outcome.
+    func begin() -> Request? {
+        updateDay()
+        guard let day else { return nil }
+        if request == nil { loadStatus = .loading }
         refreshTotals()
-        let settings = connection.settings
-        guard
-            let outcome = await reportRequests.run({
-                try await reports.refreshTaskListWithTotals(
-                    settings: settings, start: requested.start, end: requested.end, now: requested.now)
-            })
-        else { return }
+        let cutoff = parseTimestamp(formatTimestamp(clock.now)) ?? clock.now
+        return Request(day: day, cutoff: cutoff, uptime: clock.uptime, anchorGeneration: anchorGeneration)
+    }
+
+    /// Takes in the reply to `requested`, or its failure. Returns the reply's task list for `TrackerSync` to hand to the
+    /// stores, which refreshes the totals through `acceptTaskList()`. An invalid report counts as a failure and returns
+    /// `nil`.
+    func finish(
+        _ outcome: Result<TaskListTotalsRefresh, any Error>, requested: Request
+    ) -> TaskListResources? {
         do {
             let refreshed = try outcome.get()
             try validate(refreshed)
             accept(refreshed, requested: requested)
-            acceptReportedTaskList(refreshed.taskList)
+            return refreshed.taskList
         } catch {
             fail(error)
             connection.recordReadFailure(error)
             refreshTotals()
+            return nil
         }
     }
 
@@ -196,9 +188,8 @@ public final class DailyTotalsStore: ChangeGuardedStore {
         return true
     }
 
-    /// Drops the totals of the previous connection and the report it still loads.
+    /// Drops the totals of the previous connection.
     func acceptConnection() {
-        reportRequests.reset()
         // Only the totals start over, so the views that read the day don't redraw.
         if !updateDay() { dropTotals() }
     }
@@ -210,14 +201,6 @@ public final class DailyTotalsStore: ChangeGuardedStore {
         anchorDate = nil
         loadStatus = .unavailable
         error = nil
-    }
-
-    func begin() -> Request? {
-        updateDay()
-        guard let day else { return nil }
-        if request == nil { loadStatus = .loading }
-        let cutoff = parseTimestamp(formatTimestamp(clock.now)) ?? clock.now
-        return Request(day: day, cutoff: cutoff, uptime: clock.uptime, anchorGeneration: anchorGeneration)
     }
 
     func accept(_ refresh: TaskListTotalsRefresh, requested: Request) {
@@ -404,7 +387,7 @@ public final class DailyTotalsStore: ChangeGuardedStore {
 
     private func scheduleRollover() {
         cancelRollover()
-        guard reports != nil, running, let day else { return }
+        guard running, let day else { return }
         rolloverTimer = scheduler.schedule(
             after: max(0.001, day.end.timeIntervalSince(clock.now)),
             repeating: false, tolerance: 0
