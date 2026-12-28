@@ -22,29 +22,29 @@ pub enum TrackingError {
     #[error("no worklog is running")]
     NotRunning,
     /// The target task is archived and cannot start tracking.
-    #[error("task {id} is archived")]
+    #[error("Task is archived")]
     TaskArchived { id: TaskId },
     /// The task to archive is the one that is currently running.
-    #[error("task {id} is active and cannot be archived")]
+    #[error("This task is running and can't be archived")]
     TaskIsActive { id: TaskId },
     /// The stop time precedes the worklog's start time.
-    #[error("worklog {worklog_id} cannot stop at {stop_at} before starting at {start}")]
+    #[error("The worklog can't stop before it started")]
     StopBeforeStart {
         worklog_id: WorklogId,
         start: Timestamp,
         stop_at: Timestamp,
     },
     /// The stop time equals the worklog start.
-    #[error("worklog {worklog_id} must stop later than its start at {start}")]
+    #[error("The worklog must stop later than it started")]
     StopAtStart {
         worklog_id: WorklogId,
         start: Timestamp,
     },
     /// A switch targeted the task that is already active.
-    #[error("task {id} is already the active task")]
+    #[error("This task is already running")]
     TaskAlreadyActive { id: TaskId },
     /// A recovered worklog was already stopped, so it cannot resume.
-    #[error("worklog {id} is stopped and cannot resume")]
+    #[error("The worklog is stopped and can't resume")]
     WorklogNotActive { id: WorklogId },
     /// The start or stop time lies before 1970.
     #[error(transparent)]

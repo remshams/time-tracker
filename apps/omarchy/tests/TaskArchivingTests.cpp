@@ -194,7 +194,7 @@ private slots:
         store->begin(QStringLiteral("a"));
         store->submit();
         gateway->respond("archiveTask",
-                         BridgeReply::failure(QStringLiteral("task 0190 is active and cannot be archived"),
+                         BridgeReply::failure(QStringLiteral("This task is running and can't be archived"),
                                               QStringLiteral("task_active")));
         QCOMPARE(store->error(), QStringLiteral("Tracking runs on this task. Stop it, then archive the task."));
         QVERIFY(store->canSubmit());
