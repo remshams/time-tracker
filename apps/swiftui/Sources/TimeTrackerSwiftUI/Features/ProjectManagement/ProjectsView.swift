@@ -172,6 +172,8 @@ private struct ProjectRenameRow: View {
                 DialogErrorLabel(message: error, identifier: "projects.rename-error")
             }
         }
-        .onAppear { isFocused = true }
+        // In a sheet that is already open, the field can't take the focus in the update that adds it. The focus would stay
+        // in New project, and the text typed next would add a project.
+        .onAppear { Task { isFocused = true } }
     }
 }
