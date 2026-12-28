@@ -51,16 +51,7 @@ impl ProjectName {
 
     /// Whether both names are the same when case is ignored.
     pub fn matches(&self, other: &Self) -> bool {
-        self.folded().eq(other.folded())
-    }
-
-    /// Lowercase alone keeps variants such as `ς` and `ß` apart from their
-    /// capitals, so each character is also uppercased.
-    fn folded(&self) -> impl Iterator<Item = char> {
-        self.as_str()
-            .chars()
-            .flat_map(char::to_lowercase)
-            .flat_map(char::to_uppercase)
+        self.0.matches(&other.0)
     }
 }
 
