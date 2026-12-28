@@ -265,7 +265,8 @@ def cmd_prepare(session: Session, args) -> None:
     if args.appearance:
         environment["TT_UI_TEST_APPEARANCE"] = args.appearance
     print(json.dumps({
-        "arguments": ["-tt-ui-testing", "-ApplePersistenceIgnoreState", "YES",
+        # Each name needs a value. With a bare -tt-ui-testing before the others, macOS starts the app without its window.
+        "arguments": ["-tt-ui-testing", "YES", "-ApplePersistenceIgnoreState", "YES",
                       "-AppleLanguages", "(en)", "-AppleLocale", "en_US"],
         "environment": environment,
         "resize": {"hook": {"notification": f"{session.state['suite']}.resize"}, "default": WINDOW_SIZE}}))
