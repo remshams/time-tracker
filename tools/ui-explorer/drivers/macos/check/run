@@ -102,7 +102,7 @@ for _ in $(seq 50); do
     case $(explore key ctrl+alt+k 2>&1) in *"Another copy"*) break ;; esac
 done
 refuses "Another copy of the app runs" explore key ctrl+alt+k
-# The core asks this script while it waits for the screen.
+# The core asks this script before it starts the driver.
 case $(../copies .build/Check.app) in *"process $copy, "*) ;; *) fail "the other copy is missing in copies" ;; esac
 
 explore app stop

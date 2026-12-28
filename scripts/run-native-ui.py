@@ -87,9 +87,11 @@ def screen_lock(path=SCREEN_LOCK, *, wait=None):
             except BlockingIOError:
                 file.seek(0)
                 # The file is empty for a moment whenever its owner changes, which is no news.
-                owner = " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", file.read(500)).split()) or owner
+                name = " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", file.read(500)).split())
+                owner = name or owner
                 if wait.is_over():
-                    raise ScreenError(f"The screen is still taken after {wait.seconds:g} seconds: {owner}") from None
+                    raise ScreenError(f"The screen is still taken after {wait.seconds:g} seconds: "
+                                      f"{name or 'somebody who left no name'}") from None
                 wait.pause(f"The screen is taken: {owner}")
         file.truncate(0)
         file.write(f"Time Tracker UI tests, process {os.getpid()}, in {Path.cwd()}\n")

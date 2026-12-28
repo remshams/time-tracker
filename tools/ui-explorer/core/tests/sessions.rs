@@ -116,6 +116,14 @@ impl Computer {
         ran.output
     }
 
+    /// Starts a command and returns it with what it has said so far.
+    fn begin(&self, words: &[&str]) -> (Child, impl Fn() -> String + use<>) {
+        let path = self.path("errors");
+        let errors = File::create(&path).unwrap();
+        let child = self.command(words).stderr(errors).spawn().unwrap();
+        (child, move || std::fs::read_to_string(&path).unwrap())
+    }
+
     fn path(&self, name: &str) -> PathBuf {
         self.home.path().join(name)
     }
@@ -719,18 +727,13 @@ fn a_copy_that_starts_later_never_gets_a_global_shortcut() {
 fn a_session_waits_without_the_screen_until_another_copy_quits() {
     let computer = Computer::new("good");
     std::fs::write(computer.path("copies"), "process 7, /old/Notes\n").unwrap();
-    let errors = computer.path("errors");
-    let waiting = computer
-        .command(&["start"])
-        .stderr(File::create(&errors).unwrap())
-        .spawn()
-        .unwrap();
-    let errors = || std::fs::read_to_string(&errors).unwrap();
+    let (waiting, errors) = computer.begin(&["start"]);
     wait_until(|| errors().contains("shortcuts: process 7, /old/Notes."));
     assert!(computer.screen_is_free());
     // A look that fails doesn't end the wait.
-    std::fs::write(computer.path("driver/copies"), "exit 1").unwrap();
-    std::thread::sleep(Duration::from_millis(200));
+    let looked = computer.path("looked");
+    std::fs::write(computer.path("driver/copies"), "echo >> ~/looked; exit 1").unwrap();
+    wait_until(|| std::fs::read(&looked).is_ok_and(|looks| looks.len() > 1));
     std::fs::write(computer.path("driver/copies"), COPIES).unwrap();
     std::fs::write(computer.path("copies"), "process 8, /new/Notes\n").unwrap();
     wait_until(|| errors().contains("shortcuts: process 8, /new/Notes."));
@@ -764,17 +767,8 @@ fn a_copy_that_starts_between_two_replays_makes_the_next_one_wait_without_the_sc
     let first = format!("start\nshot {}\n", copies.display());
     let first = write(&computer, "a.replay", &first);
     let second = write(&computer, "b.replay", "start\n");
-    let errors = computer.path("errors");
-    let replay = computer
-        .command(&["replay", &first, &second])
-        .stderr(File::create(&errors).unwrap())
-        .spawn()
-        .unwrap();
-    wait_until(|| {
-        std::fs::read_to_string(&errors)
-            .unwrap()
-            .contains("shortcuts: picture.")
-    });
+    let (replay, errors) = computer.begin(&["replay", &first, &second]);
+    wait_until(|| errors().contains("shortcuts: picture."));
     assert!(computer.screen_is_free());
     std::fs::remove_file(copies).unwrap();
     assert_eq!(finish(replay).code, 0);
@@ -1042,14 +1036,7 @@ fn data_that_can_not_be_created_ends_the_session() {
 fn a_session_that_waits_for_the_screen_can_be_ended() {
     let computer = Computer::new("good");
     computer.ok(&["--session", "first", "start"]);
-    // A file, because the test reads the first line while `start` still waits.
-    let errors = computer.path("errors");
-    let waiting = computer
-        .command(&["--session", "second", "start", "--wait", "15"])
-        .stderr(File::create(&errors).unwrap())
-        .spawn()
-        .unwrap();
-    let errors = || std::fs::read_to_string(&errors).unwrap();
+    let (waiting, errors) = computer.begin(&["--session", "second", "start", "--wait", "15"]);
     wait_until(|| {
         errors().contains("waiting for another exploratory session. Exploratory session \"first\"")
     });

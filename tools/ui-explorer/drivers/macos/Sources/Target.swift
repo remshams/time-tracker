@@ -80,7 +80,7 @@ final class Target {
     }
 
     /// The program that the kernel started for a process, whatever the process says about itself.
-    private static func executable(of pid: pid_t) -> String? {
+    static func executable(of pid: pid_t) -> String? {
         var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         let length = proc_pidpath(pid, &path, UInt32(path.count))
         guard length > 0 else { return nil }

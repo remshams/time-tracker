@@ -284,7 +284,7 @@ esac
         self.assertEqual(report["exit_status"], 124)
 
     def shell_repository(self, xcodebuild):
-        """A checkout with the shell script, the runner and fake tools. Returns it and the environment for the script."""
+        """A checkout with the shell script, the runner and fake tools. Returns it and the folder of the tools."""
         repository = self.directory / "repository"
         scripts = repository / "scripts"
         application = repository / "apps/swiftui"
