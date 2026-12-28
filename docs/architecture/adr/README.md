@@ -24,7 +24,7 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0006](0006-local-minute-tui-timestamps.md) | Local-minute TUI timestamps | Partially superseded by ADR 0061; all other decisions remain accepted. |
 | [0007](0007-completed-worklog-deletion.md) | Delete completed worklogs | Accepted |
 | [0008](0008-move-worklogs-between-tasks.md) | Move worklogs between tasks | Partially superseded by ADR 0017; all other decisions remain accepted. |
-| [0009](0009-task-search.md) | Search and rank tasks by recent activity | Accepted |
+| [0009](0009-task-search.md) | Search and rank tasks by recent activity | Partially superseded by ADR 0074; all other decisions remain accepted. |
 | [0010](0010-share-tui-application-requests.md) | Share TUI application requests across local and remote modes | Partially superseded by ADR 0021 and ADR 0031; all other decisions remain accepted. |
 | [0011](0011-use-one-tui-event-loop-with-a-fixed-redraw-tick.md) | Use one TUI event loop with a fixed redraw tick | Accepted |
 | [0012](0012-share-client-query-and-failure-policies.md) | Share client query and failure policies | Partially superseded by ADR 0013 and ADR 0031; all other decisions remain accepted. |
@@ -88,3 +88,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0071](0071-reload-the-shown-worklogs-by-one-rule.md) | Reload the shown worklogs by one rule | Proposed |
 | [0072](0072-send-the-refresh-request-from-tracker-sync.md) | Send the refresh request from TrackerSync | Proposed |
 | [0073](0073-run-the-native-ui-suite-in-one-job.md) | Run the native UI suite in one job | Proposed |
+| [0074](0074-put-equal-names-first-in-a-task-search.md) | Put equal names first in a task search | Proposed |

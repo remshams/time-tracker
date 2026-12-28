@@ -8,7 +8,7 @@ The TUI works end to end. Local mode stores tasks and worklogs in SQLite. Remote
 
 Tasks carry creation and metadata-update timestamps. The default list order puts the most recently worked tasks first without loading their full worklog histories. Tasks without worklogs follow, newest first. The TUI can also order tasks by their latest metadata update or creation time. Starting or switching tracking updates that task's latest-work value and re-sorts the default view, while selection stays with the task.
 
-Both task views support fuzzy name search. Matching tasks appear in order of their latest activity, using the newer of the task's metadata update and latest worklog start. The worklog move dialog uses the same order for its fuzzy destination matches.
+Both task views support fuzzy name search. Tasks whose name equals the search text come first. All other matches appear in order of their latest activity, using the newer of the task's metadata update and latest worklog start. The worklog move dialog uses the same order for its fuzzy destination matches.
 
 Enter opens the selected task's worklog history from either task view. History loads newest first in bounded batches of 50 and includes the active worklog. Timestamps display in an IANA timezone resolved once when the process starts, as `YYYY-MM-DD HH:MM`, without seconds, fractions, or a visible offset. The active row shares the timer header's monotonic duration. A selected history row can be corrected without changing its identity, task, or active state. Completed rows can also be permanently deleted. Press `d` to open a confirmation, then press `y` or Enter. Pressing `d` again confirms too. Escape or `n` cancels. Running worklogs are rejected with the exact message `Running worklogs cannot be deleted`. Deletion works for archived-task history. After deletion, history selects the row now at the deleted index. If no row remains there, it selects the preceding final row. Only empty history has no selection.
 
@@ -79,7 +79,7 @@ Shared:
 - `Tab`: move to the next task tab. `Shift+Tab`: move to the previous one. Navigation wraps between Active and Archived. The compact footer writes `⇧tab` for Shift+Tab.
 - `j` / `k` or Down / Up: move the selection, with safe bounds at both ends.
 - `s`: cycle through Recently worked, Recently updated, and Recently created ordering. One session-only choice applies to both task views, and selection follows the same task when its row changes.
-- `/`: search names in the current task view. Matches update as you type and use latest-activity order even when another list sort is selected. Up and Down navigate results while typing; Enter keeps the filter and restores normal task actions. Escape cancels editing, or clears a committed filter. Switching views clears the filter. Below 110 columns the footer of a filtered Active list uses `␣` for Space.
+- `/`: search names in the current task view. Matches update as you type and use this search order even when another list sort is selected. Up and Down navigate results while typing; Enter keeps the filter and restores normal task actions. Escape cancels editing, or clears a committed filter. Switching views clears the filter. Below 110 columns the footer of a filtered Active list uses `␣` for Space.
 - `q` or Escape: quit. An active timer keeps running and is recovered on the next start.
 - Only unmodified keys act in the task list and confirmation modes; modifier chords other than Ctrl+C are ignored.
 
@@ -100,7 +100,7 @@ Worklog history:
 - The panel title shows the path back to the source view, for example `Active › Build testing › Worklogs`. Long task names are shortened to keep `Worklogs` visible.
 - `j` / `k` or Down / Up moves between loaded worklogs without wrapping.
 - `e` corrects the selected worklog. Completed worklogs expose start and end; active worklogs expose only start.
-- `m` opens the move dialog and keeps the user in the source history while they search for a destination. Search is fuzzy, ranks matches by latest activity, and excludes the source and archived tasks. Tab and Shift+Tab switch between search and results; Up and Down navigate destination results even while search has focus, while `j` and `k` navigate only in the result list. Enter moves the worklog, and Escape cancels.
+- `m` opens the move dialog and keeps the user in the source history while they search for a destination. Search is fuzzy, uses the same order as the task search, and excludes the source and archived tasks. Tab and Shift+Tab switch between search and results; Up and Down navigate destination results even while search has focus, while `j` and `k` navigate only in the result list. Enter moves the worklog, and Escape cancels.
 - `d` opens a permanent-deletion confirmation for a completed row. `y` or Enter confirms. A second `d` confirms the deletion, so `y` or Enter is not needed. `n` or Escape cancels. The dialog shows the interval and warns that the action cannot be undone. Running rows are never deletable, and archived-task history supports the same action. If deleting loaded rows exposes an older page, `o` loads it and selects its first row.
 - `o` loads the next batch of older worklogs when one exists.
 - `r` discards the loaded pages and reloads the newest batch.

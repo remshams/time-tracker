@@ -15,7 +15,8 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   creation and update timestamps. Archiving keeps its worklogs. Owner:
   [task model](../../crates/tracker-domain/src/task.rs)
   ([ADR 0002](adr/0002-task-timestamps-and-ordering.md),
-  [ADR 0009](adr/0009-task-search.md)).
+  [ADR 0009](adr/0009-task-search.md),
+  [ADR 0074](adr/0074-put-equal-names-first-in-a-task-search.md)).
 - **Worklog**: a recorded interval owned by one task; without an end it is
   active. Intervals include their start and exclude their end, must have a
   positive duration and can't overlap within one task. A correction, split,
