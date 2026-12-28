@@ -13,8 +13,9 @@ sessions, their limits, what the tool refuses, and replays. This folder holds Ti
 The tool enforces the limits of the machine, which `start` prints. Leave its `machine.toml` alone. These rules are up to you:
 
 - Start the app, `tt-server` and `tt-cli` only through `explore`. An installed Time Tracker on the Mac belongs to the
-  user, and so do its data and server. If it runs, no session starts. Ask the user before you quit it.
-- If a system dialog is open, don't start a session and don't answer the dialog. Tell the user.
+  user, and so do its data and server. If it runs, a session waits until it quits. Ask the user before you quit it.
+- If a system dialog is open, don't answer it and tell the user. `start` names it, and the tool sends no keys and no
+  clicks into it. End the session, because you can't test much until the dialog is gone.
 - Don't type a server URL other than the session's own into Settings, except an invalid one such as `http://` or
   `ftp://x`, or `http://127.0.0.1:1` for an unreachable server.
 - Never delete or edit the lock files, and never use `pkill` or `killall`. Other checkouts run the same programs.
@@ -74,7 +75,7 @@ Starting a task in the past stops a task that runs, so stop the running one firs
 corrections, moves, splits and deletions that another client can make.
 
 The session has the app's default shortcuts, ⌃⌥T for the menu and ⌃⌥Space for Quick Track. macOS sends them to every
-copy of the app, so a session doesn't start while another copy runs. If somebody opens one later, the tool refuses these
+copy of the app, so a session waits while another copy runs. If somebody opens one later, the tool refuses these
 keys. The app reads its data every 5 seconds while a window shows, so a change made with `cli` appears after that.
 
 `fault` changes what the proxy between the app and its server does with the next matching requests: `fail` answers 503,

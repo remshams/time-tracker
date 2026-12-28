@@ -60,7 +60,7 @@ enum Command {
     Build,
     /// Wait for the screen and start the app with new data. Takes --wait and --idle; the app gets the other options
     ///
-    /// --wait SECONDS ends the wait for the screen, by default after 3600. --idle SECONDS ends the session when no
+    /// --wait SECONDS ends the wait for the screen and for another copy of the app to quit, by default after 3600. --idle SECONDS ends the session when no
     /// command came for so long, by default 150.
     Start {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
@@ -376,6 +376,7 @@ impl Explorer {
     ) -> Result<String> {
         let mut options = start_options(options, &self.settings.path)?;
         options.shares_turn = shared.is_some();
+        options.waits_for_copies = !shared.is_some_and(SharedTurn::gave_up_on_a_copy);
         // Only here and in the supervisor, so a mistake in the file never keeps `end` from working.
         let machine = Machine::load(&self.home)?;
         Time::left(&machine, &self.limits)?;
@@ -411,8 +412,14 @@ impl Explorer {
         app.launch()?;
         // The system may give the window the size that it had in the last session.
         app.resize(None)?;
+        let dialog = app.system_dialog()?.map_or(String::new(), |owner| {
+            format!(
+                "A system dialog of {owner} is in front of the app. Until it is gone, the app gets no keys, and no clicks \
+                 under the dialog. Don't answer it. If you are an agent, tell the user.\n"
+            )
+        });
         Ok(format!(
-            "ready after {:.0} s, {} of them waiting for the screen. The session ends {}after {} s without a command. \
+            "{dialog}ready after {:.0} s, {} of them waiting for the screen. The session ends {}after {} s without a command. \
              Folder: {}\n{}",
             began.elapsed().as_secs_f64(),
             state.waited,
@@ -566,6 +573,7 @@ fn start_options(words: Vec<String>, settings: &Path) -> Result<Options> {
         wait: 3600.0,
         idle: 150.0,
         shares_turn: false,
+        waits_for_copies: true,
         app_options: Vec::new(),
     };
     let mut words = words.into_iter();

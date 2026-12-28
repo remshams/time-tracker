@@ -25,6 +25,26 @@ func show(_ title: String, x: CGFloat, width: CGFloat, views: [NSView]) {
     window.makeKeyAndOrderFront(nil)
 }
 
+/// Shows a real system dialog, which belongs to macOS and not to this app, until somebody stops this process. It closes
+/// by itself after 30 seconds.
+@MainActor
+func showSystemDialog() -> Never {
+    let text = [
+        kCFUserNotificationAlertHeaderKey: "Check of the UI explorer",
+        kCFUserNotificationAlertMessageKey: "This closes by itself.",
+    ]
+    let dialog = CFUserNotificationCreate(nil, 30, kCFUserNotificationPlainAlertLevel, nil, text as CFDictionary)
+    signal(SIGTERM, SIG_IGN)
+    let stop = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+    stop.setEventHandler {
+        CFUserNotificationCancel(dialog)
+        exit(0)
+    }
+    stop.resume()
+    dispatchMain()
+}
+
+if CommandLine.arguments.contains("dialog") { showSystemDialog() }
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 let marker = Marker()

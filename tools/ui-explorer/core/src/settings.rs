@@ -118,6 +118,9 @@ pub struct Driver {
     pub run: Vec<String>,
     /// Programs in this folder belong to the driver, and none of them may outlive a session.
     programs: PathBuf,
+    /// Gets the path of the app and prints each running copy of it in a line. Needs no screen. The core asks before
+    /// it launches the app.
+    pub copies: Vec<String>,
     /// What `front` calls the app that can cover the tested one.
     pub other_app: String,
 }
@@ -289,7 +292,7 @@ mod tests {
         std::fs::create_dir(folder.path().join("app")).unwrap();
         std::fs::write(
             folder.path().join("driver/driver.toml"),
-            "build = ['./build']\nrun = ['./run']\nprograms = '.build'\nother_app = 'desktop'",
+            "build = ['./build']\nrun = ['./run']\nprograms = '.build'\ncopies = ['./copies']\nother_app = 'desktop'",
         )
         .unwrap();
         std::fs::write(folder.path().join("app/explorer.toml"), EXAMPLE).unwrap();

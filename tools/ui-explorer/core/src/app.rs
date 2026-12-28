@@ -199,6 +199,12 @@ impl App<'_> {
         Ok(result)
     }
 
+    /// The program whose system dialog is in front of the app, if there is one.
+    pub fn system_dialog(&self) -> Result<Option<String>> {
+        let status = self.drive("status", Value::Null)?;
+        Ok(status["dialog"].as_str().map(Into::into))
+    }
+
     /// Whether plain keys may go out while another app is in front. An error when that app would get them: Return in a
     /// file manager renames a file. The driver looks again right before the input, because another app can come forward
     /// at any time.

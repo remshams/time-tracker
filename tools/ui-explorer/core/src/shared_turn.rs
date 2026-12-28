@@ -49,6 +49,15 @@ impl SharedTurn {
             .is_some_and(|(last, _)| last.name == session.name)
     }
 
+    /// Whether the last session waited in vain for another copy of the app to quit. The next ones then look only once.
+    /// Otherwise a forgotten copy could hold up each file for an hour.
+    pub fn gave_up_on_a_copy(&self) -> bool {
+        let last = self.last.borrow();
+        last.as_ref()
+            .and_then(|(last, _)| last.state().ok())
+            .is_some_and(|state| state.other_copy)
+    }
+
     fn take(&self) -> Option<(Session, u32)> {
         let last = self.last.take();
         last.filter(|&(_, supervisor)| processes::exists(supervisor))

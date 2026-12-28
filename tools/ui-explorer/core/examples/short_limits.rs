@@ -18,5 +18,6 @@ fn main() -> ExitCode {
         answer: time("TEST_ANSWER", 10_000),
         handover: time("TEST_HANDOVER", 2_000),
         lock_poll: Duration::from_millis(20),
+        silence: Duration::from_secs(300),
     })
 }

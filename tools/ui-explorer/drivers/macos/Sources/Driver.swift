@@ -142,7 +142,9 @@ final class Driver: XCTestCase {
             try target.check()
         }
         switch command.action {
-        case "status": break
+        case "status":
+            // The core shows it after the start.
+            if let dialog = input.systemDialog() { return ["front": target.isInFront, "dialog": dialog] }
         case "terminate":
             target.app.terminate()
             return [:]

@@ -68,7 +68,7 @@ The examples call the program `explore`, as the wrapper of an app would.
 ```sh
 explore build                           # the driver and the app; needs no screen
 export UI_EXPLORER_SESSION=search       # your own session name, instead of --session search each time
-explore start                           # waits for the screen, up to an hour
+explore start                           # waits for the screen, up to an hour, and says who has it
 explore tree --grep Button              # plain text, not a pattern
 explore click --role Button --name New
 explore type "a new note"
@@ -105,6 +105,8 @@ max_session_seconds = 480   # how long a turn may last; default: no limit
 lock = "~/Library/Caches/agent-screen/screen.lock"   # the file that the other jobs lock with flock; default: none
 ```
 
+- A waiting session prints who has the lock at the start, when the owner changes, and every 5 minutes with the time so
+  far. It takes the name from the lock file, so other jobs should write theirs into it.
 - The screen lock has no waiting line. A job that asks for it every 5 seconds gets its chance in a break of 15.
 - The cleanup takes up to 60 seconds more than `max_session_seconds`. Both together should be shorter than the time after
   which the other jobs give up.
@@ -126,12 +128,16 @@ ends the session.
   the session ends and sends no input. That is why an installed copy can keep running with its own data, unless the app
   has global shortcuts.
 - **Global shortcuts that another copy gets too.** If `explorer.toml` names them in `keys.global`, no session starts
-  while another copy of the app runs. The driver looks again right before it sends one of these keys.
+  while another copy of the app runs. It names the copy and waits without the screen until the copy quits, up to an hour
+  or `--wait`. Then it gives up, and later files of the same `replay` command look only once. The driver looks again
+  right before the launch and before it sends one of these keys. A copy that it finds then isn't waited for.
 - **Clicks that would hit something else.** Only one element may match, or `--nth` chooses one. It must be visible, in
   the window's scrolled area, and not under a sheet, menu, dialog or another window of the app. The driver also
   refuses a point where another app's window is on top.
 - **Keys for another app.** When another app is in front, plain keys work only while the tested app shows an element from
   `keys.receivers`.
+- **Keys under a system dialog**, such as a question about a download or a permission. `start` names an open one, and
+  only the user may answer it. The app's own sheets, alerts and menus still get keys.
 
 ## Replays
 
@@ -259,8 +265,9 @@ drivers/macos/build
 the wrong app. It needs no screen, and runs on Linux too.
 
 `drivers/macos/check/run` runs a session of the real driver with a tiny app of its own. It checks that the driver refuses
-input beside another copy of the app, plain keys for another app, and a click under another window. It needs a Mac and
-a turn on the screen of about 20 seconds. Run it after a change to the driver or the core.
+input beside another copy of the app, plain keys for another app, keys under a system dialog, and a click under another
+window. It needs a Mac and
+a turn on the screen of about 30 seconds. Run it after a change to the driver or the core.
 
 Be careful with mutation tests. The tool stops processes by their path, and a mutant can make a path match too much.
 `.cargo/mutants.toml` leaves out the worst ones. Still, run cargo-mutants on `processes.rs`, `settings.rs`,

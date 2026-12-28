@@ -1,6 +1,7 @@
 //! The process that owns a turn on the screen. It waits for the screen, runs one session or several after each other, and
 //! stops the app, the driver and what the app's scripts started after each of them.
 
+use std::fs::File;
 use std::os::unix::process::parent_id;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
@@ -15,11 +16,13 @@ use crate::session::{
     KILLED, LAUNCHED, Options, Phase, Prepared, SESSION_VARIABLE, SUPERVISE, Session, State, now,
 };
 use crate::settings::{Driver, FOLDER_VARIABLE, Settings};
-use crate::turn::{Places, Time, Turn, Waiting};
+use crate::turn::{News, Places, Time, Turn, Waiting};
 use crate::{Failure, Limits, Result, processes};
 
 const POLL: Duration = Duration::from_millis(50);
 const DRIVER_DELAY: f64 = 5.0;
+const ASK_FIRST: &str =
+    "If you are an agent, ask the user before you quit a copy that you didn't start";
 
 /// The screen, as long as this process has it.
 struct Stage {
@@ -167,26 +170,100 @@ impl<'a> Supervisor<'a> {
     /// Returns why the session is over. Takes the screen unless an earlier session of the turn did.
     fn run(&self, places: &Places, stage: &mut Option<Stage>, state: &mut State) -> Result<String> {
         let asked = Instant::now();
-        let stage = match stage {
-            Some(stage) => stage,
-            None => stage.insert(self.take_screen(places)?),
-        };
+        let stage = self.take_stage(places, stage, state)?;
         let started = Instant::now();
         state.phase = Phase::Starting;
         state.waited = asked.elapsed().as_secs_f64().round();
         state.ends_at = stage.limit.map(|(_, ends_at)| ends_at);
         self.session.save(state)?;
-        self.sweep(places);
         let reason = self.hold(stage, state);
         state.held = (started.elapsed().as_secs_f64() * 10.0).round() / 10.0;
         reason
     }
 
-    fn take_screen(&self, places: &Places) -> Result<Stage> {
+    /// Takes the screen, or keeps that of an earlier session, once no other copy of the app runs.
+    fn take_stage<'s>(
+        &self,
+        places: &Places,
+        stage: &'s mut Option<Stage>,
+        state: &mut State,
+    ) -> Result<&'s mut Stage> {
         let mut patience = Duration::try_from_secs_f64(self.options.wait).unwrap_or_default();
         if let Some(left) = Time::left(self.machine, self.limits)?.to_wait {
             patience = patience.min(left);
         }
+        let deadline = Instant::now() + patience;
+        let mut news = News::new(self, self.limits.silence);
+        loop {
+            let taken = match stage.take() {
+                Some(taken) => taken,
+                None => self.take_screen(places, deadline, &mut news)?,
+            };
+            // Before the look for copies, because it stops those that a killed session left behind.
+            self.sweep(places);
+            let Some(copies) = self.other_copies()? else {
+                return Ok(stage.insert(taken));
+            };
+            // The other copy may belong to a job that needs the screen before it can quit.
+            drop(taken);
+            self.wait_until_alone(copies, deadline, &mut news, state)?;
+        }
+    }
+
+    /// Waits without the screen until every other copy of the app has quit.
+    fn wait_until_alone(
+        &self,
+        mut copies: String,
+        deadline: Instant,
+        news: &mut News,
+        state: &mut State,
+    ) -> Result<()> {
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() || !self.options.waits_for_copies {
+                state.other_copy = true;
+                return Err(Failure::Over(format!(
+                    "another copy of the app runs and would react to the same global shortcuts: {copies}. Quit it first. \
+                     {ASK_FIRST}"
+                )));
+            }
+            let cause =
+                format!("It would react to the same global shortcuts: {copies}. {ASK_FIRST}");
+            news.tell("waiting for another copy of the app to quit", &cause);
+            news.sleep(self.limits.lock_poll.min(left))?;
+            match self.other_copies()? {
+                Some(running) => copies = running,
+                None => return Ok(()),
+            }
+        }
+    }
+
+    /// The other running copies of an app with global shortcuts, which reach every copy.
+    fn other_copies(&self) -> Result<Option<String>> {
+        if self.settings.keys.global.is_empty() {
+            return Ok(None);
+        }
+        let mut script = self.driver.command(&self.driver.copies)?;
+        script.arg(&self.settings.app);
+        let list = self.session.file("copies");
+        let log = self.session.log("driver.log")?;
+        let mut child = processes::spawn(&mut script, File::create(&list)?, log)?;
+        let status = processes::wait(&mut child, self.limits.clean, &|| ())?;
+        if status.is_none() {
+            processes::stop_group(&mut child, self.limits.signal)?;
+        }
+        if !status.is_some_and(|status| status.success()) {
+            return Err(Failure::Over(format!(
+                "the driver can't tell whether another copy of the app runs, see {}",
+                self.session.file("driver.log").display()
+            )));
+        }
+        let copies = std::fs::read_to_string(list)?;
+        let copies = copies.lines().collect::<Vec<_>>().join("; ");
+        Ok((!copies.is_empty()).then_some(copies))
+    }
+
+    fn take_screen(&self, places: &Places, deadline: Instant, news: &mut News) -> Result<Stage> {
         let owner = format!(
             "Exploratory session {:?} of {}{}",
             self.session.name,
@@ -197,7 +274,7 @@ impl<'a> Supervisor<'a> {
                 ""
             }
         );
-        let turn = Turn::take(places, self.limits.lock_poll, patience, &owner, self)?;
+        let turn = Turn::take(places, self.limits.lock_poll, deadline, &owner, news)?;
         // The wait can end late, for example when the computer slept.
         let length = Time::left(self.machine, self.limits)?.to_run;
         Ok(Stage {

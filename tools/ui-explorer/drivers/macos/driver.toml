@@ -2,4 +2,5 @@
 build = ["./build"]
 run = ["./run"]
 programs = ".build"
+copies = ["./copies"]
 other_app = "finder"
