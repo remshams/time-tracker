@@ -5,8 +5,8 @@ import Observation
 ///
 /// Views read the properties, step through the days and select a worklog. The store loads the overview itself while
 /// it is shown: when `NavigationStore` shows it, when the window becomes visible, when the selected day
-/// changes, at midnight, when `TrackerSync` reports a write, and when `ReloadRule` says that a task list reloads it. It
-/// observes the pane of `NavigationStore`.
+/// changes, when `TrackerSync` reports a write, and when `ReloadRule` says that a task list reloads it. The first such
+/// reload after midnight moves today forward. It observes the pane of `NavigationStore`.
 /// Each property is assigned only when its value changes, so a reload with the same days redraws nothing.
 @Observable
 public final class DayOverviewStore: ChangeGuardedStore {
@@ -31,37 +31,32 @@ public final class DayOverviewStore: ChangeGuardedStore {
     public private(set) var answeredOpenings = 0
     /// Whether the user opened the overview and its days didn't load since. A failed load keeps it set.
     @ObservationIgnored private var awaitsOpeningReply = false
-    /// The date the user stepped to, or `nil` for today, so that today moves forward at midnight.
+    /// The date the user stepped to, or `nil` for today, so that today moves forward with the days.
     @ObservationIgnored private var pinnedDate: String?
     @ObservationIgnored private var awake = false
     @ObservationIgnored private var windowVisible = false
     @ObservationIgnored private var shown = false
-    // The scheduler runs no callback after cancel(), so the callback needs no staleness check.
-    @ObservationIgnored private var midnightTimer: (any TrackerCancellation)?
     /// When the last load started.
     @ObservationIgnored private var loadedAt: Date?
     private let loads = LatestRequest()
     private let client: any TrackerClient
     private let clock: any TrackerClock
-    private let scheduler: any TrackerScheduler
     /// The calendar and time zone the days are loaded in. `DayOverviewFormat` names them in it.
     let calendar: Calendar
     private let navigation: NavigationStore
     private let connection: ConnectionStore
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, scheduler: any TrackerScheduler, calendar: Calendar,
-        navigation: NavigationStore, connection: ConnectionStore
+        client: any TrackerClient, clock: any TrackerClock, calendar: Calendar, navigation: NavigationStore,
+        connection: ConnectionStore
     ) {
         self.client = client
         self.clock = clock
-        self.scheduler = scheduler
         self.calendar = calendar
         self.navigation = navigation
         self.connection = connection
-        // Loads when the user shows the overview and stops the midnight timer when the user leaves it. `updateShown()`
-        // does nothing while the overview stays shown or hidden. The loop ends at the first change after the store is
-        // released.
+        // Loads when the user shows the overview. `updateShown()` does nothing while the overview stays shown or hidden.
+        // The loop ends at the first change after the store is released.
         Task { [weak self, navigation] in
             for await _ in Observations({ navigation.showsDayOverview }) {
                 guard let self else { return }
@@ -69,10 +64,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
                 updateShown()
             }
         }
-    }
-
-    isolated deinit {
-        midnightTimer?.cancel()
     }
 
     /// Steps to the day before the selected one. Does nothing on the oldest day.
@@ -192,8 +183,6 @@ public final class DayOverviewStore: ChangeGuardedStore {
     }
 
     private func load() {
-        // Each load sets the timer again, so it follows a changed clock or time zone. A hidden overview stops it.
-        scheduleMidnight()
         guard shown, connection.confirmed else { return }
         loadedAt = clock.now
         if days.isEmpty { set(\.isLoading, true) }
@@ -225,7 +214,7 @@ public final class DayOverviewStore: ChangeGuardedStore {
     /// part on it.
     private func updateSelection() {
         if let pinned = pinnedDate, !days.contains(where: { $0.date == pinned }) {
-            // At midnight the oldest day drops out; a pinned day before the new oldest one moves to it.
+            // After midnight the oldest day drops out; a pinned day before the new oldest one moves to it.
             pinnedDate = days.first.flatMap { pinned < $0.date ? $0.date : nil }
         }
         // When the dates move back, such as after a time zone change, the pinned day can become today.
@@ -240,16 +229,5 @@ public final class DayOverviewStore: ChangeGuardedStore {
         set(\.canSelectPreviousDay, index.map { $0 > 0 } ?? false)
         set(\.canSelectNextDay, index.map { $0 < days.count - 1 } ?? false)
         set(\.isTodaySelected, pinnedDate == nil)
-    }
-
-    /// Reloads at the next local midnight while the overview is shown, so that today moves forward. The days
-    /// themselves come from the reply.
-    private func scheduleMidnight() {
-        midnightTimer?.cancel()
-        midnightTimer = nil
-        guard shown, let day = calendar.dateInterval(of: .day, for: clock.now) else { return }
-        midnightTimer = scheduler.schedule(
-            after: max(0.001, day.end.timeIntervalSince(clock.now)), repeating: false, tolerance: 0
-        ) { [weak self] in self?.load() }
     }
 }

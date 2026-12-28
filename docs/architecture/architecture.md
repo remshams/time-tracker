@@ -391,8 +391,8 @@ such as `Features/WorklogCorrection` in both targets.
   `DayOverviewStore` loads a new connection's overview in
   its `acceptConnection`. `TrackerSync` also tells it
   whether the Mac is awake and the main window visible, and reloads it after
-  task and worklog writes. While the overview shows, it also reloads at local
-  midnight, so that today moves forward.
+  task and worklog writes. The first task list that reloads the overview after
+  local midnight moves today forward.
   `DailyTotalsStore` requests and checks today's report when `TrackerSync` asks it to, runs the
   midnight rollover timer, and hands the task list that comes with the report back to `TrackerSync`.
   It reads the tasks from `TaskCatalogStore` and the running worklog from

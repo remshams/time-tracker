@@ -86,11 +86,6 @@ final class DayOverviewTests: XCTestCase {
         try await answer(fixture, try await nextLoad(fixture), with: reply)
     }
 
-    @MainActor
-    private func midnightTimers(_ fixture: Fixture) -> [ScheduledAction] {
-        fixture.scheduler.active.filter { !$0.repeating && $0.tolerance == 0 }
-    }
-
     /// Takes the overview read and the task list refresh that showing the window sends, in either order, answers the
     /// refresh with `taskList` and returns the read.
     @MainActor
@@ -225,11 +220,9 @@ final class DayOverviewTests: XCTestCase {
         defer { fixture.cleanup() }
         try await open(fixture)
         fixture.sync.sleep()
-        XCTAssertTrue(midnightTimers(fixture).isEmpty)
         fixture.sync.wake()
         let load = try await loadAndRefresh(fixture)
         try await answer(fixture, load, with: overview(worklogs: ["2025-01-01": ["w1"]]))
-        XCTAssertEqual(midnightTimers(fixture).count, 1)
     }
 
     // MARK: - Days
@@ -441,23 +434,21 @@ final class DayOverviewTests: XCTestCase {
     }
 
     @MainActor
-    func testMidnightMovesTodayForwardAndKeepsAnEarlierDayWithinTheWeek() async throws {
+    func testATaskListAfterMidnightMovesTodayForwardAndKeepsAnEarlierDayWithinTheWeek() async throws {
         let fixture = fixture()
         defer { fixture.cleanup() }
         try await open(fixture)
         let overviewStore = fixture.features.dayOverview
-        let midnight = try XCTUnwrap(midnightTimers(fixture).last)
-        // 01:00 in Berlin; the next local day starts 23 hours later.
-        XCTAssertEqual(midnight.delay, 23 * 3600)
 
+        // 01:00 in Berlin; the next local day starts 23 hours later.
         fixture.advanceClock(by: 23 * 3600)
-        midnight.fire()
+        fixture.scheduler.poll?.fire()
+        try await fixture.client.next().succeed(resources)
         let load = try await nextLoad(fixture)
         XCTAssertEqual(load.operation, .dayOverview(timeZone: "Europe/Berlin", now: formatTimestamp(fixture.clock.now)))
         try await answer(fixture, load, with: overview(nextWeek))
         XCTAssertEqual(overviewStore.selectedDay?.date, "2025-01-02")
         XCTAssertTrue(overviewStore.isTodaySelected)
-        XCTAssertEqual(midnightTimers(fixture).map(\.delay), [24 * 3600])
 
         overviewStore.selectDay(nextWeek[3])
         try await answer(fixture, try await nextLoad(fixture), with: overview(nextWeek))
@@ -492,36 +483,6 @@ final class DayOverviewTests: XCTestCase {
         overviewStore.reload()
         try await answer(fixture, try await nextLoad(fixture), with: overview(week))
         XCTAssertEqual(overviewStore.selectedDay?.date, week[6], "Today moves on with the dates.")
-    }
-
-    @MainActor
-    func testATaskListOnAnotherLocalDayReloadsAndReschedulesMidnight() async throws {
-        let fixture = fixture()
-        defer { fixture.cleanup() }
-        try await open(fixture)
-        fixture.scheduler.poll?.fire()
-        try await fixture.client.next().succeed(resources)
-        try await fixture.settled()
-        XCTAssertFalse(fixture.client.hasPendingRequests, "A task list on the same day doesn't load the overview.")
-
-        // The clock moved past midnight without the timer, as after a clock change.
-        fixture.advanceClock(by: 24 * 3600)
-        fixture.scheduler.poll?.fire()
-        try await fixture.client.next().succeed(resources)
-        try await answer(fixture, try await nextLoad(fixture), with: overview(nextWeek))
-        XCTAssertEqual(fixture.features.dayOverview.selectedDay?.date, "2025-01-02")
-        XCTAssertEqual(midnightTimers(fixture).map(\.delay), [23 * 3600])
-    }
-
-    @MainActor
-    func testTheMidnightTimerRunsOnlyWhileTheOverviewShows() async throws {
-        let fixture = fixture()
-        defer { fixture.cleanup() }
-        try await open(fixture)
-        XCTAssertEqual(midnightTimers(fixture).count, 1)
-
-        fixture.sync.setWindowVisible(false)
-        XCTAssertTrue(midnightTimers(fixture).isEmpty)
     }
 
     // MARK: - Live values
