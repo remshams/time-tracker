@@ -45,8 +45,8 @@ jobs:
   native-ui:
     name: Native macOS UI tests
     runs-on: xcode-27
-    # The UI tests alone take about 43 minutes, plus room for one retry; a Rust dependency change adds a cold Rust build.
-    timeout-minutes: 85
+    # The UI tests alone take about 44 minutes, plus room for one retry; a Rust dependency change adds a cold Rust build.
+    timeout-minutes: 95
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
     steps:
@@ -67,7 +67,8 @@ jobs:
             -derivedDataPath .build/native-debug \
             CODE_SIGNING_ALLOWED=NO build | tee .build/native-debug.log
       - name: Test SwiftUI workflows through the native macOS UI
-        timeout-minutes: 62
+        # Longer than the runner's own limit of 60 minutes, so the runner can still build the servers and write its report.
+        timeout-minutes: 70
         run: apps/swiftui/check-native-ui.sh
       - name: Upload native UI diagnostics
         if: always()

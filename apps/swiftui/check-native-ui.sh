@@ -10,6 +10,35 @@ app_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 repo_dir=$(CDPATH= cd -- "$app_dir/../.." && pwd)
 cd "$repo_dir"
 
+test_selection=(-only-testing:TimeTrackerUITests)
+# A failed UI test runs once more, so one flaky test doesn't cost a full CI rerun.
+# The timing report lists every test that only passed on its retry.
+retry_flags=(-retry-tests-on-failure -test-iterations 2)
+# The suite takes about 44 minutes. The rest leaves room for a slow machine and a retry of one test that runs up to its
+# 360-second limit. A silent hang still stops the run after 180 seconds, without a retry.
+execution_timeout=3600
+if [[ "${1:-}" == --smoke && $# == 1 ]]; then
+    execution_timeout=1440
+    test_selection=(-only-testing:TimeTrackerUITests/SmokeUITests)
+elif [[ "${1:-}" == --suite && $# == 2 ]]; then
+    # xcodebuild passes when a name matches no test.
+    if ! [[ "$2" =~ ^[A-Za-z0-9_]+$ ]] || ! grep -rqE "^final class $2: " "$app_dir/Tests/UITests"; then
+        echo "Unknown native UI test class: $2" >&2
+        exit 2
+    fi
+    test_selection=("-only-testing:TimeTrackerUITests/$2")
+elif [[ "${1:-}" == --pagination && $# == 1 ]]; then
+    execution_timeout=1440
+    # Benchmarks compare single runs, so a retry would skew their timings.
+    retry_flags=()
+    test_selection=(
+        -only-testing:TimeTrackerUITests/WorklogHistoryUITests/testHistoryPaginationLoadsMoreThanFiftyWithoutMissingOrDuplicateIDs
+    )
+elif (( $# != 0 )); then
+    echo 'Usage: check-native-ui.sh [--smoke | --pagination | --suite <test class>]' >&2
+    exit 2
+fi
+
 cargo build --locked --package tracker-cli --bin tt-cli
 cargo build --locked --package tracker-server-app --bin tt-server
 target_dir=$(cargo metadata --locked --no-deps --format-version 1 \
@@ -37,34 +66,6 @@ fi
 output_dir=${TT_UI_TEST_OUTPUT_DIR:-.build}
 mkdir -p "$output_dir"
 rm -rf "$output_dir/native-ui.xcresult"
-test_selection=(-only-testing:TimeTrackerUITests)
-# A failed UI test runs once more, so one flaky test doesn't cost a full CI rerun.
-# The timing report lists every test that only passed on its retry.
-retry_flags=(-retry-tests-on-failure -test-iterations 2)
-# The suite takes about 43 minutes. The rest leaves room for a slow machine and a retry of one test that runs up to its
-# 360-second limit. A silent hang still stops the run after 180 seconds, without a retry.
-execution_timeout=3600
-if [[ "${1:-}" == --smoke && $# == 1 ]]; then
-    execution_timeout=1440
-    test_selection=(-only-testing:TimeTrackerUITests/SmokeUITests)
-elif [[ "${1:-}" == --suite && $# == 2 ]]; then
-    # xcodebuild passes when a name matches no test.
-    if ! grep -rqE "^final class $2: " "$app_dir/Tests/UITests"; then
-        echo "Unknown native UI test class: $2" >&2
-        exit 2
-    fi
-    test_selection=("-only-testing:TimeTrackerUITests/$2")
-elif [[ "${1:-}" == --pagination && $# == 1 ]]; then
-    execution_timeout=1440
-    # Benchmarks compare single runs, so a retry would skew their timings.
-    retry_flags=()
-    test_selection=(
-        -only-testing:TimeTrackerUITests/WorklogHistoryUITests/testHistoryPaginationLoadsMoreThanFiftyWithoutMissingOrDuplicateIDs
-    )
-elif (( $# != 0 )); then
-    echo 'Usage: check-native-ui.sh [--smoke | --pagination | --suite <test class>]' >&2
-    exit 2
-fi
 python3 scripts/run-native-ui.py --log "$output_dir/native-ui.log" --timeout "$execution_timeout" -- \
     xcodebuild -project apps/swiftui/TimeTracker.xcodeproj -scheme TimeTracker \
     -configuration Debug -destination "platform=macOS,arch=$(uname -m)" \
