@@ -167,8 +167,10 @@ private struct DayTimelineCanvas: View {
             minHeight: timeline.height(hourHeight: hourHeight, foldHeight: TimelineMetrics.foldHeight),
             alignment: .topLeading
         )
-        // A click outside the blocks clears the selection; a block's own click selects it instead.
-        .contentShape(Rectangle())
+        // A click outside the blocks clears the selection; a block's own click selects it instead. The background makes the
+        // empty space clickable. A `contentShape` on the canvas would do that too, but on a day with one worklog
+        // accessibility then gives the block the canvas's frame.
+        .background { Color.clear.contentShape(Rectangle()) }
         .onTapGesture { select(nil) }
     }
 
