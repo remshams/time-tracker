@@ -208,7 +208,7 @@ final class ServerMenuBarUITests: TrackerUITestCase {
         openStatusMenu()
         menuTask(first).hover()
         XCTAssertTrue(menuTask(first).menuItems["Stop tracking"].waitForExistence(timeout: timeout))
-        _ = try proxy.waitForHeldRequest()
+        try proxy.waitForHeldRequest()
         let replacement = try fixture.start(second)
         let baseline = try proxy.requests(method: "PUT", path: "/v1/tracking").count
         try proxy.release()

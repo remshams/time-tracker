@@ -1,8 +1,7 @@
 import XCTest
 
 final class WorklogSplitUITests: TrackerUITestCase {
-    /// A whole hour at least two hours ago. Worklog times relative to it keep the default split time predictable, and
-    /// stepping a quarter past it by a minute doesn't wrap into another hour.
+    /// A whole hour at least two hours ago, so a typed minute stays in that hour.
     private let base = TrackerUITestCase.hourStart(hoursAgo: 2)
 
     func testSplitButtonUsesTheMinuteTypedRightBefore() throws {
@@ -15,7 +14,9 @@ final class WorklogSplitUITests: TrackerUITestCase {
         app.typeKey("5", modifierFlags: [])
         clickAtOnce(app.buttons["worklog-split.confirm"])
         waitUntil("Split sheet closes") { !self.element("worklog-split.time").exists }
-        let (_, later) = try halves(of: log, in: fixture.worklogs(task))
+        let worklogs = try fixture.worklogs(task)
+        XCTAssertEqual(worklogs.count, 2)
+        let later = try XCTUnwrap(worklogs.first { $0.id != log.id })
         XCTAssertEqual(TrackerFixture.date(later.start), base.addingTimeInterval(300))
     }
 
@@ -50,14 +51,5 @@ final class WorklogSplitUITests: TrackerUITestCase {
         XCTAssertTrue(app.buttons["Stop tracking"].waitForExistence(timeout: timeout))
         relaunch()
         XCTAssertEqual(try fixture.activeWorklog(), running)
-    }
-
-    /// The stored halves of a split without a move: the one with the original ID, then the new one.
-    private func halves(of log: FixtureWorklog, in worklogs: [FixtureWorklog]) throws
-        -> (FixtureWorklog, FixtureWorklog) {
-        XCTAssertEqual(worklogs.count, 2)
-        let earlier = try XCTUnwrap(worklogs.first { $0.id == log.id })
-        let later = try XCTUnwrap(worklogs.first { $0.id != log.id })
-        return (earlier, later)
     }
 }

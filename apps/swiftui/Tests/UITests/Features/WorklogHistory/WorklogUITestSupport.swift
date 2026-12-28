@@ -66,11 +66,11 @@ extension TrackerUITestCase {
         return hour.addingTimeInterval(TimeInterval(-3600 * hoursAgo))
     }
 
-    func stepMinute(_ identifier: String, direction: XCUIKeyboardKey = .upArrow) {
+    func stepMinuteBack(_ identifier: String) {
         let picker = element(identifier)
         // The en_US picker exposes one element; its minute segment precedes AM/PM and the stepper.
         picker.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: 0.5)).click()
-        picker.typeKey(direction, modifierFlags: [])
+        picker.typeKey(.downArrow, modifierFlags: [])
         // Move past AM/PM to commit the edited segment without submitting the sheet.
         app.typeKey(.tab, modifierFlags: [])
         app.typeKey(.tab, modifierFlags: [])

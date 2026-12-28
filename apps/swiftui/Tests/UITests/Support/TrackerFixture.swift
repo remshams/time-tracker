@@ -43,8 +43,8 @@ final class TrackerFixture {
         return URL(fileURLWithPath: path)
     }
 
-    func saveConnection(serverURL: String?) throws {
-        let value = ["mode": serverURL == nil ? "local" : "server", "serverURL": serverURL ?? ""]
+    private func saveConnection(serverURL: String) throws {
+        let value = ["mode": "server", "serverURL": serverURL]
         let data = try JSONSerialization.data(withJSONObject: value)
         let defaults = UserDefaults(suiteName: defaultsSuite)!
         defaults.set(data, forKey: "tracker.connection")

@@ -52,28 +52,16 @@ extension TrackerUITestCase {
         waitUntil("Settings selects \(title)") { picker.value as? String == title }
     }
 
-    func copyMenuItem(_ action: MenuCopyAction, task: FixtureTask) -> XCUIElement {
-        menuTask(task).menuItems["menu.copy.\(task.id).\(action.rawValue)"]
-    }
-
     func copyFromMenu(_ action: MenuCopyAction, task: FixtureTask) {
         let row = menuTask(task)
         XCTAssertTrue(row.waitForExistence(timeout: timeout))
         row.hover()
-        activateMenuCopy(action, task: task)
-    }
-
-    func activateMenuCopy(_ action: MenuCopyAction, task: FixtureTask) {
-        let item = copyMenuItem(action, task: task)
+        let item = row.menuItems["menu.copy.\(task.id).\(action.rawValue)"]
         XCTAssertTrue(item.waitForExistence(timeout: timeout))
         XCTAssertTrue(item.isEnabled)
-        let trackingEnabled = ["Start tracking", "Stop tracking"].contains { title in
-            let tracking = menuTask(task).menuItems[title]
-            return tracking.exists && tracking.isEnabled
-        }
         let clipboardBefore = NSPasteboard.general.changeCount
         app.typeKey(.rightArrow, modifierFlags: [])
-        for _ in 0..<(action.stepsAfterTracking - (trackingEnabled ? 0 : 1)) {
+        for _ in 0..<action.stepsAfterTracking {
             app.typeKey(.downArrow, modifierFlags: [])
         }
         app.typeKey(.return, modifierFlags: [])

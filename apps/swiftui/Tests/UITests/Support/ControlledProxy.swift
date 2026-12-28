@@ -8,11 +8,8 @@ final class ControlledProxy {
         let mode: Mode
     }
     struct Request: Decodable {
-        let id: Int
         let method: String
         let path: String
-        let body: String
-        let status: Int?
     }
     let endpoint: String
     private let directory: URL
@@ -62,16 +59,15 @@ final class ControlledProxy {
         heldToken = nil
         try write(["rules": rules, "released": released])
     }
-    @discardableResult
-    func waitForHeldRequest(timeout: TimeInterval = 15) throws -> Request {
-        let limit = Date().addingTimeInterval(timeout)
+    func waitForHeldRequest() throws {
+        let limit = Date().addingTimeInterval(15)
         while Date() < limit {
             if let data = try? Data(contentsOf: directory.appendingPathComponent("proxy-held.json")),
                let held = try? JSONDecoder().decode(Held.self, from: data),
                rules.contains(where: { $0["token"] == held.token }),
                !released.contains(held.token) {
                 heldToken = held.token
-                return held.request
+                return
             }
             Thread.sleep(forTimeInterval: 0.02)
         }
@@ -100,5 +96,5 @@ final class ControlledProxy {
             to: directory.appendingPathComponent("proxy-control.json"), options: .atomic)
     }
     private struct Endpoint: Decodable { let endpoint: String }
-    private struct Held: Decodable { let token: String; let request: Request }
+    private struct Held: Decodable { let token: String }
 }

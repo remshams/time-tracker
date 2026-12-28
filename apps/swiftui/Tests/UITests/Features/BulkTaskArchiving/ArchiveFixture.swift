@@ -8,8 +8,6 @@ struct ArchiveSeed {
     let worklog: FixtureWorklog
 }
 
-typealias ArchiveFixture = TrackerFixture
-
 extension TrackerFixture {
     func seed() throws -> ArchiveSeed {
         let now = Date()

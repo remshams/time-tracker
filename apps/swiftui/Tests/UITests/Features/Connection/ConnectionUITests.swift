@@ -1,8 +1,6 @@
 import XCTest
 
-class ConnectionUITestCase: TrackerUITestCase {}
-
-final class ConnectionUITests: ConnectionUITestCase {
+final class ConnectionUITests: TrackerUITestCase {
     func testTestingServerDoesNotAdoptItAndConnectingPersistsAfterRelaunch() throws {
         let local = try fixture.create("Local planning")
         let remote = try TrackerFixture(source: .server)
@@ -50,5 +48,41 @@ final class ConnectionUITests: ConnectionUITestCase {
         select(local)
         app.buttons["Start tracking"].click()
         assertRunning(local)
+    }
+
+    func testEachDataSourceRemembersItsLastTrackedTask() throws {
+        let localTask = try fixture.create("Local remembered task")
+        let remote = try TrackerFixture(source: .server)
+        addTeardownBlock { try remote.cleanup() }
+        let serverTask = try remote.create("Server remembered task")
+        launch()
+        trackAndStop(localTask, in: fixture)
+
+        openConnectionSettings()
+        chooseConnection("Server", endpoint: remote.serverURL!)
+        app.buttons["connection.connect"].click()
+        assertConnectionStatus("Connected")
+        closeConnectionSettings()
+        trackAndStop(serverTask, in: remote)
+
+        openConnectionSettings()
+        chooseConnection("Local database")
+        app.buttons["connection.connect"].click()
+        assertConnectionStatus("Local database")
+        closeConnectionSettings()
+        relaunch()
+        assertConnectionStatus("Local database")
+        statusButton.click()
+        assertRunning(localTask)
+    }
+
+    private func trackAndStop(_ task: FixtureTask, in source: TrackerFixture) {
+        select(task)
+        app.buttons["Start tracking"].click()
+        waitUntil("\(task.name) runs") { (try? source.activeWorklog())?.taskID == task.id }
+        app.buttons["Stop tracking"].click()
+        waitUntil("\(task.name) stops") {
+            do { return try source.activeWorklog() == nil } catch { return false }
+        }
     }
 }
