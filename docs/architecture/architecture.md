@@ -393,8 +393,12 @@ such as `Features/WorklogCorrection` in both targets.
   whether the Mac is awake and the main window visible, and reloads it after
   task and worklog writes. The first task list that reloads the overview after
   local midnight moves today forward.
-  `DailyTotalsStore` requests and checks today's report when `TrackerSync` asks it to, runs the
-  midnight rollover timer, and hands the task list that comes with the report back to `TrackerSync`.
+  `TrackerSync` requests the task list and today's report in one request.
+  `DailyTotalsStore` says which day to request, takes in the reply or the
+  failure, and checks the report. `TrackerSync` then hands the task list of a
+  valid report to all stores
+  ([ADR 0072](adr/0072-send-the-refresh-request-from-tracker-sync.md)).
+  `DailyTotalsStore` also runs the midnight rollover timer.
   It reads the tasks from `TaskCatalogStore` and the running worklog from
   `TrackingStore`, so `TrackerSync` hands it each task list after those two.
   `TrackingAvailability` reads the connection, catalog and tracking stores to
@@ -442,12 +446,12 @@ such as `Features/WorklogCorrection` in both targets.
   unarchive, doesn't check the gate, so that dialog can still show behind
   another one.
   The stores that read in the background, such as the Quick Track and
-  destination searches, the archive preview, the history pages and today's
-  report, send each read through `Shared/LatestRequest`. It drops a reply once
-  a newer read of the same kind started or the store reset it, for example when
-  a dialog closes or the connection changes. A read that `TrackerSync` waits
-  for, today's report, is dropped only on a reset. `scripts/swift-style.py`
-  rejects hand-written `generation` and `revision` counters in the package
+  destination searches, the archive preview and the history pages, send each
+  read through `Shared/LatestRequest`. It drops a reply once a newer read of the
+  same kind started or the store reset it, for example when a dialog closes or
+  the connection changes. `TrackerSync` also requests the task list with today's
+  report through one, whose replies only a connection change drops.
+  `scripts/swift-style.py` rejects hand-written `generation` and `revision` counters in the package
   ([ADR 0050](adr/0050-drop-superseded-replies-through-one-helper-per-client.md)).
   It also rejects a `*Store` class's stored `var` that other types can
   assign, unless it is `private(set)` or carries an `owned-state-exception`
@@ -468,7 +472,8 @@ such as `Features/WorklogCorrection` in both targets.
   `Features/WorklogActions` set, so they list the actions in one order. `WorklogHistoryStore` reads the shown task from
   `NavigationStore` and the stale connection from `ConnectionStore`, sends its
   own page requests, and records each failure on `ConnectionStore`. The
-  overview, today's report and the archive preview do the same.
+  overview and the archive preview do the same, and `DailyTotalsStore` records a
+  failed report there.
   `ConnectionStore` keeps the failures that need recovery and reports them to
   `TrackerSync`, which marks today's totals as cached and makes sure that a poll follows
   ([ADR 0053](adr/0053-record-read-failures-on-the-connection-store.md)). Only `ConnectionStore` keeps the connection failure; the

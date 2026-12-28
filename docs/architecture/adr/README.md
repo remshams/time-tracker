@@ -51,7 +51,7 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0034](0034-allow-no-cycles-between-folders-in-a-target.md) | Allow no cycles between folders in a target | Partially superseded by ADR 0035 and ADR 0045; all other decisions remain accepted. |
 | [0035](0035-put-user-actions-on-feature-stores.md) | Put user actions on feature stores | Accepted; partially superseded by ADR 0037, ADR 0038, ADR 0039, ADR 0053 and ADR 0054. |
 | [0036](0036-let-dialog-stores-claim-a-presentation-gate.md) | Let dialog stores claim a presentation gate | Accepted; partially superseded by ADR 0055. |
-| [0037](0037-let-daily-totals-load-and-roll-over-in-their-store.md) | Let daily totals load and roll over in their store | Accepted; partially superseded by ADR 0039 and ADR 0053. |
+| [0037](0037-let-daily-totals-load-and-roll-over-in-their-store.md) | Let daily totals load and roll over in their store | Accepted; partially superseded by ADR 0039, ADR 0053 and ADR 0072. |
 | [0038](0038-move-the-remaining-feature-rules-out-of-tracker-sync.md) | Move the remaining feature rules out of TrackerSync | Accepted; partially superseded by ADR 0039, ADR 0053 and ADR 0054. |
 | [0039](0039-let-the-stores-keep-their-own-values-current.md) | Let the stores keep their own values current | Accepted; partially superseded by ADR 0053. |
 | [0040](0040-use-design-tokens-for-spacing-type-and-color-in-the-macos-app.md) | Use design tokens for spacing, type and color in the macOS app | Accepted; partially superseded by ADR 0041. |
@@ -64,10 +64,10 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0047](0047-keep-a-daily-note-per-task-and-local-date.md) | Keep a daily note per task and local date | Accepted; partially superseded by ADR 0048 and ADR 0063. |
 | [0048](0048-let-the-server-refuse-stale-writes.md) | Let the server refuse stale writes instead of a bridge write gate | Accepted |
 | [0049](0049-group-worklogs-into-local-days-in-the-rust-core.md) | Group worklogs into local days in the Rust core | Proposed |
-| [0050](0050-drop-superseded-replies-through-one-helper-per-client.md) | Drop superseded replies through one helper per client | Proposed |
+| [0050](0050-drop-superseded-replies-through-one-helper-per-client.md) | Drop superseded replies through one helper per client | Proposed; partially superseded by ADR 0072 |
 | [0051](0051-run-platform-ci-jobs-only-for-the-paths-they-read.md) | Run platform CI jobs only for the paths they read | Partially superseded by ADR 0060 and ADR 0065; all other decisions remain accepted. |
 | [0052](0052-compute-the-whole-day-overview-in-the-rust-core.md) | Compute the whole day overview in the Rust core | Proposed; partially superseded by ADR 0063. |
-| [0053](0053-record-read-failures-on-the-connection-store.md) | Record read failures on the connection store | Proposed; partially superseded by ADR 0054. |
+| [0053](0053-record-read-failures-on-the-connection-store.md) | Record read failures on the connection store | Proposed; partially superseded by ADR 0054 and ADR 0072. |
 | [0054](0054-keep-shared-state-in-one-owning-store.md) | Keep shared state in one owning store | Proposed |
 | [0055](0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md) | Let the presentation gate decide whether a dialog can open | Proposed |
 | [0056](0056-pick-task-colors-from-a-24-entry-hue-wheel.md) | Pick task colors from a 24-entry hue wheel | Proposed |
@@ -86,3 +86,4 @@ This directory holds the architecture decisions for Time Tracker. Each record is
 | [0069](0069-drop-the-crate-diagram-check.md) | Drop the crate diagram check and ask for reasons in the feature list | Proposed |
 | [0070](0070-keep-the-exploratory-tool-in-its-own-rust-workspace.md) | Keep the exploratory testing tool in its own Rust workspace, with a driver per platform | Proposed |
 | [0071](0071-reload-the-shown-worklogs-by-one-rule.md) | Reload the shown worklogs by one rule | Proposed |
+| [0072](0072-send-the-refresh-request-from-tracker-sync.md) | Send the refresh request from TrackerSync | Proposed |

@@ -6,6 +6,8 @@ Proposed. It supersedes [ADR 0033](0033-report-bulk-archive-preview-failures-thr
 
 Partially superseded by [ADR 0054](0054-keep-shared-state-in-one-owning-store.md) for the catalog's `selectionChanged` closure; all other decisions remain accepted.
 
+Partially superseded by [ADR 0072](0072-send-the-refresh-request-from-tracker-sync.md) for `DailyTotalsStore` handing back the task list; all other decisions remain accepted.
+
 ## Date
 
 2026-12-10
