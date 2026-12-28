@@ -16,6 +16,8 @@ private enum TimelineMetrics {
     static let gapLabel: CGFloat = 14
     /// Worklogs shorter than this many hours show only the task name; the times move to the tooltip.
     static let shortWorklog = 20.0 / 60
+    /// Next to its duration, a task name keeps at least this width. With less room, the block shows only the name.
+    static let nameBesideDuration: CGFloat = 48
     static let hourLabelLift: CGFloat = 7
     /// An hour label closer than this to the running worklog's time gives way to it.
     static let runningTimeClearance: CGFloat = 14
@@ -426,48 +428,54 @@ private struct WorklogBlock: View {
             && drawnHeight >= TimelineMetrics.twoLineBlock
     }
 
+    /// The name goes last: without room for everything, the archived tag gives way first and then the duration. The
+    /// tooltip and VoiceOver still say that the task is archived, and the inspector shows the duration.
     @ViewBuilder private func label(seconds: Int) -> some View {
-        if segment.taskArchived {
-            // The tag gives way to the other texts; the tooltip and VoiceOver still say that the task is archived.
-            ViewThatFits(in: .horizontal) {
-                label(seconds: seconds, tagged: true)
-                label(seconds: seconds, tagged: false)
-            }
-        } else {
-            label(seconds: seconds, tagged: false)
-        }
-    }
-
-    @ViewBuilder private func label(seconds: Int, tagged: Bool) -> some View {
         if segment.endHour - segment.startHour < TimelineMetrics.shortWorklog {
-            name(tagged: tagged)
+            ViewThatFits(in: .horizontal) {
+                if segment.taskArchived { taggedName }
+                name
+            }
         } else if showsTwoLines {
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
-                HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-                    name(tagged: tagged)
-                    Spacer(minLength: Spacing.xSmall)
-                    duration(seconds)
-                }
+                firstLine(seconds: seconds)
                 range
             }
         } else {
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-                name(tagged: tagged)
-                // A lane leaves no room for the times on one line; the tooltip and VoiceOver still name them.
-                if !sharesWidth { range }
-                Spacer(minLength: Spacing.xSmall)
-                duration(seconds)
-            }
+            firstLine(seconds: seconds)
         }
     }
 
-    private func name(tagged: Bool) -> some View {
+    private func firstLine(seconds: Int) -> some View {
+        ViewThatFits(in: .horizontal) {
+            if segment.taskArchived { line(seconds: seconds) { taggedName } }
+            line(seconds: seconds) { name }
+            line(seconds: seconds) { name.frame(idealWidth: TimelineMetrics.nameBesideDuration, alignment: .leading) }
+            name
+        }
+    }
+
+    private func line(seconds: Int, @ViewBuilder name: () -> some View) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+            name()
+            // A lane leaves no room for the times on one line; the tooltip and VoiceOver still name them.
+            if !showsTwoLines && !sharesWidth { range }
+            Spacer(minLength: Spacing.xSmall)
+            duration(seconds)
+        }
+    }
+
+    private var name: some View {
+        Text(segment.taskName)
+            .font(TextRole.captionEmphasis)
+            .lineLimit(1)
+            .truncationMode(.tail)
+    }
+
+    private var taggedName: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.xSmall) {
-            Text(segment.taskName)
-                .font(TextRole.captionEmphasis)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if tagged { ArchivedTag() }
+            name
+            ArchivedTag()
         }
     }
 
