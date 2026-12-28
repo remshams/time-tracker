@@ -191,6 +191,16 @@ final class QuickTrackContentTests: XCTestCase {
     }
 
     @MainActor
+    func testNothingIsPreselectedWhenTheRunningTaskHasTheTypedName() async {
+        let running = inputs(active: activeWorklog)
+        let typed = content(running, query: " first TASK ", results: ["task-one", "task-two"])
+        XCTAssertNil(typed.highlight, "Return must not switch to another match.")
+        XCTAssertEqual(typed.movingHighlight(down: true), .task("task-two"))
+        XCTAssertEqual(
+            content(inputs(), query: "first task", results: ["task-one", "task-two"]).highlight, .task("task-one"))
+    }
+
+    @MainActor
     func testCreateRowKeepsTheHighlightWhileTheCreatedTaskIsListed() async {
         let creating = content(
             inputs(), query: "second task", results: ["task-two"], highlight: .create, isCreating: true)

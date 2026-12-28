@@ -16,7 +16,11 @@ public final class QuickTrackStore: ChangeGuardedStore {
     @ObservationIgnored private var unfilteredResults: [String] = []
     /// The task list at the last search, so a changed list is searched once.
     @ObservationIgnored private var searchedTasks: [TaskItem] = []
+    /// The row the user picked.
     private(set) var highlight: QuickTrackHighlight?
+    /// The last task that a search left highlighted. Unless the user picked it, it loses the highlight when
+    /// the running task turns out to have the typed name.
+    private var foundTaskID: String?
     /// The step that picks when the chosen task started, or `nil` while the task list shows.
     private(set) var sinceStep: QuickTrackSinceStep?
     /// How far apart the since step's suggested times are. Settings changes it.
@@ -94,7 +98,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
             now: now, calendar: calendar)
         if let step, step.selected == nil, step.typedTime == nil, let chosen = since?.chosen { pinnedSince = chosen }
         return QuickTrackContent(
-            inputs, query: query, results: results, highlight: highlight,
+            inputs, query: query, results: results, highlight: highlight, foundTaskID: foundTaskID,
             messages: [searchError, createError].compactMap { $0 }, searchFailed: searchError != nil,
             isCreating: isCreating, since: since)
     }
@@ -258,11 +262,12 @@ public final class QuickTrackStore: ChangeGuardedStore {
         setVisible(false)
     }
 
-    /// Changes the search text. The first match gets the highlight once the result arrives.
+    /// Changes the search text. `QuickTrackContent` highlights a match once the result arrives.
     public func setQuery(_ value: String) {
         guard isPresented, value != query else { return }
         query = value
         set(\.highlight, nil)
+        set(\.foundTaskID, nil)
         set(\.createError, nil)
         afterSearch = nil
         search()
@@ -470,7 +475,10 @@ public final class QuickTrackStore: ChangeGuardedStore {
     private func accept(_ found: [String]) {
         set(\.results, found)
         if QuickTrackContent.isBlank(query) { unfilteredResults = found }
-        if case .task(let id) = content.highlight { set(\.highlight, .task(id)) }
+        guard case .task(let id) = content.highlight else { return }
+        set(\.foundTaskID, id)
+        // Another task replaced the picked row, which must not take the highlight back when it returns.
+        if highlight != .task(id) { set(\.highlight, nil) }
     }
 
     private func finishSearch(_ outcome: Result<[String], any Error>) {
