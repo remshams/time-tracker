@@ -113,6 +113,56 @@ final class QuickTrackStoreTests: XCTestCase {
         XCTAssertEqual(fixture.client.operations.count { $0 == .search(query: "sec") }, 1)
     }
 
+    /// Loads `tasks` like a poll does.
+    @MainActor
+    private func reload(_ fixture: Fixture, tasks: [TaskItem]) async throws {
+        fixture.sync.refresh()
+        let refresh = try await fixture.client.next()
+        refresh.succeed(TaskListResources(tasks: tasks, active: nil))
+        try await fixture.replyHandled()
+    }
+
+    @MainActor
+    func testAChangedTaskListSearchesAgainAndKeepsTheChosenHighlight() async throws {
+        let fixture = try await started(TaskListResources(tasks: [firstTask], active: nil))
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        try await open(fixture, results: [firstTask.id])
+        store.setQuery("s")
+        try await answer(fixture, query: "s", with: [firstTask.id])
+        store.moveHighlight(down: true)
+        XCTAssertEqual(store.content.highlight, .create)
+        try await reload(fixture, tasks: [firstTask, secondTask])
+        try await answer(fixture, query: "s", with: [secondTask.id, firstTask.id])
+        XCTAssertEqual(store.content.tasks.map(\.id), [secondTask.id, firstTask.id])
+        XCTAssertEqual(store.content.highlight, .create)
+        try await reload(fixture, tasks: [firstTask, secondTask])
+        try await reload(fixture, tasks: [secondTask])
+        try await answer(fixture, query: "s", with: [secondTask.id])
+        XCTAssertEqual(
+            fixture.client.operations.count { $0 == .search(query: "s") }, 3, "An unchanged list needs no search.")
+    }
+
+    @MainActor
+    func testReturnDuringTheSearchOfAChangedListStartsTheTaskThatWasHighlighted() async throws {
+        let fixture = try await started(TaskListResources(tasks: [firstTask], active: nil))
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        try await open(fixture, results: [firstTask.id])
+        store.setQuery("s")
+        // The search may know the new task before the task list does.
+        try await answer(fixture, query: "s", with: [secondTask.id, firstTask.id])
+        try await reload(fixture, tasks: [firstTask, secondTask])
+        let search = try await fixture.client.next()
+        store.activate()
+        search.found([secondTask.id, firstTask.id])
+        let start = try await fixture.client.next()
+        guard case .start(let task, _, _) = start.operation else {
+            return XCTFail("Expected a start request, got \(start.operation)")
+        }
+        XCTAssertEqual(task, firstTask.id, "The new match ranks first, but the user saw the other one highlighted.")
+    }
+
     @MainActor
     func testReturnStartsTheHighlightedTaskAndCloses() async throws {
         let fixture = try await started(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
