@@ -156,6 +156,51 @@ final class WorklogMoveTests: XCTestCase {
     }
 
     @MainActor
+    func testSwitchingTasksKeepsTheDestinationAndMovesTheStoppedWorklog() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let other = WorklogMoveCandidate(id: "other", name: "Other")
+        let log = try await open(fixture, worklog: activeWorklog)
+        fixture.worklogMove.setQuery("o")
+        try await loadCandidates(fixture, try await fixture.client.next(), [candidate, other])
+        fixture.worklogMove.select(taskID: other.id)
+
+        fixture.features.tracking.startTracking(taskID: secondTask.id)
+        let start = try await fixture.client.next()
+        let end = "2025-01-01T00:00:00.123456Z"
+        let started = WorklogItem(id: "started", taskId: secondTask.id, start: end, end: nil)
+        // Another client changed the start as well. The server has to refuse the move, so the dialog keeps its own.
+        let stopped = WorklogItem(id: log.id, taskId: log.taskId, start: "2024-12-31T23:35:00.000000Z", end: end)
+        start.succeed(TaskListResources(tasks: [firstTask, secondTask], active: started), stopped: stopped)
+        try await fixture.waitUntil("the end in the dialog") { fixture.worklogMove.original?.end == end }
+        XCTAssertEqual(fixture.worklogMove.query, "o")
+
+        fixture.worklogMove.submit()
+        var command = try await fixture.client.next()
+        while case .history = command.operation { command = try await fixture.client.next() }
+        XCTAssertEqual(
+            command.operation,
+            .move(
+                expected: WorklogItem(id: log.id, taskId: log.taskId, start: log.start, end: end),
+                destination: other.id))
+    }
+
+    @MainActor
+    func testAStoppedWorklogChangesOnlyTheOpenDialogThatShowsIt() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let log = try await open(fixture, worklog: activeWorklog)
+        let move = fixture.worklogMove
+        let end = "2025-01-01T00:00:00.123456Z"
+        move.acceptStopped(WorklogItem(id: "other", taskId: log.taskId, start: log.start, end: end))
+        XCTAssertEqual(move.original, log)
+
+        move.cancel()
+        move.acceptStopped(WorklogItem(id: log.id, taskId: log.taskId, start: log.start, end: end))
+        XCTAssertEqual(move.original, log, "The content stays during the dismissal.")
+    }
+
+    @MainActor
     func testRunningMoveKeepsIdentityStartAndElapsedTime() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }

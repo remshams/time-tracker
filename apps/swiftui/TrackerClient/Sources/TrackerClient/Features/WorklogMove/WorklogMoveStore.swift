@@ -25,7 +25,7 @@ public final class WorklogMoveStore {
     private let reloadAfterWrite: @MainActor () async -> Void
 
     init(
-        client: any TrackerClient, catalog: TaskCatalogStore,
+        client: any TrackerClient, catalog: TaskCatalogStore, tracking: TrackingStore,
         gate: PresentationGate, reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
@@ -33,6 +33,13 @@ public final class WorklogMoveStore {
         self.catalog = catalog
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
+        // The loop ends at the first change after the store is released.
+        Task { [weak self, tracking] in
+            for await stopped in Observations({ tracking.lastStopped }) {
+                guard let self else { return }
+                if let stopped { acceptStopped(stopped) }
+            }
+        }
     }
 
     public var canEdit: Bool { isPresented && !isSubmitting }
@@ -53,6 +60,13 @@ public final class WorklogMoveStore {
         search.reset()
         isPresented = true
         startSearch()
+    }
+
+    /// Takes over the end of the open worklog after this app stopped it, and keeps the search and the destination. The
+    /// expected start stays the one the dialog opened with, so the server still refuses a start that changed elsewhere.
+    func acceptStopped(_ worklog: WorklogItem) {
+        guard isPresented, let original, original.id == worklog.id else { return }
+        self.original = WorklogItem(id: original.id, taskId: original.taskId, start: original.start, end: worklog.end)
     }
 
     public func setQuery(_ value: String) {
