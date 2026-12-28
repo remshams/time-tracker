@@ -27,7 +27,7 @@ One rule, `ReloadRule` in the package's `Shared/`, decides for both stores. A ta
 - It ends a stale connection.
 - The last load started at least a minute ago.
 
-The overview's minute timer goes away, because the poll does its job. A write by the app, the user opening a view, and midnight still reload as before.
+The overview's minute timer and its midnight timer go away, because the task lists do their job. `DailyTotalsStore` already refreshes the task list at midnight, and the poll follows. A write by the app and the user opening a view still reload as before.
 
 A history reload requests as many pages as it takes to show no fewer rows than before, and the old rows stay until all of them arrived. When a start changed or a worklog moved since the last page, the tracker answers with the first page again ([ADR 0024](0024-id-only-worklog-cursors-and-positive-durations.md)). The store then loads the pages after it, also for a request for an older page.
 
@@ -41,6 +41,8 @@ A reload that a task list starts doesn't show as loading, because the user didn'
 ## Consequences
 
 A change by another client shows after about a minute at most, and at once when it starts or stops tracking.
+
+After midnight, the overview can show the previous day as today for up to about a minute, while the sidebar already counts the new day. A running worklog keeps counting on the previous day until then.
 
 The history sends one more request a minute for each page that the user loaded, also while the window is hidden, because the poll runs then too. The overview still loads only while it shows.
 
