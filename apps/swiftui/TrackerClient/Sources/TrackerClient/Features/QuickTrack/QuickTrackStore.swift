@@ -6,7 +6,7 @@ import Observation
 ///
 /// The dialog reads `content`, which reads the stores through `QuickTrackSources`, so its durations keep ticking. Each
 /// search runs through the client, which ranks tasks with the application's search rule. A result for an older
-/// query is dropped.
+/// query is dropped. The store observes the task list and searches again when it changes while the dialog shows.
 @Observable
 public final class QuickTrackStore: ChangeGuardedStore {
     public private(set) var isPresented = false
@@ -14,6 +14,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
     private(set) var results: [String] = []
     /// The latest result without a search text, in rank order.
     @ObservationIgnored private var unfilteredResults: [String] = []
+    /// The task list at the last search, so a changed list is searched once.
+    @ObservationIgnored private var searchedTasks: [TaskItem] = []
     private(set) var highlight: QuickTrackHighlight?
     /// The step that picks when the chosen task started, or `nil` while the task list shows.
     private(set) var sinceStep: QuickTrackSinceStep?
@@ -73,6 +75,13 @@ public final class QuickTrackStore: ChangeGuardedStore {
         switchTimeInterval = switchTimeIntervalRepository?.load() ?? .standard
         self.tracking = tracking
         self.reloadAfterWrite = reloadAfterWrite
+        // The loop ends at the first change after the store is released.
+        Task { [weak self, catalog = sources.catalog] in
+            for await _ in Observations({ catalog.tasks }) {
+                guard let self else { return }
+                searchChangedTasks()
+            }
+        }
     }
 
     public var content: QuickTrackContent {
@@ -432,10 +441,18 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return true
     }
 
+    /// Searches again after the task list changed, for example because another client created a task. A running create
+    /// request searches on its own once it fails, and closes the dialog otherwise.
+    private func searchChangedTasks() {
+        guard isPresented, !isCreating, sources.catalog.tasks != searchedTasks else { return }
+        search()
+    }
+
     /// Searches for the current query. `close` and the next search drop the reply. The reply can take a while, for
     /// example behind a start that still runs. Without a search text, the list shows all tasks right away, and not the
     /// matches of the previous search: in the latest known order, followed by the tasks that result didn't have.
     private func search() {
+        searchedTasks = sources.catalog.tasks
         set(\.isSearching, true)
         if QuickTrackContent.isBlank(query) {
             let known = Set(unfilteredResults)
@@ -447,12 +464,19 @@ public final class QuickTrackStore: ChangeGuardedStore {
         }
     }
 
+    /// Lists the found tasks. Stores the highlighted task, by default the first match, so it stays when a changed task list
+    /// puts another task ahead of it, and Return starts the task that the user saw highlighted.
+    private func accept(_ found: [String]) {
+        set(\.results, found)
+        if QuickTrackContent.isBlank(query) { unfilteredResults = found }
+        if case .task(let id) = content.highlight { set(\.highlight, .task(id)) }
+    }
+
     private func finishSearch(_ outcome: Result<[String], any Error>) {
         let error: String?
         switch outcome {
         case .success(let found):
-            set(\.results, found)
-            if QuickTrackContent.isBlank(query) { unfilteredResults = found }
+            accept(found)
             error = nil
         case .failure(let failure):
             set(\.results, [])
