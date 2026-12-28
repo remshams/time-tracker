@@ -36,6 +36,40 @@ pub(super) fn worklog_json(worklog: &tracker_domain::Worklog) -> WorklogJson {
     }
 }
 
+/// Returns `{"start", "end"}`: the times to store for the chosen `start` and
+/// `end` of a correction, null where the argument is null.
+///
+/// A whole minute in which the task's previous worklog ends or its next one
+/// starts becomes that instant, seconds included. Preview the result and send
+/// it to `tt_bridge_correct_worklog_at`.
+///
+/// # Safety
+/// `bridge` must be live and uniquely accessed. Strings must be null or valid
+/// C strings. Free the result with `tt_bridge_string_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tt_bridge_close_worklog_gaps(
+    bridge: *mut Bridge,
+    worklog_id: *const c_char,
+    task_id: *const c_char,
+    start: *const c_char,
+    end: *const c_char,
+) -> *mut c_char {
+    // SAFETY: The caller supplies exclusive access to a live bridge or null,
+    // and valid C strings or null for all inputs.
+    unsafe {
+        with_bridge(bridge, |bridge| {
+            let id = read_text(worklog_id, "Invalid worklog ID")?;
+            let task_id = read_text(task_id, "Invalid task ID")?;
+            let start = read_optional_text(start, "Invalid start timestamp")?;
+            let end = read_optional_text(end, "Invalid end timestamp")?;
+            let (start, end) = bridge
+                .application
+                .close_worklog_gaps(id, task_id, start, end)?;
+            Ok(json!({ "start": start.map(timestamp), "end": end.map(timestamp) }))
+        })
+    }
+}
+
 /// Corrects timestamps only when the stored worklog still matches the editor.
 /// Null end timestamps describe a running worklog.
 ///

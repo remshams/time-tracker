@@ -443,3 +443,40 @@ fn remote_correction_connection_failure_is_certain_and_does_not_write() {
         vec![original]
     );
 }
+
+#[test]
+fn closing_a_gap_returns_the_times_that_the_correction_accepts() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut bridge = open_fixture(&directory.path().join("gap.db")).unwrap();
+    let task = bridge.application.tasks(TaskOrdering::default())[0]
+        .task
+        .id();
+    record(&mut bridge, task, 60, Some(645));
+    let edited = record(&mut bridge, task, 700, Some(800));
+    record(&mut bridge, task, 950, Some(990));
+    let id = CString::new(edited.id().to_string()).unwrap();
+    let task_id = CString::new(task.to_string()).unwrap();
+    // A whole minute, unlike `at`, whose times have a fraction.
+    let start = CString::new("1970-01-01T00:10:00Z").unwrap();
+    let end = CString::new("1970-01-01T00:15:00Z").unwrap();
+    // SAFETY: Strings are live or null and bridge access is exclusive.
+    let closed = response(unsafe {
+        tt_bridge_close_worklog_gaps(
+            &raw mut bridge,
+            id.as_ptr(),
+            task_id.as_ptr(),
+            start.as_ptr(),
+            end.as_ptr(),
+        )
+    });
+    assert_eq!(
+        closed,
+        json!({ "data": { "start": timestamp(at(645)), "end": timestamp(at(950)) } })
+    );
+    assert!(correct(&mut bridge, &edited, 600, Some(800))["error"].is_string());
+    assert!(
+        correct(&mut bridge, &edited, 645, Some(950))
+            .get("error")
+            .is_none()
+    );
+}

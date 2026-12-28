@@ -585,3 +585,60 @@ async fn a_day_overview_past_the_supported_dates_is_an_application_error() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_chosen_minute_meets_only_the_other_worklogs_of_its_task() {
+    let server = Server::start();
+    for mut backend in [local(), TrackerBackend::remote(&server.endpoint).unwrap()] {
+        backend.refresh_task_list().await.unwrap();
+        let mut tasks = Vec::new();
+        for name in ["Edited", "Other"] {
+            tasks.push(
+                backend
+                    .create_task(TaskName::new(name).unwrap(), at(0))
+                    .await
+                    .unwrap()
+                    .id(),
+            );
+        }
+        // Edited: 60 to 645 and 900 to 1830, then 3050 on. Other: 645 to 650 and 1840 to 1850.
+        let mut worklogs = Vec::new();
+        for (task, start, end) in [
+            (tasks[0], 60, Some(645)),
+            (tasks[1], 645, Some(650)),
+            (tasks[0], 900, Some(1830)),
+            (tasks[1], 1840, Some(1850)),
+            (tasks[0], 3050, None),
+        ] {
+            let outcome = backend.set_active_task(task, at(start)).await.unwrap();
+            let SetActiveTaskOutcome::Started { worklog } = outcome else {
+                panic!("tracking should start");
+            };
+            worklogs.push(worklog.id());
+            if let Some(end) = end {
+                backend
+                    .clear_active_task(worklog.id(), at(end))
+                    .await
+                    .unwrap();
+            }
+        }
+        let edited = worklogs[2];
+        for (start, end, closed) in [
+            (Some(600), None, (Some(645), None)),
+            (None, Some(3000), (None, Some(3050))),
+            (Some(600), Some(3000), (Some(645), Some(3050))),
+            // Its own times and another task's don't count.
+            (Some(1800), Some(1800), (Some(1800), Some(1800))),
+            (None, None, (None, None)),
+        ] {
+            assert_eq!(
+                backend
+                    .close_worklog_gaps(edited, tasks[0], start.map(at), end.map(at))
+                    .await
+                    .unwrap(),
+                (closed.0.map(at), closed.1.map(at)),
+                "{start:?} to {end:?}"
+            );
+        }
+    }
+}

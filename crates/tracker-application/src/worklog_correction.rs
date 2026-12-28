@@ -6,9 +6,9 @@
 //! (ADR 0049). The write can still fail for reasons the preview doesn't see,
 //! such as a worklog that changed or an overlap with another worklog.
 
-use jiff::Timestamp;
 use jiff::civil::{Date, Time};
 use jiff::tz::{AmbiguousOffset, TimeZone};
+use jiff::{SignedDuration, Timestamp};
 use tracker_domain::{WorklogCorrectionError, WorklogTimes};
 
 use crate::timestamps::{canonical_timestamp, canonical_worklog_times};
@@ -134,6 +134,50 @@ pub fn preview_worklog_correction(
     }
 }
 
+/// The start to store for a `chosen` whole minute: the end of the task's
+/// previous worklog if it lies in that minute, otherwise `chosen`.
+///
+/// Clients show times without seconds. Without this, a worklog that starts in
+/// the minute in which the previous one ends would overlap it by seconds that
+/// nobody sees. A `chosen` time with seconds means exactly that time.
+/// `neighbors` are the task's other worklogs around the minute.
+pub fn start_after_neighbor(chosen: Timestamp, neighbors: &[WorklogTimes]) -> Timestamp {
+    neighbors
+        .iter()
+        .filter_map(WorklogTimes::end)
+        .filter(|end| is_in_chosen_minute(chosen, *end))
+        .max()
+        .unwrap_or(chosen)
+}
+
+/// The end to store for a `chosen` whole minute: the start of the task's next
+/// worklog if it lies in that minute, otherwise `chosen`. It mirrors
+/// [`start_after_neighbor`], so no gap of hidden seconds stays open.
+pub fn end_before_neighbor(chosen: Timestamp, neighbors: &[WorklogTimes]) -> Timestamp {
+    neighbors
+        .iter()
+        .map(WorklogTimes::start)
+        .filter(|start| is_in_chosen_minute(chosen, *start))
+        .min()
+        .unwrap_or(chosen)
+}
+
+/// The range `[from, to)` of worklogs to read as the neighbors of `chosen`.
+pub fn neighbor_range(chosen: Timestamp) -> (Timestamp, Timestamp) {
+    (
+        chosen,
+        chosen.saturating_add(MINUTE).unwrap_or(Timestamp::MAX),
+    )
+}
+
+const MINUTE: SignedDuration = SignedDuration::from_mins(1);
+
+/// Whether `chosen` is a whole minute and `at` lies in it.
+fn is_in_chosen_minute(chosen: Timestamp, at: Timestamp) -> bool {
+    chosen.as_duration().as_nanos() % MINUTE.as_nanos() == 0
+        && (SignedDuration::ZERO..MINUTE).contains(&at.duration_since(chosen))
+}
+
 /// Reads local date and time fields as an instant in `timezone`.
 ///
 /// A time that occurs twice, when the clocks go back, is the occurrence with
@@ -195,7 +239,6 @@ fn number(text: &str, digits: std::ops::RangeInclusive<usize>) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use jiff::SignedDuration;
     use proptest::prelude::*;
     use tracker_domain::calendar::format_date;
 
@@ -542,6 +585,38 @@ mod tests {
             };
             prop_assert_eq!(result.problem.is_none(), in_order);
             prop_assert_eq!(result.duration_seconds, Some(end.unwrap_or(now) - start));
+        }
+
+        /// Seconds 0 to 599 with neighbors that end or start around the chosen
+        /// minute, which begins at second 300.
+        #[test]
+        fn a_chosen_minute_meets_a_neighbor_only_inside_that_minute(
+            spans in prop::collection::vec((0..600_i64, 1..200_i64), 0..4),
+            running_from in prop::option::of(0..600_i64),
+            second in prop_oneof![3 => Just(0_i64), 1 => 1..60_i64],
+        ) {
+            let instant = |second| Timestamp::from_second(second).unwrap();
+            let chosen = 300 + second;
+            let neighbors = spans
+                .iter()
+                .map(|(start, length)| (*start, Some(start + length)))
+                .chain(running_from.map(|start| (start, None)))
+                .collect::<Vec<_>>();
+            let times = neighbors
+                .iter()
+                .map(|(start, end)| WorklogTimes::new(instant(*start), end.map(instant)))
+                .collect::<Vec<_>>();
+            let start = start_after_neighbor(instant(chosen), &times).as_second();
+            let end = end_before_neighbor(instant(chosen), &times).as_second();
+
+            let ends = neighbors.iter().filter_map(|(_, end)| *end).collect::<Vec<_>>();
+            let starts = neighbors.iter().map(|(start, _)| *start).collect::<Vec<_>>();
+            // Only a whole minute stands for all its seconds.
+            let shown = chosen..if second == 0 { 360 } else { chosen };
+            prop_assert!(start == chosen || (shown.contains(&start) && ends.contains(&start)));
+            prop_assert!(end == chosen || (shown.contains(&end) && starts.contains(&end)));
+            prop_assert!(!ends.iter().any(|at| shown.contains(at) && *at > start));
+            prop_assert!(!starts.iter().any(|at| shown.contains(at) && *at < end));
         }
     }
 }

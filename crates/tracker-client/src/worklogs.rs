@@ -1,5 +1,8 @@
 use crate::TrackerBackend;
 use jiff::Timestamp;
+use tracker_application::worklog_correction::{
+    end_before_neighbor, neighbor_range, start_after_neighbor,
+};
 use tracker_application::{
     ApplicationError, GlobalWorklogCursor, GlobalWorklogPage, TaskWorklog, WorklogCursor,
     WorklogPage,
@@ -78,6 +81,46 @@ impl TrackerBackend {
                     .await
             }
         }
+    }
+
+    /// The times to store when the user chose `start` or `end` for a worklog
+    /// of `task_id`, each `None` when it stays as it is. A whole minute in
+    /// which the task's previous worklog ends or its next one starts becomes
+    /// that instant. Ask before a correction, and preview and send the result.
+    pub async fn close_worklog_gaps(
+        &mut self,
+        id: WorklogId,
+        task_id: TaskId,
+        start: Option<Timestamp>,
+        end: Option<Timestamp>,
+    ) -> Result<(Option<Timestamp>, Option<Timestamp>), ApplicationError> {
+        let mut closed = (start, end);
+        if let Some(chosen) = start {
+            let neighbors = self.neighbors_in_minute(id, task_id, chosen).await?;
+            closed.0 = Some(start_after_neighbor(chosen, &neighbors));
+        }
+        if let Some(chosen) = end {
+            let neighbors = self.neighbors_in_minute(id, task_id, chosen).await?;
+            closed.1 = Some(end_before_neighbor(chosen, &neighbors));
+        }
+        Ok(closed)
+    }
+
+    /// The task's other worklogs in the `chosen` minute.
+    async fn neighbors_in_minute(
+        &mut self,
+        id: WorklogId,
+        task_id: TaskId,
+        chosen: Timestamp,
+    ) -> Result<Vec<WorklogTimes>, ApplicationError> {
+        let (from, to) = neighbor_range(chosen);
+        let worklogs = self.worklogs_in_range(from, to).await?;
+        Ok(worklogs
+            .iter()
+            .map(|item| &item.worklog)
+            .filter(|worklog| worklog.task_id() == task_id && worklog.id() != id)
+            .map(Worklog::times)
+            .collect())
     }
 
     pub async fn correct_worklog(

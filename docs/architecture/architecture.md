@@ -19,7 +19,10 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
 - **Worklog**: a recorded interval owned by one task; without an end it is
   active. Intervals include their start and exclude their end, must have a
   positive duration and can't overlap within one task. A correction, split,
-  start or stop can't set a time before 1970. A split cuts one
+  start or stop can't set a time before 1970. When a correction in the macOS app
+  chooses the minute in which the task's previous worklog ends or its next one
+  starts, it takes that exact instant, so hidden seconds neither overlap nor
+  leave a gap ([rule](../../crates/tracker-application/src/worklog_correction.rs)). A split cuts one
   worklog into two adjacent ones at an instant; the earlier half keeps the ID
   and either half can move to another task in the same write. Owner:
   [worklog model](../../crates/tracker-domain/src/worklog.rs)
@@ -324,6 +327,8 @@ such as `Features/WorklogCorrection` in both targets.
   ([ADR 0048](adr/0048-let-the-server-refuse-stale-writes.md)).
   `tt_bridge_worklog_days`, `tt_bridge_preview_worklog_correction`,
   `tt_bridge_switch_times` and `tt_bridge_project_totals` take a JSON request and need no open bridge.
+  `tt_bridge_close_worklog_gaps` reads the task's worklogs in the chosen minutes
+  and returns the times that the correction then previews and sends.
   `tt_bridge_day_overview` reads the last seven local days for a time zone and
   returns the day overview, with task names on segments and totals and each
   segment's whole worklog start and end
