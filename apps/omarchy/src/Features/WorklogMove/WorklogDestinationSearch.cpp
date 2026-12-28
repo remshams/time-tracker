@@ -55,8 +55,8 @@ void WorklogDestinationSearch::moveSelection(int step) {
 
 void WorklogDestinationSearch::select(int index) {
     const QList<DestinationCandidate> &rows = candidates_.rows();
-    // The shown rows don't answer the query while a search runs.
-    if (searching_ || rows.isEmpty()) {
+    // Older rows don't answer the query, so nothing can be picked from them.
+    if (!fresh_ || rows.isEmpty()) {
         return;
     }
     const int bounded = qBound(0, index, static_cast<int>(rows.size()) - 1);
