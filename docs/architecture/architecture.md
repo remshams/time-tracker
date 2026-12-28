@@ -356,7 +356,9 @@ such as `Features/WorklogCorrection` in both targets.
   from the connection, tracking and catalog stores. `QuickTrackStore` builds
   the Quick Track dialog from `QuickTrackInputs`, which `QuickTrackSources`
   reads from the stores, and the task IDs that the client's `searchTasks`
-  returns, and starts and stops tracking through `TrackingStore`. Its since
+  returns, and starts and stops tracking through `TrackingStore`. While the
+  dialog shows, it observes the task list in `TaskCatalogStore` and searches
+  again when the list changes. Its since
   step switches as of an earlier time with the instant that
   `tt_bridge_switch_times` suggests or reads from the typed text, through the
   package's `WorklogRules` contract. When the step opens, the store reads the
