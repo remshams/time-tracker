@@ -58,13 +58,14 @@ public struct QuickTrackContent: Equatable, Sendable {
     /// - Parameters:
     ///   - query: the search text. An empty or blank query lists today's tasks first.
     ///   - results: the task IDs of the latest search, in rank order.
-    ///   - highlight: the row the user picked, or the task that the last search highlighted, if any.
+    ///   - highlight: the row the user picked, if any.
+    ///   - foundTaskID: the last task that a search left highlighted, if any. It goes before the first match.
     ///   - messages: search and create errors to show under the search field.
     ///   - searchFailed: whether the latest search failed, so `results` doesn't tell which tasks match.
     @MainActor
     init(
         _ inputs: QuickTrackInputs, query: String, results: [String], highlight: QuickTrackHighlight?,
-        messages: [String] = [], searchFailed: Bool = false, isCreating: Bool = false,
+        foundTaskID: String? = nil, messages: [String] = [], searchFailed: Bool = false, isCreating: Bool = false,
         since: QuickTrackSinceContent? = nil
     ) {
         self.since = since
@@ -104,11 +105,12 @@ public struct QuickTrackContent: Equatable, Sendable {
             emptyText = inputs.isUnavailable ? inputs.connectionStatusText : ""
         }
         let name = TaskNameEditingPolicy.normalized(query)
-        let taken = inputs.tasks.contains { !$0.archived && $0.name.lowercased() == name.lowercased() }
-        createName = name.isEmpty || (taken && !isCreating) ? nil : name
+        let named = inputs.tasks.filter { !$0.archived && $0.name.lowercased() == name.lowercased() }
+        createName = name.isEmpty || (!named.isEmpty && !isCreating) ? nil : name
         canCreate = !inputs.isStale && !isCreating
         self.highlight = QuickTrackContent.resolve(
-            highlight, query: query, tasks: tasks, createName: createName, headerSelectable: header.isRunning,
+            highlight, foundTaskID: foundTaskID, query: query, tasks: tasks, createName: createName,
+            headerSelectable: header.isRunning, canPreselectTask: !named.contains { $0.id == runningTaskID },
             canPreselectCreate: !searchFailed && !results.contains { $0 == runningTaskID })
     }
 
@@ -119,11 +121,12 @@ public struct QuickTrackContent: Equatable, Sendable {
     public static func isBlank(_ query: String) -> Bool { TaskNameEditingPolicy.normalized(query).isEmpty }
 
     /// Keeps a highlight that still exists. While the user types, the first match is highlighted, or the create row when
-    /// no task matches. When only the running task matches, nothing is, because the user probably means that task.
+    /// no task matches. When only the running task matches, or it has the typed name, nothing is, because the user
+    /// probably means that task.
     /// After a failed search nothing is either, because a task may match.
     private static func resolve(
-        _ highlight: QuickTrackHighlight?, query: String, tasks: [QuickTrackTask], createName: String?,
-        headerSelectable: Bool, canPreselectCreate: Bool
+        _ highlight: QuickTrackHighlight?, foundTaskID: String?, query: String, tasks: [QuickTrackTask],
+        createName: String?, headerSelectable: Bool, canPreselectTask: Bool, canPreselectCreate: Bool
     ) -> QuickTrackHighlight? {
         switch highlight {
         case .header where headerSelectable: return .header
@@ -131,7 +134,9 @@ public struct QuickTrackContent: Equatable, Sendable {
         case .create where createName != nil: return .create
         default:
             guard !isBlank(query) else { return nil }
-            if let first = tasks.first { return .task(first.id) }
+            if let match = tasks.first(where: { $0.id == foundTaskID }) ?? tasks.first {
+                return canPreselectTask ? .task(match.id) : nil
+            }
             return createName != nil && canPreselectCreate ? .create : nil
         }
     }

@@ -212,6 +212,7 @@ The search field has the focus. The header shows the running task with its elaps
 - Down and Up move the highlight. Up from the first task highlights the header, and Return there stops tracking.
 - Command-C copies the highlighted task's name, Command-T its exact time today and Command-S its rounded time today. Right-clicking a task offers the same actions. With text selected in the search field, Command-C copies the text.
 - When no active task has the typed name, the last row offers to create a task with that name and start it. It is highlighted when no active task matches the search. When only the running task matches, or the search failed, nothing is highlighted, and Down chooses the row. A rejected name keeps the dialog open with the error.
+- When the running task has the typed name, ignoring case, nothing is highlighted either, even if other tasks match. Down chooses the first of them.
 - While a task runs, Tab or Started earlier on the highlighted row switches as of an earlier time, for a switch you forgot. See [Started earlier](#started-earlier).
 - Escape clears the search, or closes the dialog when the search is empty. Clicking outside, switching apps or pressing the shortcut again also closes it.
 

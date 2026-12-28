@@ -167,6 +167,53 @@ final class QuickTrackStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testOnlyAChosenRowKeepsTheHighlightWhenTheRunningTaskGetsTheTypedName() async throws {
+        // Another project has a task with the same name.
+        let twin = TaskItem(id: "task-twin", name: firstTask.name, archived: false, latestStart: nil)
+        let tasks = [firstTask, secondTask, twin]
+        let fixture = try await started(TaskListResources(tasks: tasks, active: nil))
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        try await open(fixture, results: tasks.map(\.id))
+        store.setQuery("first task")
+        try await answer(fixture, query: "first task", with: [twin.id, firstTask.id])
+        XCTAssertEqual(store.content.highlight, .task(twin.id))
+        // Another client starts the first task.
+        try await reload(fixture, tasks: tasks, active: activeWorklog)
+        XCTAssertNil(store.content.highlight, "The user didn't choose the highlighted row.")
+        let history = try await fixture.client.next()
+        XCTAssertEqual(history.operation, .history(task: firstTask.id, cursor: nil))
+        history.succeed(emptyPage)
+        store.moveHighlight(down: true)
+        XCTAssertEqual(store.content.highlight, .task(twin.id))
+        try await reload(fixture, tasks: [firstTask, twin], active: activeWorklog)
+        try await answer(fixture, query: "first task", with: [firstTask.id, twin.id])
+        XCTAssertEqual(store.content.highlight, .task(twin.id), "The user chose this row.")
+    }
+
+    @MainActor
+    func testAChosenRowThatDisappearedDoesNotTakeTheHighlightBack() async throws {
+        let third = TaskItem(id: "task-three", name: "Third task", archived: false, latestStart: nil)
+        let fixture = try await started(TaskListResources(tasks: [firstTask, secondTask, third], active: nil))
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        try await open(fixture, results: [])
+        store.setQuery("t")
+        try await answer(fixture, query: "t", with: [firstTask.id, secondTask.id, third.id])
+        store.moveHighlight(down: true)
+        XCTAssertEqual(store.content.highlight, .task(secondTask.id))
+        try await reload(fixture, tasks: [firstTask, third])
+        try await answer(fixture, query: "t", with: [firstTask.id, third.id])
+        XCTAssertEqual(store.content.highlight, .task(firstTask.id))
+        try await reload(fixture, tasks: [firstTask, secondTask, third])
+        try await answer(fixture, query: "t", with: [secondTask.id, firstTask.id, third.id])
+        XCTAssertEqual(store.content.highlight, .task(firstTask.id), "Return starts the row that the user saw.")
+        store.setQuery("ta")
+        try await answer(fixture, query: "ta", with: [secondTask.id, firstTask.id])
+        XCTAssertEqual(store.content.highlight, .task(secondTask.id), "Typing highlights the first match again.")
+    }
+
+    @MainActor
     func testReturnDuringTheSearchOfAChangedListStartsTheTaskThatWasHighlighted() async throws {
         let fixture = try await started(TaskListResources(tasks: [firstTask], active: nil))
         defer { fixture.cleanup() }
