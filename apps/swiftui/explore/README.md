@@ -79,8 +79,10 @@ keys. The app reads its data every 5 seconds while a window shows, so a change m
 
 `fault` changes what the proxy between the app and its server does with the next matching requests: `fail` answers 503,
 `hold-before` and `hold-after` keep a request before or after the server handled it until `fault release` or 25
-seconds, `drop-after` lets the server commit and cuts the connection, `invalid-protocol` answers with another protocol
-version. The app repeats an unanswered write once, so use `--times 2` to let a write fail for good.
+seconds, `drop-after` lets the server commit and cuts the connection, and `invalid-protocol` answers like a healthy server
+with protocol version 999. Only one fault can wait at a time: a new one replaces the one before, says so if that one was
+still waiting for a request, and lets the requests go on that it holds. The app asks for the version only when it
+connects, so use `fault invalid-protocol GET /v1/health` and then `app restart`. The app repeats an unanswered write once, so use `--times 2` to let a write fail for good.
 
 Good to know:
 
