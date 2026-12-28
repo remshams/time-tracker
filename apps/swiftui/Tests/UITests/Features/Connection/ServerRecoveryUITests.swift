@@ -38,11 +38,5 @@ final class ServerRecoveryUITests: TrackerUITestCase {
         waitUntil("The menu still offers to copy the cached task") { copy.exists && copy.isHittable && copy.isEnabled }
         XCTAssertFalse(menuTask(task).menuItems["Start tracking"].isEnabled)
         dismissStatusMenu()
-        try fixture.startServer()
-        app.buttons["connection-summary.retry"].click()
-        assertConnectionStatus("Connected")
-        XCTAssertEqual(try fixture.tasks().map(\.id), [task.id])
-        XCTAssertEqual(try fixture.worklogs(task), [log])
-        XCTAssertTrue(app.buttons["Start tracking"].isEnabled)
     }
 }

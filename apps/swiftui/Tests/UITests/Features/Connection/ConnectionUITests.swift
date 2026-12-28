@@ -62,8 +62,8 @@ final class ConnectionUITests: TrackerUITestCase {
         chooseConnection("Server", endpoint: remote.serverURL!)
         app.buttons["connection.connect"].click()
         assertConnectionStatus("Connected")
-        chooseConnection("Local database")
         waitUntil("Connect is available again") { self.app.buttons["connection.connect"].isEnabled }
+        chooseConnection("Local database")
         app.buttons["connection.connect"].click()
         assertConnectionStatus("Local database")
         closeConnectionSettings()
