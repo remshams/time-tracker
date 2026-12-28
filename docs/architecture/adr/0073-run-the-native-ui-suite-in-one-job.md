@@ -26,7 +26,7 @@ Keeping two groups was rejected. They would save about 20 minutes that nobody wa
 
 ## Consequences
 
-The suite has 85 cases and about 43 minutes of test time. A nightly run needs two macOS runners instead of three, and builds the app once.
+The suite has 86 cases and about 43 minutes of test time. A nightly run needs two macOS runners instead of three, and builds the app once.
 
 A rerun after a failure repeats the whole suite. A test that hangs without output ends the run, so the tests after it have no result.
 

@@ -242,7 +242,7 @@ Swift 6.4.4 for Linux through the
 which ships Swift 6.4, for the native app. Coverage and mutation tool
 versions follow `scripts/check.py` and [Tests and tools](docs/agents/testing.md). The workflows' macOS jobs use
 GitHub's `xcode-27` image, which includes macOS 27, Xcode 27.1,
-and the macOS 27 SDK. The nightly native UI tests need three macOS runners, and GitHub allows this
+and the macOS 27 SDK. The nightly native UI tests need two macOS runners, and GitHub allows this
 personal account five concurrent macOS jobs.
 Native UI E2E and layout checks require a desktop session. The [native coverage map](apps/swiftui/e2e-coverage.md) records automated cases and dedicated-Mac acceptance checks.
 
