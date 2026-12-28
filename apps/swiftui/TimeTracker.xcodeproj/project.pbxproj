@@ -28,7 +28,7 @@
 		EEFD5BD538B369A492C794E7 /* TrackerApplicationMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 522FFC78EE89FF09F0C97E43 /* TrackerApplicationMenus.swift */; };
 		C06F25F76FAA72DB1B696C6D /* TrackerApplicationDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A1AC2E49DD81605438725C4 /* TrackerApplicationDelegate.swift */; };
 		9766315AC90A7BB55587764A /* TrackerTaskPresentationCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A59AD7BD855B23CF95B15701 /* TrackerTaskPresentationCoordinator.swift */; };
-		DEA4B7AF8F9DEC52BA16829B /* TrackerDetailPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 097B78FB74D5269BA3E7B2D0 /* TrackerDetailPresentation.swift */; };
+		DEA4B7AF8F9DEC52BA16829B /* TrackerDialogs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 097B78FB74D5269BA3E7B2D0 /* TrackerDialogs.swift */; };
 		C0147D9420674D6A388FFC88 /* DialogDatePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18A05AA3A74DF51C3897874 /* DialogDatePicker.swift */; };
 		7A1C0E5B2F4D8A6E9B3C1D80 /* DialogSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0E5B2F4D8A6E9B3C1D81 /* DialogSheet.swift */; };
 		7A1C0E5B2F4D8A6E9B3C1D70 /* IconButtonStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0E5B2F4D8A6E9B3C1D71 /* IconButtonStyle.swift */; };
@@ -164,7 +164,7 @@
 		522FFC78EE89FF09F0C97E43 /* TrackerApplicationMenus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerApplicationMenus.swift; sourceTree = "<group>"; };
 		1A1AC2E49DD81605438725C4 /* TrackerApplicationDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerApplicationDelegate.swift; sourceTree = "<group>"; };
 		A59AD7BD855B23CF95B15701 /* TrackerTaskPresentationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerTaskPresentationCoordinator.swift; sourceTree = "<group>"; };
-		097B78FB74D5269BA3E7B2D0 /* TrackerDetailPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerDetailPresentation.swift; sourceTree = "<group>"; };
+		097B78FB74D5269BA3E7B2D0 /* TrackerDialogs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerDialogs.swift; sourceTree = "<group>"; };
 		F18A05AA3A74DF51C3897874 /* DialogDatePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialogDatePicker.swift; sourceTree = "<group>"; };
 		7A1C0E5B2F4D8A6E9B3C1D81 /* DialogSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialogSheet.swift; sourceTree = "<group>"; };
 		7A1C0E5B2F4D8A6E9B3C1D71 /* IconButtonStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconButtonStyle.swift; sourceTree = "<group>"; };
@@ -365,7 +365,7 @@
 			isa = PBXGroup;
 			children = (
 				A59AD7BD855B23CF95B15701 /* TrackerTaskPresentationCoordinator.swift */,
-				097B78FB74D5269BA3E7B2D0 /* TrackerDetailPresentation.swift */,
+				097B78FB74D5269BA3E7B2D0 /* TrackerDialogs.swift */,
 				1A1AC2E49DD81605438725C4 /* TrackerApplicationDelegate.swift */,
 				522FFC78EE89FF09F0C97E43 /* TrackerApplicationMenus.swift */,
 				323F2748B9DC9666381AFC4F /* TrackerSplitLayout.swift */,
@@ -1094,7 +1094,7 @@
 				B8C0B64849481F9C0CB43B5D /* WorklogDeletionView.swift in Sources */,
 				ED605C1B494E79DC7EF1215D /* TrackerSidebar.swift in Sources */,
 				9766315AC90A7BB55587764A /* TrackerTaskPresentationCoordinator.swift in Sources */,
-				DEA4B7AF8F9DEC52BA16829B /* TrackerDetailPresentation.swift in Sources */,
+				DEA4B7AF8F9DEC52BA16829B /* TrackerDialogs.swift in Sources */,
 				65128E7FA626DF7686DAC227 /* DesignTokens.swift in Sources */,
 				514FB80C5D7E28612F5DEC8E /* DurationLabel.swift in Sources */,
 				C0147D9420674D6A388FFC88 /* DialogDatePicker.swift in Sources */,
