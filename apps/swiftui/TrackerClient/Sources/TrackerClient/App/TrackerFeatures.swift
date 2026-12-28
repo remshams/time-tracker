@@ -155,7 +155,7 @@ public final class TrackerFeatures {
             client: client, catalog: taskCatalog, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterWorklogWrite)
         worklogMove = WorklogMoveStore(
-            client: client, catalog: taskCatalog, gate: presentationGate,
+            client: client, catalog: taskCatalog, tracking: tracking, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterWorklogWrite)
         bulkTaskArchiving = BulkTaskArchivingStore(
             client: client, clock: clock, connection: connection, gate: presentationGate,
