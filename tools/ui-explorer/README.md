@@ -213,11 +213,13 @@ turn and not after each file:
 
    ```json
    {
-     "arguments": ["-ui-testing"],
+     "arguments": ["-ui-testing", "YES"],
      "environment": {"NOTES_DATABASE": "/…/notes.db"},
      "resize": {"hook": {"notification": "notes.resize"}, "default": [1100, 760]}
    }
    ```
+
+   Give each argument a value. macOS can start an app without its window when a name without one comes first.
 
    **The app must use the session's own data and preferences because of these arguments and variables.** Otherwise the
    session changes the user's real data. The tool can't check that. `resize` is optional. The macOS driver posts it as a
