@@ -3,7 +3,7 @@ import TrackerClient
 
 struct WorklogSplitSheet: View {
     @Environment(WorklogSplitStore.self) private var split
-    @State private var hasPendingInput = false
+    @State private var pendingInput: UUID?
 
     var body: some View {
         DialogSheet(
@@ -16,7 +16,7 @@ struct WorklogSplitSheet: View {
                     DialogDatePicker(
                         title: "Split at",
                         selection: Binding(get: { split.splitAt }, set: { split.setSplitAt($0) }),
-                        hasPendingInput: $hasPendingInput, submit: submit
+                        pendingInput: $pendingInput, submit: submit
                     )
                     .accessibilityIdentifier("worklog-split.time")
                 } detail: {
@@ -60,14 +60,14 @@ struct WorklogSplitSheet: View {
                 .accessibilityIdentifier("worklog-split.confirm")
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
-                .disabled(!split.canSubmit && !(hasPendingInput && split.canEdit))
+                .disabled(!split.canSubmit && !(pendingInput != nil && split.canEdit))
         }
         .environment(\.timeZone, split.timezone)
     }
 
     private func submit() {
         DialogDatePicker.commitPendingInput()
-        hasPendingInput = false
+        pendingInput = nil
         split.submit()
     }
 }
