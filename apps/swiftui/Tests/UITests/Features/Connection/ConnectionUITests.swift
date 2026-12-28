@@ -50,6 +50,27 @@ final class ConnectionUITests: TrackerUITestCase {
         assertRunning(local)
     }
 
+    /// Connecting replaces the selected task in the detail pane. A sheet that belongs to the pane would open again then
+    /// and bring the tracker window in front of Settings.
+    func testConnectingWithAnOpenDialogKeepsSettingsInFront() throws {
+        let local = try fixture.create("Local task")
+        let remote = try TrackerFixture(source: .server)
+        addTeardownBlock { try remote.cleanup() }
+        launch()
+        select(local)
+        openCreation()
+        app.textFields["task-name.input"].typeText("Draft")
+        openConnectionSettings()
+        chooseConnection("Server", endpoint: remote.serverURL!)
+        app.buttons["connection.connect"].click()
+        waitUntil("Connect finishes") { self.elementText("connection.result").contains("Connected.") }
+        XCTAssertFalse(taskRow(local).exists)
+        // Command-W closes the window in front.
+        app.typeKey("w", modifierFlags: .command)
+        waitUntil("Settings was in front and closes") { !self.element("connection.connect").exists }
+        XCTAssertEqual(app.textFields["task-name.input"].value as? String, "Draft")
+    }
+
     func testDataSourcesDoNotShareTheirLastTrackedTask() throws {
         let localTask = try fixture.create("Local remembered task")
         try completedToday(localTask)
