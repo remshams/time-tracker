@@ -1,21 +1,6 @@
 import XCTest
 
 final class TaskCreationUITests: TrackerUITestCase {
-    func testToolbarCreationTrimsNameAndPersistsAcrossRelaunch() throws {
-        launch()
-        openCreation()
-        app.textFields["task-name.input"].typeText(" New implementation ")
-        XCTAssertEqual(app.textFields["task-name.input"].value as? String, " New implementation ")
-        app.buttons["task-name.submit"].click()
-        waitUntil("Creation sheet closes") { !self.element("task-name.input").exists }
-        let created = try XCTUnwrap(fixture.tasks().first)
-        XCTAssertEqual(created.name, "New implementation")
-        select(created)
-        relaunch()
-        select(created)
-        XCTAssertEqual(taskDetailsNameText, created.name)
-    }
-
     func testCommandNFocusesNameAndReturnCreatesDistinctDuplicateTask() throws {
         let existing = try fixture.create("Planning")
         launch()

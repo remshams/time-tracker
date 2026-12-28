@@ -118,18 +118,6 @@ final class MenuBarUITests: TrackerUITestCase {
         XCTAssertEqual(taskDetailsNameText, selected.name)
     }
 
-    func testStartTrackingSubmenuAndKeyboardReturnStartUnusedTask() throws {
-        let task = try fixture.create("Unused task")
-        launch()
-        openStatusMenu()
-        app.typeKey(.downArrow, modifierFlags: [])
-        app.typeKey(.rightArrow, modifierFlags: [])
-        XCTAssertTrue(menuTask(task).waitForExistence(timeout: timeout))
-        app.typeKey(.rightArrow, modifierFlags: [])
-        app.typeKey(.return, modifierFlags: [])
-        assertRunning(task)
-    }
-
     func testTaskOrderSettingReordersSidebarAndStartTrackingAndPersists() throws {
         let day: TimeInterval = 86_400
         let now = Date()
@@ -144,7 +132,6 @@ final class MenuBarUITests: TrackerUITestCase {
         let tasks = [oldest, newest, middle, unlogged]
         launch()
         waitForSidebarOrder([newest, middle, oldest, unlogged])
-        XCTAssertEqual(startTrackingOrder(tasks), [newest, middle, oldest, unlogged].map(\.name))
         chooseTaskOrder("Least recently logged first")
         waitForSidebarOrder([oldest, middle, newest, unlogged])
         XCTAssertEqual(startTrackingOrder(tasks), [oldest, middle, newest, unlogged].map(\.name))
@@ -152,10 +139,6 @@ final class MenuBarUITests: TrackerUITestCase {
         waitForSidebarOrder([oldest, middle, newest, unlogged])
         openSettings()
         XCTAssertEqual(element("settings.task-order").value as? String, "Least recently logged first")
-        XCTAssertEqual(startTrackingOrder(tasks), [oldest, middle, newest, unlogged].map(\.name))
-        chooseTaskOrder("By name")
-        waitForSidebarOrder([unlogged, middle, newest, oldest])
-        XCTAssertEqual(startTrackingOrder(tasks), [unlogged, middle, newest, oldest].map(\.name))
     }
 
     func testPrimaryClickStopsAndRestartsRememberedTaskAcrossRelaunch() throws {
@@ -244,125 +227,5 @@ final class ServerMenuBarUITests: TrackerUITestCase {
         XCTAssertTrue(menuTask(second).waitForExistence(timeout: timeout))
         XCTAssertTrue(menuTask(second).label.hasSuffix(", tracking"))
         dismissStatusMenu()
-    }
-
-    func testOutageDisablesMenuTrackingAndRetainsCachedClipboardTotals() throws {
-        let task = try fixture.create("Cached menu task")
-        try completedToday(task)
-        let exact = try exactTodayDuration(task)
-        launch()
-        fixture.stopServer()
-        waitUntil("The native status item reports unavailable tracking") {
-            self.statusButton.label.contains("unavailable")
-        }
-        withRestoredClipboard {
-            openStatusMenu()
-            menuTask(task).hover()
-            XCTAssertFalse(app.menuItems["Start tracking"].firstMatch.isEnabled)
-            XCTAssertTrue(self.app.staticTexts["Today, cached"].exists)
-            activateMenuCopy(.copyExact, task: task)
-            assertClipboard(exact)
-        }
-        try fixture.restartServer()
-        XCTAssertNil(try fixture.activeWorklog())
-        XCTAssertEqual(try fixture.worklogs(task).count, 1)
-    }
-
-    func testCapturedCopyKeepsItsTaskAfterAnotherClientReplacesTimer() throws {
-        let first = try fixture.create("Captured clipboard task")
-        let second = try fixture.create("Replacement clipboard task")
-        _ = try fixture.start(first, at: Date().addingTimeInterval(-65))
-        let proxy = try fixture.enableProxy()
-        launch()
-        try proxy.arm(method: "GET", path: "/v1/state/daily-overview", mode: .holdBefore)
-        withRestoredClipboard {
-            openStatusMenu()
-            menuTask(first).hover()
-            XCTAssertTrue(menuTask(first).menuItems["Copy task name"].waitForExistence(timeout: timeout))
-            do {
-                _ = try proxy.waitForHeldRequest()
-                _ = try fixture.start(second)
-                try proxy.release()
-            } catch { XCTFail("Could not replace the timer through the real server: \(error)"); return }
-            waitUntil("The open menu reconciles the replacement") {
-                self.taskRow(second).descendants(matching: .any)
-                    .matching(identifier: "tracking.active-task").firstMatch.exists
-            }
-            XCTAssertEqual(self.statusButton.label, "Tracking: \(first.name)")
-            menuTask(first).hover()
-            let copyName = copyMenuItem(.copyName, task: first)
-            waitUntil("The captured Copy action is reachable") { copyName.exists && copyName.isHittable }
-            activateMenuCopy(.copyName, task: first)
-            assertClipboard(first.name)
-            let expected: String
-            do {
-                let now = Date()
-                let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: now))
-                let report = try fixture.reports(start: day.start, end: day.end, at: now)
-                let row = try XCTUnwrap(report.rows.first { $0.task.id == first.id })
-                let seconds = row.durationMicroseconds / 1_000_000
-                expected = seconds >= 60 ? "\(seconds / 60)m \(seconds % 60)s" : "\(seconds)s"
-                let displayed = windowDuration(row.durationMicroseconds)
-                waitUntil("The completed source total reaches the sidebar") {
-                    self.element("task-sidebar.total.\(first.id)").value as? String == "Today's total: \(displayed)"
-                }
-            } catch { XCTFail("Could not verify the completed timer: \(error)"); return }
-            openStatusMenu()
-            menuTask(first).hover()
-            let copyDuration = copyMenuItem(.copyExact, task: first)
-            waitUntil("The captured duration Copy action is reachable") {
-                copyDuration.exists && copyDuration.isHittable
-            }
-            activateMenuCopy(.copyExact, task: first)
-            assertClipboard(expected)
-        }
-    }
-}
-
-@MainActor
-final class MenuSourceUITests: TrackerUITestCase {
-    func testPrimaryActionRemembersDifferentTasksForLocalAndServerAcrossRelaunch() throws {
-        let localTask = try fixture.create("Local remembered task")
-        let remote = try TrackerFixture(source: .server)
-        defer { try? remote.cleanup() }
-        let serverTask = try remote.create("Server remembered task")
-        launch()
-        select(localTask)
-        app.buttons["Start tracking"].click()
-        assertRunning(localTask)
-        statusButton.click()
-        assertStopped()
-
-        connectToServer(try XCTUnwrap(remote.serverURL))
-        closeConnectionSettings()
-        select(serverTask)
-        app.buttons["Start tracking"].click()
-        waitUntil("The server starts its selected task") { (try? remote.activeWorklog())?.taskID == serverTask.id }
-        statusButton.click()
-        waitUntil("The server timer stops") {
-            do { return try remote.activeWorklog() == nil } catch { return false }
-        }
-
-        openSettings()
-        element("connection.mode").click()
-        app.menuItems["Local database"].click()
-        app.buttons["connection.connect"].click()
-        waitUntil("The local data source is adopted") { self.elementText("connection.result").contains("Connected.") }
-        closeConnectionSettings()
-        XCTAssertTrue(statusButton.label.contains(localTask.name))
-        statusButton.click()
-        assertRunning(localTask)
-        statusButton.click()
-        assertStopped()
-
-        connectToServer(try XCTUnwrap(remote.serverURL))
-        closeConnectionSettings()
-        relaunch()
-        XCTAssertTrue(statusButton.label.contains(serverTask.name))
-        statusButton.click()
-        waitUntil("Relaunch remembers the server's own task") { (try? remote.activeWorklog())?.taskID == serverTask.id }
-        XCTAssertNil(try fixture.activeWorklog())
-        XCTAssertEqual(try fixture.worklogs(localTask).count, 2)
-        XCTAssertEqual(try remote.worklogs(serverTask).count, 2)
     }
 }

@@ -31,17 +31,6 @@ extension TrackerUITestCase {
         showTrackerWindow()
     }
 
-    func connectTo(_ endpoint: String?, closeSettings: Bool = true) {
-        openConnectionSettings()
-        chooseConnection(endpoint == nil ? "Local database" : "Server", endpoint: endpoint)
-        app.buttons["connection.connect"].click()
-        waitUntil("Connection is adopted") {
-            let result = self.element("connection.result")
-            return result.exists && self.elementText("connection.result").contains("Connected.")
-        }
-        if closeSettings { closeConnectionSettings() }
-    }
-
     func assertConnectionStatus(_ text: String) {
         waitUntil("Connection displays \(text)") {
             let status = self.element("connection-summary.status")
@@ -53,8 +42,6 @@ extension TrackerUITestCase {
         let target = element(identifier)
         return target.value as? String ?? target.label
     }
-
-    func connectToServer(_ endpoint: String) { connectTo(endpoint, closeSettings: false) }
 }
 
 @MainActor

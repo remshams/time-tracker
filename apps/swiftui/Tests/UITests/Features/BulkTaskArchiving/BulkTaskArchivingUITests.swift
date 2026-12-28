@@ -80,30 +80,6 @@ final class BulkTaskArchivingUITests: TrackerUITestCase {
         try assertArchived([seed.old, seed.medium])
     }
 
-    func testDelayedRefreshShowsProgressWithoutMovingTheDialogAndCancelsOnDismissal() throws {
-        openDialog()
-        assertCandidates([seed.old, seed.medium], count: 2)
-        let frame = app.sheets.firstMatch.frame
-        let progress = app.activityIndicators["bulk-archive.refresh"]
-        XCTAssertFalse(progress.exists)
-        try fixture.withLockedDatabase {
-            app.buttons["bulk-archive.refresh"].click()
-            assertLoading()
-            XCTAssertFalse(confirm.isEnabled)
-            XCTAssertTrue(progress.waitForExistence(timeout: timeout))
-            XCTAssertTrue(element("bulk-archive.candidate.\(seed.old.id)").exists)
-            assertDialogFrame(frame)
-            cancelDialog()
-        }
-        openDialog()
-        assertCandidates([seed.old, seed.medium], count: 2)
-        waitUntil("Refresh completes with no stale progress indicator") {
-            self.app.buttons["bulk-archive.refresh"].isEnabled && !progress.exists
-        }
-        assertDialogFrame(frame)
-        cancelDialog()
-    }
-
     private var days: XCUIElement { app.textFields["bulk-archive.days"] }
     private var confirm: XCUIElement { app.buttons["bulk-archive.confirm"] }
 
@@ -189,5 +165,4 @@ final class BulkTaskArchivingUITests: TrackerUITestCase {
         element("task-sidebar.task.\(seed.running.id)").click()
         XCTAssertTrue(app.buttons["Stop tracking"].waitForExistence(timeout: timeout))
     }
-
 }

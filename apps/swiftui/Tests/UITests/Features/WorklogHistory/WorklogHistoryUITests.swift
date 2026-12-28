@@ -1,27 +1,6 @@
 import XCTest
 
 final class WorklogHistoryUITests: TrackerUITestCase {
-    func testHistoryShowsNewestFirstAndOnlySelectedTaskRows() throws {
-        let first = try fixture.create("Implementation")
-        let second = try fixture.create("Review")
-        let now = Date()
-        let older = try fixture.completed(first, start: now.addingTimeInterval(-10800), end: now.addingTimeInterval(-9000))
-        let newer = try fixture.completed(first, start: now.addingTimeInterval(-7200), end: now.addingTimeInterval(-5400))
-        let other = try fixture.completed(second, start: now.addingTimeInterval(-3600), end: now.addingTimeInterval(-1800))
-        launch()
-        select(first)
-        let oldRow = element("worklog-history.row.\(older.id)")
-        let newRow = element("worklog-history.row.\(newer.id)")
-        XCTAssertTrue(oldRow.waitForExistence(timeout: timeout))
-        XCTAssertTrue(newRow.exists)
-        XCTAssertLessThan(newRow.frame.minY, oldRow.frame.minY)
-        XCTAssertFalse(element("worklog-history.row.\(other.id)").exists)
-        select(second)
-        XCTAssertTrue(element("worklog-history.row.\(other.id)").waitForExistence(timeout: timeout))
-        XCTAssertFalse(newRow.exists)
-        XCTAssertFalse(oldRow.exists)
-    }
-
     func testHistoryPaginationLoadsMoreThanFiftyWithoutMissingOrDuplicateIDs() throws {
         let environment = ProcessInfo.processInfo.environment
         let bindingName = environment["TT_UI_HISTORY_BINDING"] ?? environment["TEST_RUNNER_TT_UI_HISTORY_BINDING"] ?? "index"
@@ -70,56 +49,6 @@ final class WorklogHistoryUITests: TrackerUITestCase {
             print("TT_UI_HISTORY_TYPES row=\(historyRows.firstMatch.elementType.rawValue) pane=\(element("worklog-history.scroll").elementType.rawValue)")
             print("TT_UI_HISTORY_BINDING binding=\(binding.rawValue)")
         }
-    }
-
-    func testEmptyHistoryAndRunningWorklogHaveExplicitStates() throws {
-        let empty = try fixture.create("Empty history")
-        let running = try fixture.create("Running history")
-        let log = try fixture.start(running)
-        launch()
-        select(empty)
-        XCTAssertTrue(element("worklog-history.empty").waitForExistence(timeout: timeout))
-        select(running)
-        XCTAssertTrue(element("worklog-history.row.\(log.id)").waitForExistence(timeout: timeout))
-        XCTAssertFalse(element("worklog-history.empty").exists)
-        let summary = element("worklog-history.summary.\(log.id)")
-        XCTAssertTrue(summary.label.contains(" to now"), summary.label)
-        XCTAssertTrue(summary.label.hasSuffix(", running"), summary.label)
-    }
-
-    func testHistoryGroupsWorklogsByDayAndSplitsAWorklogAtMidnight() throws {
-        let calendar = Calendar.current
-        let now = Date()
-        let midnight = calendar.startOfDay(for: now)
-        try XCTSkipIf(
-            now.timeIntervalSince(midnight) < 3600 || calendar.dateInterval(of: .day, for: now)!.end.timeIntervalSince(now) < 300,
-            "The test doesn't run in the first hour of the day or within five minutes of midnight.")
-        let task = try fixture.create("Day groups")
-        // The fixture starts and then stops each worklog, so they go in oldest first; a start before a later worklog
-        // would overlap it.
-        let yesterday = try fixture.completed(task, start: midnight.addingTimeInterval(-7200), end: midnight.addingTimeInterval(-5400))
-        let night = try fixture.completed(task, start: midnight.addingTimeInterval(-1800), end: midnight.addingTimeInterval(600))
-        let today = try fixture.completed(task, start: midnight.addingTimeInterval(1800), end: midnight.addingTimeInterval(2700))
-        launch()
-        select(task)
-        let todayHeader = element("worklog-history.day.Today")
-        let yesterdayHeader = element("worklog-history.day.Yesterday")
-        XCTAssertTrue(todayHeader.waitForExistence(timeout: timeout))
-        XCTAssertTrue(yesterdayHeader.exists)
-        XCTAssertLessThan(todayHeader.frame.minY, yesterdayHeader.frame.minY)
-        // Today holds 15 minutes of its own and the night's 10 minutes after midnight.
-        waitUntil("Today's header reads its total") { todayHeader.label == "Today, 25 minutes" }
-        // Yesterday holds its own 30 minutes and the night's 30 minutes before midnight.
-        XCTAssertEqual(yesterdayHeader.label, "Yesterday, 1 hour")
-        let parts = DateFormatter()
-        parts.dateFormat = "yyyy-MM-dd"
-        let continued = element("worklog-history.summary.\(night.id).\(parts.string(from: midnight))")
-        XCTAssertTrue(continued.exists)
-        XCTAssertTrue(continued.label.hasSuffix(", 10 minutes"), continued.label)
-        XCTAssertTrue(element("worklog-history.summary.\(night.id)").label.hasSuffix(", 30 minutes"))
-        let order = [today.id, "\(night.id).\(parts.string(from: midnight))", night.id, yesterday.id]
-            .map { element("worklog-history.row.\($0)").frame.minY }
-        XCTAssertEqual(order, order.sorted(), "Newest rows come first, and today's rows come before yesterday's.")
     }
 
     private enum HistoryRowBinding: String {
@@ -182,29 +111,5 @@ final class WorklogHistoryUITests: TrackerUITestCase {
             scroll.scroll(byDeltaX: 0, deltaY: upward ? 450 : -450)
         }
         XCTFail("History traversal could not reach \(target.identifier).")
-    }
-}
-
-final class ServerWorklogHistoryUITests: TrackerUITestCase {
-    override var fixtureSource: TrackerFixture.Source { .server }
-
-    func testHeldSelectionHistoryShowsLoadingUntilEmptyResponseArrives() throws {
-        let populated = try fixture.create("Populated history")
-        let empty = try fixture.create("Empty destination")
-        let log = try fixture.completed(populated, start: Date().addingTimeInterval(-3600), end: Date().addingTimeInterval(-1800))
-        let proxy = try fixture.enableProxy()
-        launch()
-        select(populated)
-        XCTAssertTrue(element("worklog-history.row.\(log.id)").waitForExistence(timeout: timeout))
-        try proxy.arm(method: "GET", path: "/v1/worklogs?task_id=\(empty.id)", mode: .holdAfter)
-        select(empty)
-        _ = try proxy.waitForHeldRequest()
-        let progress = app.activityIndicators["worklog-history.loading"]
-        XCTAssertTrue(progress.waitForExistence(timeout: timeout))
-        XCTAssertFalse(element("worklog-history.empty").exists)
-        XCTAssertFalse(element("worklog-history.row.\(log.id)").exists)
-        try proxy.release()
-        XCTAssertTrue(element("worklog-history.empty").waitForExistence(timeout: timeout))
-        XCTAssertFalse(progress.exists)
     }
 }

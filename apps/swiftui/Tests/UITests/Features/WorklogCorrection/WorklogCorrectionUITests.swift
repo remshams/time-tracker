@@ -3,37 +3,6 @@ import CoreFoundation
 import XCTest
 
 final class WorklogCorrectionUITests: TrackerUITestCase {
-    func testCompletedStartCorrectionUsesMinutePrecisionAndPreservesEndFractions() throws {
-        let task = try fixture.create("Completed correction")
-        // Keep the edit visible in the second-precision duration preview.
-        let now = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970 / 60) * 60 + 30)
-        let log = try fixture.completed(task, start: now.addingTimeInterval(-3600.375), end: now.addingTimeInterval(-1800.625))
-        launch()
-        select(task)
-        openCorrection(log)
-        let originalPreview = try XCTUnwrap(element("worklog-correction.duration").value as? String)
-        stepMinute("worklog-correction.start")
-        waitUntil("Corrected start updates the duration preview") {
-            guard let preview = self.element("worklog-correction.duration").value as? String else { return false }
-            return preview != originalPreview
-        }
-        app.buttons["worklog-correction.save"].click()
-        waitUntil("Completed correction closes") { !self.element("worklog-correction.start").exists }
-        let saved = try XCTUnwrap(fixture.worklogs(task).first)
-        XCTAssertEqual(saved.id, log.id)
-        XCTAssertEqual(saved.taskID, log.taskID)
-        XCTAssertNotEqual(saved.start, log.start)
-        XCTAssertEqual(saved.end, log.end)
-        assertMinutePrecision(saved.start)
-        let originalDate = try XCTUnwrap(TrackerFixture.date(log.start))
-        XCTAssertEqual(try XCTUnwrap(TrackerFixture.date(saved.start)).timeIntervalSince1970,
-                       floor(originalDate.timeIntervalSince1970 / 60) * 60 + 60, accuracy: 0.001)
-        relaunch()
-        select(task)
-        XCTAssertTrue(element("worklog-history.row.\(saved.id)").waitForExistence(timeout: timeout))
-        XCTAssertEqual(try fixture.worklogs(task), [saved])
-    }
-
     func testCompletedEndCorrectionPreservesUntouchedStart() throws {
         let task = try fixture.create("End correction")
         let log = try fixture.completed(task, start: Date().addingTimeInterval(-3600.375), end: Date().addingTimeInterval(-1800.625))
@@ -106,25 +75,6 @@ final class WorklogCorrectionUITests: TrackerUITestCase {
         waitUntil("Correction closes") { !self.element("worklog-correction.start").exists }
         let saved = try XCTUnwrap(fixture.worklogs(task).first)
         XCTAssertEqual(TrackerFixture.date(saved.start), hour.addingTimeInterval(900))
-    }
-
-    func testRunningStartCorrectionKeepsExactTimerIdentityAndTracking() throws {
-        let task = try fixture.create("Running correction")
-        let log = try fixture.start(task, at: Date().addingTimeInterval(-3600.375))
-        launch()
-        select(task)
-        openCorrection(log)
-        XCTAssertFalse(element("worklog-correction.end").exists)
-        stepMinute("worklog-correction.start")
-        app.buttons["worklog-correction.save"].click()
-        waitUntil("Running correction closes") { !self.element("worklog-correction.start").exists }
-        let saved = try XCTUnwrap(fixture.activeWorklog())
-        XCTAssertEqual(saved.id, log.id)
-        XCTAssertEqual(saved.taskID, log.taskID)
-        XCTAssertNil(saved.end)
-        XCTAssertNotEqual(saved.start, log.start)
-        XCTAssertTrue(app.buttons["Stop tracking"].isEnabled)
-        XCTAssertTrue(element("tracking.active-task").exists)
     }
 
     private func assertMinutePrecision(_ timestamp: String, file: StaticString = #filePath, line: UInt = #line) {

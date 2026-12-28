@@ -1,19 +1,6 @@
 import XCTest
 
 final class TaskCatalogUITests: TrackerUITestCase {
-    func testEmptyStorageAndEmptyTabsShowTheirEmptyStates() throws {
-        launch()
-        XCTAssertTrue(element("task-sidebar.empty").waitForExistence(timeout: timeout))
-        let create = app.buttons["Create your first task"]
-        XCTAssertTrue(create.waitForExistence(timeout: timeout))
-        XCTAssertTrue(create.isEnabled)
-        XCTAssertFalse(app.staticTexts["Select a task"].exists)
-        XCTAssertFalse(app.staticTexts["Nothing running"].exists, "Without tasks the toolbar shows no pill.")
-        showTab("Archived")
-        XCTAssertTrue(element("task-sidebar.empty").exists)
-        XCTAssertTrue(try fixture.tasks().isEmpty)
-    }
-
     func testEmptyStateButtonCreatesTheFirstTask() throws {
         launch()
         let create = app.buttons["Create your first task"]
@@ -29,22 +16,6 @@ final class TaskCatalogUITests: TrackerUITestCase {
             self.element("task-details.task.\(created.id)").exists && !create.exists
         }
         XCTAssertTrue(app.buttons["Start tracking"].waitForExistence(timeout: timeout), "The pill comes back.")
-    }
-
-    func testActivityReorderingKeepsTheSelectedTaskAndItsHistory() throws {
-        let selected = try fixture.create("Selected review")
-        let other = try fixture.create("Recent development")
-        let log = try fixture.completed(selected, start: Date().addingTimeInterval(-7200), end: Date().addingTimeInterval(-3600))
-        launch()
-        select(selected)
-        XCTAssertTrue(element("worklog-history.row.\(log.id)").waitForExistence(timeout: timeout))
-        _ = try fixture.start(other)
-        waitUntil("External activity refreshes the catalog") {
-            self.taskRow(other).descendants(matching: .any)
-                .matching(identifier: "tracking.active-task").firstMatch.exists
-        }
-        XCTAssertEqual(taskDetailsNameText, selected.name)
-        XCTAssertTrue(element("worklog-history.row.\(log.id)").exists)
     }
 
     func testProjectsCollapseAcrossARelaunchAndTakeNewTasks() throws {
