@@ -145,7 +145,7 @@ impl TrackerBackend {
         }
     }
 
-    /// Non-archived task IDs matching the query, in search rank order.
+    /// Non-archived task IDs matching the query, in search order.
     pub fn search_active_tasks(&self, query: &str) -> Vec<TaskId> {
         match self {
             Self::Local(application) => application.search_active_tasks(query),

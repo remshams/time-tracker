@@ -4,6 +4,7 @@ use jiff::Timestamp;
 use tracker_domain::{TaskId, Worklog, WorklogId, WorklogSplitMove, WorklogTimes};
 
 use super::{TrackerApplication, canonical_timestamp, canonical_worklog_times};
+use crate::task_search::search_tasks;
 use crate::timestamps::canonical_worklog;
 use crate::worklog_correction::check_worklog_correction;
 use crate::{
@@ -11,7 +12,7 @@ use crate::{
     TaskListItem, TaskOrdering, TaskWorklog, TrackerRepository, WorklogCursor, WorklogPage,
 };
 
-/// Selects the non-archived tasks whose names match the query, in search rank order.
+/// Selects the non-archived tasks whose names match the query, in search order.
 /// An empty query selects every non-archived task.
 pub fn search_active_tasks_in(items: &[TaskListItem], query: &str) -> Vec<TaskId> {
     active_matches(items, query)
@@ -21,22 +22,8 @@ pub fn search_active_tasks_in(items: &[TaskListItem], query: &str) -> Vec<TaskId
 }
 
 fn active_matches<'a>(items: &'a [TaskListItem], query: &str) -> Vec<&'a TaskListItem> {
-    let mut matches = items
-        .iter()
-        .filter(|item| {
-            !item.task.is_archived()
-                && crate::task_search::fuzzy_match(item.task.name().as_str(), query)
-        })
-        .collect::<Vec<_>>();
-    matches.sort_by_key(|item| {
-        crate::task_search::SearchRank::from_task_activity(
-            item.task.id(),
-            item.task.created_at(),
-            item.task.updated_at(),
-            item.latest_work_start,
-        )
-    });
-    matches
+    let active = items.iter().filter(|item| !item.task.is_archived());
+    search_tasks(active, query, |item| (&item.task, item.latest_work_start))
 }
 
 /// Selects move destinations from a caller's cached task catalog.
