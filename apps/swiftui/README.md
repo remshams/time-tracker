@@ -52,7 +52,7 @@ Create is disabled during submission. Validation and request errors appear in th
 
 The task view shows the project under the task's name, next to the time. Click it to choose another project, No project or New project…. The task's context menu in the sidebar has the same choices under Project, also for a task that isn't selected. The checkmark shows the current project, and archived projects aren't listed because they take no tasks. The task moves with all its time, and running and archived tasks can move too.
 
-New project… opens a dialog for the name. It saves the project and then moves the task, as two separate saves. If only the move fails, the project stays, the message says so, and Move repeats only the move. If another client moved the task meanwhile, Move keeps failing: cancel and choose the new project from the menu. A move that fails from a menu shows an alert after the task list reloads.
+New project… opens a dialog for the name. It saves the project and then moves the task, as two separate saves. If only the move fails, the project stays, the message says so, and Move repeats only the move. If the reloaded task is already in the new project, because only the answer to the move got lost, Move closes the dialog. If another client moved the task meanwhile, Move keeps failing: cancel and choose the new project from the menu. A move that fails from a menu shows an alert after the task list reloads.
 
 A move sends the project that the menu showed alongside the new one. If another client moved the task in the meantime, the server refuses the move and the reload shows the current project.
 

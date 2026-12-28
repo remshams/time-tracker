@@ -29,18 +29,20 @@ public final class TaskMoveStore {
 
     private let client: any TrackerClient
     private let clock: any TrackerClock
+    private let catalog: TaskCatalogStore
     private let projects: ProjectStore
     private let groups: TaskGroupStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, projects: ProjectStore, groups: TaskGroupStore,
-        gate: PresentationGate,
+        client: any TrackerClient, clock: any TrackerClock, catalog: TaskCatalogStore, projects: ProjectStore,
+        groups: TaskGroupStore, gate: PresentationGate,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
         self.clock = clock
+        self.catalog = catalog
         self.projects = projects
         self.groups = groups
         self.gate = gate
@@ -101,9 +103,14 @@ public final class TaskMoveStore {
         isPresented = false
     }
 
-    /// Saves the project, unless an earlier try did, and moves the task to it.
+    /// Saves the project, unless an earlier try did, and moves the task to it. If the reloaded task is already there,
+    /// an earlier move succeeded without an answer, so the dialog closes.
     public func submit() {
         guard canSubmit, let task else { return }
+        if let createdProject, catalog.tasks.first(where: { $0.id == task.id })?.projectId == createdProject.id {
+            isPresented = false
+            return
+        }
         isSubmitting = true
         error = nil
         let occurredAt = formatTimestamp(clock.now)
