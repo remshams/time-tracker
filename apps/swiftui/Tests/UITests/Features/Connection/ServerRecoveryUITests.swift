@@ -46,11 +46,19 @@ final class ServerRecoveryUITests: ConnectionUITestCase {
         let proxy = try fixture.enableProxy()
         launch()
         select(other)
-        try proxy.arm(method: "GET", path: "/v1/worklogs?task_id=\(task.id)", mode: .fail)
+        // A poll that succeeds reloads the history before Retry can. After two failed polls the next one waits ten
+        // seconds. The row must show within five seconds of the click, so only Retry can have loaded it.
+        let failedPoll = ControlledProxy.Rule(method: "GET", path: "/v1/tasks", mode: .fail)
+        try proxy.arm([
+            .init(method: "GET", path: "/v1/worklogs?task_id=\(task.id)", mode: .fail), failedPoll, failedPoll,
+        ])
         select(task)
         XCTAssertTrue(element("worklog-history.error").waitForExistence(timeout: timeout))
+        waitUntil("Two polls fail") {
+            (try? proxy.requests(method: "GET", path: "/v1/tasks").filter { $0.status == 503 }.count) == 2
+        }
         app.buttons["worklog-history.retry"].click()
-        XCTAssertTrue(element("worklog-history.row.\(log.id)").waitForExistence(timeout: timeout))
+        XCTAssertTrue(element("worklog-history.row.\(log.id)").waitForExistence(timeout: 5))
         XCTAssertFalse(element("worklog-history.error").exists)
         XCTAssertEqual(try fixture.worklogs(task), [log])
     }
