@@ -56,6 +56,9 @@ final class QuickTrackUITests: TrackerUITestCase {
         openQuickTrack()
         waitForQuickTrackHeader(tracking: other)
         app.typeKey(.upArrow, modifierFlags: [])
+        waitUntil("The Stop button says that Return would press it") {
+            (self.element("quick-track.stop").value as? String) == "Highlighted"
+        }
         app.typeKey(.return, modifierFlags: [])
         assertStopped()
         waitForQuickTrackToClose()
