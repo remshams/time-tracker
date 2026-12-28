@@ -294,6 +294,18 @@ impl Backend {
         })
     }
 
+    pub fn close_worklog_gaps(
+        &mut self,
+        id: WorklogId,
+        task_id: TaskId,
+        start: Option<Timestamp>,
+        end: Option<Timestamp>,
+    ) -> Result<(Option<Timestamp>, Option<Timestamp>), BridgeError> {
+        self.runtime
+            .block_on(self.application.close_worklog_gaps(id, task_id, start, end))
+            .map_err(|error| self.operation_error(error, false))
+    }
+
     pub fn correct_worklog(
         &mut self,
         id: WorklogId,
