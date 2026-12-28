@@ -14,6 +14,7 @@ void WorklogDestinationSearch::setQuery(const QString &text) {
         return;
     }
     query_ = text;
+    userChose_ = false;
     emit queryChanged();
     search();
 }
@@ -59,6 +60,7 @@ void WorklogDestinationSearch::select(int index) {
         return;
     }
     const int bounded = qBound(0, index, static_cast<int>(rows.size()) - 1);
+    userChose_ = true;
     setSelectedTaskId(rows.at(bounded).id);
 }
 
@@ -87,11 +89,13 @@ void WorklogDestinationSearch::acceptCandidates(const BridgeReply &reply) {
     }
     const int shownIndex = currentIndex();
     candidates_.setRows(next);
-    // Keep the chosen task while it is still listed; otherwise the best match is chosen.
-    if (currentIndex() < 0) {
-        setSelectedTaskId(next.isEmpty() ? QString() : next.first().id);
+    // Typing selects the best match. A task the user chose since then stays while it is listed.
+    const bool keepsChoice = userChose_ && currentIndex() >= 0;
+    const QString selected = keepsChoice ? selectedId_ : next.isEmpty() ? QString() : next.first().id;
+    if (selected != selectedId_) {
+        setSelectedTaskId(selected);
     } else if (currentIndex() != shownIndex) {
-        // The chosen task is still chosen, but the ranking moved its row.
+        // The same task is still selected, but the ranking moved its row.
         emit currentIndexChanged();
     }
     setSearchState(false, true);

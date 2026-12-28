@@ -176,7 +176,7 @@ private slots:
         QCOMPARE(canMoveChanged.count(), 2);
     }
 
-    void theChosenTaskStaysWhileListedAndOtherwiseTheBestMatchIsChosen() {
+    void typingSelectsTheFirstMatchEvenIfTheChosenTaskIsStillListed() {
         MoveFixture f;
         f.openWithResults();
         f.store.destination()->moveSelection(1);
@@ -184,8 +184,8 @@ private slots:
 
         f.store.destination()->setQuery("a");
         f.gateway.respond("moveCandidates", candidates({{"task-b", "Beta"}, {"task-c", "Gamma"}, {"task-d", "Delta"}}));
-        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-c"));
-        QCOMPARE(f.store.destination()->currentIndex(), 1);
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-b"));
+        QCOMPARE(f.store.destination()->currentIndex(), 0);
 
         f.store.destination()->setQuery("d");
         f.gateway.respond("moveCandidates", candidates({{"task-d", "Delta"}}));
@@ -490,7 +490,7 @@ private slots:
         QCOMPARE(spy.changedRoles(0), (QList<int>{DestinationCandidateModel::NameRole}));
     }
 
-    void theChosenTaskFollowsItsRowWhenTheRankingChanges() {
+    void aTaskChosenAfterTypingFollowsItsRowWhenTheRankingChanges() {
         MoveFixture f;
         f.openWithResults();
         WorklogDestinationSearch *destination = f.store.destination();
@@ -499,6 +499,7 @@ private slots:
         QSignalSpy selection(destination, &WorklogDestinationSearch::selectionChanged);
         QSignalSpy index(destination, &WorklogDestinationSearch::currentIndexChanged);
         destination->setQuery("g");
+        destination->select(0); // The user clicks the shown row before the answer arrives.
         QVERIFY(f.gateway.respond("moveCandidates", candidates({{"task-c", "Gamma"}, {"task-b", "Beta"}})));
         QCOMPARE(spy.moved.count(), 1);
         QVERIFY(spy.inserted.isEmpty());
