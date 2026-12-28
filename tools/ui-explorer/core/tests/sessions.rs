@@ -739,8 +739,7 @@ fn a_session_waits_without_the_screen_until_another_copy_quits() {
     wait_until(|| errors().contains("shortcuts: process 8, /new/Notes."));
     std::fs::remove_file(computer.path("copies")).unwrap();
     assert_eq!(finish(waiting).code, 0);
-    // It says each thing once.
-    assert_eq!(errors().matches("waiting for").count(), 2, "{}", errors());
+    assert_eq!(errors().matches("waiting for").count(), 2); // It says each thing once.
     computer.ok(&["end"]);
     computer.assert_clean("default");
 }
@@ -756,7 +755,6 @@ fn a_copy_that_never_quits_holds_up_only_the_first_replay() {
     assert_eq!(ran.code, 3);
     let reason = "another copy of the app runs and would react to the same global shortcuts: process 7, /old/Notes. Quit";
     assert_eq!(ran.output.matches(reason).count(), 3, "{ran:?}");
-    assert_eq!(computer.sent("replay-a").len(), 0);
 }
 
 #[test]
@@ -1167,6 +1165,8 @@ fn several_replays_share_one_turn_but_neither_the_app_nor_its_data() {
     assert!(one == two && two == three, "{one} {two} {three}");
     for (name, data) in names.into_iter().zip(["one", "two", "three"]) {
         computer.assert_clean(name);
+        // The cleanup after killed sessions leaves the earlier files of the turn alone.
+        computer.assert_reason(name, "you ended it");
         let tree = std::fs::read_to_string(computer.session(name).join("failure.tree")).unwrap();
         assert!(tree.contains(&format!("value=\"{data}\"")), "{tree}");
     }

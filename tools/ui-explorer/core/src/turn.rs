@@ -7,6 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use jiff::{ToSpan, ZonedDateTime};
 
+use crate::limits::is_over;
 use crate::machine::Machine;
 use crate::{Failure, Limits, Result};
 
@@ -190,7 +191,7 @@ impl<'a> News<'a> {
         let is_old = self.last.as_ref().is_some_and(|last| {
             last.reason == reason
                 && (cause.is_empty() || last.cause == cause)
-                && last.at.elapsed() < SILENCE
+                && !is_over(last.at + SILENCE)
         });
         if is_old {
             return;
