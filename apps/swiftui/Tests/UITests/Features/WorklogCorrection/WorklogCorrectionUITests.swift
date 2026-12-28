@@ -86,6 +86,28 @@ final class WorklogCorrectionUITests: TrackerUITestCase {
         XCTAssertEqual(TrackerFixture.date(clicked.start), hour.addingTimeInterval(180))
     }
 
+    func testThePreviewFollowsADeletedDigitAndALaterDigitContinuesTheNumber() throws {
+        let task = try fixture.create("Deleted digit")
+        let hour = Self.hourStart(hoursAgo: 2)
+        let log = try fixture.completed(task, start: hour.addingTimeInterval(600), end: hour.addingTimeInterval(1800))
+        launch()
+        select(task)
+        openCorrection(log)
+        focusMinuteOfFirstPicker()
+        app.typeKey(.delete, modifierFlags: [])
+        waitUntil("The preview starts at minute 1") {
+            self.element("worklog-correction.duration").value as? String == "0:29:00"
+        }
+        app.typeKey("5", modifierFlags: [])
+        waitUntil("The preview starts at minute 15") {
+            self.element("worklog-correction.duration").value as? String == "0:15:00"
+        }
+        app.buttons["worklog-correction.save"].click()
+        waitUntil("Correction closes") { !self.element("worklog-correction.start").exists }
+        let saved = try XCTUnwrap(fixture.worklogs(task).first)
+        XCTAssertEqual(TrackerFixture.date(saved.start), hour.addingTimeInterval(900))
+    }
+
     func testRunningStartCorrectionKeepsExactTimerIdentityAndTracking() throws {
         let task = try fixture.create("Running correction")
         let log = try fixture.start(task, at: Date().addingTimeInterval(-3600.375))
