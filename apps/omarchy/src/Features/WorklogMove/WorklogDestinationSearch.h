@@ -46,7 +46,7 @@ public:
     // candidates, the choice and the error.
     void reset();
     // Selects the previous or next candidate, stopping at the ends. Like select, it does
-    // nothing while a search runs.
+    // nothing while the candidates aren't fresh.
     Q_INVOKABLE void moveSelection(int step);
     Q_INVOKABLE void select(int index);
 

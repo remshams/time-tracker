@@ -343,6 +343,8 @@ private slots:
         QVERIFY(!f.store.destination()->searching());
         QVERIFY(!f.store.destination()->fresh());
         QVERIFY(!f.store.canMove());
+        f.store.destination()->moveSelection(1);
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-b"));
 
         f.store.destination()->setQuery("be");
         QVERIFY(f.store.error().isEmpty());
