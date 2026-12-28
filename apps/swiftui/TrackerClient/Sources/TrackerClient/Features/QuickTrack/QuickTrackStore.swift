@@ -95,7 +95,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
         if let step, step.selected == nil, step.typedTime == nil, let chosen = since?.chosen { pinnedSince = chosen }
         return QuickTrackContent(
             inputs, query: query, results: results, highlight: highlight,
-            messages: [searchError, createError].compactMap { $0 }, isCreating: isCreating, since: since)
+            messages: [searchError, createError].compactMap { $0 }, searchFailed: searchError != nil,
+            isCreating: isCreating, since: since)
     }
 
     /// The core's switch times for `step` at `now`, or `nil` while nothing runs or the step's task is gone (ADR 0057).

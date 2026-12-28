@@ -115,11 +115,34 @@ final class QuickTrackStoreTests: XCTestCase {
 
     /// Loads `tasks` like a poll does.
     @MainActor
-    private func reload(_ fixture: Fixture, tasks: [TaskItem]) async throws {
+    private func reload(_ fixture: Fixture, tasks: [TaskItem], active: WorklogItem? = nil) async throws {
         fixture.sync.refresh()
         let refresh = try await fixture.client.next()
-        refresh.succeed(TaskListResources(tasks: tasks, active: nil))
+        refresh.succeed(TaskListResources(tasks: tasks, active: active))
         try await fixture.replyHandled()
+    }
+
+    @MainActor
+    func testASearchOfAChangedListDoesNotPreselectCreateWhileTheRunningTaskMatches() async throws {
+        let fixture = try await started(TaskListResources(tasks: [secondTask], active: nil))
+        defer { fixture.cleanup() }
+        let store = fixture.features.quickTrack
+        try await open(fixture, results: [secondTask.id])
+        store.setQuery("fir")
+        try await answer(fixture, query: "fir", with: [])
+        XCTAssertEqual(store.content.highlight, .create)
+        // Another client creates the first task and starts it.
+        try await reload(fixture, tasks: [firstTask, secondTask], active: activeWorklog)
+        try await answer(fixture, query: "fir", with: [firstTask.id])
+        XCTAssertNil(store.content.highlight)
+        try await reload(fixture, tasks: [firstTask], active: activeWorklog)
+        let search = try await fixture.client.next()
+        try await fixture.update("the failed search") {
+            search.fail(BridgeFailure(message: "offline"))
+        } until: {
+            store.searchError != nil
+        }
+        XCTAssertNil(store.content.highlight, "A failed search doesn't tell whether a task matches.")
     }
 
     @MainActor

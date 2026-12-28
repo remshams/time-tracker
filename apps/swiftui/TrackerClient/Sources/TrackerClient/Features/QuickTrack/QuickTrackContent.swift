@@ -58,12 +58,14 @@ public struct QuickTrackContent: Equatable, Sendable {
     /// - Parameters:
     ///   - query: the search text. An empty or blank query lists today's tasks first.
     ///   - results: the task IDs of the latest search, in rank order.
-    ///   - highlight: the highlight the user picked with the arrow keys, if any.
+    ///   - highlight: the row the user picked, or the task that the last search highlighted, if any.
     ///   - messages: search and create errors to show under the search field.
+    ///   - searchFailed: whether the latest search failed, so `results` doesn't tell which tasks match.
     @MainActor
     init(
         _ inputs: QuickTrackInputs, query: String, results: [String], highlight: QuickTrackHighlight?,
-        messages: [String] = [], isCreating: Bool = false, since: QuickTrackSinceContent? = nil
+        messages: [String] = [], searchFailed: Bool = false, isCreating: Bool = false,
+        since: QuickTrackSinceContent? = nil
     ) {
         self.since = since
         let isRunning = inputs.active != nil
@@ -107,7 +109,7 @@ public struct QuickTrackContent: Equatable, Sendable {
         canCreate = !inputs.isStale && !isCreating
         self.highlight = QuickTrackContent.resolve(
             highlight, query: query, tasks: tasks, createName: createName, headerSelectable: header.isRunning,
-            matchesRunningTask: results.contains { $0 == runningTaskID })
+            canPreselectCreate: !searchFailed && !results.contains { $0 == runningTaskID })
     }
 
     /// Whether Tab can open the since step on a task: only while a worklog runs and can stop.
@@ -118,9 +120,10 @@ public struct QuickTrackContent: Equatable, Sendable {
 
     /// Keeps a highlight that still exists. While the user types, the first match is highlighted, or the create row when
     /// no task matches. When only the running task matches, nothing is, because the user probably means that task.
+    /// After a failed search nothing is either, because a task may match.
     private static func resolve(
         _ highlight: QuickTrackHighlight?, query: String, tasks: [QuickTrackTask], createName: String?,
-        headerSelectable: Bool, matchesRunningTask: Bool
+        headerSelectable: Bool, canPreselectCreate: Bool
     ) -> QuickTrackHighlight? {
         switch highlight {
         case .header where headerSelectable: return .header
@@ -129,7 +132,7 @@ public struct QuickTrackContent: Equatable, Sendable {
         default:
             guard !isBlank(query) else { return nil }
             if let first = tasks.first { return .task(first.id) }
-            return createName == nil || matchesRunningTask ? nil : .create
+            return createName != nil && canPreselectCreate ? .create : nil
         }
     }
 
