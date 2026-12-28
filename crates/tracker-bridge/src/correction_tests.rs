@@ -357,7 +357,7 @@ fn remote_correction_sends_original_and_replacement_times_and_classifies_failure
         ),
         (
             ErrorCode::Conflict,
-            "Tracker state changed in another client",
+            "Tracker state changed in the meantime",
             StatusCode::CONFLICT,
             "conflict",
             false,

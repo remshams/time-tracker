@@ -174,7 +174,7 @@ fn stale_stop_does_not_stop_another_clients_new_timer() {
     let rejected = stop_tracking(&mut first, expected_id);
     assert_eq!(
         rejected["error"],
-        "Tracking state changed in another client. Refreshed state."
+        "Tracking state changed in the meantime. Refreshed state."
     );
     assert_eq!(
         test_active_value(&first.application),

@@ -159,7 +159,7 @@ pub enum ApplicationError {
         write: RepositoryError,
         recovery: RepositoryError,
     },
-    #[error("tracking state changed in another client")]
+    #[error("tracking state changed in the meantime")]
     TrackingStateChanged,
     #[error("report end must be later than report start")]
     InvalidReportRange,
@@ -357,7 +357,7 @@ impl ApplicationError {
             },
             Self::TrackingStateChanged => ApplicationFailure {
                 category: ApplicationFailureCategory::General,
-                message: "Tracking state changed in another client. Refreshed state.".to_owned(),
+                message: "Tracking state changed in the meantime. Refreshed state.".to_owned(),
                 source: ApplicationFailureSource::Operation,
                 recovery: None,
             },
@@ -498,7 +498,7 @@ fn repository_error_message(error: &RepositoryError) -> &'static str {
         | RepositoryError::WorklogAlreadyExists { .. }
         | RepositoryError::ActiveWorklogExists => worklog_error_message(error),
         RepositoryError::ProjectNotFound { .. } => "Project not found",
-        RepositoryError::ProjectChanged { .. } => "Project changed in another client",
+        RepositoryError::ProjectChanged { .. } => "Project changed in the meantime",
         RepositoryError::ProjectNameTaken { .. } => "Another project already has this name",
         RepositoryError::ProjectArchived { .. } => "Project is archived",
         RepositoryError::TaskNotFound { .. }
@@ -520,7 +520,7 @@ fn worklog_error_message(error: &RepositoryError) -> &'static str {
     match error {
         RepositoryError::WorklogNotFound { .. } => "Worklog not found",
         RepositoryError::WorklogAlreadyStopped { .. } => "Worklog is already stopped",
-        RepositoryError::WorklogChanged { .. } => "Worklog changed in another client",
+        RepositoryError::WorklogChanged { .. } => "Worklog changed in the meantime",
         RepositoryError::WorklogIsActive { .. } => "Running worklogs cannot be deleted",
         RepositoryError::WorklogHistoryChanged { .. }
         | RepositoryError::GlobalWorklogHistoryChanged => "Worklog history changed",
@@ -535,14 +535,14 @@ fn worklog_error_message(error: &RepositoryError) -> &'static str {
 fn task_or_storage_error_message(error: &RepositoryError) -> &'static str {
     match error {
         RepositoryError::TaskNotFound { .. } => "Task not found",
-        RepositoryError::TaskChanged { .. } => "Task changed in another client",
+        RepositoryError::TaskChanged { .. } => "Task changed in the meantime",
         RepositoryError::TaskAlreadyExists { .. } => "Task already exists",
         RepositoryError::TaskArchived { .. } => "Task is archived",
         RepositoryError::TaskIsActive { .. } => "Task has active work",
         RepositoryError::InactiveTaskCandidatesChanged => {
             "Inactive task list changed. Preview again"
         }
-        RepositoryError::DailyNoteChanged { .. } => "Daily note changed in another client",
+        RepositoryError::DailyNoteChanged { .. } => "Daily note changed in the meantime",
         _ => storage_error_message(error),
     }
 }

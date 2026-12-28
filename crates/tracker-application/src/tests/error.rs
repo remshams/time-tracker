@@ -16,7 +16,7 @@ fn repository_failures_have_stable_semantic_classifications_and_sanitized_messag
         (
             RepositoryError::TaskChanged { id: task_id },
             ApplicationFailureCategory::TaskChanged,
-            "Task changed in another client",
+            "Task changed in the meantime",
         ),
         (
             RepositoryError::WorklogNotFound { id: worklog_id },
@@ -31,7 +31,7 @@ fn repository_failures_have_stable_semantic_classifications_and_sanitized_messag
         (
             RepositoryError::WorklogChanged { id: worklog_id },
             ApplicationFailureCategory::WorklogChanged,
-            "Worklog changed in another client",
+            "Worklog changed in the meantime",
         ),
         (
             RepositoryError::WorklogIsActive { id: worklog_id },
@@ -91,7 +91,7 @@ fn repository_failures_have_stable_semantic_classifications_and_sanitized_messag
         (
             RepositoryError::ProjectChanged { id: project_id },
             ApplicationFailureCategory::ProjectChanged,
-            "Project changed in another client",
+            "Project changed in the meantime",
         ),
         (
             RepositoryError::ProjectNameTaken { id: project_id },
@@ -161,7 +161,7 @@ fn local_operation_failures_keep_their_safe_messages_without_recovery() {
         ),
         (
             ApplicationError::TrackingStateChanged,
-            "Tracking state changed in another client. Refreshed state.",
+            "Tracking state changed in the meantime. Refreshed state.",
         ),
         (
             ApplicationError::InvalidReportRange,

@@ -288,7 +288,7 @@ fn deletion_recovery_failure_keeps_the_original_worklog_without_refreshing_histo
     assert_eq!(spy.worklog_reads(), 1);
     assert_eq!(
         text(app.app_view().status()),
-        "Deletion failed: Worklog changed in another client. State recovery failed: Storage error."
+        "Deletion failed: Worklog changed in the meantime. State recovery failed: Storage error."
     );
     assert!(!text(app.app_view().status()).contains("recovery secret"));
 }

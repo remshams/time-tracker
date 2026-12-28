@@ -200,7 +200,7 @@ fn a_project_rename_applies_only_to_the_reviewed_name() {
         rename_project(&mut writer, &id, "Globex Inc", "Globex Ltd");
         assert_eq!(
             rename_project(&mut bridge, &id, "Globex Inc", "Globex AG"),
-            failure("Project changed in another client", "conflict"),
+            failure("Project changed in the meantime", "conflict"),
             "remote={remote}"
         );
         // The refused rename reloaded the projects.
@@ -273,7 +273,7 @@ fn a_task_moves_only_from_the_reviewed_project() {
         move_task(&mut writer, &task, None, Some(&initech));
         assert_eq!(
             move_task(&mut bridge, &task, None, Some(&globex)),
-            failure("Task changed in another client", "conflict"),
+            failure("Task changed in the meantime", "conflict"),
             "remote={remote}"
         );
         // The refused move reloaded the task.

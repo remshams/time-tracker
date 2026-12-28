@@ -66,7 +66,7 @@ fn a_stale_stop_refreshes_without_stopping_the_newer_worklog() {
                 .is_some_and(|active| active.name() == "Write release notes")
             && page.task_panel().active_marker_index() == Some(0)
             && page.status_bar().text()
-                == "Error: Tracking state changed in another client. Refreshed state."
+                == "Error: Tracking state changed in the meantime. Refreshed state."
     });
 
     // The refreshed process switches to the second task. The stale process's
@@ -99,7 +99,7 @@ fn a_stale_stop_refreshes_without_stopping_the_newer_worklog() {
     let page = stale.press_and_wait(Key::Char(' '), "the refresh error", |screen| {
         let page = TimeTrackerPage::new(screen.clone());
         page.status_bar().text()
-            == "Error: Tracking state changed in another client. Refreshed state."
+            == "Error: Tracking state changed in the meantime. Refreshed state."
             && page.status_bar().is_error()
             && page.status_bar().label_is_accented()
             && page.header().active_task().is_some_and(|active| {
@@ -111,7 +111,7 @@ fn a_stale_stop_refreshes_without_stopping_the_newer_worklog() {
     });
     assert_eq!(
         page.status_bar().text(),
-        "Error: Tracking state changed in another client. Refreshed state."
+        "Error: Tracking state changed in the meantime. Refreshed state."
     );
     assert!(
         page.status_bar().label_is_accented(),
@@ -208,13 +208,13 @@ fn a_stale_set_active_rejects_the_command_and_preserves_the_authoritative_timer(
             && !page.task_panel().row(1).has_active_marker()
             && !page.task_panel().row(2).has_active_marker()
             && page.status_bar().text()
-                == "Error: Tracking state changed in another client. Refreshed state."
+                == "Error: Tracking state changed in the meantime. Refreshed state."
             && page.status_bar().is_error()
             && page.status_bar().label_is_accented()
     });
     assert_eq!(
         page.status_bar().text(),
-        "Error: Tracking state changed in another client. Refreshed state."
+        "Error: Tracking state changed in the meantime. Refreshed state."
     );
     assert_eq!(page.task_panel().selected_index(), Some(2));
 

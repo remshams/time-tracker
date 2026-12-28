@@ -119,7 +119,7 @@ async fn a_daily_note_another_client_changed_is_rejected_without_writing() {
         assert_eq!(status, StatusCode::CONFLICT, "{body}");
         assert_eq!(
             body,
-            json!({"code": "daily_note_changed", "message": "Daily note changed in another client"})
+            json!({"code": "daily_note_changed", "message": "Daily note changed in the meantime"})
         );
     }
     assert_eq!(

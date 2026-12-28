@@ -43,7 +43,7 @@ async fn queued_switch_preserves_the_active_worklog_seen_at_click_time() {
         .unwrap_err();
     assert_eq!(
         error.failure().message(),
-        "Tracking state changed in another client. Refreshed state."
+        "Tracking state changed in the meantime. Refreshed state."
     );
     assert!(second.last_write_attempted());
     first.refresh_tracking().await.unwrap();
@@ -128,7 +128,7 @@ async fn coherent_stop_of_a_replaced_timer_is_rejected_and_adopts_the_new_pair()
     );
     assert_eq!(
         error.failure().message(),
-        "Tracking state changed in another client. Refreshed state."
+        "Tracking state changed in the meantime. Refreshed state."
     );
     assert!(second.last_write_attempted());
     assert_eq!(
@@ -180,7 +180,7 @@ async fn coherent_rejected_tracking_command_initializes_a_pair_during_recovery()
         .unwrap_err();
         assert_eq!(
             error.failure().message(),
-            "Tracking state changed in another client. Refreshed state."
+            "Tracking state changed in the meantime. Refreshed state."
         );
         assert!(client.last_write_attempted());
         assert!(client.task_observation().is_some());
