@@ -102,7 +102,7 @@ The command sends the original timestamps alongside their replacements. The data
 
 ## Move worklogs
 
-Choose Move to task from a worklog's context menu. Search destination tasks by typing part of a name; matching ignores case and accepts non-adjacent characters, like the TUI. Results contain active tasks other than the worklog's source task, ordered by recent activity. Each result shows the task's project, if it has one, because the worklog's time counts towards the project of its task. Arrow keys select a destination while searching, Return moves, and Escape cancels.
+Choose Move to task from a worklog's context menu. Search destination tasks by typing part of a name; matching ignores case and accepts non-adjacent characters, like the TUI. Results contain active tasks other than the worklog's source task. A task whose name equals the search text comes first, and the others are ordered by recent activity. Each result shows the task's project, if it has one, because the worklog's time counts towards the project of its task. Arrow keys select a destination while searching, Return moves, and Escape cancels.
 
 Moving preserves the worklog's identity and exact timestamps. A running worklog keeps running on its destination task. The command checks the original task and timestamps before writing, and rejects overlaps or an unavailable destination. Errors stay in the dialog with the search and selection. If the server times out on both attempts, the dialog says that the move could not be confirmed; check the reloaded history before moving again.
 
@@ -206,7 +206,7 @@ Native interaction checks require a Mac. Open the menu with the global shortcut 
 
 Control-Option-Space opens Quick Track, a floating dialog for starting and stopping tasks from the keyboard. It opens over the app in front, also in full screen, on the screen with the pointer. It doesn't activate Time Tracker or bring its window forward. Settings > Global shortcuts records another binding for it.
 
-The search field has the focus. The header shows the running task with its elapsed time and a Stop button, or Not tracking, and today's total. While the app hasn't loaded a task list yet, the header shows the connection status instead, such as Unavailable. Below it, without a search, come today's tasks with their time, then the other active tasks, each group by recent activity. The running and archived tasks don't show in the list. Typing filters the tasks with the same rule as the TUI's task search and highlights the first match.
+The search field has the focus. The header shows the running task with its elapsed time and a Stop button, or Not tracking, and today's total. While the app hasn't loaded a task list yet, the header shows the connection status instead, such as Unavailable. Below it, without a search, come today's tasks with their time, then the other active tasks, each group by recent activity. The running and archived tasks don't show in the list. Typing filters the tasks with the same rule as the TUI's task search and highlights the first match. Among the listed tasks, one whose whole name you typed comes first.
 
 - Return starts the highlighted task, switching from the running one, and closes the dialog once the tracker accepted the change. If it fails, the dialog stays open with the error. With nothing highlighted, Return does nothing.
 - Down and Up move the highlight. Up from the first task highlights the header, and Return there stops tracking.

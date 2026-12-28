@@ -56,7 +56,7 @@ tt-cli tasks preview-inactive
 tt-cli tasks archive-inactive --preview JSON_OR_FILE --yes
 ```
 
-Listing defaults to active tasks ordered by most recently worked. Search uses the TUI's case-insensitive subsequence matching, so `bre` matches `Build release`. Search results use recent activity order, regardless of `--sort`. Mutations select tasks by identifier, so duplicate names are safe. `rename` and `archive` send no expected name and act on the task's current state in local and server mode, so another client's rename in between does not cause a conflict.
+Listing defaults to active tasks ordered by most recently worked. Search uses the TUI's case-insensitive subsequence matching, so `bre` matches `Build release`. Search results start with the tasks whose name equals the query, ignoring case and surrounding spaces, followed by the other matches in recent activity order, regardless of `--sort`. Mutations select tasks by identifier, so duplicate names are safe. `rename` and `archive` send no expected name and act on the task's current state in local and server mode, so another client's rename in between does not cause a conflict.
 
 Each returned task has a `project_id`, which is null for a task without a project. `create --project` puts the new task in a project. `set-project` moves an existing task to a project, or out of its project with `--none`. The task's whole tracked time moves with it, including earlier time. Running and archived tasks can move too. An unknown or archived project fails with `operation_failed` and exit status 3, and nothing changes. See [Projects](#projects) for the IDs.
 

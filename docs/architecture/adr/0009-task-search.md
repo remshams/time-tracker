@@ -4,6 +4,8 @@
 
 Accepted
 
+Partially superseded by [ADR 0074](0074-put-equal-names-first-in-a-task-search.md) for the order of search results; all other decisions remain accepted.
+
 ## Date
 
 2026-09-24
