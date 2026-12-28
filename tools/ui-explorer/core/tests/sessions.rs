@@ -304,6 +304,10 @@ fn a_session_runs_commands_until_its_end_and_leaves_nothing_behind() {
         computer.ok(&["tree", "--grep", "search"]),
         "  TextField #search value=\"code rev\" @10,10 20x20"
     );
+    assert_eq!(
+        computer.ok(&["tree", "--grep", r"search\|field"]),
+        "No line contains \"search\\|field\". --grep takes plain text, not a pattern."
+    );
     assert_eq!(computer.ok(&["tree", "--json"]).lines().count(), 3);
     assert_eq!(
         computer.ok(&["click", "--id", "search", "--double", "--hold", "cmd"]),

@@ -69,7 +69,7 @@ The examples call the program `explore`, as the wrapper of an app would.
 explore build                           # the driver and the app; needs no screen
 export UI_EXPLORER_SESSION=search       # your own session name, instead of --session search each time
 explore start                           # waits for the screen, up to an hour
-explore tree --grep Button
+explore tree --grep Button              # plain text, not a pattern
 explore click --role Button --name New
 explore type "a new note"
 explore find --id status --field value  # waits up to 10 seconds
