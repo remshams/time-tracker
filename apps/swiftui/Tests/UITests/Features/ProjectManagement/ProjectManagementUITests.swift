@@ -1,6 +1,12 @@
 import XCTest
 
 final class ProjectManagementUITests: TrackerUITestCase {
+    /// Replaces the text of the field that has the cursor.
+    private func typeOverFocusedText(_ text: String) {
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText(text)
+    }
+
     func testProjectsAreAddedAndRenamedAndEscapeLeavesTheRenameFirst() throws {
         launch()
         app.buttons["projects.open"].click()
@@ -14,18 +20,35 @@ final class ProjectManagementUITests: TrackerUITestCase {
         let globex = try XCTUnwrap(fixture.projects().first)
         XCTAssertEqual(globex.name, "Globex")
         waitForText("projects.count.\(globex.id)", containing: "0 tasks")
+        app.typeText("Initech")
+        app.typeKey(.return, modifierFlags: [])
+        waitUntil("The second project is saved") { (try? self.fixture.projects().count) == 2 }
+        let initech = try XCTUnwrap(fixture.projects().first { $0.name == "Initech" })
+        // The pencils are disabled until the row shows.
+        waitForText("projects.count.\(initech.id)", containing: "0 tasks")
 
         element("projects.rename.\(globex.id)").click()
-        replaceText(app.textFields["projects.changed-name"], "Discarded")
+        XCTAssertTrue(app.textFields["projects.changed-name"].waitForExistence(timeout: timeout))
+        // No click into the field: the pencil alone has to put the cursor there.
+        typeOverFocusedText("Discarded")
+        waitUntil("The typed text replaces the name in the rename field") {
+            self.app.textFields["projects.changed-name"].value as? String == "Discarded"
+        }
         app.typeKey(.escape, modifierFlags: [])
         waitUntil("Escape leaves only the rename") { !self.element("projects.changed-name").exists }
         XCTAssertTrue(element("projects.done").exists)
         element("projects.rename.\(globex.id)").click()
-        replaceText(app.textFields["projects.changed-name"], "Globex Europe")
+        XCTAssertTrue(app.textFields["projects.changed-name"].waitForExistence(timeout: timeout))
+        // The other project's rename is open and has the cursor.
+        element("projects.rename.\(initech.id)").click()
+        waitUntil("The rename moves to the other project") {
+            self.app.textFields["projects.changed-name"].value as? String == "Initech"
+        }
+        typeOverFocusedText("Initech Europe")
         app.typeKey(.return, modifierFlags: [])
         waitUntil("The rename is saved") { !self.element("projects.changed-name").exists }
-        waitForText("projects.name.\(globex.id)", containing: "Globex Europe")
-        XCTAssertEqual(try fixture.projects().map(\.name), ["Globex Europe"])
+        waitForText("projects.name.\(initech.id)", containing: "Initech Europe")
+        XCTAssertEqual(try fixture.projects().map(\.name).sorted(), ["Globex", "Initech Europe"])
         app.typeKey(.escape, modifierFlags: [])
         waitUntil("Escape closes the dialog") { !self.element("projects.done").exists }
     }
