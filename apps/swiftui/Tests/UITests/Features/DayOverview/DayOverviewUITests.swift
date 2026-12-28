@@ -41,6 +41,9 @@ final class DayOverviewUITests: TrackerUITestCase {
         waitUntil("The earlier day shows its worklog") { earlierBlock.exists }
         XCTAssertTrue(earlierBlock.label.hasPrefix("\(earlierTask.name), "), earlierBlock.label)
         XCTAssertFalse(todayBlock.exists, "Today's block leaves with today.")
+        XCTAssertLessThan(
+            earlierBlock.frame.height, element("day-overview.timeline").frame.height / 2,
+            "The only block of a day has its own accessibility frame, not the timeline's.")
 
         app.typeKey("]", modifierFlags: .command)
         waitUntil("⌘] steps forward to yesterday") { self.displayed(title) == "Yesterday" }
