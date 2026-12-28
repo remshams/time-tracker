@@ -12,7 +12,9 @@ class TrackerGateway;
 // The destination search of a dialog that moves worklog time: the query, the matching tasks
 // and the chosen one. It asks the core once per query change and drops answers for an older
 // query. Results of the previous query stay on screen while a new search runs, but they no
-// longer count as fresh. The dialog's store owns one instance and decides when a search runs.
+// longer count as fresh. A new query selects its first match, unless the user picked one of
+// the shown tasks after typing and it is still listed. The dialog's store owns one instance
+// and decides when a search runs.
 // This is the Qt counterpart of the SwiftUI WorklogDestinationSearch.
 class WorklogDestinationSearch : public QObject {
     Q_OBJECT
@@ -70,6 +72,8 @@ private:
     QString query_;
     DestinationCandidateModel candidates_;
     QString selectedId_;
+    // Whether the user picked the selected task after the last change of the query.
+    bool userChose_ = false;
     bool searching_ = false;
     bool fresh_ = false;
     QString error_;
