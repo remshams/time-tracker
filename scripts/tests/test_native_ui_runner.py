@@ -214,7 +214,7 @@ esac
                 self.set_processes("")
 
         with mock.patch.object(self.runner, "screen_lock", lambda wait: lock(path, wait=wait)), \
-                mock.patch.object(self.runner.Wait, "pause", pause), self.runner.screen_without_the_app():
+                mock.patch.object(self.runner.Wait, "pause", pause), self.runner.screen_for_the_tests():
             self.assertIn("Time Tracker UI tests", path.read_text())
         self.assertEqual(len(reasons), 1)
         self.assertIn("Process: 96408 /old/TimeTracker.app", reasons[0])
@@ -237,7 +237,7 @@ esac
 
     def test_a_lock_file_with_odd_content_does_not_stop_the_wait(self):
         path = self.directory / "screen.lock"
-        for content, owner in ((b"", "somebody who left no name"), (b"\xff one\n\n two\n", "one two")):
+        for content, owner in ((b"", "somebody who left no name"), (b"\xff one\n\n\x1btwo\n", "one two")):
             with self.subTest(content=content), self.runner.screen_lock(path):
                 path.write_bytes(content)
                 with self.assertRaisesRegex(self.runner.ScreenError, owner):

@@ -193,6 +193,7 @@ extension TrackerUITestCase {
     }
 
     /// Turns on "Keyboard navigation" of System Settings until the test ends, so buttons can take the keyboard focus.
+    /// `scripts/run-native-ui.py` knows this key and value, to restore them after a stopped run.
     func enableButtonKeyboardNavigation() throws {
         let key = "AppleKeyboardUIMode" as CFString
         let applicationID = kCFPreferencesAnyApplication

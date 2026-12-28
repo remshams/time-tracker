@@ -14,6 +14,8 @@ use crate::{Failure, Limits, Result};
 const UNTIL_VARIABLE: &str = "UI_EXPLORER_UNTIL";
 /// How many bytes of a lock file a message repeats.
 const LONGEST_OWNER: u64 = 500;
+/// How long a waiting session says nothing while nothing changes.
+const SILENCE: Duration = Duration::from_secs(300);
 
 /// What the time limit and the end time leave to a turn. None is no limit.
 #[derive(Debug, PartialEq, Eq)]
@@ -132,9 +134,11 @@ impl Places {
         if on_screen.is_empty() || on_screen == first {
             return first;
         }
-        format!("{first}. The lock of the screen names: {on_screen}")
-            .trim_start_matches(['.', ' '])
-            .into()
+        let on_screen = format!("The lock of the screen names: {on_screen}");
+        if first.is_empty() {
+            return on_screen;
+        }
+        format!("{first}. {on_screen}")
     }
 }
 
@@ -161,8 +165,6 @@ pub trait Waiting {
 /// What a session says while it waits: at the start, when the cause changes, and once in a while how long it has waited.
 pub struct News<'a> {
     waiting: &'a dyn Waiting,
-    /// How long it stays silent while nothing changes.
-    silence: Duration,
     began: Instant,
     last: Option<Told>,
 }
@@ -174,10 +176,9 @@ struct Told {
 }
 
 impl<'a> News<'a> {
-    pub fn new(waiting: &'a dyn Waiting, silence: Duration) -> Self {
+    pub fn new(waiting: &'a dyn Waiting) -> Self {
         Self {
             waiting,
-            silence,
             began: Instant::now(),
             last: None,
         }
@@ -189,15 +190,14 @@ impl<'a> News<'a> {
         let is_old = self.last.as_ref().is_some_and(|last| {
             last.reason == reason
                 && (cause.is_empty() || last.cause == cause)
-                && last.at.elapsed() < self.silence
+                && last.at.elapsed() < SILENCE
         });
         if is_old {
             return;
         }
         let so_far = match self.began.elapsed().as_secs() / 60 {
             0 => String::new(),
-            1 => ", 1 minute so far".into(),
-            minutes => format!(", {minutes} minutes so far"),
+            minutes => format!(", {minutes} min so far"),
         };
         let text = format!("{reason}{so_far}. {cause}");
         self.waiting.report(text.trim_end_matches([' ', '.']));
@@ -397,7 +397,7 @@ mod tests {
 
     fn take_telling(places: &Places, patience: u64, fake: &Fake) -> Result<Turn> {
         let deadline = Instant::now() + Duration::from_millis(patience);
-        let mut news = News::new(fake, Duration::from_secs(300));
+        let mut news = News::new(fake);
         Turn::take(places, POLL, deadline, "notes", &mut news)
     }
 
@@ -647,7 +647,7 @@ mod tests {
     #[test]
     fn a_long_wait_tells_a_new_cause_at_once_and_the_time_once_in_a_while() {
         let fake = Fake::default();
-        let mut news = News::new(&fake, Duration::from_secs(300));
+        let mut news = News::new(&fake);
         let told = |news: &mut News, cause: &str| {
             news.tell("waiting", cause);
             std::mem::take(&mut *fake.reports.borrow_mut())
@@ -658,14 +658,14 @@ mod tests {
         assert_eq!(told(&mut news, "B"), ["waiting. B"]);
         let minute = Duration::from_secs(60);
         news.began -= minute;
-        assert_eq!(told(&mut news, "C"), ["waiting, 1 minute so far. C"]);
+        assert_eq!(told(&mut news, "C"), ["waiting, 1 min so far. C"]);
         news.began -= 4 * minute;
         news.last.as_mut().unwrap().at -= 4 * minute;
         assert!(told(&mut news, "C").is_empty());
         news.last.as_mut().unwrap().at -= minute;
-        assert_eq!(told(&mut news, "C"), ["waiting, 5 minutes so far. C"]);
+        assert_eq!(told(&mut news, "C"), ["waiting, 5 min so far. C"]);
         assert!(told(&mut news, "C").is_empty());
         news.last.as_mut().unwrap().at -= 5 * minute;
-        assert_eq!(told(&mut news, ""), ["waiting, 5 minutes so far"]);
+        assert_eq!(told(&mut news, ""), ["waiting, 5 min so far"]);
     }
 }

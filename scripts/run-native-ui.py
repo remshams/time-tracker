@@ -33,7 +33,7 @@ SILENT_SECONDS = 300
 # Tells a screen that wasn't free, where no test ran, from failed tests.
 SCREEN_TAKEN_STATUS = os.EX_TEMPFAIL
 APP_EXECUTABLE = "/TimeTracker.app/Contents/MacOS/TimeTracker"
-# "Keyboard navigation" of System Settings, and the value that TrackerUITestCase.swift gives it during a test.
+# "Keyboard navigation" of System Settings, and the value that enableButtonKeyboardNavigation gives it during a test.
 KEYBOARD_SETTING = "AppleKeyboardUIMode"
 KEYBOARD_TEST_VALUE = "3"
 
@@ -78,6 +78,7 @@ def screen_lock(path=SCREEN_LOCK, *, wait=None):
     wait = wait or Wait(SCREEN_WAIT_SECONDS)
     path.parent.mkdir(parents=True, exist_ok=True)
     # Other programs write into the file too, so it can hold anything.
+    owner = "somebody who left no name"
     with path.open("a+", errors="replace") as file:
         while True:
             try:
@@ -85,7 +86,8 @@ def screen_lock(path=SCREEN_LOCK, *, wait=None):
                 break
             except BlockingIOError:
                 file.seek(0)
-                owner = " ".join(file.read(500).split()) or "somebody who left no name"
+                # The file is empty for a moment whenever its owner changes, which is no news.
+                owner = " ".join(re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", file.read(500)).split()) or owner
                 if wait.is_over():
                     raise ScreenError(f"The screen is still taken after {wait.seconds:g} seconds: {owner}") from None
                 wait.pause(f"The screen is taken: {owner}")
@@ -112,15 +114,16 @@ def running_app():
 
 
 @contextlib.contextmanager
-def screen_without_the_app():
-    """Holds the screen while no other copy of Time Tracker runs."""
+def screen_for_the_tests():
+    """Holds the screen while no other copy of Time Tracker runs, and undoes the tests' change of a system setting."""
     wait = Wait(SCREEN_WAIT_SECONDS)
     while True:
         # Only with the screen, because another worktree's tests run their own copy until they release it.
         with screen_lock(wait=wait):
             problem = running_app()
             if not problem:
-                yield
+                with restored_keyboard_setting():
+                    yield
                 return
         # Without the screen, because the copy may belong to a job that needs it.
         while problem:
@@ -273,6 +276,20 @@ def summarize(log):
             "malformed_phase_events": malformed_phase_events}
 
 
+def exit_on_stop_signals():
+    """Lets a stopped run clean up. scripts/mac-checks.py uses it too."""
+    def interrupted(signum, _frame):
+        # Closing a terminal sends SIGHUP twice. The second one must not interrupt the cleanup.
+        for repeated in STOP_SIGNALS:
+            signal.signal(repeated, signal.SIG_IGN)
+        raise SystemExit(128 + signum)
+
+    for signum in STOP_SIGNALS:
+        # nohup ignores SIGHUP, so that the run outlives its terminal.
+        if signal.getsignal(signum) is not signal.SIG_IGN:
+            signal.signal(signum, interrupted)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--log", type=Path, required=True)
@@ -284,20 +301,9 @@ def main():
     if not command:
         parser.error("A native UI test command is required")
 
-    def interrupted(signum, _frame):
-        # A second signal must not interrupt the cleanup.
-        for repeated in STOP_SIGNALS:
-            signal.signal(repeated, signal.SIG_IGN)
-        raise SystemExit(128 + signum)
-
-    for signum in STOP_SIGNALS:
-        # nohup ignores SIGHUP, so that the run outlives its terminal.
-        if signal.getsignal(signum) is not signal.SIG_IGN:
-            signal.signal(signum, interrupted)
+    exit_on_stop_signals()
     try:
-        on_mac = sys.platform == "darwin"
-        with screen_without_the_app() if on_mac else contextlib.nullcontext(), \
-                restored_keyboard_setting() if on_mac else contextlib.nullcontext():
+        with screen_for_the_tests() if sys.platform == "darwin" else contextlib.nullcontext():
             started = time.monotonic()
             status = run(command, arguments.log, idle_timeout=arguments.idle_timeout, timeout=arguments.timeout)
     except ScreenError as error:

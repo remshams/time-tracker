@@ -266,8 +266,7 @@ the wrong app. It needs no screen, and runs on Linux too.
 
 `drivers/macos/check/run` runs a session of the real driver with a tiny app of its own. It checks that the driver refuses
 input beside another copy of the app, plain keys for another app, keys under a system dialog, and a click under another
-window. It needs a Mac and
-a turn on the screen of about 30 seconds. Run it after a change to the driver or the core.
+window. It needs a Mac and a turn on the screen of about 30 seconds. Run it after a change to the driver or the core.
 
 Be careful with mutation tests. The tool stops processes by their path, and a mutant can make a path match too much.
 `.cargo/mutants.toml` leaves out the worst ones. Still, run cargo-mutants on `processes.rs`, `settings.rs`,
