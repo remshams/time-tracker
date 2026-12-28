@@ -369,7 +369,9 @@ mod tests {
                 &serde_json::json!({"request_id": "refused"}),
             )
             .await;
-        assert!(matches!(delivery.result, Err(RemoteError::Unavailable(_))));
+        assert!(
+            matches!(delivery.result, Err(RemoteError::Unavailable(message)) if message.contains("Connection refused"))
+        );
         assert!(!delivery.may_have_reached_server);
     }
 
