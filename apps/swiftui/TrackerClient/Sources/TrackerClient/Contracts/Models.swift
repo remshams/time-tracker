@@ -225,6 +225,17 @@ nonisolated public struct TrackingPreferences: Codable, Equatable, Sendable {
 public typealias TrackingPauseResult = TrackingCommandResult
 public typealias TaskCreationResult = TaskCommandResult
 
+/// The chosen start and end of a correction as the Rust core stores them, or `nil` for an unchanged time.
+nonisolated public struct WorklogGapTimes: Decodable, Equatable, Sendable {
+    public let start: String?
+    public let end: String?
+
+    public init(start: String?, end: String?) {
+        self.start = start
+        self.end = end
+    }
+}
+
 nonisolated public struct WorklogCorrectionResult: Decodable, Equatable, Sendable {
     public let worklog: WorklogItem
 

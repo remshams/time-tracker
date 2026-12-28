@@ -552,6 +552,9 @@ private struct FixtureClient {
     func renameTask(taskID: String, expectedName: String, name: String, occurredAt: String) async throws
         -> TaskCommandResult
     { throw unsupported() }
+    func closeWorklogGaps(worklog: WorklogItem, start: String?, end: String?) async throws -> WorklogGapTimes {
+        WorklogGapTimes(start: start, end: end)
+    }
     func correctWorklog(expected: WorklogItem, replacementStart: String, replacementEnd: String?, occurredAt: String)
         async throws -> WorklogCorrectionResult
     { throw unsupported() }

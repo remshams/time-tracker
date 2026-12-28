@@ -643,4 +643,111 @@ final class WorklogCorrectionTests: XCTestCase {
                 .history(task: secondTask.id, cursor: nil),
             ])
     }
+
+    @MainActor
+    func testAChosenMinuteShowsAndSavesTheNeighborsHiddenSeconds() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let log = try await openCompleted(fixture)
+        fixture.client.gapAnswer = { start, end in
+            WorklogGapTimes(start: start.map { _ in "2024-12-30T08:45:45.000000Z" }, end: end)
+        }
+        let chosen = try XCTUnwrap(parseTimestamp("2024-12-30T08:45:00.000Z"))
+        let stored = try XCTUnwrap(parseTimestamp("2024-12-30T08:45:45.000Z"))
+        fixture.worklogCorrection.setStart(chosen)
+        try await fixture.waitUntil("the stored start") { fixture.worklogCorrection.storedStart == stored }
+        XCTAssertEqual(fixture.worklogCorrection.start, chosen, "The date field keeps the chosen minute.")
+        XCTAssertEqual(fixture.worklogCorrection.storedEnd, parseTimestamp(log.end))
+        XCTAssertEqual(fixture.worklogCorrection.durationSeconds, 4500)
+
+        fixture.worklogCorrection.submit()
+        let command = try await fixture.client.next()
+        XCTAssertEqual(
+            command.operation,
+            .correct(
+                expected: log, start: "2024-12-30T08:45:45.000000Z", end: log.end, at: "2025-01-01T00:00:00.000Z"))
+    }
+
+    @MainActor
+    func testAnAnswerForAnOlderDraftIsDropped() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let log = try await openCompleted(fixture)
+        var answers = 0
+        fixture.client.gapAnswer = { start, _ in
+            answers += 1
+            return WorklogGapTimes(start: start, end: "2024-12-30T10:30:45.000000Z")
+        }
+        fixture.worklogCorrection.setEnd(try XCTUnwrap(parseTimestamp("2024-12-30T10:30:00.000Z")))
+        // Back in the original minute, nothing is changed and no newer read replaces the first one.
+        fixture.worklogCorrection.setEnd(try XCTUnwrap(parseTimestamp(log.end)))
+        try await fixture.waitUntil("the late answer") { answers == 1 }
+        try await fixture.settled()
+        XCTAssertEqual(fixture.worklogCorrection.storedEnd, parseTimestamp(log.end))
+
+        let chosen = try XCTUnwrap(parseTimestamp("2024-12-30T10:30:00.000Z"))
+        fixture.worklogCorrection.setEnd(chosen)
+        try await fixture.waitUntil("the stored end") { fixture.worklogCorrection.storedEnd != chosen }
+        XCTAssertEqual(fixture.worklogCorrection.storedEnd, parseTimestamp("2024-12-30T10:30:45.000Z"))
+        XCTAssertEqual(fixture.rules.previewRequests.last?.end?.at, "2024-12-30T10:30:45.000000Z")
+    }
+
+    @MainActor
+    func testSaveSendsTheChosenMinuteWhenTheNeighborsCannotBeRead() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let log = try await openCompleted(fixture)
+        fixture.client.gapAnswer = { _, _ in throw BridgeFailure(message: "offline") }
+        fixture.worklogCorrection.setStart(try XCTUnwrap(parseTimestamp("2024-12-30T08:45:00.000Z")))
+        fixture.worklogCorrection.submit()
+        let command = try await fixture.client.next()
+        XCTAssertEqual(
+            command.operation,
+            .correct(expected: log, start: "2024-12-30T08:45:00.000Z", end: log.end, at: "2025-01-01T00:00:00.000Z"))
+    }
+
+    @MainActor
+    func testSaveReadsTheNeighborsWhenThePreviewHasNoAnswer() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let log = try await openCompleted(fixture)
+        var reads = 0
+        fixture.client.gapAnswer = { _, end in
+            reads += 1
+            if reads == 1 { throw BridgeFailure(message: "offline") }
+            return WorklogGapTimes(start: "2024-12-30T08:45:45.000000Z", end: end)
+        }
+        fixture.worklogCorrection.setStart(try XCTUnwrap(parseTimestamp("2024-12-30T08:45:00.000Z")))
+        try await fixture.waitUntil("the preview's failed read") { reads == 1 }
+        fixture.worklogCorrection.submit()
+        let command = try await fixture.client.next()
+        XCTAssertEqual(
+            command.operation,
+            .correct(
+                expected: log, start: "2024-12-30T08:45:45.000000Z", end: log.end, at: "2025-01-01T00:00:00.000Z"))
+    }
+
+    @MainActor
+    func testATimeWithoutDurationAfterClosingTheGapStaysOpen() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        _ = try await openCompleted(fixture)
+        fixture.client.gapAnswer = { _, end in WorklogGapTimes(start: "closed", end: end) }
+        let refuse = problem("endBeforeStart", "End must be after Start.")
+        fixture.rules.previewAnswer = { request in
+            request.start?.at == "closed"
+                ? refuse(request)
+                : FakeWorklogRules.answer(
+                    WorklogCorrectionPreview(
+                        start: request.start?.at, end: request.originalEnd, durationSeconds: 60, problem: nil,
+                        message: nil))
+        }
+        fixture.worklogCorrection.setStart(try XCTUnwrap(parseTimestamp("2024-12-30T10:00:00.000Z")))
+        let operations = fixture.client.operations.count
+        fixture.worklogCorrection.submit()
+        try await fixture.waitUntil("the refusal") { !fixture.worklogCorrection.isSubmitting }
+        XCTAssertEqual(fixture.worklogCorrection.error, "End must be after Start.")
+        XCTAssertTrue(fixture.worklogCorrection.isPresented)
+        XCTAssertEqual(fixture.client.operations.count, operations)
+    }
 }

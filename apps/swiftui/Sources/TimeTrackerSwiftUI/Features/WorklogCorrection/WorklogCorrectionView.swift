@@ -14,7 +14,7 @@ struct WorklogCorrectionSheet: View {
         ) {
             if let taskID {
                 WorklogSpanPanel(
-                    start: correction.start, end: correction.end, taskID: taskID,
+                    start: correction.storedStart, end: correction.storedEnd, taskID: taskID,
                     durationIdentifier: "worklog-correction.duration", previewSeconds: correction.durationSeconds)
             }
 

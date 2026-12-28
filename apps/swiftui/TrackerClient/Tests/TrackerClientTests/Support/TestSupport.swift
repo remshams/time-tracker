@@ -351,6 +351,14 @@ final class FakeClient {
     {
         try await taskReply(.rename(task: taskID, expectedName: expectedName, name: name, at: occurredAt))
     }
+    /// The answer to `closeWorklogGaps`. No neighboring worklog lies in the chosen minutes unless a test sets one.
+    var gapAnswer: (_ start: String?, _ end: String?) throws -> WorklogGapTimes = {
+        WorklogGapTimes(start: $0, end: $1)
+    }
+    /// Not an operation: it answers at once.
+    func closeWorklogGaps(worklog: WorklogItem, start: String?, end: String?) async throws -> WorklogGapTimes {
+        try gapAnswer(start, end)
+    }
     func correctWorklog(
         expected: WorklogItem, replacementStart: String, replacementEnd: String?,
         occurredAt: String
