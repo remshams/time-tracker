@@ -350,6 +350,59 @@ final class WorklogSplitTests: XCTestCase {
     }
 
     @MainActor
+    func testSwitchingTasksKeepsTheChosenTimeAndSplitsTheStoppedWorklog() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        _ = try await open(fixture, worklog: running)
+        fixture.worklogSplit.setSplitAt(date("2024-12-31T23:45:00.000Z"))
+
+        fixture.features.tracking.startTracking(taskID: secondTask.id)
+        let start = try await fixture.client.next()
+        let end = "2025-01-01T00:00:00.123456Z"
+        let started = WorklogItem(id: "started", taskId: secondTask.id, start: end, end: nil)
+        // Another client changed the start as well. The server has to refuse the split, so the dialog keeps its own.
+        let stopped = WorklogItem(
+            id: running.id, taskId: running.taskId, start: "2024-12-31T23:35:00.000000Z", end: end)
+        start.succeed(TaskListResources(tasks: [firstTask, secondTask], active: started), stopped: stopped)
+        try await fixture.waitUntil("the end in the dialog") {
+            fixture.worklogSplit.preview?.later.end == parseTimestamp(end)
+        }
+
+        fixture.worklogSplit.submit()
+        var command = try await fixture.client.next()
+        while case .history = command.operation { command = try await fixture.client.next() }
+        XCTAssertEqual(
+            command.operation,
+            .split(
+                expected: WorklogItem(id: running.id, taskId: running.taskId, start: running.start, end: end),
+                at: "2024-12-31T23:45:00.000Z", move: nil, occurredAt: "2025-01-01T00:00:00.000Z"))
+    }
+
+    @MainActor
+    func testAStoppedWorklogChangesOnlyTheOpenDialogThatShowsIt() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        _ = try await open(fixture)
+        let split = fixture.worklogSplit
+        let stopped = WorklogItem(
+            id: running.id, taskId: running.taskId, start: running.start, end: "2024-12-31T23:45:00.000000Z")
+        split.acceptStopped(stopped)
+        XCTAssertEqual(split.original, precise)
+
+        split.cancel()
+        split.open(worklog: running)
+        split.cancel()
+        split.acceptStopped(stopped)
+        XCTAssertEqual(split.original, running, "The content stays during the dismissal.")
+
+        // A switch can be backdated to before the chosen split time.
+        split.open(worklog: running)
+        split.acceptStopped(stopped)
+        XCTAssertEqual(split.validationMessage, "The split time must be before the end.")
+        XCTAssertFalse(split.canSubmit)
+    }
+
+    @MainActor
     func testSubmittingChecksARunningSplitTimeAgainstTheTimeOfTheRequest() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }

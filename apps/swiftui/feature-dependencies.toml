@@ -281,8 +281,9 @@ uses = [
 [targets.TrackerClient.nodes."Features/WorklogMove"]
 uses = ["Features/Presentation", "Features/TaskCatalog"]
 
+# The open dialog takes over the end of a worklog that this app stops.
 [targets.TrackerClient.nodes."Features/WorklogSplit"]
-uses = ["Features/Presentation", "Features/TaskCatalog", "Features/WorklogMove"]
+uses = ["Features/Presentation", "Features/TaskCatalog", "Features/Tracking", "Features/WorklogMove"]
 
 [targets.TrackerClient.nodes."Shared"]
 uses = []

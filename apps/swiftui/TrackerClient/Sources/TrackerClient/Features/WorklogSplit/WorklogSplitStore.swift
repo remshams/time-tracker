@@ -35,7 +35,7 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     private let reloadAfterWrite: @MainActor () async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, catalog: TaskCatalogStore,
+        client: any TrackerClient, clock: any TrackerClock, catalog: TaskCatalogStore, tracking: TrackingStore,
         gate: PresentationGate, displayClock: DisplayClock, reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
@@ -45,6 +45,13 @@ public final class WorklogSplitStore: ChangeGuardedStore {
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
         displayClock.onTick { [weak self] in self?.refreshNow() }
+        // The loop ends at the first change after the store is released.
+        Task { [weak self, tracking] in
+            for await stopped in Observations({ tracking.lastStopped }) {
+                guard let self else { return }
+                if let stopped { acceptStopped(stopped) }
+            }
+        }
     }
 
     public var query: String { search.query }
@@ -108,6 +115,14 @@ public final class WorklogSplitStore: ChangeGuardedStore {
         search.reset()
         error = nil
         isPresented = true
+    }
+
+    /// Takes over the end of the open worklog after this app stopped it, and keeps the chosen split time. The expected
+    /// start stays the one the dialog opened with, so the server still refuses a start that changed elsewhere.
+    func acceptStopped(_ worklog: WorklogItem) {
+        guard isPresented, let original, original.id == worklog.id else { return }
+        self.original = WorklogItem(
+            id: original.id, taskId: original.taskId, start: original.start, end: worklog.end)
     }
 
     public func setSplitAt(_ value: Date) {
