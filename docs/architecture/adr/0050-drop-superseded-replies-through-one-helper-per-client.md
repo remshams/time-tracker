@@ -4,6 +4,8 @@
 
 Proposed.
 
+Partially superseded by [ADR 0072](0072-send-the-refresh-request-from-tracker-sync.md) for `DailyTotalsStore` running today's report through the helper; all other decisions remain accepted.
+
 ## Date
 
 2026-12-07

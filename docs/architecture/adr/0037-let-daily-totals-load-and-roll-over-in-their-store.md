@@ -10,6 +10,8 @@ Partially superseded by [ADR 0039](0039-let-the-stores-keep-their-own-values-cur
 
 Partially superseded by [ADR 0053](0053-record-read-failures-on-the-connection-store.md) for `DailyTotalsStore` handing read failures back to `TrackerSync` and for the `reportRequested` parameter of `acceptTaskList`; all other decisions remain accepted.
 
+Partially superseded by [ADR 0072](0072-send-the-refresh-request-from-tracker-sync.md) for `DailyTotalsStore` holding the report client, sending the request and handing the task list back through a closure; all other decisions remain accepted.
+
 ## Date
 
 2026-11-10
