@@ -52,7 +52,13 @@ WorklogSplitStore::WorklogSplitStore(TrackerGateway *gateway, WorklogHistoryStor
     // The old message names the old draft, so every edit of the draft, including the choice of
     // the destination, drops it.
     connect(destination_, &WorklogDestinationSearch::queryChanged, this, [this] { setError(QString()); });
-    connect(destination_, &WorklogDestinationSearch::selectionChanged, this, [this] { setError(QString()); });
+    connect(destination_, &WorklogDestinationSearch::selectionChanged, this, [this] {
+        // A search answer selects its first match. That is no edit, and the refusal of a running
+        // split may have arrived just before it.
+        if (!destination_->searching()) {
+            setError(QString());
+        }
+    });
     // A failed search only matters while a half moves, and then it shares the dialog's error line.
     connect(destination_, &WorklogDestinationSearch::errorChanged, this, [this] {
         if (moving_) {

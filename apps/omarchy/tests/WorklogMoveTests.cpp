@@ -164,9 +164,9 @@ private slots:
         QCOMPARE(canMoveChanged.count(), 1);
         f.store.move();
         QCOMPARE(f.gateway.count("moveWorklog"), 0);
-        // The user can still pick from the old results while the search runs.
+        // The old results don't answer the query, so nothing can be picked from them.
         f.store.destination()->moveSelection(1);
-        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-c"));
+        QCOMPARE(f.store.destination()->selectedTaskId(), QStringLiteral("task-b"));
 
         f.gateway.respond("moveCandidates", candidates({{"task-c", "Gamma"}}));
 
@@ -490,21 +490,20 @@ private slots:
         QCOMPARE(spy.changedRoles(0), (QList<int>{DestinationCandidateModel::NameRole}));
     }
 
-    void aTaskChosenAfterTypingFollowsItsRowWhenTheRankingChanges() {
+    void aSelectedTaskThatBecomesTheFirstMatchFollowsItsRow() {
         MoveFixture f;
         f.openWithResults();
         WorklogDestinationSearch *destination = f.store.destination();
-        QCOMPARE(destination->currentIndex(), 0);
+        destination->select(1);
         ModelSpy spy(destination->candidates());
         QSignalSpy selection(destination, &WorklogDestinationSearch::selectionChanged);
         QSignalSpy index(destination, &WorklogDestinationSearch::currentIndexChanged);
         destination->setQuery("g");
-        destination->select(0); // The user clicks the shown row before the answer arrives.
         QVERIFY(f.gateway.respond("moveCandidates", candidates({{"task-c", "Gamma"}, {"task-b", "Beta"}})));
         QCOMPARE(spy.moved.count(), 1);
         QVERIFY(spy.inserted.isEmpty());
-        QCOMPARE(destination->selectedTaskId(), QStringLiteral("task-b"));
-        QCOMPARE(destination->currentIndex(), 1);
+        QCOMPARE(destination->selectedTaskId(), QStringLiteral("task-c"));
+        QCOMPARE(destination->currentIndex(), 0);
         QCOMPARE(index.count(), 1);
         QVERIFY(selection.isEmpty());
     }
