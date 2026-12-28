@@ -52,6 +52,8 @@ pub struct State {
     pub held: f64,
     /// The time was over because earlier sessions of the turn had used it up.
     pub cut_off: bool,
+    /// It gave up because another copy of the app didn't quit.
+    pub other_copy: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -64,6 +66,8 @@ pub struct Options {
     pub idle: f64,
     /// After the session, the supervisor keeps the screen for the one that `pass_on` names.
     pub shares_turn: bool,
+    /// Whether it waits until another copy of the app quits, instead of giving up at once.
+    pub waits_for_copies: bool,
     /// What `start` hands to the app's scripts.
     pub app_options: Vec<String>,
 }

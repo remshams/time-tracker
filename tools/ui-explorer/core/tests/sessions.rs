@@ -29,6 +29,10 @@ case $command in
 esac
 "#;
 
+/// Prints what the test says about other copies, and the app itself if it runs before a session has launched it.
+const COPIES: &str =
+    r#"cat "$HOME/copies" 2>/dev/null; ps -axww -o command= | grep -Fx "$1"; true"#;
+
 const MACHINE: &str = ".config/ui-explorer/machine.toml";
 
 struct Computer {
@@ -62,8 +66,10 @@ impl Computer {
         );
         std::fs::write(folder.join("app/explorer.toml"), settings).unwrap();
         let driver = format!(
-            "build = ['true']\nrun = ['../programs/fake', '{mode}']\nprograms = '../programs'\nother_app = 'desktop'\n"
+            "build = ['true']\nrun = ['../programs/fake', '{mode}']\nprograms = '../programs'\n\
+             copies = ['sh', 'copies']\nother_app = 'desktop'\n"
         );
+        std::fs::write(folder.join("driver/copies"), COPIES).unwrap();
         std::fs::write(folder.join("driver/driver.toml"), driver).unwrap();
         let computer = Self { home };
         computer.limit_sessions(20);
@@ -710,6 +716,86 @@ fn a_copy_that_starts_later_never_gets_a_global_shortcut() {
 }
 
 #[test]
+fn a_session_waits_without_the_screen_until_another_copy_quits() {
+    let computer = Computer::new("good");
+    std::fs::write(computer.path("copies"), "process 7, /old/Notes\n").unwrap();
+    let errors = computer.path("errors");
+    let waiting = computer
+        .command(&["start"])
+        .stderr(File::create(&errors).unwrap())
+        .spawn()
+        .unwrap();
+    let errors = || std::fs::read_to_string(&errors).unwrap();
+    wait_until(|| errors().contains("shortcuts: process 7, /old/Notes."));
+    assert!(computer.screen_is_free());
+    std::fs::write(computer.path("copies"), "process 8, /new/Notes\n").unwrap();
+    wait_until(|| errors().contains("shortcuts: process 8, /new/Notes."));
+    std::fs::remove_file(computer.path("copies")).unwrap();
+    assert_eq!(finish(waiting).code, 0);
+    // It says each thing once.
+    assert_eq!(errors().matches("waiting for").count(), 2, "{}", errors());
+    computer.ok(&["end"]);
+    computer.assert_clean("default");
+}
+
+#[test]
+fn a_copy_that_never_quits_holds_up_only_the_first_replay() {
+    let computer = Computer::new("good");
+    std::fs::write(computer.path("copies"), "process 7, /old/Notes\n").unwrap();
+    let first = write(&computer, "a.replay", "start --wait 0.5\n");
+    let second = write(&computer, "b.replay", "start\n");
+    let third = write(&computer, "c.replay", "start\n");
+    let ran = computer.run(&["replay", &first, &second, &third]);
+    assert_eq!(ran.code, 3);
+    let reason = "another copy of the app runs and would react to the same global shortcuts: process 7, /old/Notes. Quit";
+    assert_eq!(ran.output.matches(reason).count(), 3, "{ran:?}");
+    assert_eq!(computer.sent("replay-a").len(), 0);
+}
+
+#[test]
+fn a_copy_that_starts_between_two_replays_makes_the_next_one_wait_without_the_screen() {
+    let computer = Computer::new("good");
+    let copies = computer.path("copies");
+    // The picture is what the list of copies says from now on.
+    let first = format!("start\nshot {}\n", copies.display());
+    let first = write(&computer, "a.replay", &first);
+    let second = write(&computer, "b.replay", "start\n");
+    let errors = computer.path("errors");
+    let replay = computer
+        .command(&["replay", &first, &second])
+        .stderr(File::create(&errors).unwrap())
+        .spawn()
+        .unwrap();
+    wait_until(|| {
+        std::fs::read_to_string(&errors)
+            .unwrap()
+            .contains("shortcuts: picture.")
+    });
+    assert!(computer.screen_is_free());
+    std::fs::remove_file(copies).unwrap();
+    assert_eq!(finish(replay).code, 0);
+}
+
+#[test]
+fn a_driver_that_can_not_look_for_copies_ends_the_session() {
+    let computer = Computer::new("good");
+    std::fs::write(computer.path("driver/copies"), "exit 1").unwrap();
+    let ran = computer.run(&["start"]);
+    assert_eq!(ran.code, 3);
+    assert!(ran.errors.contains("can't tell whether"), "{ran:?}");
+    computer.assert_clean("default");
+}
+
+#[test]
+fn start_names_a_system_dialog_in_front_of_the_app() {
+    let computer = Computer::new("dialog");
+    let ready = computer.ok(&["start"]);
+    assert!(ready.starts_with("A system dialog of Installer is in front"));
+    assert!(ready.contains("\nready after"), "{ready}");
+    computer.ok(&["end"]);
+}
+
+#[test]
 fn slow_test_data_does_not_count_as_a_session_that_nobody_uses() {
     let computer = Computer::new("good");
     computer.ok(&["start", "--slow", "--idle", "1.5"]);
@@ -960,7 +1046,9 @@ fn a_session_that_waits_for_the_screen_can_be_ended() {
         .spawn()
         .unwrap();
     let errors = || std::fs::read_to_string(&errors).unwrap();
-    wait_until(|| errors().ends_with("waiting for another exploratory session\n"));
+    wait_until(|| {
+        errors().contains("waiting for another exploratory session. Exploratory session \"first\"")
+    });
     let end = computer.ok(&["--session", "second", "end"]);
     assert!(end.contains("It held the screen for 0"), "{end}");
     let ran = finish(waiting);
@@ -1397,7 +1485,7 @@ fn build_builds_the_driver_and_the_app() {
     assert!(computer.path("built").exists());
     std::fs::write(
         computer.path("driver/driver.toml"),
-        "build = ['false']\nrun = []\nprograms = '.'\nother_app = 'desktop'\n",
+        "build = ['false']\nrun = []\nprograms = '.'\ncopies = []\nother_app = 'desktop'\n",
     )
     .unwrap();
     assert_eq!(computer.run(&["build"]).code, 1);

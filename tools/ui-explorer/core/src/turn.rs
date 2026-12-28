@@ -1,7 +1,7 @@
 //! A turn on the screen, which every project on this computer shares.
 
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -12,6 +12,8 @@ use crate::{Failure, Limits, Result};
 
 /// No session starts that could still hold the screen after this time, such as 04:00.
 const UNTIL_VARIABLE: &str = "UI_EXPLORER_UNTIL";
+/// How many bytes of a lock file a message repeats.
+const LONGEST_OWNER: u64 = 500;
 
 /// What the time limit and the end time leave to a turn. None is no limit.
 #[derive(Debug, PartialEq, Eq)]
@@ -122,6 +124,31 @@ impl Places {
             apps: folder,
         }
     }
+
+    /// The session that is first in the queue, and who has the screen while that one waits for it too.
+    fn ahead(&self) -> String {
+        let first = owner_of(&self.queue);
+        let on_screen = self.screen.as_deref().map(owner_of).unwrap_or_default();
+        if on_screen.is_empty() || on_screen == first {
+            return first;
+        }
+        format!("{first}. The lock of the screen names: {on_screen}")
+            .trim_start_matches(['.', ' '])
+            .into()
+    }
+}
+
+/// Who wrote their name into the lock file, in one line. Other programs write it too, so it can hold anything. Empty
+/// when it names nobody.
+fn owner_of(path: &Path) -> String {
+    let mut text = Vec::new();
+    // Without a name, the session waits all the same.
+    let _ = File::open(path).and_then(|file| file.take(LONGEST_OWNER).read_to_end(&mut text));
+    String::from_utf8_lossy(&text)
+        .replace(char::is_control, " ")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// What a waiting session tells and asks its surroundings.
@@ -129,6 +156,62 @@ pub trait Waiting {
     fn report(&self, text: &str);
     /// Why the session should stop waiting, if it should.
     fn stop(&self) -> Option<String>;
+}
+
+/// What a session says while it waits: at the start, when the cause changes, and once in a while how long it has waited.
+pub struct News<'a> {
+    waiting: &'a dyn Waiting,
+    /// How long it stays silent while nothing changes.
+    silence: Duration,
+    began: Instant,
+    last: Option<Told>,
+}
+
+struct Told {
+    reason: String,
+    cause: String,
+    at: Instant,
+}
+
+impl<'a> News<'a> {
+    pub fn new(waiting: &'a dyn Waiting, silence: Duration) -> Self {
+        Self {
+            waiting,
+            silence,
+            began: Instant::now(),
+            last: None,
+        }
+    }
+
+    /// The cause is empty when nobody knows it. That alone is no news, because a lock file is empty for a moment
+    /// whenever its owner changes.
+    pub fn tell(&mut self, reason: &str, cause: &str) {
+        let is_old = self.last.as_ref().is_some_and(|last| {
+            last.reason == reason
+                && (cause.is_empty() || last.cause == cause)
+                && last.at.elapsed() < self.silence
+        });
+        if is_old {
+            return;
+        }
+        let so_far = match self.began.elapsed().as_secs() / 60 {
+            0 => String::new(),
+            1 => ", 1 minute so far".into(),
+            minutes => format!(", {minutes} minutes so far"),
+        };
+        let text = format!("{reason}{so_far}. {cause}");
+        self.waiting.report(text.trim_end_matches([' ', '.']));
+        self.last = Some(Told {
+            reason: reason.into(),
+            cause: cause.into(),
+            at: Instant::now(),
+        });
+    }
+
+    /// An error when the session should stop waiting.
+    pub fn sleep(&self, duration: Duration) -> Result<()> {
+        sleep(duration, self.waiting)
+    }
 }
 
 /// The screen is taken until this value goes away.
@@ -144,30 +227,33 @@ impl Turn {
     pub fn take(
         places: &Places,
         poll: Duration,
-        patience: Duration,
+        deadline: Instant,
         owner: &str,
-        waiting: &dyn Waiting,
+        news: &mut News,
     ) -> Result<Self> {
-        let deadline = Instant::now() + patience;
         let mut locks = vec![lock(
             &places.queue,
             owner,
             "waiting for another exploratory session",
+            &|| places.ahead(),
             deadline,
             poll.min(Duration::from_secs(1)),
-            waiting,
+            news,
         )?];
         let pause = pause(&places.held, SystemTime::now(), places.pause);
         if !pause.is_zero() {
-            waiting.report(&format!(
+            news.waiting.report(&format!(
                 "leaving the screen to others for {} seconds",
                 pause.as_secs_f64().ceil()
             ));
-            sleep(pause, waiting)?;
+            news.sleep(pause)?;
         }
         if let Some(screen) = &places.screen {
             let reason = "waiting for the screen";
-            locks.push(lock(screen, owner, reason, deadline, poll, waiting)?);
+            let taken_by = || owner_of(screen);
+            locks.push(lock(
+                screen, owner, reason, &taken_by, deadline, poll, news,
+            )?);
         }
         let turn = Self {
             locks,
@@ -203,20 +289,20 @@ fn open(path: &Path) -> std::io::Result<File> {
         .open(path)
 }
 
-/// Locks the file and writes the owner into it. Reports `reason` only when somebody else has the lock.
+/// Locks the file and writes the owner into it. Tells `reason` and who has the lock only when somebody else has it.
 fn lock(
     path: &Path,
     owner: &str,
     reason: &str,
+    taken_by: &dyn Fn() -> String,
     deadline: Instant,
     poll: Duration,
-    waiting: &dyn Waiting,
+    news: &mut News,
 ) -> Result<File> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder)?;
     }
     let mut file = open(path)?;
-    let mut reported = false;
     loop {
         match file.try_lock() {
             Ok(()) => {
@@ -227,22 +313,17 @@ fn lock(
             Err(TryLockError::Error(error)) => return Err(error.into()),
             Err(TryLockError::WouldBlock) => {}
         }
-        if !reported {
-            waiting.report(reason);
-            reported = true;
-        }
+        let taken_by = taken_by();
+        news.tell(reason, &taken_by);
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            let mut owner = String::new();
-            file.seek(SeekFrom::Start(0))?;
-            file.read_to_string(&mut owner)?;
             return Err(Failure::Over(
-                format!("The screen is still taken. {}", owner.trim())
+                format!("The screen is still taken. {taken_by}")
                     .trim()
                     .into(),
             ));
         }
-        sleep(poll.min(left), waiting)?;
+        news.sleep(poll.min(left))?;
     }
 }
 
@@ -311,8 +392,13 @@ mod tests {
     }
 
     fn take_from(places: &Places, patience: u64) -> Result<Turn> {
-        let patience = Duration::from_millis(patience);
-        Turn::take(places, POLL, patience, "notes", &Fake::default())
+        take_telling(places, patience, &Fake::default())
+    }
+
+    fn take_telling(places: &Places, patience: u64, fake: &Fake) -> Result<Turn> {
+        let deadline = Instant::now() + Duration::from_millis(patience);
+        let mut news = News::new(fake, Duration::from_secs(300));
+        Turn::take(places, POLL, deadline, "notes", &mut news)
     }
 
     fn take(home: &Path, patience: u64) -> Result<Turn> {
@@ -436,10 +522,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let places = shared(home.path(), Duration::from_millis(300));
         let fake = Fake::default();
-        let take = |patience| {
-            let patience = Duration::from_millis(patience);
-            Turn::take(&places, POLL, patience, "notes", &fake)
-        };
+        let take = |patience| take_telling(&places, patience, &fake);
         drop(take(0).unwrap());
         assert!(fake.reports.borrow().is_empty());
         std::fs::remove_file(&places.held).unwrap();
@@ -468,7 +551,7 @@ mod tests {
         assert!(take_from(&places, 50).is_err());
         drop(first);
         let fake = Fake::default();
-        Turn::take(&places, POLL, Duration::ZERO, "notes", &fake).unwrap();
+        take_telling(&places, 0, &fake).unwrap();
         assert!(fake.reports.borrow().is_empty());
     }
 
@@ -481,14 +564,8 @@ mod tests {
             rival: Some(open(&home.path().join("shared/screen.lock")).unwrap()),
             ..Fake::default()
         };
-        let turn = Turn::take(
-            &shared(home.path(), Duration::from_millis(300)),
-            POLL,
-            Duration::ZERO,
-            "notes",
-            &fake,
-        )
-        .unwrap();
+        let places = shared(home.path(), Duration::from_millis(300));
+        let turn = take_telling(&places, 0, &fake).unwrap();
         assert!(began.elapsed() >= Duration::from_millis(250));
         assert!(fake.reports.borrow()[0].starts_with("leaving the screen to others"));
         assert!(fake.rival_had_a_turn.get());
@@ -519,18 +596,76 @@ mod tests {
             stop: Some("you ended it".into()),
             ..Fake::default()
         };
-        let result = Turn::take(
-            &shared(home.path(), Duration::from_millis(300)),
-            POLL,
-            Duration::from_secs(5),
-            "notes",
-            &fake,
-        );
+        let places = shared(home.path(), Duration::from_millis(300));
+        let result = take_telling(&places, 5000, &fake);
         assert_eq!(result.unwrap_err(), Failure::Over("you ended it".into()));
+        let own = std::process::id();
+        // The first session has the screen too, so its name appears only once.
         assert_eq!(
             *fake.reports.borrow(),
-            ["waiting for another exploratory session"]
+            [format!(
+                "waiting for another exploratory session. notes, process {own}"
+            )]
         );
         drop(first);
+    }
+
+    #[test]
+    fn a_session_in_the_queue_also_names_who_has_the_screen() {
+        let home = tempfile::tempdir().unwrap();
+        let places = shared(home.path(), Duration::ZERO);
+        std::fs::create_dir_all(home.path().join("shared")).unwrap();
+        std::fs::create_dir_all(&places.apps).unwrap();
+        std::fs::write(&places.queue, "first\n").unwrap();
+        std::fs::write(places.screen.as_ref().unwrap(), "other tests\n").unwrap();
+        assert_eq!(
+            places.ahead(),
+            "first. The lock of the screen names: other tests"
+        );
+        std::fs::write(&places.queue, "").unwrap();
+        assert_eq!(places.ahead(), "The lock of the screen names: other tests");
+    }
+
+    #[test]
+    fn a_lock_file_can_hold_anything() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("lock");
+        assert_eq!(owner_of(&path), "");
+        for (content, owner) in [
+            (&b""[..], ""),
+            (b"\0\0\n \n", ""),
+            (b" one\n\ttwo\x1b[2J\n", "one two [2J"),
+            (b"caf\xe9", "caf\u{fffd}"),
+        ] {
+            std::fs::write(&path, content).unwrap();
+            assert_eq!(owner_of(&path), owner, "{content:?}");
+        }
+        std::fs::write(&path, "x".repeat(100_000)).unwrap();
+        assert_eq!(owner_of(&path).len(), 500);
+    }
+
+    #[test]
+    fn a_long_wait_tells_a_new_cause_at_once_and_the_time_once_in_a_while() {
+        let fake = Fake::default();
+        let mut news = News::new(&fake, Duration::from_secs(300));
+        let told = |news: &mut News, cause: &str| {
+            news.tell("waiting", cause);
+            std::mem::take(&mut *fake.reports.borrow_mut())
+        };
+        assert_eq!(told(&mut news, "A"), ["waiting. A"]);
+        assert!(told(&mut news, "A").is_empty());
+        assert!(told(&mut news, "").is_empty());
+        assert_eq!(told(&mut news, "B"), ["waiting. B"]);
+        let minute = Duration::from_secs(60);
+        news.began -= minute;
+        assert_eq!(told(&mut news, "C"), ["waiting, 1 minute so far. C"]);
+        news.began -= 4 * minute;
+        news.last.as_mut().unwrap().at -= 4 * minute;
+        assert!(told(&mut news, "C").is_empty());
+        news.last.as_mut().unwrap().at -= minute;
+        assert_eq!(told(&mut news, "C"), ["waiting, 5 minutes so far. C"]);
+        assert!(told(&mut news, "C").is_empty());
+        news.last.as_mut().unwrap().at -= 5 * minute;
+        assert_eq!(told(&mut news, ""), ["waiting, 5 minutes so far"]);
     }
 }

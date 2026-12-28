@@ -12,8 +12,13 @@ standard input and output.
 build = ["./build"]
 run = ["./run"]          # gets the session's folder as its argument and runs until the session is over
 programs = ".build"      # the core stops every program from this folder when a session ends
+copies = ["./copies"]    # gets the app's path and prints each running copy of the app in a line, see below
 other_app = "files"      # the name of the app that `front` can put in front of the tested one
 ```
+
+If the app has global shortcuts, the core runs `copies` before it starts the driver, and every few seconds while it waits
+for a copy to quit. So `copies` must work without the screen and take less than 10 seconds. The core repeats its lines to
+the user, for example `process 4711, /Applications/Notes.app/Contents/MacOS/Notes`. No output means that no copy runs.
 
 ## A session
 
@@ -58,7 +63,7 @@ top left corner of the main display.
 | `scroll` | `x`, `y`, `dx`, `dy`; a negative `dy` shows what is further down | `front` |
 | `key` | `key`: a character or a name below, `modifiers`: `cmd`, `ctrl`, `alt`, `shift`, `background` and `alone` | `front` |
 | `type` | `text`, `background` | `front` |
-| `status` | | `front` |
+| `status` | | `front`, and `dialog` with the name of the program whose system dialog is in front of the app, if one is |
 | `clipboard` | | `text`, if the app copied something in this session. An error if it copied nothing and no longer runs |
 
 The named keys are `return`, `escape`, `tab`, `space`, `backspace`, `delete` for the one that deletes forward, `up`,
@@ -68,7 +73,8 @@ The named keys are `return`, `escape`, `tab`, `space`, `backspace`, `delete` for
 with `error` if it takes too long. `background` allows keys while it isn't, because they are its global shortcut or its
 panel is open. Even then, the driver answers `error` while an app other than the one of `front` is in front, such as
 another copy of the tested one. Without `background`, the driver looks right before the input and answers `error` when
-another app would get the keys.
+another app would get the keys. While a system dialog is in front of the app, the driver answers `key` and `type` with
+`error`.
 
 `alone` is true when global shortcuts of the app would reach another copy of it too. If one runs, the driver answers
 `launch` with `fatal` before it starts anything, and `key` with `error`. It looks right before it sends the key.

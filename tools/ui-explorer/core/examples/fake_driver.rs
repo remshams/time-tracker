@@ -108,6 +108,7 @@ impl Driver {
                 self.quit_app();
                 json!({"error": "the app isn't running"})
             }
+            ("dialog", "status") => json!({"result": {"front": true, "dialog": "Installer"}}),
             // A failed click that leaves another app in front.
             (_, "click") if command["x"] == 0.0 => {
                 self.front = false;

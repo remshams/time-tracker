@@ -1,0 +1,11 @@
+#!/bin/sh
+# Prints the process and the program of every running app with the bundle identifier of the app in $1, one per line. The
+# driver asks macOS the same before it launches the app, but it can only run with the screen.
+set -eu
+identifier=$(plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist")
+# Each app looks like `ASN:0x0-0x1f01f-"Notes":`.
+for app in $(lsappinfo find "bundleid=$identifier" | grep -Eo 'ASN:0x[0-9a-f]+-0x[0-9a-f]+'); do
+    pid=$(lsappinfo info -only pid "$app" | sed -n 's/^ *pid = \([0-9]*\) .*/\1/p')
+    # An app that is just quitting is still in the list of macOS, but its process is gone.
+    if [ -n "$pid" ] && program=$(ps -o comm= -p "$pid"); then echo "process $pid, $program"; fi
+done

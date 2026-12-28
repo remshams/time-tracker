@@ -100,6 +100,9 @@ struct Input {
     /// them although it isn't in front: they are its global shortcut, or its panel or menu is open. They then go through
     /// Finder, so Finder must be in front. Otherwise XCTest could bring it forward, and the panel would close.
     func receiver(background: Bool) throws -> XCUIApplication {
+        if let dialog = systemDialog() {
+            throw DriverError("A system dialog of \(dialog) is in front, and only the user may answer it.")
+        }
         if target.isInFront { return target.app }
         let front = NSWorkspace.shared.frontmostApplication
         // XCTest can take a moment longer to notice the switch.
@@ -108,6 +111,33 @@ struct Input {
             throw DriverError("\(front?.localizedName ?? "Another app") is in front and would get the keys.")
         }
         return finder
+    }
+
+    /// The program whose system dialog is in front of the app, such as a question about a download or a permission. The
+    /// tested app can still count as the one in front then. Its own windows, sheets, alerts and menus belong to its own
+    /// process.
+    func systemDialog() -> String? {
+        let menuBar = Int(CGWindowLevelForKey(.mainMenuWindow))
+        let statusItem = Int(CGWindowLevelForKey(.statusWindow))
+        let screenWidth = NSScreen.screens.first?.frame.width ?? 0
+        for window in ScreenWindow.all() {
+            // The desktop with its widgets lies below 0. The menu bar and its items are always on top.
+            guard let layer = window.layer, layer >= 0, layer != menuBar, layer != statusItem else { continue }
+            if window.owner == target.pid {
+                // An open menu or a floating panel of the app lies above a dialog that still waits for the user.
+                if layer == 0 { return nil }
+                continue
+            }
+            // The Dock and Notification Center cover the whole screen with a window that lets clicks through.
+            guard window.frame.width < screenWidth,
+                let app = NSRunningApplication(processIdentifier: window.owner), app.activationPolicy != .regular,
+                let bundle = app.bundleURL, bundle.path.hasPrefix("/System/"),
+                // Such a service shows a part of another app, for example its suggestions while somebody types.
+                bundle.pathExtension != "xpc"
+            else { continue }
+            return app.localizedName ?? bundle.lastPathComponent
+        }
+        return nil
     }
 
     func press(_ name: String, in receiver: XCUIApplication, modifiers: [String]) throws {

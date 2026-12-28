@@ -1,10 +1,11 @@
 #!/bin/sh
 # Checks on a real screen that the driver refuses input which would hurt: beside another copy of the app, to another app,
-# and under another window. Takes a turn on the screen of about 20 seconds. Exits with 75 when the screen isn't free.
+# under a system dialog and under another window. Takes a turn on the screen of about 30 seconds. Exits with 75 when the screen isn't free.
 set -eu
 cd "$(dirname "$0")"
 tool=$(cd ../../.. && pwd)
 copy=
+dialog=
 export UI_EXPLORER_SETTINGS="$PWD/explorer.toml" UI_EXPLORER_SESSION="check-$$"
 folder=$HOME/.cache/ui-explorer/driver-check/$UI_EXPLORER_SESSION
 
@@ -45,6 +46,7 @@ driver_key() {
 finish() {
     status=$?
     [ -z "$copy" ] || kill "$copy" 2>/dev/null || true
+    [ -z "$dialog" ] || kill "$dialog" 2>/dev/null || true
     explore end >/dev/null 2>&1 || true
     [ $status -ne 0 ] || rm -rf "$folder"
 }
@@ -56,7 +58,7 @@ cargo build --quiet --locked --manifest-path "$tool/Cargo.toml" --target-dir "$t
 explore build
 started=$(explore start --wait 600 2>&1) || {
     echo "$started" >&2
-    case $started in *"still taken"* | *"No session starts now"*) exit 75 ;; esac
+    case $started in *"still taken"* | *"No session starts now"* | *"another copy of the app runs"*) exit 75 ;; esac
     exit 1
 }
 # It says whether the session takes a lock that other programs share.
@@ -73,6 +75,22 @@ refuses "Another app is in front" explore key escape
 refuses "Finder is in front" driver_key
 explore front driver-check
 
+# A real system dialog. Nothing here answers it.
+.build/Check.app/Contents/MacOS/Check dialog &
+dialog=$!
+for _ in $(seq 50); do
+    case $(explore key ctrl+alt+k 2>&1) in *"A system dialog"*) break ;; esac
+done
+refuses "A system dialog of UserNotificationCenter is in front" explore key ctrl+alt+k
+refuses "A system dialog of UserNotificationCenter is in front" explore type hidden
+kill "$dialog"
+wait "$dialog" || true
+dialog=
+for _ in $(seq 50); do
+    if explore key escape >/dev/null 2>&1; then break; fi
+done
+explore steps "key escape" "expect --id field --value hello"
+
 # Started directly, because macOS would bring the first copy forward instead.
 .build/copy/Check.app/Contents/MacOS/Check &
 copy=$!
@@ -81,6 +99,8 @@ for _ in $(seq 50); do
     case $(explore key ctrl+alt+k 2>&1) in *"Another copy"*) break ;; esac
 done
 refuses "Another copy of the app runs" explore key ctrl+alt+k
+# The core asks this script while it waits for the screen.
+case $(../copies .build/Check.app) in *"process $copy, "*) ;; *) fail "the other copy is missing in copies" ;; esac
 
 explore app stop
 refuses "The session ends: another copy of the app runs" explore app start
