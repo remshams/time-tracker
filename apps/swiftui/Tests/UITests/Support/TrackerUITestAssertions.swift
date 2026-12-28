@@ -1,8 +1,5 @@
 import XCTest
 
-/// The app prefixes a write failure with this text when both transport attempts went unanswered.
-let unconfirmedChangeMessage = "Could not confirm the change. Check the reloaded data before trying again."
-
 @MainActor
 extension TrackerUITestCase {
     func displayedText(_ identifier: String) -> String {

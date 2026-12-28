@@ -74,7 +74,6 @@ final class TrackerFixture {
     }
 
     func stopServer() { server?.stop(); server = nil }
-    func restartServer() throws { stopServer(); try startServer() }
 
     @discardableResult
     func enableProxy() throws -> ControlledProxy {

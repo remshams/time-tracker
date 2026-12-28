@@ -1,7 +1,7 @@
 import Foundation
 
 final class ControlledProxy {
-    enum Mode: String { case holdBefore, holdAfter, dropAfter, fail, invalidProtocol }
+    enum Mode: String { case holdBefore, holdAfter, fail }
     struct Rule {
         let method: String
         let path: String
@@ -55,11 +55,6 @@ final class ControlledProxy {
 
     func arm(method: String, path: String, mode: Mode) throws {
         try arm([Rule(method: method, path: path, mode: mode)])
-    }
-    func dropWriteResponses(method: String, path: String) throws {
-        // The remote transport retries an unavailable write once with the same request ID.
-        let drop = Rule(method: method, path: path, mode: .dropAfter)
-        try arm([drop, drop])
     }
     func arm(_ plan: [Rule]) throws {
         try reset()

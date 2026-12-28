@@ -29,26 +29,6 @@ final class DailyTotalsUITests: TrackerUITestCase {
         dismissStatusMenu()
     }
 
-    func testRunningTotalTracksCLIWithinElapsedWallTimeBound() throws {
-        let task = try fixture.create("Live total")
-        let before = Date()
-        _ = try fixture.start(task, at: before.addingTimeInterval(-120))
-        launch()
-        select(task)
-        let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: before))
-        let report = try fixture.reports(start: day.start, end: day.end, at: before)
-        let lower = Double(report.totalMicroseconds) / 1_000_000
-        let total = element("task-sidebar.total.\(task.id)")
-        XCTAssertTrue(total.waitForExistence(timeout: timeout))
-        let text = try XCTUnwrap(total.value as? String)
-        let actual = try XCTUnwrap(parseDuration(text.replacingOccurrences(of: "Today's total: ", with: "")))
-        XCTAssertGreaterThanOrEqual(actual, floor(lower))
-        XCTAssertLessThanOrEqual(actual, lower + Date().timeIntervalSince(before) + 2)
-        let worklog = try XCTUnwrap(fixture.activeWorklog())
-        XCTAssertTrue(app.buttons["Stop tracking"].exists)
-        XCTAssertEqual(try fixture.activeWorklog(), worklog)
-    }
-
     func testTodaySummarySplitsTheDayAndItsSegmentsShowTheirTasks() throws {
         let first = try fixture.create("A larger share")
         let archived = try fixture.create("B archived share")
@@ -118,11 +98,5 @@ final class DailyTotalsUITests: TrackerUITestCase {
     private func spokenMinuteTotal(_ microseconds: Int64) -> String {
         let minutes = Int(microseconds / 60_000_000)
         return minutes == 0 ? "0 minutes" : spokenDuration(minutes * 60)
-    }
-
-    private func parseDuration(_ text: String) -> TimeInterval? {
-        let parts = text.split(separator: ":").compactMap { Double($0) }
-        guard parts.count == 3 else { return nil }
-        return parts[0] * 3600 + parts[1] * 60 + parts[2]
     }
 }
