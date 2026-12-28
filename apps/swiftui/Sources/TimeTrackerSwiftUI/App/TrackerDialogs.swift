@@ -3,8 +3,11 @@ import Carbon.HIToolbox
 import SwiftUI
 import TrackerClient
 
-struct TrackerDetailPresentation: View {
-    let destination: DetailDestination
+/// Attaches every dialog sheet and error alert to the tracker window's content.
+///
+/// Apply it outside the split view. SwiftUI rebuilds the detail column when the destination changes, for example after a
+/// connection change. A sheet in there closes and opens again, which brings the window in front of Settings.
+struct TrackerDialogs: ViewModifier {
     @Environment(TrackingStore.self) private var tracking
     @Environment(TaskCreationStore.self) private var taskCreation
     @Environment(TaskRenameStore.self) private var taskRename
@@ -17,8 +20,8 @@ struct TrackerDetailPresentation: View {
     @Environment(BulkTaskArchivingStore.self) private var bulkTaskArchiving
     @Environment(TaskArchivingStore.self) private var taskArchiving
 
-    var body: some View {
-        detail
+    func body(content: Content) -> some View {
+        content
             .background {
                 EditorSheet(
                     isPresented: { taskCreation.isPresented },
@@ -91,22 +94,6 @@ struct TrackerDetailPresentation: View {
                     title: "Could not move the task", message: { taskMove.moveError },
                     dismiss: taskMove.dismissMoveError)
             )
-    }
-}
-
-extension TrackerDetailPresentation {
-    /// Each destination fills the detail from its top leading corner, on the window's background.
-    fileprivate var detail: some View {
-        Group {
-            switch destination {
-            case .noTasks: EmptyTasksView()
-            case .dayOverview: DayOverviewView()
-            case .task(let task): TaskDetails(task: task)
-            case .nothingSelected: NoTaskSelected()
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(.background)
     }
 }
 

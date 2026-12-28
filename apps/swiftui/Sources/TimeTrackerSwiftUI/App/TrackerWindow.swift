@@ -47,7 +47,7 @@ struct TrackerWindow: View {
                     }
                 }
         } detail: {
-            TrackerDetailPresentation(destination: destination)
+            TrackerDetail(destination: destination)
                 .toolbar {
                     if destination.showsTrackingPill {
                         ToolbarItem(placement: .principal) {
@@ -57,6 +57,7 @@ struct TrackerWindow: View {
                     }
                 }
         }
+        .modifier(TrackerDialogs())
         // The detail header shows the task name or the day, so the toolbar leaves its room to the tracking pill. The
         // window keeps the title for the Window menu and VoiceOver.
         .toolbar(removing: .title)
@@ -67,6 +68,24 @@ struct TrackerWindow: View {
             runtime.features.tracking.setTrackerWindowOpen(true)
         }
         .onDisappear { runtime.features.tracking.setTrackerWindowOpen(false) }
+    }
+}
+
+/// Each destination fills the detail from its top leading corner, on the window's background.
+private struct TrackerDetail: View {
+    let destination: DetailDestination
+
+    var body: some View {
+        Group {
+            switch destination {
+            case .noTasks: EmptyTasksView()
+            case .dayOverview: DayOverviewView()
+            case .task(let task): TaskDetails(task: task)
+            case .nothingSelected: NoTaskSelected()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(.background)
     }
 }
 
