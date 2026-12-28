@@ -28,6 +28,9 @@ nonisolated public protocol TrackerClient: Sendable {
     func unarchiveTask(taskID: String, occurredAt: String) async throws -> TaskCommandResult
     func renameTask(taskID: String, expectedName: String, name: String, occurredAt: String) async throws
         -> TaskCommandResult
+    /// The times to store for the chosen `start` and `end` of `worklog`. A whole minute in which the task's previous
+    /// worklog ends or its next one starts becomes that instant.
+    func closeWorklogGaps(worklog: WorklogItem, start: String?, end: String?) async throws -> WorklogGapTimes
     func correctWorklog(
         expected: WorklogItem, replacementStart: String, replacementEnd: String?,
         occurredAt: String

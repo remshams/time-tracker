@@ -259,6 +259,18 @@ nonisolated private final class RustBridge {
         return try operation(nil)
     }
 
+    func closeWorklogGaps(worklog: WorklogItem, start: String?, end: String?) throws -> WorklogGapTimes {
+        try worklog.id.withCString { id in
+            try worklog.taskId.withCString { task in
+                try withOptionalCString(start) { start in
+                    try withOptionalCString(end) { end in
+                        try decode(tt_bridge_close_worklog_gaps(handle, id, task, start, end))
+                    }
+                }
+            }
+        }
+    }
+
     func correctWorklog(
         expected: WorklogItem, replacementStart: String,
         replacementEnd: String?, occurredAt: String
@@ -487,6 +499,10 @@ actor TrackerWorker: TrackerClient, ReportClient {
 
     func resumeTracking(taskID: String, occurredAt: String) throws -> TrackingCommandResult {
         try currentBridge().resumeTracking(taskID: taskID, occurredAt: occurredAt)
+    }
+
+    func closeWorklogGaps(worklog: WorklogItem, start: String?, end: String?) throws -> WorklogGapTimes {
+        try currentBridge().closeWorklogGaps(worklog: worklog, start: start, end: end)
     }
 
     func correctWorklog(
