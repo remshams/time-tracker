@@ -48,6 +48,10 @@ struct Input {
             if window.isMenuBar {
                 return try checkMenuBar(at: point)
             }
+            if let dialog = systemProgram(showing: window) {
+                throw DriverError(
+                    "A window of \(dialog) lies at \(Int(point.x)),\(Int(point.y)) and would get the input.")
+            }
             guard let app = NSRunningApplication(processIdentifier: window.owner) else { continue }
             if app.bundleIdentifier == Self.finderID { return }
             // Nobody but the user may answer a system dialog.
@@ -123,15 +127,23 @@ struct Input {
                 if layer == 0 { return nil }
                 continue
             }
-            guard !window.coversADisplay,
-                let app = NSRunningApplication(processIdentifier: window.owner), app.activationPolicy != .regular,
-                let bundle = app.bundleURL, bundle.path.hasPrefix("/System/"),
-                // Such a service shows a part of another app, for example its suggestions while somebody types.
-                bundle.pathExtension != "xpc"
-            else { continue }
-            return app.localizedName ?? bundle.lastPathComponent
+            if let dialog = systemProgram(showing: window) { return dialog }
         }
         return nil
+    }
+
+    /// The program of macOS that shows this window as a dialog or panel of its own.
+    private func systemProgram(showing window: ScreenWindow) -> String? {
+        guard !window.coversADisplay, let path = Target.executable(of: window.owner), path.hasPrefix("/System/"),
+            // Such a service shows a part of another app, for example its suggestions while somebody types.
+            !path.contains(".xpc/"),
+            // It draws for others, such as the pointer.
+            !path.hasSuffix("/WindowServer")
+        else { return nil }
+        // macOS may not list a program of another user, such as the one that asks for a password.
+        let app = NSRunningApplication(processIdentifier: window.owner)
+        guard app?.activationPolicy != .regular else { return nil }
+        return app?.localizedName ?? URL(fileURLWithPath: path).lastPathComponent
     }
 
     func press(_ name: String, in receiver: XCUIApplication, modifiers: [String]) throws {
