@@ -427,6 +427,8 @@ such as `Features/WorklogCorrection` in both targets.
   resumes its task when the screen unlocks. It records and shows failures on
   `TrackingStore` directly, and reloads through a closure that
   `TrackerFeatures` sets.
+  `WorklogCorrectionStore` observes the worklog that `TrackingStore` stopped last,
+  so its open dialog shows the end after a stop, a switch or an auto-pause.
   `TrackerFeatures`, which `TrackerAppRuntime` and the
   test fixture create, creates and holds the stores, `TrackingAvailability`,
   `TaskCopying`, `TrackerMenuSources`, `QuickTrackSources` and `TrackerSync`,

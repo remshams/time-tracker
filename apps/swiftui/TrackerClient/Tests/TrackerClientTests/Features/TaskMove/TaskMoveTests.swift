@@ -84,13 +84,13 @@ final class TaskMoveTests: XCTestCase {
         let gate = fixture.features.presentationGate
         store.move(task, to: initech.id)
         let request = try await fixture.client.next()
-        request.fail(BridgeFailure(message: "Task changed in another client", kind: "conflict"))
+        request.fail(BridgeFailure(message: "Task changed in the meantime", kind: "conflict"))
         let reload = try await fixture.client.next()
         XCTAssertNil(store.moveError, "The error waits for the reload.")
         try await fixture.update("the reload after the failure") {
             reload.succeed(TaskListResources(tasks: [moved(to: nil)], projects: [globex, initech], active: nil))
         }
-        XCTAssertEqual(store.moveError, "Task changed in another client")
+        XCTAssertEqual(store.moveError, "Task changed in the meantime")
         XCTAssertEqual(fixture.features.taskCatalog.tasks, [moved(to: nil)])
         XCTAssertFalse(gate.canPresent)
         XCTAssertFalse(gate.showsSheet, "An alert doesn't reveal the window.")

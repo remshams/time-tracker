@@ -269,7 +269,7 @@ final class WorklogDeletionTests: XCTestCase {
             TestTimeout(description: "Bridge crashed"),
             BridgeFailure(message: "Server unavailable", kind: "unavailable"),
             BridgeFailure(message: "Malformed response", kind: "protocol"),
-            BridgeFailure(message: "Worklog changed in another client", kind: "worklog_changed"),
+            BridgeFailure(message: "Worklog changed in the meantime", kind: "worklog_changed"),
         ]
         for failure in failures {
             let fixture = Fixture()
