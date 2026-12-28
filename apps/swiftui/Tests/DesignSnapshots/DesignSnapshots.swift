@@ -682,7 +682,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     let controller = NSHostingController(rootView: root)
     controller.sceneBridgingOptions = [.toolbars, .title]
     let window = OffscreenWindow(
-        contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size),
+        contentRect: NSRect(origin: offscreenOrigin, size: size),
         styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
         backing: .buffered, defer: false)
     window.titlebarAppearsTransparent = true
@@ -691,7 +691,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     window.appearance = NSAppearance(named: appearance)
     window.contentViewController = controller
     window.setContentSize(size)
-    window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+    window.setFrameOrigin(offscreenOrigin)
     window.orderFrontRegardless()
     spinRunLoop(1.5)
     if let worklog = scenario.selectedWorklog {
@@ -702,6 +702,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         sheet(features)
         spinRunLoop(1.5)
     }
+    try requireOffscreen(scenario.name)
     let sheetGap = window.attachedSheet.map { $0.frame.minY - window.frame.minY }
     if let attached = window.attachedSheet, let sheetGap {
         let report = "fit: \(scenario.name) window \(Int(window.frame.width))x\(Int(window.frame.height)) "
@@ -828,14 +829,15 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
     let hosting = NSHostingView(rootView: root)
     let size = hosting.fittingSize
     let window = OffscreenWindow(
-        contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size), styleMask: [.borderless],
+        contentRect: NSRect(origin: offscreenOrigin, size: size), styleMask: [.borderless],
         backing: .buffered, defer: false)
     NSApplication.shared.appearance = NSAppearance(named: appearance)
     window.appearance = NSAppearance(named: appearance)
     window.contentView = hosting
-    window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+    window.setFrameOrigin(offscreenOrigin)
     window.orderFrontRegardless()
     spinRunLoop(1)
+    try requireOffscreen(scenario.name)
     // A locked screen or a failed window server capture falls back to drawing in-process, which loses the glass.
     let image = isScreenLocked() ? nil : windowServerImage(of: window)
     let flat = image == nil || isScreenLocked()
@@ -864,10 +866,21 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
     return (url, flat)
 }
 
-/// AppKit moves a titled window back onto a screen when it's shown or resized, which put the snapshot windows on the
-/// user's desktop. Keeping the requested frame leaves the window offscreen, and the window server still renders it.
+private let offscreenOrigin = NSPoint(x: -20000, y: -20000)
+
+/// AppKit moves a titled window back onto a screen when it's shown or resized, and slides it there when a sheet opens.
+/// That put the snapshot windows on the user's desktop and in the way of other projects' UI tests. Ignoring both leaves
+/// the window and its sheet offscreen, and the window server still renders them.
 private final class OffscreenWindow: NSWindow {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+    override func setFrameOrigin(_ point: NSPoint) { super.setFrameOrigin(offscreenOrigin) }
+}
+
+/// This process doesn't take the screen lock, so a window on the screen would disturb the UI tests that hold it.
+private func requireOffscreen(_ scenario: String) throws {
+    guard NSApplication.shared.windows.allSatisfy({ !$0.isVisible || $0.screen == nil }) else {
+        throw BridgeFailure(message: "A window of the snapshot \(scenario) is on the screen. Keep it offscreen.")
+    }
 }
 
 private typealias WindowImageFunction = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
