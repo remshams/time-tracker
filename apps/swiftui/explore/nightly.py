@@ -151,7 +151,7 @@ def require_charters(names: list[str]) -> None:
 
 
 def load_state() -> dict:
-    return {"charters": {}, "requested": {}, "outside": None, **read(STATE)}
+    return {"charters": {}, "requested": {}, "outside": None, "judged_from": None, **read(STATE)}
 
 
 # --- plan and judged ------------------------------------------------------------------------------------------------
@@ -221,9 +221,11 @@ def judged(commit: str, charters: list[str]) -> None:
     require_charters(charters)
     state = load_state()
     commit = git("rev-parse", "--verify", f"{commit}^{{commit}}")
+    # A second call for the same commit adds to the first, for example with another charter.
+    if commit != state["outside"]:
+        state["judged_from"], state["outside"] = state["outside"], commit
     for charter in charters:
-        state["requested"].setdefault(charter, {"from": state["outside"] or commit})["to"] = commit
-    state["outside"] = commit
+        state["requested"].setdefault(charter, {"from": state["judged_from"] or commit})["to"] = commit
     write(STATE, state)
 
 
@@ -277,7 +279,7 @@ def write_brief(folder: Path, state: dict, charter: str, commit: str, until: str
 
 ## Changes since the last run
 
-{describe(changed, 60) if changed else "None to compare with, because this is the charter's first run."}
+{describe(changed, 60) if changed else "None listed. A first run has nothing to compare with."}
 """, encoding="utf-8")
 
 
