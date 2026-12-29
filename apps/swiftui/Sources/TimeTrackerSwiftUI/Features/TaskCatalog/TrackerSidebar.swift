@@ -2,8 +2,8 @@ import SwiftUI
 import TrackerClient
 
 /// Today's summary, the Active and Archived switch, and one two-line row for each task in the tab, under a heading for
-/// each project once there is one. When the selected task or its project changes, or its project expands, the list
-/// scrolls the task into view.
+/// each project once there is one, or only for the filtered project. When the selected task or its project changes, or
+/// its project expands, the list scrolls the task into view.
 struct TrackerSidebar: View {
     let availability: TrackingAvailability
     @Environment(TaskCatalogStore.self) private var catalog

@@ -261,8 +261,15 @@ uses = [
 [targets.TrackerClient.nodes."Features/TaskRename"]
 uses = ["Features/Presentation", "Features/TaskEditing"]
 
+# Starting a task turns off a sidebar filter that hides it.
 [targets.TrackerClient.nodes."Features/Tracking"]
-uses = ["Features/Connection", "Features/Navigation", "Features/Presentation", "Features/TaskCatalog"]
+uses = [
+    "Features/Connection",
+    "Features/Navigation",
+    "Features/Presentation",
+    "Features/TaskCatalog",
+    "Features/TaskGroups",
+]
 
 [targets.TrackerClient.nodes."Features/TrackingAutomation"]
 uses = ["Features/Tracking"]

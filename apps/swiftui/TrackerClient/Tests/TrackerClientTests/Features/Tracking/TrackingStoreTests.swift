@@ -90,14 +90,3 @@ final class TrackingStoreTests: XCTestCase {
         XCTAssertEqual(store.elapsed(), 30)
     }
 }
-
-@MainActor
-private extension TrackingStore {
-    /// Builds the store for tests of the elapsed time, which send no tracking request.
-    convenience init(clock: FakeClock) {
-        self.init(
-            client: FakeClient(), clock: clock, connection: ConnectionStore(settings: .local),
-            catalog: TaskCatalogStore(), gate: PresentationGate(),
-            displayClock: DisplayClock(scheduler: FakeScheduler()))
-    }
-}

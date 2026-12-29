@@ -135,6 +135,68 @@ final class TaskGroupTests: XCTestCase {
         XCTAssertEqual(shown(groups), ["Acme: ", "Globex: b"])
     }
 
+    func testAFilterShowsOnlyItsProjectExpandedInBothTabs() async throws {
+        let (fixture, groups, saved) = try await start(
+            list(
+                [
+                    task("a", in: acme), task("b", in: globex), task("old", in: globex, archived: true),
+                    task("c", in: nil),
+                ], [acme, globex, initech]), collapsed: [globex.id])
+        defer { fixture.cleanup() }
+        groups.show(only: ProjectFilter(projectID: globex.id))
+        XCTAssertEqual(shown(groups), ["Globex: b"], "A filtered project shows its tasks although it is collapsed.")
+        groups.toggle(groups.groups[0])
+        XCTAssertEqual(shown(groups), ["Globex: b"])
+        XCTAssertEqual(groups.groups[0].accessibilityValue(seconds: nil, runningTask: nil), "1 task")
+        XCTAssertEqual(groups.groups.map(\.offersNewTask), [true])
+        XCTAssertEqual(saved.saves, 0)
+
+        fixture.features.taskCatalog.changeTab(.archived)
+        XCTAssertEqual(shown(groups), ["Globex: old"])
+        XCTAssertEqual(groups.groups.map(\.offersNewTask), [false])
+        groups.show(only: ProjectFilter(projectID: acme.id))
+        XCTAssertEqual(shown(groups), ["Acme: "], "The heading stays, so the list isn't blank.")
+        fixture.features.taskCatalog.changeTab(.active)
+        groups.show(only: ProjectFilter(projectID: nil))
+        XCTAssertEqual(shown(groups), ["No project: c"])
+        XCTAssertEqual(groups.groups.map(\.offersNewTask), [false])
+        groups.show(only: nil)
+        XCTAssertEqual(shown(groups), ["Acme: a", "Globex: ", "Initech: ", "No project: c"])
+    }
+
+    func testShowingATaskOfAnotherProjectTurnsTheFilterOff() async throws {
+        let (fixture, groups, _) = try await start(list([task("a", in: acme), task("b", in: globex)], [acme, globex]))
+        defer { fixture.cleanup() }
+        let filter = ProjectFilter(projectID: acme.id)
+        groups.show(only: filter)
+        fixture.features.navigation.showTask(id: "a")
+        XCTAssertEqual(groups.filter, filter)
+        fixture.features.navigation.showTask(id: "b")
+        XCTAssertNil(groups.filter)
+    }
+
+    func testStartingATaskOfAnotherProjectTurnsTheFilterOffUnlessTheStartFails() async throws {
+        for (taskID, fails, keeps) in [("a", false, true), ("b", false, false), ("b", true, true)] {
+            let tasks = [task("a", in: acme), task("b", in: globex)]
+            let (fixture, groups, _) = try await start(list(tasks, [acme, globex]))
+            defer { fixture.cleanup() }
+            groups.show(only: ProjectFilter(projectID: acme.id))
+            fixture.features.tracking.startTracking(taskID: taskID)
+            let request = try await fixture.client.next()
+            XCTAssertNotNil(groups.filter, "The start isn't accepted yet.")
+            if fails {
+                request.fail(BridgeFailure(message: "Another worklog runs", kind: "conflict"))
+                let reload = try await fixture.client.next()
+                reload.succeed(list(tasks, [acme, globex]))
+            } else {
+                let running = WorklogItem(id: "w", taskId: taskID, start: now, end: nil)
+                request.succeed(list(tasks, [acme, globex], active: running))
+            }
+            try await fixture.waitUntil("The start ends") { !fixture.features.tracking.isSubmitting }
+            XCTAssertEqual(groups.filter != nil, keeps, "\(taskID), fails: \(fails)")
+        }
+    }
+
     func testAMovedTaskExpandsItsNewProjectUnlessTheMoveFails() async throws {
         for (projectID, group) in [(globex.id, globex.id), (nil, TaskGroup.noProjectID)] as [(String?, String)] {
             for fails in [false, true] {

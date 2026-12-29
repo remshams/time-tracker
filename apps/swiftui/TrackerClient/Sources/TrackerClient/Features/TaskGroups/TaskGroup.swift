@@ -1,5 +1,15 @@
 import Foundation
 
+/// The only project whose tasks the sidebar shows, or the tasks without a project.
+public struct ProjectFilter: Equatable, Sendable {
+    /// `nil` for the tasks without a project.
+    public let projectID: String?
+
+    public init(projectID: String?) {
+        self.projectID = projectID
+    }
+}
+
 /// A project's tasks in the sidebar's current tab, or the tasks without a project.
 public struct TaskGroup: Equatable, Identifiable {
     /// The ID of the group without a project. Project IDs are UUIDs, so none equals it.
@@ -9,7 +19,9 @@ public struct TaskGroup: Equatable, Identifiable {
     public let project: ProjectItem?
     /// The tasks in the catalog's order, also while the group is collapsed.
     public let tasks: [TaskItem]
-    /// Whether the sidebar hides the tasks. A group without tasks has nothing to hide and is never collapsed.
+    /// Whether the user can hide the tasks. A group without tasks has nothing to hide, and a filtered one shows them.
+    public let canCollapse: Bool
+    /// Whether the sidebar hides the tasks.
     public let isCollapsed: Bool
     /// Whether the heading offers a new task in the project.
     public let offersNewTask: Bool
@@ -35,7 +47,7 @@ public struct TaskGroup: Equatable, Identifiable {
 
     /// What VoiceOver reads after the title, such as "Collapsed, 3 tasks, 1 hour today, tracking Code review".
     public func accessibilityValue(seconds: Int?, runningTask: TaskItem?) -> String {
-        var parts = tasks.isEmpty ? [] : [isCollapsed ? "Collapsed" : "Expanded"]
+        var parts = canCollapse ? [isCollapsed ? "Collapsed" : "Expanded"] : []
         parts.append(countText)
         if let seconds { parts.append("\(spokenDuration(seconds)) today") }
         if let runningTask { parts.append("tracking \(runningTask.name)") }

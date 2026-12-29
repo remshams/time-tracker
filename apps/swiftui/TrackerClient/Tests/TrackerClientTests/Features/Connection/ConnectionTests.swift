@@ -64,6 +64,7 @@ final class ConnectionTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         try await fixture.start(TaskListResources(tasks: [firstTask], active: nil))
+        fixture.features.taskGroups.show(only: ProjectFilter(projectID: nil))
         let remoteTask = TaskItem(id: "remote-task", name: "Remote task", archived: false, latestStart: nil)
         let remoteWorklog = WorklogItem(
             id: "remote-worklog", taskId: remoteTask.id, start: activeWorklog.start, end: nil)
@@ -81,6 +82,7 @@ final class ConnectionTests: XCTestCase {
         XCTAssertEqual(fixture.features.tracking.active, remoteWorklog)
         XCTAssertEqual(fixture.features.taskCatalog.selectedTaskID, remoteTask.id)
         XCTAssertEqual(fixture.features.connection.settings, serverSettings)
+        XCTAssertNil(fixture.features.taskGroups.filter, "The other source has other projects.")
     }
 
     @MainActor
