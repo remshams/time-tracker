@@ -30,18 +30,7 @@ python3 scripts/install-macos-app.py     # build and install the macOS app
 python3 scripts/install-omarchy-app.py   # build and install `tt-desktop`
 ```
 
-## Keys in `tt`
-
-The footer lists the keys of the current screen. These are easy to miss:
-
-| Key | Action |
-|---|---|
-| `Tab`, `Shift+Tab` | Next or previous tab: Active, Archived, Worklogs, Reports |
-| `gg`, `G` | First or last row |
-| `Ctrl+D`, `Ctrl+U` | Page down or up |
-| `j`, `k` while you correct a worklog | Move the time by five minutes |
-| `J`, `K` while you correct a worklog | Move the time by one hour |
-| `Ctrl+C` | Quit from every screen. A running timer keeps running. |
+In `tt`, press `?` to see the keys that work on the current screen.
 
 ## Remote mode
 
