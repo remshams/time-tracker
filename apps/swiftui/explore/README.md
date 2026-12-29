@@ -176,16 +176,16 @@ The user triages the issues, and their state decides what later runs do:
 | Closed as completed | It is fixed. Testers report it again if it comes back. |
 
 The state lies in `~/.local/state/time-tracker-explore`. On another Mac it starts empty, so each charter runs once more.
-Set `EXPLORE_NIGHTLY_HOME` to another folder to try the script. After a feature folder moves to another charter, delete
-that charter's commit from `state.json`, because it may not cover the folder's last changes.
+Set `EXPLORE_NIGHTLY_HOME` to a new, empty folder to try the script. After a feature folder moves to another charter,
+delete that charter's commit from `state.json`, because it may not cover the folder's last changes.
 
 These files are deleted, so the disk doesn't fill up:
 
 | Files | Deleted by |
 | --- | --- |
-| Checkout and build, 2.6 GB | `finish`. If a run never got there, `plan` says so every night, and `finish --cut-off` or the next `prepare` deletes them. |
+| Checkout and build, 2.6 GB | `finish`. If a run never got there, `plan` says so every night, and `finish --cut-off`, which replays the open findings first, or the next `prepare` deletes them. |
 | Notes, logs and screenshots of a run | The next `prepare`. Say in your report what was tried without a finding. |
-| Session folders in `~/.cache/ui-explorer/tracker`, also of other explorations | The first `prepare` after 7 days |
+| Session folders in `~/.cache/ui-explorer/tracker`, also of other explorations and with another `EXPLORE_NIGHTLY_HOME` | The first `prepare` after 7 days |
 
 ## Reporting
 

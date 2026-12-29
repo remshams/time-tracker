@@ -279,6 +279,8 @@ class NightlyTests(unittest.TestCase):
             folder.mkdir(parents=True)
             changed = time.time() - days * DAY
             os.utime(folder, (changed, changed))
+        # Nothing in there may stop a run.
+        (old.parent / "link").symlink_to(old)
         self.explore("menu")
         first = next((self.home / "runs").iterdir())
         self.assertEqual((old.exists(), recent.exists()), (False, True))
