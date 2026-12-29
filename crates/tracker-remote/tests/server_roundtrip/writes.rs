@@ -41,7 +41,7 @@ async fn remote_client_round_trips_every_application_operation() {
     let candidates = client.move_candidates(first.id(), "Second");
     assert_eq!(candidates.len(), 1);
     assert_eq!(candidates[0].id, second.id());
-    assert_eq!(client.search_active_tasks("Second"), [second.id()]);
+    assert_eq!(client.search_active_tasks("Second", true), [second.id()]);
 
     let started = start_timer(&mut client, first.id(), at + SignedDuration::from_secs(3)).await;
     assert!(matches!(

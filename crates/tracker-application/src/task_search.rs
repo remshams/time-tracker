@@ -5,6 +5,8 @@ use std::cmp::Reverse;
 use jiff::Timestamp;
 use tracker_domain::{Task, TaskName};
 
+use crate::task_query::starts_word;
+
 /// Selects the items whose task name matches the query. Names equal to the query come first, then
 /// all other matches. Each group sorts by recent activity, then creation time, then task identity.
 /// An empty query selects every item.
@@ -40,6 +42,19 @@ pub fn search_tasks<T>(
         )
     });
     matches
+}
+
+/// Whether the words of `query` find the task through its project's name: at
+/// least one starts a word of `project`, and the task's name contains the others.
+pub(crate) fn matches_through_project(query: &str, task: &str, project: &str) -> bool {
+    let task = task.to_lowercase();
+    let (in_project, others): (Vec<&str>, Vec<&str>) = query
+        .split_whitespace()
+        .partition(|word| starts_word(project, word));
+    !in_project.is_empty()
+        && others
+            .iter()
+            .all(|word| task.contains(&word.to_lowercase()))
 }
 
 /// Matches ordered, possibly non-adjacent characters without case distinctions.
@@ -95,6 +110,24 @@ mod tests {
             search(&tasks, "revie"),
             ["Design review", "Review notes", "Review"]
         );
+    }
+
+    #[test]
+    fn a_project_finds_its_tasks_together_with_words_of_their_names() {
+        assert!(matches_through_project("glo", "Code review", "Globex"));
+        assert!(matches_through_project("code GLO", "Code review", "Globex"));
+        assert!(!matches_through_project(
+            "mail glo",
+            "Code review",
+            "Globex"
+        ));
+        assert!(!matches_through_project(
+            "review code",
+            "Code review",
+            "Globex"
+        ));
+        assert!(!matches_through_project("lobex", "Code review", "Globex"));
+        assert!(!matches_through_project("", "Code review", "Globex"));
     }
 
     proptest! {

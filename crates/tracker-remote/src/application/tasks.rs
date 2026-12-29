@@ -1,4 +1,4 @@
-use tracker_domain::ProjectId;
+use tracker_domain::{Project, ProjectId};
 use tracker_protocol::timestamp::format_with_offset;
 
 use super::{
@@ -31,8 +31,8 @@ impl TasksClient {
         tracker_application::move_candidates_for_tasks(self.task_items(), source_task_id, query)
     }
 
-    pub(super) fn search_active_tasks(&self, query: &str) -> Vec<TaskId> {
-        tracker_application::search_active_tasks_in(self.task_items(), query)
+    pub(super) fn search_active_tasks(&self, projects: &[Project], query: &str) -> Vec<TaskId> {
+        tracker_application::search_active_tasks_in(self.task_items(), projects, query)
     }
 
     pub(super) fn task_item(&self, id: TaskId) -> Option<&TaskListItem> {
@@ -241,8 +241,13 @@ impl RemoteApplication {
         self.tasks.move_candidates(source_task_id, query)
     }
 
-    pub fn search_active_tasks(&self, query: &str) -> Vec<TaskId> {
-        self.tasks.search_active_tasks(query)
+    pub fn search_active_tasks(&self, query: &str, through_projects: bool) -> Vec<TaskId> {
+        let projects = if through_projects {
+            self.projects()
+        } else {
+            &[]
+        };
+        self.tasks.search_active_tasks(projects, query)
     }
 
     pub fn task_item(&self, id: TaskId) -> Option<&TaskListItem> {

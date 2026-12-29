@@ -14,6 +14,7 @@ mod projects;
 mod reports;
 mod switch_times;
 mod task_list;
+mod task_query;
 mod tasks;
 mod tracking;
 mod worklog_days;
@@ -37,6 +38,7 @@ pub use projects::{tt_bridge_create_project_at, tt_bridge_rename_project_with_ex
 pub use reports::tt_bridge_refresh_totals;
 pub use switch_times::tt_bridge_switch_times;
 pub use task_list::tt_bridge_refresh_resources;
+pub use task_query::tt_bridge_read_task_query;
 pub use tasks::{
     tt_bridge_archive_task_with_expected_name_at, tt_bridge_create_task_at,
     tt_bridge_create_task_in_project_at, tt_bridge_move_task_to_project_at,

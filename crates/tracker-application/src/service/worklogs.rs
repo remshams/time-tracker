@@ -1,10 +1,10 @@
 //! Worklog history queries and commands.
 
 use jiff::Timestamp;
-use tracker_domain::{TaskId, Worklog, WorklogId, WorklogSplitMove, WorklogTimes};
+use tracker_domain::{Project, TaskId, Worklog, WorklogId, WorklogSplitMove, WorklogTimes};
 
 use super::{TrackerApplication, canonical_timestamp, canonical_worklog_times};
-use crate::task_search::search_tasks;
+use crate::task_search::{matches_through_project, search_tasks};
 use crate::timestamps::canonical_worklog;
 use crate::worklog_correction::check_worklog_correction;
 use crate::{
@@ -12,11 +12,29 @@ use crate::{
     TaskListItem, TaskOrdering, TaskWorklog, TrackerRepository, WorklogCursor, WorklogPage,
 };
 
-/// Selects the non-archived tasks whose names match the query, in search order.
-/// An empty query selects every non-archived task.
-pub fn search_active_tasks_in(items: &[TaskListItem], query: &str) -> Vec<TaskId> {
-    active_matches(items, query)
-        .into_iter()
+/// Selects the non-archived tasks that match the query. Tasks whose names match
+/// come first, in search order. Tasks that match through the name of their
+/// project follow by recent activity (ADR 0075). An empty query selects every
+/// non-archived task.
+pub fn search_active_tasks_in(
+    items: &[TaskListItem],
+    projects: &[Project],
+    query: &str,
+) -> Vec<TaskId> {
+    let by_name = active_matches(items, query);
+    let through_project = active_matches(items, "").into_iter().filter(|item| {
+        let project = projects
+            .iter()
+            .find(|project| Some(project.id()) == item.task.project_id());
+        !by_name.contains(item)
+            && project.is_some_and(|project| {
+                matches_through_project(query, item.task.name().as_str(), project.name().as_str())
+            })
+    });
+    by_name
+        .iter()
+        .copied()
+        .chain(through_project)
         .map(|item| item.task.id())
         .collect()
 }
@@ -58,8 +76,15 @@ impl<R: TrackerRepository> TrackerApplication<R> {
     }
 
     /// Non-archived task IDs matching the query, from the current task catalog.
-    pub fn search_active_tasks(&self, query: &str) -> Vec<TaskId> {
-        search_active_tasks_in(&self.tasks(TaskOrdering::RecentlyWorked), query)
+    /// `through_projects` also finds tasks through the name of their project.
+    pub fn search_active_tasks(&self, query: &str, through_projects: bool) -> Vec<TaskId> {
+        let items = self.tasks(TaskOrdering::RecentlyWorked);
+        let projects = if through_projects {
+            self.projects()
+        } else {
+            &[]
+        };
+        search_active_tasks_in(&items, projects, query)
     }
 
     pub fn all_worklogs(
