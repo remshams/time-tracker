@@ -183,9 +183,28 @@ mod tests {
     }
 
     #[test]
-    fn the_hint_is_hidden_where_a_question_mark_is_text() {
+    fn the_list_is_as_tall_as_its_keys_and_never_covers_the_footer() {
+        let mut app = app_with(&["alpha"]);
+        app.handle(Command::ToggleHelp);
+        let tall = rows(&draw_at(&app, 80, 50));
+        let last = tall
+            .iter()
+            .position(|row| row.contains(QUIT_ANYWHERE.1))
+            .unwrap();
+        assert!(tall[last + 1].contains('└'), "{tall:#?}");
+
+        // A terminal too short for the list still says how to close it.
+        assert_eq!(row(&draw_at(&app, 60, 12), 11).trim_end(), FOOTER);
+    }
+
+    #[test]
+    fn the_hint_stands_beside_a_message_but_not_where_a_question_mark_is_text() {
         let mut app = app_with(&["alpha"]);
         assert!(row(&draw(&app), 22).trim_end().ends_with(HINT));
+        app.handle(Command::TaskList(TaskListCommand::CycleOrdering));
+        let status = row(&draw(&app), 22);
+        assert!(status.starts_with("Sorted by"), "{status:?}");
+        assert!(status.trim_end().ends_with(HINT), "{status:?}");
         app.handle(Command::TaskList(TaskListCommand::OpenAdd));
         assert!(!row(&draw(&app), 22).contains(HINT));
     }
