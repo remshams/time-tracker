@@ -292,6 +292,8 @@ class LibraryTests(unittest.TestCase):
 
     def test_a_script_that_stops_early_frees_the_screen(self):
         self.assertEqual(self.calls("set -e\ne start\ne click\ne shot"), (1, ["start", "click", "end"]))
+        self.assertEqual(self.calls("e start | tail -1\ne click || exit 5"), (5, ["start", "click", "end"]))
+        self.assertEqual(self.calls("x=$(e start)\ne shot"), (0, ["start", "shot", "end"]))
         self.assertEqual(self.calls("e start\nkill -TERM $$\ne shot"), (1, ["start", "end"]))
 
     def test_a_shell_that_started_no_session_ends_none(self):
