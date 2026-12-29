@@ -1,12 +1,12 @@
 # Testing in a nightly run
 
-For the testers of a run that `nightly.py` prepared, in addition to the [README](README.md). Its rules bind you.
+For the testers of a run that `nightly.py` prepared, in addition to the [README](README.md). Its rules bind you, except
+that your folder for notes lies in the run's folder, which the brief names.
 
 ## Limits
 
-- Change nothing in the checkout and don't run `build` again. Make no commits, pull requests, issues or subagents.
+- Don't run `build` again. Make no commits, pull requests, issues or subagents.
 - No osascript, System Events or `screencapture`, and don't copy a built test runner. Stop only processes you started.
-- If a system, password or permission dialog shows, end your session and report it at once.
 
 ## How to save screen time
 

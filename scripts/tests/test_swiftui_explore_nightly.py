@@ -129,6 +129,15 @@ class NightlyTests(unittest.TestCase):
         self.commands("judged", commit)
         self.assertEqual(self.commands("plan"), "nothing to do\n")
 
+    def test_lists_changed_dependencies_and_binary_files(self):
+        self.explore("menu", "overview")
+        self.commit("fix(Time): update jiff", "Cargo.lock")
+        (self.root / APP / "App/sound.caf").write_bytes(b"\0\1")
+        self.commit("feat(App): add a sound", f"{APP}/App/App.swift")
+        output = self.commands("plan")
+        self.assertIn("+1 -0 Cargo.lock", output)
+        self.assertIn(f"+0 -0 {APP}/App/sound.caf", output)
+
     def test_outside_changes_make_the_named_charter_due_until_it_was_explored(self):
         self.explore("menu", "overview")
         self.commands("judged", self.commit("fix(Storage): round", "crates/tracker-storage/src/lib.rs"), "overview")
@@ -157,8 +166,9 @@ class NightlyTests(unittest.TestCase):
         before = self.nightly.load_state()
         evidence = next((self.home / "runs").iterdir()) / "notes.md"
         evidence.write_text("found something")
-        # Killed while Git created or deleted the worktree.
+        # As `git worktree add` leaves it when it is killed.
         (self.home / "checkout/.git").unlink()
+        (self.root / ".git/worktrees/checkout/locked").write_text("initializing")
         output = self.commands("prepare", "menu", "main")
         self.assertIn(str(evidence.parent), output)
         self.assertEqual(evidence.read_text(), "found something")
