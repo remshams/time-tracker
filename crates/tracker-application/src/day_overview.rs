@@ -3,8 +3,8 @@
 //! The core splits the worklogs at midnight on the week's dates, as
 //! [`group_worklog_days`](crate::worklog_days::group_worklog_days) does, and
 //! adds what the overview shows around the timeline: the gaps, the totals per
-//! task, the hour axis and the day facts. Clients draw the days as they come
-//! and don't split, sum or measure worklogs themselves (ADR 0052).
+//! task and project, the hour axis and the day facts. Clients draw the days as
+//! they come and don't split, sum or measure worklogs themselves (ADR 0052).
 
 use std::collections::HashMap;
 
@@ -14,6 +14,7 @@ use jiff::{SignedDuration, Span, Timestamp};
 use tracker_domain::{Task, WorklogId, WorklogTimes};
 
 use crate::TaskWorklog;
+use crate::project_totals::{ProjectTotal, project_totals};
 use crate::worklog_days::{
     HourAxis, LocalDateOutOfRange, WorklogSegment, local_date, next_day_start, segments_on_dates,
     wall_clock_hours,
@@ -45,6 +46,9 @@ pub struct OverviewDay {
     pub gaps: Vec<UntrackedGap>,
     /// Longest first, then by task name and ID.
     pub task_totals: Vec<TaskTotal>,
+    /// One for each project in `task_totals`, longest first, and last the
+    /// time without a project. Each is the sum of its tasks' totals.
+    pub project_totals: Vec<ProjectTotal>,
     /// Each day has its own axis: the hours with segments, rounded out to
     /// whole hours, and at least 08:00 to 18:00.
     pub axis: HourAxis,
@@ -167,12 +171,20 @@ fn overview_day(
         })
         .collect();
     let total_seconds = segments.iter().map(|part| part.segment.seconds).sum();
+    let task_totals = task_totals(&segments);
+    let project_totals = project_totals(task_totals.iter().map(|total| {
+        (
+            total.task.project_id(),
+            SignedDuration::from_secs(total.seconds),
+        )
+    }));
     let coverage = Coverage::of(&segments, date, timezone);
     OverviewDay {
         date,
         total_seconds,
         gaps: coverage.gaps,
-        task_totals: task_totals(&segments),
+        task_totals,
+        project_totals,
         axis: overview_axis(&segments),
         first_start: segments.first().map(|part| part.segment.start),
         last_end: segments.iter().map(|part| part.segment.end).max(),

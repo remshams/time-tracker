@@ -1,6 +1,7 @@
 use jiff::SignedDuration;
 use jiff::tz::TimeZone;
-use tracker_domain::{TaskId, TaskName, Worklog};
+use proptest::prelude::*;
+use tracker_domain::{ProjectId, TaskId, TaskName, Worklog};
 
 use super::*;
 
@@ -17,9 +18,18 @@ fn date(text: &str) -> Date {
 }
 
 fn task(tag: u128, name: &str) -> Task {
-    Task::create(
+    task_in(tag, name, None)
+}
+
+fn project(tag: u128) -> ProjectId {
+    ProjectId::from_uuid(uuid::Uuid::from_u128(tag))
+}
+
+fn task_in(tag: u128, name: &str, project: Option<ProjectId>) -> Task {
+    Task::create_in_project(
         TaskId::from_uuid(uuid::Uuid::from_u128(tag)),
         TaskName::new(name).unwrap(),
+        project,
         at("2026-01-01T00:00:00Z"),
     )
 }
@@ -480,6 +490,85 @@ fn task_totals_sort_by_time_then_name_then_id() {
             (beta.id(), 3600),
         ]
     );
+}
+
+fn project_seconds(day: &OverviewDay) -> Vec<(Option<ProjectId>, i64)> {
+    day.project_totals
+        .iter()
+        .map(|total| (total.project, total.duration.as_secs()))
+        .collect()
+}
+
+#[test]
+fn project_totals_count_archived_tasks_and_each_day_s_part_and_put_no_project_last() {
+    let acme = Some(project(1));
+    let mut review = task_in(1, "Review", acme);
+    assert!(review.archive(at("2026-01-02T00:00:00Z")));
+    let checkout = task_in(2, "Checkout", acme);
+    let inbox = task(3, "Inbox");
+    let just_started = task_in(4, "Planning", Some(project(2)));
+    let days = overview(&[
+        row(
+            1,
+            &review,
+            "2026-11-17T23:00:00Z",
+            Some("2026-11-18T00:30:00Z"),
+        ),
+        row(
+            2,
+            &checkout,
+            "2026-11-18T08:00:00Z",
+            Some("2026-11-18T09:00:00Z"),
+        ),
+        row(
+            3,
+            &inbox,
+            "2026-11-18T09:00:00Z",
+            Some("2026-11-18T12:00:00Z"),
+        ),
+        row(4, &just_started, "2026-11-18T12:00:00Z", None),
+    ]);
+    assert_eq!(project_seconds(&days[5]), [(acme, 3600)]);
+    assert_eq!(
+        project_seconds(&days[6]),
+        [(acme, 5400), (Some(project(2)), 0), (None, 10800)]
+    );
+}
+
+proptest! {
+    /// Worklogs of up to two days, so many cross midnight.
+    #[test]
+    fn each_day_s_project_totals_add_up_the_totals_of_their_tasks(
+        worklogs in prop::collection::vec((0..6_u128, 1..9_000_i64, 1..2_900_i64), 0..12)
+    ) {
+        // Tasks 0 and 1 have no project, 2 and 3 are in one and 4 and 5 in another.
+        let tasks: Vec<Task> = (0..6)
+            .map(|tag| task_in(tag, "Task", (tag > 1).then(|| project(tag / 2))))
+            .collect();
+        let now = at("2026-11-18T12:00:00Z");
+        let rows: Vec<TaskWorklog> = worklogs
+            .iter()
+            .zip(1..)
+            .map(|(&(task, minutes_ago, minutes), tag)| {
+                let start = now - SignedDuration::from_mins(minutes_ago);
+                let end = now.min(start + SignedDuration::from_mins(minutes));
+                row(tag, &tasks[task as usize], &start.to_string(), Some(&end.to_string()))
+            })
+            .collect();
+        for day in overview(&rows) {
+            for total in &day.project_totals {
+                let of_tasks: i64 = day
+                    .task_totals
+                    .iter()
+                    .filter(|part| part.task.project_id() == total.project)
+                    .map(|part| part.seconds)
+                    .sum();
+                prop_assert_eq!(total.duration.as_secs(), of_tasks);
+            }
+            let sum: i64 = project_seconds(&day).iter().map(|(_, seconds)| seconds).sum();
+            prop_assert_eq!(sum, day.total_seconds);
+        }
+    }
 }
 
 #[test]

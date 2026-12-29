@@ -4,6 +4,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde::Serialize;
 use tracker_application::day_overview::{OverviewDay, OverviewSegment, TaskTotal, UntrackedGap};
+use tracker_application::project_totals::ProjectTotal;
 use tracker_application::{ApplicationError, ApplicationFailureSource};
 use tracker_domain::Task;
 use tracker_domain::calendar::format_date;
@@ -32,6 +33,7 @@ struct DayJson {
     segments: Vec<OverviewSegmentJson>,
     gaps: Vec<GapJson>,
     task_totals: Vec<TaskTotalJson>,
+    project_totals: Vec<ProjectTotalJson>,
 }
 
 /// A segment in the `tt_bridge_worklog_days` format plus its task and its
@@ -67,14 +69,24 @@ struct TaskTotalJson {
     seconds: i64,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectTotalJson {
+    /// `None` for the tasks without a project.
+    project_id: Option<String>,
+    seconds: i64,
+}
+
 /// The task fields that segments and totals carry, so clients need no
-/// catalog lookup, also for archived tasks.
+/// lookup for the task, also for an archived one.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TaskRefJson {
     task_id: String,
     task_name: String,
     task_archived: bool,
+    /// The client has the projects' names from the task list.
+    project_id: Option<String>,
 }
 
 impl From<&Task> for TaskRefJson {
@@ -83,6 +95,7 @@ impl From<&Task> for TaskRefJson {
             task_id: task.id().to_string(),
             task_name: task.name().as_str().to_owned(),
             task_archived: task.is_archived(),
+            project_id: task.project_id().map(|id| id.to_string()),
         }
     }
 }
@@ -99,6 +112,7 @@ fn day_json(day: &OverviewDay) -> DayJson {
         segments: day.segments.iter().map(overview_segment_json).collect(),
         gaps: day.gaps.iter().map(gap_json).collect(),
         task_totals: day.task_totals.iter().map(task_total_json).collect(),
+        project_totals: day.project_totals.iter().map(project_total_json).collect(),
     }
 }
 
@@ -134,6 +148,13 @@ fn task_total_json(total: &TaskTotal) -> TaskTotalJson {
     }
 }
 
+fn project_total_json(total: &ProjectTotal) -> ProjectTotalJson {
+    ProjectTotalJson {
+        project_id: total.project.map(|id| id.to_string()),
+        seconds: total.duration.as_secs(),
+    }
+}
+
 /// Maps a failed read.
 fn read_error(error: ApplicationError) -> BridgeError {
     let kind = match error.failure().source() {
@@ -162,10 +183,10 @@ fn overview(
 /// IANA name), oldest first with today last, across all tasks. `now` ends
 /// the running worklog and picks today.
 ///
-/// Each day carries its date, totals, segments, gaps, totals per task and
-/// hour axis. Segments and totals name their task, archived tasks included.
-/// Segments also carry their whole worklog's start and end, which midnight
-/// doesn't cut.
+/// Each day carries its date, totals, segments, gaps, totals per task and per
+/// project, and hour axis. Segments and task totals name their task, archived
+/// tasks included. Segments also carry their whole worklog's start and end,
+/// which midnight doesn't cut.
 ///
 /// # Safety
 /// `bridge` must be live and uniquely accessed. Strings must be null or valid
