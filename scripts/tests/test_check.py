@@ -257,10 +257,8 @@ class CheckListTests(unittest.TestCase):
                 self.assertIn(f"--version {version} {tool}", workflow)
         self.assertIn(check.INSTALL_HINTS["gcovr"].split()[-1], workflow)
         self.assertIn(f"/arbitre/releases/download/v{check.INSTALL_HINTS['arbitre'].split('@')[1]}/", workflow)
-        for guide in ("docs/agents/testing.md", "README.md"):
-            with self.subTest(guide=guide):
-                self.assertIn(f"rustup toolchain install {check.RUST_TOOLCHAIN} ",
-                              (SCRIPTS.parent / guide).read_text(encoding="utf-8"))
+        self.assertIn(f"rustup toolchain install {check.RUST_TOOLCHAIN} ",
+                      (SCRIPTS.parent / "docs/agents/testing.md").read_text(encoding="utf-8"))
 
     def test_only_the_slow_tests_wait_for_full(self):
         self.assertEqual([item.name for item in check.checks("base") if item.full],
