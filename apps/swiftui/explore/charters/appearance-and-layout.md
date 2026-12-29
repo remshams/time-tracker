@@ -8,7 +8,7 @@ Rules: [Appearance and history](../../README.md#appearance-and-history), [Design
 [ADR 0056](../../../../docs/architecture/adr/0056-pick-task-colors-from-a-24-entry-hue-wheel.md) for the task colors.
 
 Not a bug: two tasks with the same color, and a long name cut off with "…" where a tooltip has the full one. The tool
-can't show tooltips, so look for `.help` in the view's code.
+can't show tooltips, so look for `.help`, or `toolTip` in the menu, in the code.
 
 Risks: text that overlaps, is clipped or lacks contrast, a button pushed out of view, a dialog larger than its window, a
 layout that jumps when a message or a spinner appears, two places that show the same thing differently.
@@ -19,7 +19,8 @@ Easy to miss:
   Quick Track don't follow its size.
 - `busy` has many tasks with long names, but no project. A name can have 256 characters, without a space or in another
   script. Long durations and long error messages stretch a layout too.
-- Errors, empty lists and progress have layouts of their own. `fault` and `--server` bring them up.
+- Errors, empty lists and progress have layouts of their own. The `empty` seed, `--server` and `fault`
+  bring them up.
 - `--appearance` sets light or dark for a whole session, so look at the same places in two sessions.
 
 Not here: whether the blocks of the day overview are at the right place belongs to [its own charter](day-overview.md).
