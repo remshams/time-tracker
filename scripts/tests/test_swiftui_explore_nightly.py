@@ -141,7 +141,10 @@ class NightlyTests(unittest.TestCase):
     def test_outside_changes_make_the_named_charter_due_until_it_was_explored(self):
         self.explore("menu", "overview")
         self.commands("judged", self.commit("fix(Storage): round", "crates/tracker-storage/src/lib.rs"), "overview")
-        # A later judgement must not drop the first change.
+        # Another call for the same commit, and a later judgement, must not drop the first change.
+        self.commands("judged", "main", "menu")
+        self.assertRegex(self.commands("plan"), r"(?s)Charter: menu\n.*fix\(Storage\): round")
+        self.explore("menu")
         self.commands("judged", self.commit("fix(Storage): sort", "crates/tracker-storage/src/lib.rs"), "overview")
         output = self.commands("plan")
         self.assertIn("Charter: overview", output)
