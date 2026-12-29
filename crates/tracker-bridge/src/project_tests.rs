@@ -472,3 +472,32 @@ fn project_commands_reject_invalid_c_inputs_without_writes() {
     }
     assert_eq!(cached_task_list(&bridge.application), before);
 }
+
+#[test]
+fn a_search_finds_a_task_through_its_project_only_when_asked() {
+    for remote in [false, true] {
+        let (_server, mut bridge) = fixture(remote);
+        let globex = text(&new_project(&mut bridge, "Globex"));
+        let (name, at, query) = (text("Code review"), text(AT), text("code glo"));
+        // SAFETY: All inputs remain live and this test owns exclusive bridge access.
+        let (created, found) = unsafe {
+            (
+                response(tt_bridge_create_task_in_project_at(
+                    &mut bridge,
+                    name.as_ptr(),
+                    globex.as_ptr(),
+                    at.as_ptr(),
+                )),
+                [true, false].map(|through_projects| {
+                    response(tt_bridge_search_tasks(
+                        &mut bridge,
+                        query.as_ptr(),
+                        through_projects,
+                    ))
+                }),
+            )
+        };
+        assert_eq!(found[0]["data"], json!([created["data"]["task"]["id"]]));
+        assert_eq!(found[1]["data"], json!([]));
+    }
+}

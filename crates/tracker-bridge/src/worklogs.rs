@@ -138,7 +138,8 @@ pub unsafe extern "C" fn tt_bridge_move_candidates(
 }
 
 /// Returns identifiers of non-archived tasks matching the query, best match
-/// first, from the last confirmed task cache.
+/// first, from the last confirmed task cache. `through_projects` also finds
+/// tasks through the name of their project (ADR 0075).
 ///
 /// # Safety
 /// `bridge` must be live and uniquely accessed. `query` must be null or a valid
@@ -147,6 +148,7 @@ pub unsafe extern "C" fn tt_bridge_move_candidates(
 pub unsafe extern "C" fn tt_bridge_search_tasks(
     bridge: *mut Bridge,
     query: *const c_char,
+    through_projects: bool,
 ) -> *mut c_char {
     // SAFETY: The caller supplies exclusive access to a live bridge or null,
     // and a valid C string or null.
@@ -155,7 +157,7 @@ pub unsafe extern "C" fn tt_bridge_search_tasks(
             let query: String = read_text(query, "Invalid task search query")?;
             let ids: Vec<String> = bridge
                 .application
-                .search_active_tasks(&query)
+                .search_active_tasks(&query, through_projects)
                 .into_iter()
                 .map(|id| id.to_string())
                 .collect();

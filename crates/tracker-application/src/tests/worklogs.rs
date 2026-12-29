@@ -885,10 +885,13 @@ fn active_task_search_skips_archived_tasks_and_orders_by_activity() {
             .map(|number| TaskId::from_uuid(uuid::Uuid::from_u128(*number)))
             .collect::<Vec<_>>()
     };
-    assert_eq!(search_active_tasks_in(&items, ""), ids(&[8, 9, 7, 5, 6]));
-    assert_eq!(search_active_tasks_in(&items, "Recent"), ids(&[8, 9]));
-    assert!(search_active_tasks_in(&items, "zz").is_empty());
-    assert!(search_active_tasks_in(&[], "").is_empty());
+    assert_eq!(
+        search_active_tasks_in(&items, &[], ""),
+        ids(&[8, 9, 7, 5, 6])
+    );
+    assert_eq!(search_active_tasks_in(&items, &[], "Recent"), ids(&[8, 9]));
+    assert!(search_active_tasks_in(&items, &[], "zz").is_empty());
+    assert!(search_active_tasks_in(&[], &[], "").is_empty());
     assert_eq!(items, before);
 }
 
@@ -901,10 +904,10 @@ fn active_task_search_matches_unicode_lowercase_expansion_and_never_reads_storag
     let application = TrackerApplication::load(repository.clone()).unwrap();
     repository.0.borrow_mut().fail_reads = true;
     let expected = vec![destination.id()];
-    assert_eq!(application.search_active_tasks("i\u{307}s"), expected);
-    assert_eq!(application.search_active_tasks("İs"), expected);
-    assert!(application.search_active_tasks("İz").is_empty());
-    assert_eq!(application.search_active_tasks(""), expected);
+    assert_eq!(application.search_active_tasks("i\u{307}s", true), expected);
+    assert_eq!(application.search_active_tasks("İs", true), expected);
+    assert!(application.search_active_tasks("İz", true).is_empty());
+    assert_eq!(application.search_active_tasks("", true), expected);
 }
 
 #[test]
