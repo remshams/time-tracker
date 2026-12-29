@@ -39,6 +39,14 @@ class CharterFoldersTests(unittest.TestCase):
         self.assertRegex(both, "Features/MenuBar belongs to .*menu.md and .*other.md")
         self.assertIn("Features/Navigation belongs to no charter", navigation)
 
+    def test_reports_a_charter_without_folders_and_a_folder_named_twice_in_one(self):
+        self.write("menu", "Folders: `Features/MenuBar`, `Features/Navigation`\n\nFolders: `Features/MenuBar`\n")
+        self.write("layout", "Folders: `Shared/Dialog`\n")
+        self.write("typo", "Folder: `Features/MenuBar`\n")
+        typo, twice = CHARTER_FOLDERS.problems(self.root)
+        self.assertIn("typo.md names no folder", typo)
+        self.assertRegex(twice, "Features/MenuBar belongs to .*menu.md and .*menu.md")
+
 
 if __name__ == "__main__":
     unittest.main()

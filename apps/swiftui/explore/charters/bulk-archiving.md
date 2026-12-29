@@ -12,8 +12,8 @@ the field shows, a wrong count, a second archive after an error, a sidebar that 
 
 Easy to miss:
 
-- The seeds create their tasks 40 days ago, so most of `busy` is inactive at once. `cli --at` creates, renames and
-  tracks at other times, for example just before and just after the limit.
+- The seeds create their tasks 40 days ago, so most of `busy` is inactive at once. `cli` creates, renames and
+  tracks at other times with `--at <time>` after the command, for example just before and just after the limit.
 - A rename or a move counts as a change, and work that ended recently counts even if it started long before.
 - The preview loads again with every digit. Try fast typing, nonsense, zero and very large numbers.
 - Local storage and a server decide in different places what to archive, so try both.

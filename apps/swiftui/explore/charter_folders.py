@@ -22,8 +22,8 @@ def folders_by_charter(root: Path = ROOT) -> dict[str, list[str]]:
     """The folders of each charter, such as `Features/MenuBar`, by the charter's file name without `.md`."""
     result = {}
     for charter in sorted((root / CHARTERS).glob("*.md")):
-        paragraph = FOLDERS.search(charter.read_text(encoding="utf-8"))
-        result[charter.stem] = re.findall(r"`([^`]+)`", paragraph[1]) if paragraph else []
+        paragraphs = FOLDERS.findall(charter.read_text(encoding="utf-8"))
+        result[charter.stem] = re.findall(r"`([^`]+)`", " ".join(paragraphs))
     return result
 
 
@@ -31,9 +31,10 @@ def problems(root: Path = ROOT) -> list[str]:
     charters = folders_by_charter(root)
     existing = {f"{kind}/{folder.name}" for target in TARGETS for kind in ("Features", "Shared")
                 for folder in (root / target / kind).glob("*") if folder.is_dir()}
-    found = []
+    found = [f"{CHARTERS}/{name}.md names no folder. End it with a paragraph such as \"Folders: `Features/MenuBar`\"."
+             for name, folders in charters.items() if not folders]
     for folder in sorted(existing.union(*charters.values())):
-        owners = [f"{CHARTERS}/{name}.md" for name, folders in charters.items() if folder in folders]
+        owners = [f"{CHARTERS}/{name}.md" for name, folders in charters.items() for own in folders if own == folder]
         if folder not in existing:
             found.append(f"{' and '.join(owners)}: {folder} doesn't exist. Correct the name or remove it.")
         elif not owners:

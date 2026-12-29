@@ -17,7 +17,8 @@ Easy to miss:
 - Test connection changes nothing, and Connect saves only what worked. Everything else saves at once.
 - Which server URLs you may type is in the [rules for testers](../README.md#rules-for-testers). `--server` gives you a
   working one and the empty local database to switch between.
-- A recorded shortcut works in every app while the session runs. Restore the defaults when you are done with it.
+- A recorded shortcut works in every app while the session runs. Over Finder the tool only presses
+  combinations with ⌃⌥, so record one of those to test it there, and restore the defaults afterwards.
 - The switch for the automatic pause can be tested, the pause itself can't.
 
 Not here: a server that fails while it is in use belongs to [server outages](server-outages.md), and what the shortcuts

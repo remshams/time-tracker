@@ -147,6 +147,7 @@ The last paragraph of a charter lists the folders whose code it tests, for examp
 the app and in `TrackerClient`. `charter_folders.py` fails when a folder in `Features` or `Shared` belongs to no charter
 or to two, or doesn't exist. All other code belongs to no charter: `App`, `Infrastructure`, `Contracts`, the Rust crates
 and the files directly in `Shared`. The folders don't limit a tester.
+Most sections of Settings live in the folder of their feature, so try a section there too when its code changed.
 
 ## Reporting
 
