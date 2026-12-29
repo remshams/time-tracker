@@ -20,4 +20,6 @@ Easy to miss:
 - The pause between two tries to connect grows to 60 seconds.
 - The local database is the session's own and starts empty, so the seed's tasks must disappear after a switch to it.
 
+Not here: the connection form has its place in [Settings](settings.md). Try it here too when its code changed.
+
 Folders: `Features/Connection`, `Features/Tracking`

@@ -1,7 +1,7 @@
 # Settings
 
-Mission: change every setting the way a curious user does, and find out whether each one takes effect, survives a
-restart and never says something that isn't true.
+Mission: change every setting the way a curious user does, and find out whether each one takes effect in the
+sidebar, the menu bar and Quick Track, survives a restart and never says something that isn't true.
 
 Rules: [Connect to a server](../../README.md#connect-to-a-server), [Task order](../../README.md#task-order), the start of
 [Menu navigation](../../README.md#menu-navigation-and-task-actions) for the shortcuts,
@@ -18,8 +18,7 @@ Easy to miss:
 - Which server URLs you may type is in the [rules for testers](../README.md#rules-for-testers). `--server` gives you a
   working one and the empty local database to switch between.
 - A recorded shortcut works in every app while the session runs. Restore the defaults when you are done with it.
-- The settings show their effect elsewhere: in the sidebar, the menu bar and Quick Track.
-- The pause itself and other keyboard layouts are out of reach. The switch for the pause isn't.
+- The switch for the automatic pause can be tested, the pause itself can't.
 
 Not here: a server that fails while it is in use belongs to [server outages](server-outages.md), and what the shortcuts
 open belongs to [Quick Track and the menu bar](quick-track-and-menu-bar.md).

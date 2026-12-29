@@ -10,7 +10,7 @@ sidebar's part of [Today's totals](../../README.md#todays-totals) and
 [ADR 0059](../../../../docs/architecture/adr/0059-give-each-task-an-optional-project.md).
 
 Risks: a task in the wrong project, an action on another task than the clicked one, a wrong order, a selection that is
-lost or jumps, a heading that disagrees with its tasks, a second task or project after a failed save, a dialog behind
+lost or jumps, a total that disagrees with its tasks, a second task or project after a failed save, a dialog behind
 another one.
 
 Easy to miss:
@@ -22,6 +22,6 @@ Easy to miss:
 
 Not here: archiving many tasks at once has its [own charter](bulk-archiving.md).
 
-Folders: `Features/Navigation`, `Features/Presentation`, `Features/ProjectManagement`, `Features/Projects`,
-`Features/TaskArchiving`, `Features/TaskCatalog`, `Features/TaskCreation`, `Features/TaskEditing`,
-`Features/TaskGroups`, `Features/TaskIndicators`, `Features/TaskMove`, `Features/TaskRename`
+Folders: `Features/DailyTotals`, `Features/Navigation`, `Features/Presentation`, `Features/ProjectManagement`,
+`Features/Projects`, `Features/TaskArchiving`, `Features/TaskCatalog`, `Features/TaskCreation`, `Features/TaskEditing`,
+`Features/TaskGroups`, `Features/TaskMove`, `Features/TaskRename`

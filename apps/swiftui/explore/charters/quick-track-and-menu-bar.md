@@ -15,7 +15,8 @@ Easy to miss:
 
 - The dialog and the menus open over every app and every state of the window, and `cli` can change the data under them.
 - "Started earlier" reads times in several forms, and its suggestions depend on what runs.
-- The session starts with the default shortcuts, ⌃⌥T and ⌃⌥Space. The user can change them in Settings, also to a
-  combination that is taken.
+- The session starts with the default shortcuts, ⌃⌥T and ⌃⌥Space.
+
+Not here: recording other shortcuts, also one that is taken, belongs to [Settings](settings.md).
 
 Folders: `Features/MenuBar`, `Features/QuickTrack`, `Features/TaskCopying`
