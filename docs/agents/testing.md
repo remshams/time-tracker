@@ -43,7 +43,7 @@ Missed and timed-out mutants count as failures. Muter reports a missed one as `p
 
 ## Tools
 
-`check.py` names the install command of a tool it misses (`INSTALL_HINTS`). It pins Rust and Swift but doesn't check the versions of the other tools, so compare them when a result differs from CI. These need their own commands:
+`check.py` stops a check whose tool is missing or has another version than CI's (`TOOL_VERSIONS`), and names the install command. These need their own commands:
 
 | Tool | Install |
 |---|---|
