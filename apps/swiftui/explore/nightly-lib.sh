@@ -11,15 +11,7 @@ q() { "$X" "$@" 2>/dev/null; }
 # The ID of the running worklog.
 active_worklog() { q cli --field data.active_worklog.id tracking status; }
 # task_id NAME
-task_id() { q cli tasks list | python3 -c "
-import json, sys
-def find(value):
-    if isinstance(value, dict):
-        if value.get('name') == sys.argv[1]: print(value['id'])
-        value = list(value.values())
-    if isinstance(value, list):
-        for item in value: find(item)
-find(json.load(sys.stdin))" "$1" | head -1; }
+task_id() { q cli tasks list | jq -r --arg name "$1" 'first(.data.tasks[].task | select(.name == $name) | .id)'; }
 # stop_tracking [OPTIONS OF tracking stop]
 stop_tracking() { q cli tracking stop --expected-active "$(active_worklog)" "$@" > /dev/null; }
 # utc DAYS HH:MM: the local time so many days from today, for example `utc -1 09:30`, as the CLI takes it.

@@ -21,8 +21,7 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -32,9 +31,10 @@ from charter_folders import CHARTERS, ROOT, TARGETS, folders_by_charter
 HOME = Path(os.environ.get("EXPLORE_NIGHTLY_HOME") or Path.home() / ".local/state/time-tracker-explore")
 STATE, RUN, CHECKOUT, FINDINGS, RUNS = (HOME / name for name in ("state.json", "run.json", "checkout", "findings", "runs"))
 HERE = "apps/swiftui/explore"
-# The code that a session runs: the app, the Rust core and the server.
-CODE = (*TARGETS, "crates", "apps/server/src")
-NOT_PRODUCTION = re.compile(r"/tests?/|tests?\.rs$|/test_support|\.(md|png|svg|jpg)$")
+# What a session runs: the app, the Rust core and the server, with their dependencies and build settings.
+CODE = (*TARGETS, "crates", "apps/server/src", "Cargo.toml", "Cargo.lock", ".cargo/config.toml", "apps/swiftui/Info.plist",
+        "apps/swiftui/build-rust.sh", "apps/swiftui/TimeTracker.xcodeproj")
+NOT_PRODUCTION = re.compile(r"/tests?/|[/_]tests?\.rs$|/test_support|\.(md|png|svg|jpg)$")
 # Such a commit can still change a production file, for example its inline `#[cfg(test)]` module.
 NO_BEHAVIOR = re.compile(r"(test|docs|ci|chore)[(!:]")
 LONGEST_WAIT = timedelta(days=7).total_seconds()
@@ -76,24 +76,22 @@ class Commit:
     files: dict[str, tuple[int, int]]
 
 
-@dataclass
-class Changes:
-    commits: list[Commit] = field(default_factory=list)
-
-    def files(self) -> dict[str, tuple[int, int]]:
-        total: dict[str, tuple[int, int]] = {}
-        for commit in self.commits:
-            for path, (added, deleted) in commit.files.items():
-                before = total.get(path, (0, 0))
-                total[path] = before[0] + added, before[1] + deleted
-        return total
-
-    def lines(self) -> int:
-        return sum(added + deleted for added, deleted in self.files().values())
+def changed_files(commits: list[Commit]) -> dict[str, tuple[int, int]]:
+    total: dict[str, tuple[int, int]] = {}
+    for commit in commits:
+        for path, (added, deleted) in commit.files.items():
+            before = total.get(path, (0, 0))
+            total[path] = before[0] + added, before[1] + deleted
+    return total
 
 
-def changes(base: str, commit: str, belongs: Callable[[str], bool]) -> Changes:
-    """The commits after `base` that changed production code for which `belongs` is true, the newest first."""
+def changed_lines(commits: list[Commit]) -> int:
+    return sum(added + deleted for commit in commits for added, deleted in commit.files.values())
+
+
+def changes(base: str, commit: str, charter: str | None) -> list[Commit]:
+    """The commits after `base` that changed production code of the charter, the newest first. None stands for the code
+    outside every charter."""
     log = git("log", "--no-renames", "--numstat", "--format=%x00%h%x09%ct%x09%s", f"{base}..{commit}", "--", *CODE)
     found = []
     for entry in log.split("\0")[1:]:
@@ -101,11 +99,12 @@ def changes(base: str, commit: str, belongs: Callable[[str], bool]) -> Changes:
         sha, moment, subject = head.split("\t", 2)
         files = {}
         for added, deleted, path in (row.split("\t") for row in rows if row):
-            if not NOT_PRODUCTION.search(path) and belongs(path):
-                files[path] = int(added), int(deleted)
+            if not NOT_PRODUCTION.search(path) and charter_of(path) == charter:
+                # Git counts no lines of a binary file.
+                files[path] = (0, 0) if added == "-" else (int(added), int(deleted))
         if files and not NO_BEHAVIOR.match(subject):
             found.append(Commit(sha, int(moment), subject, files))
-    return Changes(found)
+    return found
 
 
 def charter_of(path: str) -> str | None:
@@ -113,23 +112,18 @@ def charter_of(path: str) -> str | None:
                  if path.startswith(tuple(f"{target}/{folder}/" for target in TARGETS))), None)
 
 
-def outside_changes(base: str, commit: str) -> Changes:
-    return changes(base, commit, lambda path: charter_of(path) is None)
-
-
-def charter_changes(state: dict, charter: str, commit: str) -> Changes:
+def charter_changes(state: dict, charter: str, commit: str) -> list[Commit]:
     """What the charter should look at: its own folders, and the outside changes that `judged` gave it."""
     explored, requested = state["charters"].get(charter), state["requested"].get(charter)
-    own = changes(explored, commit, lambda path: charter_of(path) == charter) if explored else Changes()
-    given = outside_changes(requested["from"], requested["to"]) if requested else Changes()
-    return Changes(own.commits + given.commits)
+    own = changes(explored, commit, charter) if explored else []
+    return own + (changes(requested["from"], requested["to"], None) if requested else [])
 
 
 @dataclass
 class Due:
     charter: str
     reason: str
-    changes: Changes
+    commits: list[Commit]
     rank: tuple
 
 
@@ -138,13 +132,13 @@ def due_charters(state: dict, commit: str, now: float) -> list[Due]:
     found = []
     for charter in folders_by_charter(ROOT):
         changed = charter_changes(state, charter, commit)
-        since = min((change.time for change in changed.commits), default=now)
+        since = min((change.time for change in changed), default=now)
         if charter not in state["charters"]:
             found.append(Due(charter, "never explored", changed, (0,)))
         elif now - since > LONGEST_WAIT:
             found.append(Due(charter, f"due for {(now - since) / 86400:.0f} days", changed, (1, since)))
-        elif changed.commits or charter in state["requested"]:
-            found.append(Due(charter, f"changed lines: {changed.lines()}", changed, (2, -changed.lines())))
+        elif changed or charter in state["requested"]:
+            found.append(Due(charter, f"changed lines: {changed_lines(changed)}", changed, (2, -changed_lines(changed))))
     return sorted(found, key=lambda due: due.rank)
 
 
@@ -171,15 +165,15 @@ def pull_requests(commits: list[Commit]) -> dict[str, str]:
         return {}
 
 
-def describe(changed: Changes, limit: int) -> str:
+def describe(commits: list[Commit], limit: int) -> str:
     """The commits and files, the largest files first, at most `limit` of each."""
-    commits, files = changed.commits, sorted(changed.files().items(), key=lambda item: -sum(item[1]))
-    numbers = pull_requests(commits[:limit]) if commits else {}
+    files = sorted(changed_files(commits).items(), key=lambda item: -sum(item[1]))
+    numbers = pull_requests(commits[:limit])
     lines = [f"Commits ({len(commits)}):"]
     lines += [f"  {commit.sha}{numbers.get(commit.sha, '')} {commit.subject}" for commit in commits[:limit]]
     if len(commits) > limit:
         lines.append(f"  and {len(commits) - limit} older ones, cut")
-    lines.append(f"Files ({len(files)}, {changed.lines()} lines):")
+    lines.append(f"Files ({len(files)}, {changed_lines(commits)} lines):")
     lines += [f"  +{added} -{deleted} {path}" for path, (added, deleted) in files[:limit]]
     if len(files) > limit:
         rest = sum(added + deleted for _, (added, deleted) in files[limit:])
@@ -192,21 +186,21 @@ def plan() -> None:
     commit = git("rev-parse", "origin/main")
     state = load_state()
     due = due_charters(state, commit, time.time())
-    outside = outside_changes(state["outside"], commit) if state["outside"] else Changes()
-    if not due and not outside.commits:
+    outside = changes(state["outside"], commit, None) if state["outside"] else []
+    if not due and not outside:
         print("nothing to do")
         return
     if due:
         first, *others = due
         print(f"Charter: {first.charter}\nReason: {first.reason}")
-        if first.changes.commits:
-            print(describe(first.changes, 15))
+        if first.commits:
+            print(describe(first.commits, 15))
         if others:
             print(f"Later: {', '.join(f'{other.charter} ({other.reason})' for other in others)}")
         print(f"Next: {HERE}/nightly.py prepare {first.charter} {commit}")
     else:
         print("No charter is due.")
-    if outside.commits:
+    if outside:
         print(f"\nChanges outside every charter since {state['outside'][:12]}. Judge which charters should explore them:")
         print(describe(outside, 15))
         print(f"Then: {HERE}/nightly.py judged {commit} [CHARTER ...]\n"
@@ -227,9 +221,10 @@ def judged(commit: str, charters: list[str]) -> None:
 
 
 def remove_checkout() -> None:
-    # Git refuses to remove a half-created worktree, but always forgets one whose folder is gone.
+    # Git refuses to remove a half-created worktree, but forgets one whose folder is gone. The second --force is for the
+    # lock that `worktree add` leaves behind when it is killed.
     shutil.rmtree(CHECKOUT, ignore_errors=True)
-    subprocess.run(["git", "worktree", "remove", "--force", str(CHECKOUT)], cwd=ROOT, capture_output=True)
+    subprocess.run(["git", "worktree", "remove", "--force", "--force", str(CHECKOUT)], cwd=ROOT, capture_output=True)
 
 
 def new_folder(charter: str) -> Path:
@@ -257,24 +252,7 @@ def known_findings() -> str:
     return "\n".join(["# Known findings", "", *(rows or ["None."])]) + "\n"
 
 
-def prepare(charter: str, commit: str, until: str) -> None:
-    if charter not in folders_by_charter(ROOT):
-        raise NightlyError(f"There is no charter {charter}. They are in {CHARTERS}.")
-    commit = git("rev-parse", "--verify", f"{commit}^{{commit}}")
-    if unfinished := read(RUN):
-        print(f"The run of {unfinished['charter']} didn't finish. Its evidence stays in {unfinished['folder']}.")
-        RUN.unlink()
-    remove_checkout()
-    folder = new_folder(charter)
-    (FINDINGS / "left").mkdir(parents=True, exist_ok=True)
-    try:
-        git("worktree", "add", "--force", "--detach", str(CHECKOUT), commit)
-        with (folder / "build.log").open("w") as log:
-            if subprocess.run([CHECKOUT / HERE / "explore", "build"], stdout=log, stderr=log).returncode:
-                raise NightlyError(f"The build failed. See {folder / 'build.log'}.")
-    except NightlyError:
-        remove_checkout()
-        raise
+def write_brief(folder: Path, charter: str, commit: str, until: str) -> None:
     changed = charter_changes(load_state(), charter, commit)
     (folder / "KNOWN.md").write_text(known_findings(), encoding="utf-8")
     (folder / "lib.sh").write_text(f"export UI_EXPLORER_UNTIL={until}\nR='{CHECKOUT}'\n. \"$R/{HERE}/nightly-lib.sh\"\n",
@@ -289,8 +267,29 @@ def prepare(charter: str, commit: str, until: str) -> None:
 
 ## Changes since the last run
 
-{describe(changed, 60) if changed.commits else "None to compare with, because this is the charter's first run."}
+{describe(changed, 60) if changed else "None to compare with, because this is the charter's first run."}
 """, encoding="utf-8")
+
+
+def prepare(charter: str, commit: str, until: str) -> None:
+    if charter not in folders_by_charter(ROOT):
+        raise NightlyError(f"There is no charter {charter}. They are in {CHARTERS}.")
+    commit = git("rev-parse", "--verify", f"{commit}^{{commit}}")
+    if unfinished := read(RUN):
+        print(f"The run of {unfinished['charter']} didn't finish. Its evidence stays in {unfinished['folder']}.")
+        RUN.unlink()
+    remove_checkout()
+    folder = new_folder(charter)
+    (FINDINGS / "left").mkdir(parents=True, exist_ok=True)
+    try:
+        git("worktree", "add", "--detach", str(CHECKOUT), commit)
+        with (folder / "build.log").open("w") as log:
+            if subprocess.run([CHECKOUT / HERE / "explore", "build"], stdout=log, stderr=log).returncode:
+                raise NightlyError(f"The build failed. See {folder / 'build.log'}.")
+    except NightlyError:
+        remove_checkout()
+        raise
+    write_brief(folder, charter, commit, until)
     write(RUN, {"charter": charter, "commit": commit, "folder": str(folder), "until": until})
     print(f"Ready. The testers read {folder / 'BRIEF.md'}.\n"
           f"Put the replay of each confirmed finding into {FINDINGS}, with its title as a comment in the first line.\n"

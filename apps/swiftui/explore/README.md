@@ -163,7 +163,7 @@ from an up-to-date checkout of `main`, because it reads the charters there:
    [nightly-testers.md](nightly-testers.md). It cleans up after a run that was killed and keeps its evidence.
 4. The agent puts the replay of each confirmed finding into the `findings` folder.
 5. `nightly.py finish` saves the explored commit, replays the open findings and removes the worktree. `--cut-off` leaves
-   the charter due. No session starts in the last 9 minutes before the end time of 04:00, so finish some time before
+   the charter due. No session starts that could last past the end time of 04:00, so stop exploring some time before
    that if the findings should be replayed. Those without a turn count as "couldn't run".
 
 `finish` removes no finding. The user deletes the replay of a fixed one, or moves it to `findings/left` to leave the
