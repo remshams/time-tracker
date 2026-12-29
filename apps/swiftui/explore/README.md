@@ -103,7 +103,8 @@ Good to know:
 - Some things are only in the screenshot: a date picker's date and time, the hour labels, folds without a gap length,
   colors and anything cut off. Check the picker with a screenshot before you save.
 - Times are in the en_US format with AM and PM, whatever the Mac uses. `cli` prints and takes UTC.
-- Tooltips, dragging, VoiceOver, several displays, sleep and the screen lock are out of reach.
+- Tooltips, dragging, VoiceOver, several displays, sleep and the screen lock are out of reach. A locked screen would
+  stop the other jobs on the Mac.
 
 ## What the automated tests cover
 
@@ -142,13 +143,10 @@ Exact steps belong in replay files, not in a charter.
 - [Settings](charters/settings.md)
 - [Appearance and layout](charters/appearance-and-layout.md)
 
-The automatic pause when the screen locks is out of reach, because a locked screen would stop the other jobs on the Mac.
-
-The last paragraph of a charter lists the feature folders whose code it tests, for example `Features/MenuBar` for that
-folder in the app and in `TrackerClient`. `charter_folders.py` fails when a folder belongs to no charter or to two, or
-doesn't exist. When you add or rename a feature folder, name it in one charter. Code outside these folders, such as
-`App`, `Infrastructure`, `Contracts` and the Rust crates, belongs to no charter. The folders don't limit a tester: follow
-a problem wherever it leads.
+The last paragraph of a charter lists the folders whose code it tests, for example `Features/MenuBar` for that folder in
+the app and in `TrackerClient`. `charter_folders.py` fails when a folder in `Features` or `Shared` belongs to no charter
+or to two, or doesn't exist. All other code belongs to no charter: `App`, `Infrastructure`, `Contracts`, the Rust crates
+and the files directly in `Shared`. The folders don't limit a tester.
 
 ## Reporting
 

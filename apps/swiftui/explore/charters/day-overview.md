@@ -13,4 +13,4 @@ Easy to miss:
 - The view changes with the data: long gaps fold, short worklogs share space, and a worklog can cross midnight.
 - The selected worklog can change or disappear while it is selected, also through `cli`.
 
-Folders: `Features/DailyTotals`, `Features/DayOverview`, `Features/WorklogActions`
+Folders: `Features/DayOverview`, `Features/WorklogActions`

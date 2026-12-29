@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Check that each feature folder of the macOS app belongs to exactly one exploratory charter.
+"""Check that each folder in `Features` and `Shared` of the macOS app belongs to exactly one exploratory charter.
 
 Each charter ends with a paragraph such as "Folders: `Features/MenuBar`, `Features/QuickTrack`". A name counts for both
-targets. Code outside these folders belongs to no charter on purpose.
+targets. Other code, also a file directly in `Shared`, belongs to no charter on purpose.
 """
 
 from __future__ import annotations
