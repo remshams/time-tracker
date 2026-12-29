@@ -27,11 +27,11 @@ private let fixtureTasks: [TaskItem] = [
     TaskItem(id: "t3", name: "Team sync and planning", archived: false, latestStart: stamp(-5 * hour)),
     TaskItem(
         id: "t4", name: "Invoice export for the quarterly finance report", archived: false,
-        latestStart: stamp(-1 * day)),
+        latestStart: stamp(-1 * day), projectId: projectID(1)),
     TaskItem(id: "t5", name: "Support inbox", archived: false, latestStart: stamp(-2 * day)),
     TaskItem(id: "t6", name: "Database migration", archived: false, latestStart: stamp(-6 * day)),
     TaskItem(id: "t7", name: "Hiring interviews", archived: false, latestStart: nil),
-    TaskItem(id: "t8", name: "Old landing page", archived: true, latestStart: stamp(-40 * day)),
+    TaskItem(id: "t8", name: "Old landing page", archived: true, latestStart: stamp(-40 * day), projectId: projectID(1)),
 ]
 
 private let fixtureProjects: [ProjectItem] = [
@@ -110,7 +110,7 @@ private func overviewDay(daysAgo: Int, _ parts: [OverviewPart]) -> DayOverviewDa
         let task = tasks[part.taskID]!
         return DayOverviewSegment(
             worklogId: worklogID(part.worklog), key: "\(worklogID(part.worklog))@\(date)", taskId: task.id,
-            taskName: task.name, taskArchived: task.archived, start: at(part.start), end: at(part.end),
+            taskName: task.name, taskArchived: task.archived, projectId: task.projectId, start: at(part.start), end: at(part.end),
             worklogStart: at(part.start - (part.continuesBefore ? 1.5 : 0)), worklogEnd: part.running ? nil : at(part.end),
             startHour: part.start, endHour: part.end, seconds: Int(((part.end - part.start) * hour).rounded()),
             offsetSeconds: part.continuesBefore ? Int(1.5 * hour) : 0, continuesBefore: part.continuesBefore,
@@ -131,9 +131,15 @@ private func overviewDay(daysAgo: Int, _ parts: [OverviewPart]) -> DayOverviewDa
     var totals: [String: Int] = [:]
     for segment in segments { totals[segment.taskId, default: 0] += segment.seconds }
     let taskTotals = totals.map { id, seconds in
-        DayOverviewTaskTotal(taskId: id, taskName: tasks[id]!.name, taskArchived: tasks[id]!.archived, seconds: seconds)
+        DayOverviewTaskTotal(
+            taskId: id, taskName: tasks[id]!.name, taskArchived: tasks[id]!.archived, projectId: tasks[id]!.projectId,
+            seconds: seconds)
     }
     .sorted { $0.seconds != $1.seconds ? $0.seconds > $1.seconds : $0.taskName < $1.taskName }
+    let projectTotals = Dictionary(grouping: taskTotals, by: \.projectId).map { id, totals in
+        DayOverviewProjectTotal(projectId: id, seconds: totals.reduce(0) { $0 + $1.seconds })
+    }
+    .sorted { ($1.projectId == nil ? 1 : 0, $0.seconds) > ($0.projectId == nil ? 1 : 0, $1.seconds) }
     let total = segments.reduce(0) { $0 + $1.seconds }
     // Tracked time counts overlapping parts once, as the core's does.
     var trackedHours = 0.0
@@ -148,7 +154,7 @@ private func overviewDay(daysAgo: Int, _ parts: [OverviewPart]) -> DayOverviewDa
         axis: DayOverviewAxis(
             startHour: min(8, Int((parts.first?.start ?? 8).rounded(.down))),
             endHour: max(18, Int((parts.last?.end ?? 18).rounded(.up)))),
-        segments: segments, gaps: gaps, taskTotals: taskTotals)
+        segments: segments, gaps: gaps, taskTotals: taskTotals, projectTotals: projectTotals)
 }
 
 /// The last 7 days at the fixture's time, oldest first. Today's last worklog runs, as `fixtureActive` does.
@@ -270,6 +276,9 @@ private let scenarios: [Scenario] = [
     Scenario(name: "idle", tasks: fixtureTasks, active: nil, select: "t2"),
     Scenario(name: "empty", tasks: [], active: nil, select: nil),
     Scenario(name: "overview-today", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 0),
+    Scenario(
+        name: "overview-projects-none", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 0,
+        projects: []),
     Scenario(
         name: "overview-past-day", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 1),
     Scenario(

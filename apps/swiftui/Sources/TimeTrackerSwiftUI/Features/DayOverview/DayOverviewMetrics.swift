@@ -8,4 +8,13 @@ enum DayOverviewMetrics {
     static let totalsColumn: CGFloat = 248
     /// The height of the bars that split a day chip's or a task total's time.
     static let shareBar: CGFloat = 4
+    /// The height of the bar that splits a project's time by task.
+    static let projectBar: CGFloat = 6
+    /// The scale of the marks of a project's tasks, which are smaller than its bar's line.
+    static let projectTaskMark = 0.8
+    /// The dots that stand for a project's tasks in the narrow totals, which has no room for more.
+    static let compactDots = 3
+    static let compactDotOverlap: CGFloat = 4
+    /// A project's name in the narrow totals keeps at least this width.
+    static let compactName: CGFloat = 40
 }

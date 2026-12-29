@@ -59,12 +59,15 @@ public struct DayOverviewFormat {
         "\(start(of: segment, on: day)) – \(end(of: segment))"
     }
 
-    /// A worklog part for VoiceOver: its task, times and duration, and whether it runs, continues or belongs to an
-    /// archived task.
-    public func spokenSegment(_ segment: DayOverviewSegment, on day: DayOverviewDay, seconds: Int) -> String {
+    /// A worklog part for VoiceOver: its task, project, times and duration, and whether it runs, continues or belongs
+    /// to an archived task.
+    public func spokenSegment(
+        _ segment: DayOverviewSegment, on day: DayOverviewDay, projectName: String?, seconds: Int
+    ) -> String {
         var parts = [
-            segment.taskName, "\(start(of: segment, on: day)) to \(end(of: segment))", spokenDuration(seconds),
-        ]
+            segment.taskName, projectName, "\(start(of: segment, on: day)) to \(end(of: segment))",
+            spokenDuration(seconds),
+        ].compactMap(\.self)
         if segment.running { parts.append("running") }
         if segment.continuesBefore { parts.append("continues from the day before") }
         if segment.continuesAfter { parts.append("continues the next day") }
@@ -178,7 +181,8 @@ public struct DayOverviewFormat {
 }
 
 /// The overview's durations as text shows them. The running worklog's part ticks every second between two reads: it
-/// lasts the worklog's elapsed seconds minus its offset, and the day's and its task's totals gain what it gained.
+/// lasts the worklog's elapsed seconds minus its offset, and the totals of the day, its task and its project gain what
+/// it gained.
 public struct DayOverviewDurations: Sendable {
     let runningWorklogID: String?
     let elapsedSeconds: Int?
@@ -227,6 +231,10 @@ public struct DayOverviewDurations: Sendable {
 
     public func seconds(of total: DayOverviewTaskTotal, on day: DayOverviewDay) -> Int {
         total.seconds + gained(day.segments.filter { $0.taskId == total.taskId })
+    }
+
+    public func seconds(of total: DayOverviewProjectTotal, on day: DayOverviewDay) -> Int {
+        total.seconds + gained(day.segments.filter { $0.projectId == total.projectId })
     }
 
     private func gained(_ segments: [DayOverviewSegment]) -> Int {

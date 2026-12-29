@@ -8,24 +8,25 @@ final class DayOverviewContractTests: XCTestCase {
     private let reply = #"""
         {"days":[
           {"date":"2026-12-08","totalSeconds":0,"trackedSeconds":0,"untrackedSeconds":0,"firstStart":null,
-           "lastEnd":null,"axis":{"startHour":8,"endHour":18},"segments":[],"gaps":[],"taskTotals":[]},
+           "lastEnd":null,"axis":{"startHour":8,"endHour":18},"segments":[],"gaps":[],"taskTotals":[],"projectTotals":[]},
           {"date":"2026-12-09","totalSeconds":16200,"trackedSeconds":16200,"untrackedSeconds":27000,
            "firstStart":"2026-12-08T23:00:00.000000Z","lastEnd":"2026-12-09T11:00:00.000000Z",
            "axis":{"startHour":0,"endHour":18},
            "segments":[
-             {"taskId":"write","taskName":"Write","taskArchived":true,"worklogId":"late","key":"late@2026-12-09",
+             {"taskId":"write","taskName":"Write","taskArchived":true,"projectId":null,"worklogId":"late","key":"late@2026-12-09",
               "start":"2026-12-08T23:00:00.000000Z","end":"2026-12-08T23:30:00.000000Z",
               "worklogStart":"2026-12-08T22:30:00.000000Z","worklogEnd":"2026-12-08T23:30:00.000000Z","startHour":0.0,
               "endHour":0.5,"seconds":1800,"offsetSeconds":1800,"continuesBefore":true,"continuesAfter":false,
               "running":false},
-             {"taskId":"review","taskName":"Review","taskArchived":false,"worklogId":"morning",
+             {"taskId":"review","taskName":"Review","taskArchived":false,"projectId":"acme","worklogId":"morning",
               "key":"morning@2026-12-09","start":"2026-12-09T07:00:00.000000Z","end":"2026-12-09T11:00:00.000000Z",
               "worklogStart":"2026-12-09T07:00:00.000000Z","worklogEnd":null,"startHour":8.0,"endHour":12.0,"seconds":14400,"offsetSeconds":0,"continuesBefore":false,
               "continuesAfter":false,"running":true}],
            "gaps":[{"start":"2026-12-08T23:30:00.000000Z","end":"2026-12-09T07:00:00.000000Z","startHour":0.5,
                     "endHour":8.0,"seconds":27000}],
-           "taskTotals":[{"taskId":"review","taskName":"Review","taskArchived":false,"seconds":14400},
-                         {"taskId":"write","taskName":"Write","taskArchived":true,"seconds":1800}]}
+           "taskTotals":[{"taskId":"review","taskName":"Review","taskArchived":false,"projectId":"acme","seconds":14400},
+                         {"taskId":"write","taskName":"Write","taskArchived":true,"projectId":null,"seconds":1800}],
+           "projectTotals":[{"projectId":"acme","seconds":14400},{"projectId":null,"seconds":1800}]}
         ]}
         """#
 
@@ -49,7 +50,7 @@ final class DayOverviewContractTests: XCTestCase {
             today.segments.first,
             DayOverviewSegment(
                 worklogId: "late", key: "late@2026-12-09", taskId: "write", taskName: "Write", taskArchived: true,
-                start: "2026-12-08T23:00:00.000000Z", end: "2026-12-08T23:30:00.000000Z",
+                projectId: nil, start: "2026-12-08T23:00:00.000000Z", end: "2026-12-08T23:30:00.000000Z",
                 worklogStart: "2026-12-08T22:30:00.000000Z", worklogEnd: "2026-12-08T23:30:00.000000Z", startHour: 0,
                 endHour: 0.5, seconds: 1800, offsetSeconds: 1800, continuesBefore: true, continuesAfter: false,
                 running: false))
@@ -74,9 +75,18 @@ final class DayOverviewContractTests: XCTestCase {
         XCTAssertEqual(
             today.taskTotals,
             [
-                DayOverviewTaskTotal(taskId: "review", taskName: "Review", taskArchived: false, seconds: 14400),
-                DayOverviewTaskTotal(taskId: "write", taskName: "Write", taskArchived: true, seconds: 1800),
+                DayOverviewTaskTotal(
+                    taskId: "review", taskName: "Review", taskArchived: false, projectId: "acme", seconds: 14400),
+                DayOverviewTaskTotal(
+                    taskId: "write", taskName: "Write", taskArchived: true, projectId: nil, seconds: 1800),
             ])
         XCTAssertEqual(today.taskTotals.map(\.id), ["review", "write"])
+        XCTAssertEqual(
+            today.projectTotals,
+            [
+                DayOverviewProjectTotal(projectId: "acme", seconds: 14400),
+                DayOverviewProjectTotal(projectId: nil, seconds: 1800),
+            ])
+        XCTAssertEqual(today.projectTotals.map { today.taskTotals(in: $0).map(\.id) }, [["review"], ["write"]])
     }
 }

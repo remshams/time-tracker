@@ -88,7 +88,8 @@ private struct DayChip: View {
                     }
                 }
                 .lineLimit(1)
-                DayShareBar(day: day, longestSeconds: longestSeconds)
+                TaskSplitBar(
+                    totals: day.taskTotals, fullSeconds: longestSeconds, height: DayOverviewMetrics.shareBar)
             }
             .padding(.vertical, Spacing.xSmall)
             .padding(.horizontal, style == .regular ? Spacing.small : Spacing.xSmall)
@@ -109,30 +110,5 @@ private struct DayChip: View {
         .accessibilityLabel(format.spokenChip(day, seconds: seconds))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("day-overview.day.\(day.date)")
-    }
-}
-
-/// A thin bar split by task, as wide as the day's share of the longest day in the strip.
-private struct DayShareBar: View {
-    let day: DayOverviewDay
-    let longestSeconds: Int
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Capsule().fill(.quinary)
-                HStack(spacing: 0) {
-                    ForEach(day.taskTotals) { total in
-                        Rectangle()
-                            .fill(ColorRole.task(TaskColor.forTaskID(total.taskId)))
-                            .frame(
-                                width: proxy.size.width * Double(total.seconds) / Double(max(1, longestSeconds)))
-                    }
-                }
-                .clipShape(Capsule())
-            }
-        }
-        .frame(height: DayOverviewMetrics.shareBar)
-        .accessibilityHidden(true)
     }
 }

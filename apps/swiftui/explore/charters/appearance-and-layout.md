@@ -26,4 +26,4 @@ Easy to miss:
 Not here: whether the blocks of the day overview are at the right place belongs to [its own charter](day-overview.md).
 
 Folders: `Features/TaskIndicators`, `Shared/DesignTokens`, `Shared/Dialog`, `Shared/Durations`, `Shared/ErrorBanner`,
-`Shared/IconButtons`, `Shared/ProgressPresentation`, `Shared/TaskIndicators`
+`Shared/IconButtons`, `Shared/ProgressPresentation`, `Shared/TaskIndicators`, `Shared/TextFitting`

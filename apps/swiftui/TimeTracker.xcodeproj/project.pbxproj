@@ -66,6 +66,7 @@
 		2BD055F47D4E288A69EDFEF4 /* TrackerSidebarToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1114FD27618CA688748B0C4F /* TrackerSidebarToolbar.swift */; };
 		C7CCECF59AF142A5D2D23F25 /* TaskSettingsSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D31D4998EB720031D3CC85E /* TaskSettingsSection.swift */; };
 		DEC58A6F5CC0E47BC351BD6C /* TaskIndicatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D649F389F0B7709F3298AF50 /* TaskIndicatorView.swift */; };
+		A4E54E232F34A42DD5A61782 /* ShortenedToFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DE146F19E83E99F827B53EE /* ShortenedToFit.swift */; };
 		06BAC82F4057547A724AF1B1 /* TrackerStatusItemController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D634B6DD1D5D0D366765B878 /* TrackerStatusItemController.swift */; };
 		B07D1A488A4B2B6C53B5598D /* TrackerStatusMenuBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51467D9D4A762216810BD475 /* TrackerStatusMenuBuilder.swift */; };
 		E25119326D429C0085069D9C /* GlobalShortcutHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C1E91D7FB7ECCBEC5611CCE /* GlobalShortcutHandler.swift */; };
@@ -130,6 +131,8 @@
 		000000000000000D0A0E006B /* DayOverviewInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E006A /* DayOverviewInspector.swift */; };
 		000000000000000D0A0E003B /* DayTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E003A /* DayTimeline.swift */; };
 		000000000000000D0A0E004B /* DayTotals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E004A /* DayTotals.swift */; };
+		3A91EF34032538CC26809C2D /* TaskSplitBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FE4F9E646EE7E946D43A396 /* TaskSplitBar.swift */; };
+		65761A79DD5ACB51B2AD2C46 /* ProjectTotals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 176C9DB4545FA0919B7686C8 /* ProjectTotals.swift */; };
 		000000000000000D0A0F001B /* DayOverviewUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0F001A /* DayOverviewUITests.swift */; };
 		000000000000000D0A0E005B /* DayOverviewMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000D0A0E005A /* DayOverviewMetrics.swift */; };
 /* End PBXBuildFile section */
@@ -208,6 +211,7 @@
 		1114FD27618CA688748B0C4F /* TrackerSidebarToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerSidebarToolbar.swift; sourceTree = "<group>"; };
 		1D31D4998EB720031D3CC85E /* TaskSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskSettingsSection.swift; sourceTree = "<group>"; };
 		D649F389F0B7709F3298AF50 /* TaskIndicatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskIndicatorView.swift; sourceTree = "<group>"; };
+		8DE146F19E83E99F827B53EE /* ShortenedToFit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortenedToFit.swift; sourceTree = "<group>"; };
 		D634B6DD1D5D0D366765B878 /* TrackerStatusItemController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerStatusItemController.swift; sourceTree = "<group>"; };
 		51467D9D4A762216810BD475 /* TrackerStatusMenuBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerStatusMenuBuilder.swift; sourceTree = "<group>"; };
 		2C1E91D7FB7ECCBEC5611CCE /* GlobalShortcutHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcutHandler.swift; sourceTree = "<group>"; };
@@ -273,6 +277,8 @@
 		000000000000000D0A0E006A /* DayOverviewInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOverviewInspector.swift; sourceTree = "<group>"; };
 		000000000000000D0A0E003A /* DayTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayTimeline.swift; sourceTree = "<group>"; };
 		000000000000000D0A0E004A /* DayTotals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayTotals.swift; sourceTree = "<group>"; };
+		6FE4F9E646EE7E946D43A396 /* TaskSplitBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskSplitBar.swift; sourceTree = "<group>"; };
+		176C9DB4545FA0919B7686C8 /* ProjectTotals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectTotals.swift; sourceTree = "<group>"; };
 		000000000000000D0A0F001A /* DayOverviewUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOverviewUITests.swift; sourceTree = "<group>"; };
 		000000000000000D0A0E005A /* DayOverviewMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayOverviewMetrics.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -385,6 +391,7 @@
 				7A1C0E5B2F4D8A6E9B3C1D82 /* Dialog */,
 				7A1C0E5B2F4D8A6E9B3C1D72 /* IconButtons */,
 				AB152630AD047C1EBC9B65BC /* TaskIndicators */,
+				958D6A845913EE7037CD407A /* TextFitting */,
 				F70000000000000000000003 /* ProgressPresentation */,
 				F71000000000000000000003 /* ErrorBanner */,
 			);
@@ -627,6 +634,14 @@
 				88F132EDD634FB7ABFF70386 /* TaskRenameView.swift */,
 			);
 			path = TaskRename;
+			sourceTree = "<group>";
+		};
+		958D6A845913EE7037CD407A /* TextFitting */ = {
+			isa = PBXGroup;
+			children = (
+				8DE146F19E83E99F827B53EE /* ShortenedToFit.swift */,
+			);
+			path = TextFitting;
 			sourceTree = "<group>";
 		};
 		AB152630AD047C1EBC9B65BC /* TaskIndicators */ = {
@@ -943,6 +958,8 @@
 				000000000000000D0A0E006A /* DayOverviewInspector.swift */,
 				000000000000000D0A0E003A /* DayTimeline.swift */,
 				000000000000000D0A0E004A /* DayTotals.swift */,
+				6FE4F9E646EE7E946D43A396 /* TaskSplitBar.swift */,
+				176C9DB4545FA0919B7686C8 /* ProjectTotals.swift */,
 			);
 			path = DayOverview;
 			sourceTree = "<group>";
@@ -1081,6 +1098,8 @@
 				000000000000000D0A0E006B /* DayOverviewInspector.swift in Sources */,
 				000000000000000D0A0E003B /* DayTimeline.swift in Sources */,
 				000000000000000D0A0E004B /* DayTotals.swift in Sources */,
+				3A91EF34032538CC26809C2D /* TaskSplitBar.swift in Sources */,
+				65761A79DD5ACB51B2AD2C46 /* ProjectTotals.swift in Sources */,
 				687268B1AB9067BF07B092E5 /* QuickTrackView.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5C /* QuickTrackSinceSection.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5E /* QuickTrackSettingsSection.swift in Sources */,
@@ -1115,6 +1134,7 @@
 				C66F80324842D1AACBE93B6B /* TrackerMenuValueBindings.swift in Sources */,
 				25C8A3D06E8274ADA6BBAC4F /* GlobalShortcutRegistration.swift in Sources */,
 				DEC58A6F5CC0E47BC351BD6C /* TaskIndicatorView.swift in Sources */,
+				A4E54E232F34A42DD5A61782 /* ShortenedToFit.swift in Sources */,
 				DA6345968B4AABC0241FA4C2 /* TaskContextMenu.swift in Sources */,
 				946B5A05378AD9FA09B4E342 /* EmptyTasksView.swift in Sources */,
 				125EEB561715B2CCC04D0C17 /* TaskHeader.swift in Sources */,

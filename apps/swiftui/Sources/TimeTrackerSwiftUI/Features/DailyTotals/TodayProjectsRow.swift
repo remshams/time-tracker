@@ -132,22 +132,3 @@ private struct ProjectFilterMenu: View {
         withAnimation(Motion.standard) { taskGroups.show(only: filter) }
     }
 }
-
-/// Reports a text's full width up to `readableWidth`, so `ViewThatFits` accepts a long name that it can shorten, and
-/// gives the text all the width there is.
-private struct ShortenedToFit: Layout {
-    let readableWidth: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard let text = subviews.first else { return .zero }
-        guard let width = proposal.width else {
-            let full = text.sizeThatFits(.unspecified)
-            return CGSize(width: min(full.width, readableWidth), height: full.height)
-        }
-        return text.sizeThatFits(ProposedViewSize(width: width, height: proposal.height))
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
-    }
-}

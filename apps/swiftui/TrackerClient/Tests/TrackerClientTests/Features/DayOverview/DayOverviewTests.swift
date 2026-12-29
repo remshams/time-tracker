@@ -10,7 +10,7 @@ private let resources = TaskListResources(tasks: [firstTask, secondTask], active
 private func segment(_ worklogID: String, on date: String, running: Bool = false) -> DayOverviewSegment {
     DayOverviewSegment(
         worklogId: worklogID, key: "\(worklogID)@\(date)", taskId: firstTask.id, taskName: firstTask.name,
-        taskArchived: false, start: "\(date)T08:00:00.000000Z", end: "\(date)T09:00:00.000000Z",
+        taskArchived: false, projectId: nil, start: "\(date)T08:00:00.000000Z", end: "\(date)T09:00:00.000000Z",
         worklogStart: "\(date)T08:00:00.000000Z", worklogEnd: running ? nil : "\(date)T09:00:00.000000Z", startHour: 9,
         endHour: 10, seconds: 3600, offsetSeconds: 0, continuesBefore: false, continuesAfter: false, running: running)
 }
@@ -25,8 +25,10 @@ private func day(_ date: String, segments: [DayOverviewSegment] = []) -> DayOver
             ? []
             : [
                 DayOverviewTaskTotal(
-                    taskId: firstTask.id, taskName: firstTask.name, taskArchived: false, seconds: seconds)
-            ])
+                    taskId: firstTask.id, taskName: firstTask.name, taskArchived: false, projectId: nil,
+                    seconds: seconds)
+            ],
+        projectTotals: [])
 }
 
 /// The overview for `dates`, with the given worklogs on their days.
@@ -351,13 +353,13 @@ final class DayOverviewTests: XCTestCase {
             segments: [
                 DayOverviewSegment(
                     worklogId: overnight.id, key: "overnight@2025-01-01", taskId: firstTask.id,
-                    taskName: firstTask.name, taskArchived: false, start: "2024-12-31T23:00:00.000000Z",
+                    taskName: firstTask.name, taskArchived: false, projectId: nil, start: "2024-12-31T23:00:00.000000Z",
                     end: "2024-12-31T23:40:00.000000Z", worklogStart: overnight.start, worklogEnd: overnight.end,
                     startHour: 0, endHour: 0.67, seconds: 2400, offsetSeconds: 5399, continuesBefore: true,
                     continuesAfter: false, running: false),
                 DayOverviewSegment(
                     worklogId: activeWorklog.id, key: "\(activeWorklog.id)@2025-01-01", taskId: firstTask.id,
-                    taskName: firstTask.name, taskArchived: false, start: activeWorklog.start,
+                    taskName: firstTask.name, taskArchived: false, projectId: nil, start: activeWorklog.start,
                     end: "2025-01-01T00:00:00.000000Z", worklogStart: activeWorklog.start, worklogEnd: nil,
                     startHour: 0.99, endHour: 1, seconds: 30, offsetSeconds: 0, continuesBefore: false,
                     continuesAfter: false, running: true),
@@ -397,7 +399,7 @@ final class DayOverviewTests: XCTestCase {
         let running = TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog)
         let segment = DayOverviewSegment(
             worklogId: activeWorklog.id, key: "\(activeWorklog.id)@2025-01-01", taskId: firstTask.id,
-            taskName: firstTask.name, taskArchived: false, start: activeWorklog.start,
+            taskName: firstTask.name, taskArchived: false, projectId: nil, start: activeWorklog.start,
             end: "2025-01-01T00:00:00.000000Z", worklogStart: activeWorklog.start, worklogEnd: nil, startHour: 0.99,
             endHour: 1, seconds: 30, offsetSeconds: 0, continuesBefore: false, continuesAfter: false, running: true)
         try await open(
@@ -663,7 +665,8 @@ final class DayOverviewTests: XCTestCase {
         let elapsed = try XCTUnwrap(tracking.elapsedSeconds)
         let running = DayOverviewSegment(
             worklogId: activeWorklog.id, key: "\(activeWorklog.id)@2025-01-01", taskId: firstTask.id,
-            taskName: firstTask.name, taskArchived: false, start: activeWorklog.start, end: activeWorklog.start,
+            taskName: firstTask.name, taskArchived: false, projectId: nil, start: activeWorklog.start,
+            end: activeWorklog.start,
             worklogStart: activeWorklog.start, worklogEnd: nil, startHour: 0, endHour: 0, seconds: elapsed + 100,
             offsetSeconds: 0, continuesBefore: false, continuesAfter: false, running: true)
 
