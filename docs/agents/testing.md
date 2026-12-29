@@ -52,3 +52,10 @@ Missed and timed-out mutants count as failures. Muter reports a missed one as `p
 | `apps/omarchy/bin/e2e` | `sway`, `wtype`, `at-spi2-core`, `python-gobject`, and a C compiler with `wayland-scanner` |
 
 After `cargo llvm-cov` ran with another Rust version, delete `target/llvm-cov-target`. Coverage binaries from another toolchain stay there and skew the CRAP scores.
+
+Dependabot updates Cargo dependencies and GitHub Actions. Update the rest by hand:
+
+- the Swift toolchain, swiftly, Xcode, Muter and arbitre
+- cargo-audit in `dependencies.yml`
+- the tool versions in `check.py` and in the table above, with their pins in the workflows and `setup-rust`
+- `rust_image` in the server's `deploy.json`
