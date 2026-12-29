@@ -203,6 +203,11 @@ final class DayOverviewDurationsTests: XCTestCase {
         XCTAssertEqual(today.projectTotals.map { durations.seconds(of: $0, on: today) }, [660, 2700])
     }
 
+    func testOnlyTheTotalsOfTheRunningTaskAndItsProjectRun() async {
+        XCTAssertEqual(today.taskTotals.map { today.isRunning($0) }, [true, false])
+        XCTAssertEqual(today.projectTotals.map { today.isRunning($0) }, [true, false])
+    }
+
     func testAPartKeepsItsReadSecondsWithoutTheElapsedTimeOfItsWorklog() async {
         for durations in [
             DayOverviewDurations(runningWorklogID: "w2", elapsedSeconds: nil),
