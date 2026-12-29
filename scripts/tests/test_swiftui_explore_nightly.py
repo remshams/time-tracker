@@ -3,6 +3,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import sys
@@ -38,6 +39,7 @@ class NightlyTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root, self.home = Path(directory.name).resolve() / "repository", Path(directory.name).resolve() / "home"
         self.results = Path(directory.name) / "results"
+        self.issues = []
         self.root.mkdir()
         self.git("init", "--initial-branch=main")
         self.git("config", "user.name", "Nightly fixture")
@@ -52,6 +54,7 @@ class NightlyTests(unittest.TestCase):
             spec.loader.exec_module(self.nightly)
         for patch in (mock.patch.object(self.nightly, "ROOT", self.root),
                       mock.patch.object(self.nightly, "pull_requests", return_value={}),
+                      mock.patch.object(self.nightly, "gh", side_effect=self.github),
                       mock.patch.dict(os.environ, EXPLORE_RESULTS=str(self.results))):
             patch.start()
             self.addCleanup(patch.stop)
@@ -91,11 +94,17 @@ class NightlyTests(unittest.TestCase):
             self.commands("prepare", charter, "main")
             self.commands("finish")
 
-    def finding(self, name, text):
-        path = self.home / "findings" / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-        return path
+    def github(self, *arguments):
+        """Lists `self.issues`, and adds an issue."""
+        if arguments[:2] == ("issue", "list"):
+            return json.dumps(self.issues)
+        self.assertEqual(arguments[:2], ("issue", "create"))
+        self.issue(arguments[arguments.index("--title") + 1], arguments[arguments.index("--body") + 1])
+        return "created"
+
+    def issue(self, title, body, state="OPEN", reason=""):
+        self.issues.append({"number": len(self.issues) + 1, "title": title, "body": body, "state": state,
+                            "stateReason": reason})
 
     # --- Which charter is due
 
@@ -220,24 +229,40 @@ class NightlyTests(unittest.TestCase):
     # --- Findings
 
     def test_only_a_passed_proof_says_that_a_finding_no_longer_occurs(self):
-        names = {"fixed": "proves expect --id a", "open": "proves expect --id a", "broken": "proves expect --id a",
-                 "late": "proves expect --id a", "picture": "shot $SESSION_DIR/a.png"}
-        for name, step in names.items():
-            self.finding(f"{name}.replay", f"# The {name} one\nstart\n{step}\n")
-        self.finding("left/ignored.replay", "# The ignored one\nstart\n")
-        self.results.write_text("fixed.replay PASS\nopen.replay BUG CONFIRMED:3: proves expect --id a\n"
-                                "broken.replay BROKEN: unclosed quote\npicture.replay PASS\n")
+        for title, step in (("fixed", "proves expect --id a"), ("open", "proves expect --id a"),
+                            ("broken", "proves expect --id a"), ("late", "proves expect --id a"),
+                            ("picture", "shot $SESSION_DIR/a.png")):
+            # As the website saves an edited issue.
+            self.issue(f"The {title} one", f"Text\r\n\r\n```replay\r\nstart\r\n{step}\r\n```\r\n")
+        self.results.write_text("issue-1.replay PASS\nissue-2.replay BUG CONFIRMED:3: proves expect --id a\n"
+                                "issue-3.replay BROKEN: unclosed quote\nissue-5.replay PASS\n")
         self.commands("prepare", "menu", "main", "--until", "03:30")
-        run = next((self.home / "runs").iterdir())
-        self.assertIn("The ignored one", (run / "KNOWN.md").read_text())
         output = self.commands("finish")
-        self.assertRegex(output, r"No longer occurs \(1\):\n  The fixed one")
-        self.assertRegex(output, r"Still occurs \(1\):\n  The open one")
-        self.assertRegex(output, r"Look at its screenshot \(1\):\n  The picture one")
-        self.assertRegex(output, r"Couldn't run \(2\):\n  The broken one.*: unclosed quote\n  The late one")
-        self.assertNotIn("ignored", output)
+        self.assertRegex(output, r"No longer occurs \(1\):\n  #1 The fixed one")
+        self.assertRegex(output, r"Still occurs \(1\):\n  #2 The open one")
+        self.assertRegex(output, r"Look at its screenshot \(1\):\n  #5 The picture one")
+        self.assertRegex(output, r"Couldn't run \(2\):\n  #3 The broken one: unclosed quote\n  #4 The late one")
+        run = next((self.home / "runs").iterdir())
         self.assertIn("until 03:30", (run / "findings.txt").read_text())
-        self.assertEqual(len(list((self.home / "findings").glob("*.replay"))), 5)
+
+    def test_the_users_decision_on_an_issue_counts_in_the_next_run(self):
+        self.issue("Left", "```replay\nstart\n```", "CLOSED", "NOT_PLANNED")
+        self.issue("Fixed", "```replay\nstart\n```", "CLOSED", "COMPLETED")
+        self.commands("prepare", "menu", "main")
+        run = next((self.home / "runs").iterdir())
+        # A fixed problem that comes back is a new finding.
+        self.assertEqual((run / "KNOWN.md").read_text(), "# Known findings\n\n- #1 Left (left as it is)\n")
+        self.assertIn("no open findings", self.commands("finish"))
+
+    def test_the_next_run_replays_a_reported_finding(self):
+        text, replay = self.home / "text.md", self.home / "a.replay"
+        text.write_text("Expected this, got that.\n")
+        replay.write_text("start\nproves expect --id a")
+        self.commands("report", "The menu is empty", str(text), str(replay))
+        self.commands("prepare", "menu", "main")
+        run = next((self.home / "runs").iterdir())
+        self.assertEqual((run / "known/issue-1.replay").read_text(),
+                         "# #1 The menu is empty\nstart\nproves expect --id a\n")
 
     def test_only_the_screenshots_of_old_runs_are_deleted(self):
         old, recent = (self.home / f"runs/{date.today() - timedelta(days=days)}-menu/c1" for days in (15, 13))
