@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -251,12 +252,12 @@ class NightlyTests(unittest.TestCase):
         self.commands("prepare", "menu", "main")
         run = next((self.home / "runs").iterdir())
         # A fixed problem that comes back is a new finding.
-        self.assertEqual((run / "KNOWN.md").read_text(), "# Known findings\n\n- #1 Left (left as it is)\n")
+        self.assertEqual((run / "KNOWN.md").read_text(), "# Known findings\n\n- #1 Left (closed, stays as it is)\n")
         self.assertIn("no open findings", self.commands("finish"))
 
     def test_the_next_run_replays_a_reported_finding(self):
         text, replay = self.home / "text.md", self.home / "a.replay"
-        text.write_text("Expected this, got that.\n")
+        text.write_text("Expected this, got that. A part of it:\n\n```replay\nstart\n```\n")
         replay.write_text("start\nproves expect --id a")
         self.commands("report", "The menu is empty", str(text), str(replay))
         self.commands("prepare", "menu", "main")
@@ -273,6 +274,29 @@ class NightlyTests(unittest.TestCase):
         self.explore("menu")
         self.assertEqual([path.name for path in old.iterdir()], ["notes.md"])
         self.assertEqual(len(list(recent.iterdir())), 2)
+
+
+@unittest.skipUnless(shutil.which("zsh"), "the helpers are for zsh")
+class LibraryTests(unittest.TestCase):
+    def calls(self, script):
+        """Runs a tester's script. Returns its exit code and what it asked `explore` to do."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            explore = root / "apps/swiftui/explore/explore"
+            explore.parent.mkdir(parents=True)
+            explore.write_text(f"#!/bin/sh\necho \"$1\" >> '{root}/calls'\n[ \"$1\" != click ]\n")
+            explore.chmod(0o755)
+            setup = f"UI_EXPLORER_SESSION=a N='{root}' R='{root}'; . '{EXPLORE / 'nightly-lib.sh'}'\n"
+            code = subprocess.run(["zsh", "-f", "-c", setup + script], capture_output=True).returncode
+            return code, (root / "calls").read_text().split()
+
+    def test_a_script_that_stops_early_frees_the_screen(self):
+        self.assertEqual(self.calls("set -e\ne start\ne click\ne shot"), (1, ["start", "click", "end"]))
+        self.assertEqual(self.calls("e start\nkill -TERM $$\ne shot"), (1, ["start", "end"]))
+
+    def test_a_shell_that_started_no_session_ends_none(self):
+        # It would end the one of a script that runs in the background.
+        self.assertEqual(self.calls("active_worklog"), (0, ["cli"]))
 
 
 if __name__ == "__main__":
