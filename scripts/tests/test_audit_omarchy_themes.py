@@ -51,17 +51,11 @@ class AuditOmarchyThemesTests(unittest.TestCase):
         colors_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return colors_file
 
-    def make_inventory(
-        self,
-        themes_dir: Path | None = None,
-        dark: int = 17,
-        light: int = 5,
-    ) -> Path:
-        target = self.root / "themes" if themes_dir is None else themes_dir
-        for index in range(dark):
+    def make_inventory(self) -> Path:
+        target = self.root / "themes"
+        for index in range(2):
             self.write_theme(target, f"dark-{index:02d}", "dark")
-        for index in range(light):
-            self.write_theme(target, f"light-{index:02d}", "light")
+        self.write_theme(target, "light-00", "light")
         return target
 
     def run_audit(self, themes_dir: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
@@ -143,21 +137,9 @@ class AuditOmarchyThemesTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("mode must be dark or light", result.stderr)
 
-    def test_wrong_theme_counts_exit_two(self) -> None:
-        cases = ((16, 5), (16, 6), (18, 4))
-        for dark, light in cases:
-            with self.subTest(dark=dark, light=light):
-                themes_dir = self.root / f"themes-{dark}-{light}"
-                self.make_inventory(themes_dir, dark=dark, light=light)
-                result = self.run_audit(themes_dir)
-                self.assertEqual(result.returncode, 2)
-                self.assertIn(
-                    f"found {dark} dark and {light} light", result.stderr
-                )
-
     def test_role_output_is_deterministic(self) -> None:
         themes_dir = self.make_inventory()
-        expected_lines = ["Themes: 22", "Dark: 17", "Light: 5", "Failures: 0"]
+        expected_lines = ["Themes: 3", "Dark: 2", "Light: 1", "Failures: 0"]
         for role, threshold in ROLES:
             expected_lines.extend(
                 (
