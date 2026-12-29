@@ -6,13 +6,17 @@ X=$R/apps/swiftui/explore/explore
 # Before the change to the checkout, which `finish` deletes.
 N=${N:A}
 cd "$R"
-# Without it, zsh skips the EXIT trap below when `set -e` stops the script.
+# A script that fails or is stopped before its `end` must not keep the screen. A shell that started no session ends none.
+# The file also remembers a start in a subshell, such as `e start | tail`.
+STARTED=$N/.started-$$
+rm -f "$STARTED"
+# Without it, zsh skips the EXIT trap when `set -e` stops the script.
 setopt posix_traps
+trap '[[ ! -e $STARTED ]] || { rm -f "$STARTED"; "$X" end > /dev/null 2>&1 }' EXIT
 trap 'exit 1' HUP INT TERM
 # e COMMAND: runs `explore` and logs the command and its output to $N/log.txt.
 e() {
-    # A script that fails or is stopped before its `end` must not keep the screen. After `end`, this does nothing.
-    [[ $1 != start ]] || trap '"$X" end > /dev/null 2>&1' EXIT
+    [[ $1 != start ]] || touch "$STARTED"
     print -r -- "[$(date +%T)] \$ $*" >> "$N/log.txt"
     print -r -- "\$ $*"
     "$X" "$@" 2>&1 | tee -a "$N/log.txt"

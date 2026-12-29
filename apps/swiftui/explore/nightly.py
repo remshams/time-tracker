@@ -59,8 +59,10 @@ def git(*arguments: str) -> str:
 def gh(*arguments: str) -> str:
     try:
         result = subprocess.run(["gh", *arguments], cwd=ROOT, capture_output=True, text=True, timeout=120)
-    except (OSError, subprocess.TimeoutExpired) as error:
+    except OSError as error:
         raise NightlyError(f"Can't run gh: {error}") from None
+    except subprocess.TimeoutExpired:
+        raise NightlyError(f"gh {' '.join(arguments[:2])} took too long. Look what it did before you repeat it.") from None
     if result.returncode:
         # When only a picture fails, the output names the issue that exists nevertheless.
         raise NightlyError(f"gh {' '.join(arguments[:2])} failed: {result.stderr.strip()} {result.stdout.strip()}")
