@@ -258,6 +258,39 @@ final class QuickTrackUITests: TrackerUITestCase {
         }
     }
 
+    func testAHashStartsATaskOfAProjectAndCreatesAProjectOnlyFromItsRow() throws {
+        let acme = try fixture.createProject("Acme")
+        let globex = try fixture.createProject("Globex")
+        _ = try fixture.create("Code review", in: acme)
+        let review = try fixture.create("Code review", in: globex)
+        launch()
+        openQuickTrack()
+        quickTrackSearch.typeText("code #glo")
+        let row = quickTrackRow(review)
+        waitUntil("The task in Globex is highlighted") { row.exists && (row.value as? String) == "Highlighted" }
+        app.typeKey(.return, modifierFlags: [])
+        waitForQuickTrackToClose()
+        assertRunning(review)
+
+        openQuickTrack()
+        waitForQuickTrackHeader(tracking: review)
+        quickTrackSearch.typeText("Release notes #Initech")
+        let create = element("quick-track.create")
+        waitUntil("The row offers the new project") { create.exists && create.label.contains("in new project") }
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(quickTrackSearch.exists, "Return alone keeps the dialog open.")
+        XCTAssertNotEqual(create.value as? String, "Highlighted")
+        XCTAssertEqual(try fixture.projects().map(\.name).sorted(), ["Acme", "Globex"])
+        app.typeKey(.downArrow, modifierFlags: [])
+        waitUntil("Down chooses the row") { (create.value as? String) == "Highlighted" }
+        app.typeKey(.return, modifierFlags: [])
+        waitForQuickTrackToClose()
+        let initech = try XCTUnwrap(try fixture.projects().first { $0.name == "Initech" })
+        let created = try XCTUnwrap(try fixture.tasks().first { $0.name == "Release notes" })
+        XCTAssertEqual(created.projectID, initech.id)
+        assertRunning(created)
+    }
+
     func testCreateAndStartRowCreatesTheTaskAndStartsIt() throws {
         _ = try fixture.create("Planning")
         launch()
