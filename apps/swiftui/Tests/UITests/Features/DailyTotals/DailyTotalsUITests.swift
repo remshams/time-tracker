@@ -82,6 +82,37 @@ final class DailyTotalsUITests: TrackerUITestCase {
         }
     }
 
+    func testTheSummaryFiltersTheSidebarByProject() throws {
+        let acme = try fixture.createProject("Acme")
+        let globex = try fixture.createProject("Globex")
+        let timed = try fixture.create("Checkout redesign", in: acme)
+        let untimed = try fixture.create("Code review", in: globex)
+        let loose = try fixture.create("Hiring interviews")
+        try completedToday(timed)
+        launch()
+        XCTAssertTrue(taskRow(untimed).waitForExistence(timeout: timeout))
+
+        let name = element("today-summary.project.\(acme.id)")
+        name.click()
+        waitUntil("Only the clicked project's task shows") {
+            self.taskRow(timed).exists && !self.taskRow(untimed).exists && !self.taskRow(loose).exists
+        }
+        name.click()
+        waitUntil("A second click shows all tasks") { self.taskRow(untimed).exists && self.taskRow(loose).exists }
+
+        let filter = element("today-summary.filter")
+        filter.click()
+        let withoutTime = app.menuItems["Globex"]
+        XCTAssertTrue(withoutTime.waitForExistence(timeout: timeout), "The menu lists a project without time today.")
+        withoutTime.click()
+        waitUntil("Only the chosen project's task shows") {
+            self.taskRow(untimed).exists && !self.taskRow(timed).exists && !self.taskRow(loose).exists
+        }
+        filter.click()
+        app.menuItems["All projects"].click()
+        waitUntil("The menu shows all tasks again") { self.taskRow(timed).exists && self.taskRow(loose).exists }
+    }
+
     private func spokenTotal(_ microseconds: Int64) -> String {
         spokenDuration(Int(microseconds / 1_000_000))
     }
