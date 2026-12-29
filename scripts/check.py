@@ -49,11 +49,13 @@ OMARCHY_DIRECTORIES = ("apps/omarchy/", "crates/", "apps/cli/")
 OMARCHY_FILES = {"Cargo.lock", "Cargo.toml", ".cargo/config.toml", SETUP_RUST, "scripts/feature-dependencies.py",
                  "scripts/omarchy-list-models.py", "scripts/omarchy-qml-style.py"}
 RUNNER_FILES = {"scripts/check.py", "scripts/ci-native-scope.py", "scripts/install-swift-linux.py"}
+# CI's versions. Older and newer ones can both judge the same code differently, so a check needs exactly these.
+TOOL_VERSIONS = {"arbitre": "3.1.0", "cargo-crap": "0.11.0", "cargo-llvm-cov": "0.9.4", "gcovr": "8.9"}
 INSTALL_HINTS = {
-    "arbitre": "mise use -g arbitre@3.1.0",
-    "cargo-crap": "cargo +stable install --locked --version 0.11.0 cargo-crap",
-    "cargo-llvm-cov": "cargo +stable install --locked --version 0.9.4 cargo-llvm-cov",
-    "gcovr": "pip install gcovr==8.9",
+    "arbitre": f"mise use -g arbitre@{TOOL_VERSIONS['arbitre']}",
+    "cargo-crap": f"cargo +stable install --locked --version {TOOL_VERSIONS['cargo-crap']} cargo-crap",
+    "cargo-llvm-cov": f"cargo +stable install --locked --version {TOOL_VERSIONS['cargo-llvm-cov']} cargo-llvm-cov",
+    "gcovr": f"pip install gcovr=={TOOL_VERSIONS['gcovr']}",
     "swift": "on Linux python3 scripts/install-swift-linux.py, on macOS Xcode 27",
 }
 
@@ -227,6 +229,18 @@ def require_clean_checkout(commit: str) -> None:
         raise CheckError("The checkout has changes or untracked files. Commit or remove them first.")
 
 
+def installed_version(tool: str, variables: dict[str, str]) -> str:
+    # Asks the way the checks call it, because cargo-llvm-cov answers only as a cargo subcommand.
+    command = ("cargo", tool.removeprefix("cargo-")) if tool.startswith("cargo-") else (tool,)
+    try:
+        output = subprocess.run((*command, "--version"), cwd=ROOT, env=variables, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, check=False).stdout
+    except OSError:
+        output = ""
+    version = re.search(r"\d+\.\d\S*", output)
+    return version[0] if version else "an unknown version"
+
+
 def run_check(check: Check) -> str | None:
     """Runs the check. Returns why it failed, or None."""
     variables = dict(os.environ, RUSTUP_TOOLCHAIN=RUST_TOOLCHAIN)
@@ -237,6 +251,9 @@ def run_check(check: Check) -> str | None:
     for tool in check.tools:
         if not shutil.which(tool, path=variables.get("PATH")):
             return f"{tool} is missing. Install it with: {INSTALL_HINTS[tool]}"
+        needed_version = TOOL_VERSIONS.get(tool)
+        if needed_version and (version := installed_version(tool, variables)) != needed_version:
+            return f"{tool} is {version}, but the check needs {needed_version}. Install it with: {INSTALL_HINTS[tool]}"
     commands = check.commands
     if check.prepare and not (ROOT / check.prepare[0]).exists():
         commands = (check.prepare[1], *commands)

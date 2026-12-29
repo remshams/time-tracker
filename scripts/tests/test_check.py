@@ -181,6 +181,38 @@ class CheckTests(RepositoryTestCase):
             self.run_checks(self.commit("README.md"))
         self.assertIn("gcovr is missing. Install it with: pip install gcovr==8.9", self.output.getvalue())
 
+    def install(self, name, script):
+        tools = self.root.parent / "tools"
+        tools.mkdir(exist_ok=True)
+        (tools / name).write_text(f"#!/bin/sh\n{script}\n")
+        (tools / name).chmod(0o755)
+        return mock.patch.dict(os.environ, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}")
+
+    def test_another_version_of_a_tool_stops_the_check_with_the_install_command(self):
+        self.checks = [self.check("coverage", check.anything, tools=("gcovr",))]
+        commit = self.commit("README.md")
+        for installed in ("8.2", "8.10"):
+            with self.subTest(installed), self.install("gcovr", f"echo gcovr {installed}"), \
+                    self.assertRaises(check.CheckError):
+                self.run_checks(commit)
+            self.assertIn(f"gcovr is {installed}, but the check needs 8.9. Install it with: pip install gcovr==8.9",
+                          self.output.getvalue())
+            self.assertFalse(self.log.exists())
+
+    def test_the_pinned_version_is_found_in_what_each_tool_prints(self):
+        versions = check.TOOL_VERSIONS
+        self.install("arbitre", f"echo {versions['arbitre']}; echo built with rustc 1.99.0 compiler")
+        self.install("gcovr", f"echo gcovr {versions['gcovr']}; echo; echo 'Copyright (c) 2013-2026 the gcovr authors'")
+        # cargo-llvm-cov refuses --version unless cargo starts it.
+        self.install("cargo-llvm-cov", "exit 1")
+        self.install("cargo-crap", "exit 1")
+        with self.install("cargo", f"""case "$*" in
+            "llvm-cov --version") echo cargo-llvm-cov {versions['cargo-llvm-cov']};;
+            "crap --version") echo cargo-crap {versions['cargo-crap']};;
+            esac"""):
+            self.checks = [self.check("tools", check.anything, tools=tuple(versions))]
+            self.assertEqual(self.run_checks(self.commit("README.md")), ["tools"])
+
     def test_a_check_runs_with_the_rust_toolchain_of_ci(self):
         self.checks = [self.check("rust", check.anything, f"echo $RUSTUP_TOOLCHAIN >> '{self.log}'")]
         with mock.patch.dict(os.environ, RUSTUP_TOOLCHAIN="nightly"):
@@ -251,12 +283,14 @@ class CheckListTests(unittest.TestCase):
         workflow = (SCRIPTS.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertRegex(check.RUST_TOOLCHAIN, r"^\d+\.\d+\.\d+$")
         self.assertIn(f"RUSTUP_TOOLCHAIN: '{check.RUST_TOOLCHAIN}'", workflow)
+        versions = check.TOOL_VERSIONS
         for tool in ("cargo-crap", "cargo-llvm-cov"):
-            version = check.INSTALL_HINTS[tool].split("--version ")[1].split()[0]
             with self.subTest(tool=tool):
-                self.assertIn(f"--version {version} {tool}", workflow)
-        self.assertIn(check.INSTALL_HINTS["gcovr"].split()[-1], workflow)
-        self.assertIn(f"/arbitre/releases/download/v{check.INSTALL_HINTS['arbitre'].split('@')[1]}/", workflow)
+                self.assertIn(f"--version {versions[tool]} {tool}\n", workflow)
+        # With an old key, CI would keep using the old tools from its cache.
+        self.assertIn(f"-llvm-cov-{versions['cargo-llvm-cov']}-crap-{versions['cargo-crap']}\n", workflow)
+        self.assertIn(f"gcovr=={versions['gcovr']}\n", workflow)
+        self.assertIn(f"/arbitre/releases/download/v{versions['arbitre']}/", workflow)
         self.assertIn(f"rustup toolchain install {check.RUST_TOOLCHAIN} ",
                       (SCRIPTS.parent / "docs/agents/testing.md").read_text(encoding="utf-8"))
 
