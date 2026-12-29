@@ -22,18 +22,19 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from charter_folders import CHARTERS, ROOT, TARGETS, folders_by_charter
 
 
 HOME = Path(os.environ.get("EXPLORE_NIGHTLY_HOME") or Path.home() / ".local/state/time-tracker-explore")
-STATE, RUN, CHECKOUT, FINDINGS, RUNS = (HOME / name for name in ("state.json", "run.json", "checkout", "findings", "runs"))
+STATE, RUN = HOME / "state.json", HOME / "run.json"
+CHECKOUT, FINDINGS, RUNS = HOME / "checkout", HOME / "findings", HOME / "runs"
 HERE = "apps/swiftui/explore"
 # What a session runs: the app, the Rust core and the server, with their dependencies and build settings.
-CODE = (*TARGETS, "crates", "apps/server/src", "Cargo.toml", "Cargo.lock", ".cargo/config.toml", "apps/swiftui/Info.plist",
-        "apps/swiftui/build-rust.sh", "apps/swiftui/TimeTracker.xcodeproj")
+CODE = (*TARGETS, "apps/swiftui/TrackerClient/Package.swift", "apps/swiftui/Info.plist", "apps/swiftui/build-rust.sh",
+        "apps/swiftui/TimeTracker.xcodeproj", "crates", "apps/server", "Cargo.toml", "Cargo.lock", ".cargo/config.toml")
 NOT_PRODUCTION = re.compile(r"/tests?/|[/_]tests?\.rs$|/test_support|\.(md|png|svg|jpg)$")
 # Such a commit can still change a production file, for example its inline `#[cfg(test)]` module.
 NO_BEHAVIOR = re.compile(r"(test|docs|ci|chore)[(!:]")
@@ -116,7 +117,8 @@ def charter_changes(state: dict, charter: str, commit: str) -> list[Commit]:
     """What the charter should look at: its own folders, and the outside changes that `judged` gave it."""
     explored, requested = state["charters"].get(charter), state["requested"].get(charter)
     own = changes(explored, commit, charter) if explored else []
-    return own + (changes(requested["from"], requested["to"], None) if requested else [])
+    given = changes(requested["from"], requested["to"], None) if requested else []
+    return sorted(own + given, key=lambda change: -change.time)
 
 
 @dataclass
@@ -138,8 +140,14 @@ def due_charters(state: dict, commit: str, now: float) -> list[Due]:
         elif now - since > LONGEST_WAIT:
             found.append(Due(charter, f"due for {(now - since) / 86400:.0f} days", changed, (1, since)))
         elif changed or charter in state["requested"]:
-            found.append(Due(charter, f"changed lines: {changed_lines(changed)}", changed, (2, -changed_lines(changed))))
+            lines = changed_lines(changed)
+            found.append(Due(charter, f"changed lines: {lines}", changed, (2, -lines)))
     return sorted(found, key=lambda due: due.rank)
+
+
+def require_charters(names: list[str]) -> None:
+    if unknown := set(names) - set(folders_by_charter(ROOT)):
+        raise NightlyError(f"There is no charter {', '.join(sorted(unknown))}. They are in {CHARTERS}.")
 
 
 def load_state() -> dict:
@@ -197,22 +205,24 @@ def plan() -> None:
             print(describe(first.commits, 15))
         if others:
             print(f"Later: {', '.join(f'{other.charter} ({other.reason})' for other in others)}")
-        print(f"Next: {HERE}/nightly.py prepare {first.charter} {commit}")
     else:
         print("No charter is due.")
     if outside:
-        print(f"\nChanges outside every charter since {state['outside'][:12]}. Judge which charters should explore them:")
+        print(f"\nChanges outside every charter since {state['outside'][:12]}. "
+              "Judge which charters should explore them:")
         print(describe(outside, 15))
-        print(f"Then: {HERE}/nightly.py judged {commit} [CHARTER ...]\n"
+        print(f"First: {HERE}/nightly.py judged {commit} [CHARTER ...]\n"
               "Name no charter if none needs to. If you name one, run `plan` again.")
+    if due:
+        print(f"Next: {HERE}/nightly.py prepare {due[0].charter} {commit}")
 
 
 def judged(commit: str, charters: list[str]) -> None:
+    require_charters(charters)
     state = load_state()
     commit = git("rev-parse", "--verify", f"{commit}^{{commit}}")
     for charter in charters:
-        earlier = state["requested"].get(charter) or {"from": state["outside"] or commit}
-        state["requested"][charter] = {"from": earlier["from"], "to": commit}
+        state["requested"].setdefault(charter, {"from": state["outside"] or commit})["to"] = commit
     state["outside"] = commit
     write(STATE, state)
 
@@ -252,11 +262,11 @@ def known_findings() -> str:
     return "\n".join(["# Known findings", "", *(rows or ["None."])]) + "\n"
 
 
-def write_brief(folder: Path, charter: str, commit: str, until: str) -> None:
-    changed = charter_changes(load_state(), charter, commit)
+def write_brief(folder: Path, state: dict, charter: str, commit: str, until: str) -> None:
+    changed = charter_changes(state, charter, commit)
     (folder / "KNOWN.md").write_text(known_findings(), encoding="utf-8")
-    (folder / "lib.sh").write_text(f"export UI_EXPLORER_UNTIL={until}\nR='{CHECKOUT}'\n. \"$R/{HERE}/nightly-lib.sh\"\n",
-                                   encoding="utf-8")
+    library = f"export UI_EXPLORER_UNTIL={until}\nR='{CHECKOUT}'\n. \"$R/{HERE}/nightly-lib.sh\"\n"
+    (folder / "lib.sh").write_text(library, encoding="utf-8")
     (folder / "BRIEF.md").write_text(f"""\
 # Exploratory run of {date.today()}: {charter}
 
@@ -272,8 +282,7 @@ def write_brief(folder: Path, charter: str, commit: str, until: str) -> None:
 
 
 def prepare(charter: str, commit: str, until: str) -> None:
-    if charter not in folders_by_charter(ROOT):
-        raise NightlyError(f"There is no charter {charter}. They are in {CHARTERS}.")
+    require_charters([charter])
     commit = git("rev-parse", "--verify", f"{commit}^{{commit}}")
     if unfinished := read(RUN):
         print(f"The run of {unfinished['charter']} didn't finish. Its evidence stays in {unfinished['folder']}.")
@@ -289,8 +298,10 @@ def prepare(charter: str, commit: str, until: str) -> None:
     except NightlyError:
         remove_checkout()
         raise
-    write_brief(folder, charter, commit, until)
-    write(RUN, {"charter": charter, "commit": commit, "folder": str(folder), "until": until})
+    state = load_state()
+    write_brief(folder, state, charter, commit, until)
+    write(RUN, {"charter": charter, "commit": commit, "folder": str(folder), "until": until,
+                "requested": state["requested"].get(charter)})
     print(f"Ready. The testers read {folder / 'BRIEF.md'}.\n"
           f"Put the replay of each confirmed finding into {FINDINGS}, with its title as a comment in the first line.\n"
           f"Then: {HERE}/nightly.py finish, or finish --cut-off if the charter wasn't explored to the end.")
@@ -304,9 +315,10 @@ def verdicts(output: str, replays: list[Path]) -> dict[str, list[str]]:
     result: dict[str, list[str]] = {"No longer occurs": [], "Still occurs": [], "Look at its screenshot": [],
                                     "Couldn't run": []}
     for replay in replays:
-        found = re.search(rf"^(PASS|FAIL|BUG CONFIRMED|BROKEN) {re.escape(str(replay))}(?::.*)?$(?:\n +(.*))?", output,
-                          re.MULTILINE)
-        word, detail = found.groups() if found else ("", None)
+        found = re.search(rf"^(PASS|FAIL|BUG CONFIRMED|BROKEN) {re.escape(str(replay))}(?::(.*))?$(?:\n +(.*))?",
+                          output, re.MULTILINE)
+        # A failed step has its reason in the second line. A file that can't be read has it in the first.
+        word, step, reason = found.groups() if found else ("", None, None)
         # Without such a line, the replay only takes a picture of the problem.
         proves = re.search(r"^\s*proves ", replay.read_text(encoding="utf-8"), re.MULTILINE)
         name = f"{title(replay)} ({replay.name})"
@@ -315,7 +327,7 @@ def verdicts(output: str, replays: list[Path]) -> dict[str, list[str]]:
         elif word == "PASS":
             result["No longer occurs" if proves else "Look at its screenshot"].append(name)
         else:
-            result["Couldn't run"].append(f"{name}: {detail or 'no result'}")
+            result["Couldn't run"].append(f"{name}: {(reason or step or 'no result').strip()}")
     return result
 
 
@@ -353,7 +365,9 @@ def finish(*, cut_off: bool) -> None:
         # Before the replays, which say nothing about whether the charter was explored.
         state = load_state()
         state["charters"][run["charter"]] = run["commit"]
-        state["requested"].pop(run["charter"], None)
+        # What `judged` added during the run isn't explored yet.
+        if state["requested"].get(run["charter"]) == run["requested"]:
+            state["requested"].pop(run["charter"], None)
         # Changes outside the charters count from the first run on.
         state["outside"] = state["outside"] or run["commit"]
         write(STATE, state)
@@ -362,6 +376,11 @@ def finish(*, cut_off: bool) -> None:
     RUN.unlink()
     remove_checkout()
     delete_old_screenshots()
+
+
+def clock(text: str) -> str:
+    datetime.strptime(text, "%H:%M")
+    return text
 
 
 def main() -> int:
@@ -374,7 +393,7 @@ def main() -> int:
     command = commands.add_parser("prepare", help="check out and build the commit, and write the testers' brief")
     command.add_argument("charter")
     command.add_argument("commit")
-    command.add_argument("--until", default="04:00", help="when the screen must be free, default: 04:00")
+    command.add_argument("--until", type=clock, default="04:00", help="when the screen must be free, default: 04:00")
     command = commands.add_parser("finish", help="save the explored commit, replay the open findings and clean up")
     command.add_argument("--cut-off", action="store_true", help="the exploring didn't end, so the charter stays due")
     arguments = parser.parse_args()

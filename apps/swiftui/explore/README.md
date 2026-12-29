@@ -170,7 +170,8 @@ from an up-to-date checkout of `main`, because it reads the charters there:
 behavior as it is. Testers still see it there as known, but no run replays it.
 
 Everything lies in `~/.local/state/time-tracker-explore`, also the evidence, whose screenshots are deleted after 14 days.
-Set `EXPLORE_NIGHTLY_HOME` to another folder to try the script.
+Set `EXPLORE_NIGHTLY_HOME` to another folder to try the script. After a feature folder moves to another charter, delete
+that charter's commit from `state.json`, because it may not cover the folder's last changes.
 
 ## Reporting
 

@@ -29,8 +29,9 @@ Other testers and jobs share the screen, so plan a session before you take it:
 - The changes in the brief say where new bugs are likely. They don't limit you.
 - `KNOWN.md` lists what earlier runs found and what the user leaves as it is. Don't report it again.
 - Report only what printed `BUG CONFIRMED`. A problem that only a picture shows gets a replay without `proves` that ends
-  with a `shot`.
-- Avoid fixed dates and times of day in a replay, because later runs repeat it. Its first line is a comment with the title.
+  with `shot $SESSION_DIR/<name>.png`, so each later run takes a new picture.
+- The first line of a replay is a comment with the title. Its name has no spaces. Avoid fixed dates and times of day,
+  because later runs repeat it.
 - First check that neither the app's README nor an ADR decided the behavior that way.
 - Be strict with the severity, and say how likely a daily user meets the problem: often, occasionally, rarely.
 - Note each problem with the tool itself with the exact command and its output.

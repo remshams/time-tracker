@@ -3,11 +3,18 @@
 unalias -a
 export UI_EXPLORER_SESSION=${UI_EXPLORER_SESSION:?set your session name first} N=${N:?set your notes folder first}
 X=$R/apps/swiftui/explore/explore
+# Before the change to the checkout, which `finish` deletes.
+N=${N:A}
 cd "$R"
 # e COMMAND: runs `explore` and logs the command and its output to $N/log.txt.
-e() { echo "[$(date +%T)] \$ $*" >> "$N/log.txt"; echo "\$ $*"; "$X" "$@" 2>&1 | tee -a "$N/log.txt"; return $pipestatus[1]; }
-# q COMMAND: runs `explore` without the log and the errors, to set up data.
-q() { "$X" "$@" 2>/dev/null; }
+e() {
+    print -r -- "[$(date +%T)] \$ $*" >> "$N/log.txt"
+    print -r -- "\$ $*"
+    "$X" "$@" 2>&1 | tee -a "$N/log.txt"
+    return $pipestatus[1]
+}
+# q COMMAND: runs `explore` without the log, to set up data.
+q() { "$X" "$@"; }
 # The ID of the running worklog.
 active_worklog() { q cli --field data.active_worklog.id tracking status; }
 # task_id NAME
@@ -20,10 +27,11 @@ import datetime, sys
 day = datetime.date.today() + datetime.timedelta(days=int(sys.argv[1]))
 local = datetime.datetime.combine(day, datetime.time.fromisoformat(sys.argv[2])).astimezone()
 print(local.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))" "$1" "$2"; }
-# add_worklog TASK_ID DAYS FROM TO: stores a finished worklog and prints its ID. Nothing may run.
+# add_worklog TASK_ID DAYS FROM TO: stores a finished worklog and prints its ID. Nothing may run, and the task may have
+# no later worklog, so create a task for it.
 add_worklog() {
     local id
-    id=$(q cli --field data.worklog.id tracking start "$1" --at "$(utc $2 $3)") || { echo "start failed: $*" >&2; return 1; }
-    q cli tracking stop --expected-active "$id" --at "$(utc $2 $4)" > /dev/null || { echo "stop failed: $*" >&2; return 1; }
-    echo "$id"
+    id=$(q cli --field data.worklog.id tracking start "$1" --at "$(utc $2 $3)") || return 1
+    q cli tracking stop --expected-active "$id" --at "$(utc $2 $4)" > /dev/null || return 1
+    print -r -- "$id"
 }

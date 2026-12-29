@@ -150,6 +150,19 @@ class NightlyTests(unittest.TestCase):
         self.explore("overview")
         self.assertEqual(self.commands("plan"), "nothing to do\n")
 
+    def test_a_mistyped_charter_loses_no_outside_change(self):
+        self.explore("menu", "overview")
+        commit = self.commit("fix(Storage): round", "crates/tracker-storage/src/lib.rs")
+        self.assertIn("no charter overviw", self.commands("judged", commit, "menu", "overviw", code=1))
+        self.assertIn("fix(Storage): round", self.commands("plan"))
+
+    def test_a_change_judged_during_a_run_stays_due(self):
+        self.explore("menu", "overview")
+        self.commands("prepare", "menu", "main")
+        self.commands("judged", self.commit("fix(Storage): round", "crates/tracker-storage/src/lib.rs"), "menu")
+        self.commands("finish")
+        self.assertRegex(self.commands("plan"), r"(?s)Charter: menu\n.*fix\(Storage\): round")
+
     def test_a_long_list_says_what_was_cut(self):
         self.explore("menu", "overview")
         for number in range(17):
@@ -210,7 +223,7 @@ class NightlyTests(unittest.TestCase):
             self.finding(f"{name}.replay", f"# The {name} one\nstart\n{step}\n")
         self.finding("left/ignored.replay", "# The ignored one\nstart\n")
         self.results.write_text("fixed.replay PASS\nopen.replay BUG CONFIRMED:3: proves expect --id a\n"
-                                "broken.replay BROKEN:2: click --id b\npicture.replay PASS\n")
+                                "broken.replay BROKEN: unclosed quote\npicture.replay PASS\n")
         self.commands("prepare", "menu", "main", "--until", "03:30")
         run = next((self.home / "runs").iterdir())
         self.assertIn("The ignored one", (run / "KNOWN.md").read_text())
@@ -218,7 +231,7 @@ class NightlyTests(unittest.TestCase):
         self.assertRegex(output, r"No longer occurs \(1\):\n  The fixed one")
         self.assertRegex(output, r"Still occurs \(1\):\n  The open one")
         self.assertRegex(output, r"Look at its screenshot \(1\):\n  The picture one")
-        self.assertRegex(output, r"Couldn't run \(2\):\n  The broken one.*\n  The late one")
+        self.assertRegex(output, r"Couldn't run \(2\):\n  The broken one.*: unclosed quote\n  The late one")
         self.assertNotIn("ignored", output)
         self.assertIn("until 03:30", (run / "findings.txt").read_text())
         self.assertEqual(len(list((self.home / "findings").glob("*.replay"))), 5)
