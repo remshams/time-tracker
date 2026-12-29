@@ -2,9 +2,9 @@
 
 use crate::app::AppView;
 use crate::components::{header, status, text};
-use crate::screens::{self, ScreenState, worklog_history};
+use crate::screens::{self, ScreenState, help, worklog_history};
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout};
+use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::widgets::Paragraph;
 
 /// The narrowest terminal that renders the full interactive interface.
@@ -61,6 +61,15 @@ pub(crate) fn render_with_busy(frame: &mut Frame, app: AppView<'_>, busy_label: 
             screens::all_worklogs::view::render(frame, body, app, state)
         }
     }
-    status::render(frame, status_area, app.status(), busy_label);
+    // Where ? is text, there is no list to open.
+    let hint = (!app.help().is_empty() && !app.help_is_open()).then_some(help::HINT);
+    status::render(frame, status_area, app.status(), busy_label, hint);
     frame.render_widget(Paragraph::new(app.footer_hints(footer.width)), footer);
+    if app.help_is_open() {
+        let above_footer = Rect {
+            height: frame.area().height - footer.height,
+            ..frame.area()
+        };
+        help::render(frame, above_footer, app.help());
+    }
 }

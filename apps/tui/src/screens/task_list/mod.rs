@@ -5,7 +5,7 @@ mod state;
 pub(crate) mod view;
 
 pub(crate) use command::TaskListCommand;
-pub(crate) use keymap::{footer_hints, map};
+pub(crate) use keymap::{footer_hints, help, map};
 pub use state::{InputPurpose, TaskListMode, TaskListState, TaskView};
 
 #[cfg(test)]

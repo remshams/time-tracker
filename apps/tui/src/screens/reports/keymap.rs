@@ -1,6 +1,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::screens::KeymapCommand;
+use crate::screens::help::{KeyHelp, ROWS, TABS};
 
 use super::{DateShift, ReportCommand, ReportFocus, ReportMode, ReportState};
 
@@ -137,6 +138,47 @@ fn custom_date_shift(key: KeyEvent) -> Option<DateShift> {
         (KeyCode::Char('L'), KeyModifiers::NONE | KeyModifiers::SHIFT)
         | (KeyCode::Right, KeyModifiers::SHIFT) => Some(DateShift::NextMonth),
         _ => None,
+    }
+}
+
+/// Lists the keys of the current mode for the help.
+pub(crate) fn help(state: &ReportState) -> Vec<KeyHelp> {
+    if matches!(state.mode, ReportMode::Custom { .. }) {
+        return vec![
+            ("h l ← →", "Previous or next day"),
+            ("H L ⇧← ⇧→", "Previous or next month"),
+            ("backspace", "Remove the last character"),
+            ("tab ⇧tab", "Switch between start and end"),
+            ("enter", "Show the report"),
+            ("esc", "Cancel"),
+        ];
+    }
+    match state.focus {
+        ReportFocus::TopTabs => vec![TABS, ("enter j ↓", "Go to the periods"), ("q esc", "Quit")],
+        ReportFocus::Presets => vec![
+            ("tab l →", "Next kind of period"),
+            ("⇧tab h ←", "Previous kind of period"),
+            ("enter", "Edit the dates of Custom"),
+            ("j ↓", "Go to the tasks"),
+            ("k ↑ esc", "Back to the tabs"),
+        ],
+        ReportFocus::Rows => [
+            &[
+                ("h l ← →", "Previous or next period"),
+                ("enter", "Open the task's worklogs"),
+                ("c", "Copy the task's name"),
+                ("t", "Copy the exact time"),
+                ("s", "Copy the rounded time"),
+                ("r", "Reload"),
+            ],
+            &ROWS[..],
+            &[
+                ("tab ⇧tab", "Back to the periods"),
+                ("esc", "Back to the tabs"),
+                ("q", "Quit"),
+            ],
+        ]
+        .concat(),
     }
 }
 

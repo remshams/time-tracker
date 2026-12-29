@@ -3,7 +3,7 @@ mod keymap;
 mod state;
 pub(crate) mod view;
 
-pub(crate) use keymap::{footer_hints, map};
+pub(crate) use keymap::{footer_hints, help, map};
 pub(crate) use state::{AllWorklogsFocus, AllWorklogsState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

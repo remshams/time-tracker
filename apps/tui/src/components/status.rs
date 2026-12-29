@@ -6,17 +6,28 @@ use ratatui::widgets::Paragraph;
 use crate::app::Status;
 use crate::styles;
 
-/// Renders the current status message.
-pub(crate) fn render(frame: &mut Frame, area: Rect, status: &Status, busy_label: Option<&str>) {
-    let paragraph = match status {
-        Status::Empty => Paragraph::new(busy_label.unwrap_or("")),
-        Status::Info(text) => Paragraph::new(text.as_str()),
-        Status::Error(text) => Paragraph::new(Line::from(vec![
+/// Renders the current status message, and the hint at the right edge when both fit.
+pub(crate) fn render(
+    frame: &mut Frame,
+    area: Rect,
+    status: &Status,
+    busy_label: Option<&str>,
+    hint: Option<&str>,
+) {
+    let message = match status {
+        Status::Empty => Line::from(busy_label.unwrap_or("")),
+        Status::Info(text) => Line::from(text.as_str()),
+        Status::Error(text) => Line::from(vec![
             Span::styled("Error: ", styles::error_label()),
             Span::raw(text),
-        ])),
+        ]),
     };
-    frame.render_widget(paragraph, area);
+    if let Some(hint) = hint.map(Line::from)
+        && message.width() + hint.width() < usize::from(area.width)
+    {
+        frame.render_widget(Paragraph::new(hint.right_aligned()), area);
+    }
+    frame.render_widget(Paragraph::new(message), area);
 }
 
 #[cfg(test)]
@@ -44,10 +55,10 @@ mod tests {
     }
 
     #[test]
-    fn the_idle_status_line_is_empty() {
+    fn the_idle_status_line_shows_only_the_key_hint() {
         let app = app_with(&["alpha"]);
         let terminal = draw(&app);
-        assert!(row(&terminal, 22).trim().is_empty());
+        assert_eq!(row(&terminal, 22).trim(), "? keys");
         let style = cell(&terminal, 0, 22);
         assert_eq!(style.fg, Some(Color::Reset));
         assert!(style.add_modifier.is_empty());

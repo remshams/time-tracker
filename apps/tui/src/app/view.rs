@@ -7,6 +7,7 @@ use tracker_application::TaskOrdering;
 use tracker_domain::WorklogId;
 use tracker_domain::{Task, TaskId, Worklog};
 
+use crate::screens::help;
 #[cfg(test)]
 use crate::screens::{CorrectionDraft, Screen, TaskView, WorklogHistoryMode};
 use crate::screens::{History, InputState, ScreenState, TaskListState, WorklogHistoryState};
@@ -60,7 +61,18 @@ impl<'a> AppView<'a> {
     }
 
     pub(crate) fn footer_hints(self, width: u16) -> &'static str {
+        if self.shell.help_is_open() {
+            return help::FOOTER;
+        }
         self.input_state().footer_hints(width)
+    }
+
+    pub(crate) fn help_is_open(self) -> bool {
+        self.shell.help_is_open()
+    }
+
+    pub(crate) fn help(self) -> Vec<help::KeyHelp> {
+        self.input_state().help()
     }
 
     #[cfg(test)]

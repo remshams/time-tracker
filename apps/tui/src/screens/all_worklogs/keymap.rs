@@ -1,6 +1,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::screens::KeymapCommand;
+use crate::screens::help::{KeyHelp, ROWS, TABS};
 use crate::screens::worklog_history::{WorklogHistoryCommand, keymap as history_keymap};
 
 use super::{AllWorklogsCommand as C, AllWorklogsFocus, AllWorklogsState};
@@ -102,6 +103,33 @@ fn map_rows_plain(g_prefix: bool, code: KeyCode) -> Option<KeymapCommand<C>> {
 
 fn g_prefix_command(g_prefix: bool) -> C {
     if g_prefix { C::First } else { C::GPrefix }
+}
+
+/// Lists the keys of the current mode for the help.
+pub(crate) fn help(state: &AllWorklogsState) -> Vec<KeyHelp> {
+    if let Some(draft) = &state.move_draft {
+        return history_keymap::move_help(draft.focus());
+    }
+    match state.focus {
+        AllWorklogsFocus::Tabs => {
+            vec![TABS, ("enter j ↓", "Go to the worklogs"), ("q esc", "Quit")]
+        }
+        AllWorklogsFocus::Rows if !state.available => vec![
+            ("r", "Try again"),
+            ("esc", "Back to the tabs"),
+            ("q", "Quit"),
+        ],
+        AllWorklogsFocus::Rows => [
+            &[
+                ("m", "Move to another task"),
+                ("o", "Load older worklogs"),
+                ("r", "Reload"),
+            ],
+            &ROWS[..],
+            &[("tab ⇧tab esc", "Back to the tabs"), ("q", "Quit")],
+        ]
+        .concat(),
+    }
 }
 
 pub(crate) fn footer_hints(state: &AllWorklogsState, width: u16) -> &'static str {
