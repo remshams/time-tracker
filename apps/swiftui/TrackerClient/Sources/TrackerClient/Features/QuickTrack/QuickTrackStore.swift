@@ -6,7 +6,8 @@ import Observation
 ///
 /// The dialog reads `content`, which reads the stores through `QuickTrackSources`, so its durations keep ticking. Each
 /// search runs through the client, which ranks tasks with the application's search rule. A result for an older
-/// query is dropped. The store observes the task list and searches again when it changes while the dialog shows.
+/// query is dropped. While the dialog shows, the store searches again when the tasks change or the text means another
+/// project.
 @Observable
 public final class QuickTrackStore: ChangeGuardedStore {
     public private(set) var isPresented = false
@@ -16,6 +17,8 @@ public final class QuickTrackStore: ChangeGuardedStore {
     @ObservationIgnored private var unfilteredResults: [String] = []
     /// The task list at the last search, so a changed list is searched once.
     @ObservationIgnored private var searchedTasks: [TaskItem] = []
+    /// What the text meant at the last search, so changed projects are searched too.
+    @ObservationIgnored private var searchedQuery = QuickTrackQuery()
     /// The row the user picked.
     private(set) var highlight: QuickTrackHighlight?
     /// The last task that a search left highlighted. Unless the user picked it, it loses the highlight when
@@ -84,7 +87,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         self.reloadAfterWrite = reloadAfterWrite
         // The loop ends at the first change after the store is released.
         Task { [weak self, catalog = sources.catalog] in
-            for await _ in Observations({ catalog.tasks }) {
+            for await _ in Observations({ (catalog.tasks, projects.projects) }) {
                 guard let self else { return }
                 searchChangedTasks()
             }
@@ -469,10 +472,11 @@ public final class QuickTrackStore: ChangeGuardedStore {
         return true
     }
 
-    /// Searches again after the task list changed, for example because another client created a task. A running create
-    /// request searches on its own once it fails, and closes the dialog otherwise.
+    /// Searches again after the task list changed or the text means another project now, for example because another
+    /// client created a task or renamed a project. A running create request searches on its own once it fails, and
+    /// closes the dialog otherwise.
     private func searchChangedTasks() {
-        guard isPresented, !isCreating, sources.catalog.tasks != searchedTasks else { return }
+        guard isPresented, !isCreating, sources.catalog.tasks != searchedTasks || typed != searchedQuery else { return }
         search()
     }
 
@@ -483,11 +487,10 @@ public final class QuickTrackStore: ChangeGuardedStore {
     private func search() {
         let typed = typed
         searchedTasks = sources.catalog.tasks
+        searchedQuery = typed
         guard let project = typed.searchedProject else {
             searches.reset()
-            set(\.results, [])
-            set(\.searchError, nil)
-            return set(\.isSearching, false)
+            return finishSearch(.success([]))
         }
         set(\.isSearching, true)
         if typed.isBlank {

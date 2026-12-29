@@ -369,8 +369,9 @@ such as `Features/WorklogCorrection` in both targets.
   project stores. `QuickTrackStore` builds the Quick Track dialog from `QuickTrackInputs`, which `QuickTrackSources`
   reads from the stores, and the task IDs that the client's `searchTasks`
   returns, and starts and stops tracking through `TrackingStore`. While the
-  dialog shows, it observes the task list in `TaskCatalogStore` and searches
-  again when it changes.
+  dialog shows, it observes the task list in `TaskCatalogStore` and the projects
+  in `ProjectStore` and searches again when the tasks or the project that the
+  text means change.
   `tt_bridge_read_task_query` reads the project after a `#` from the typed text
   ([ADR 0075](adr/0075-read-a-project-after-a-hash-in-the-rust-core.md)). The store
   creates a new project through `ProjectStore`, and `TaskGroupStore` gives it the
