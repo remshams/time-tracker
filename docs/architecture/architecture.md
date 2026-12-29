@@ -16,7 +16,8 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   [task model](../../crates/tracker-domain/src/task.rs)
   ([ADR 0002](adr/0002-task-timestamps-and-ordering.md),
   [ADR 0009](adr/0009-task-search.md),
-  [ADR 0074](adr/0074-put-equal-names-first-in-a-task-search.md)).
+  [ADR 0074](adr/0074-put-equal-names-first-in-a-task-search.md),
+  [ADR 0075](adr/0075-read-a-project-after-a-hash-in-the-rust-core.md)).
 - **Worklog**: a recorded interval owned by one task; without an end it is
   active. Intervals include their start and exclude their end, must have a
   positive duration and can't overlap within one task. A correction, split,
@@ -80,9 +81,12 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   An archived project keeps its tasks but takes no new ones. Moving a task
   moves all its time. `tt-cli` lists, creates and renames projects, creates a
   task in one and moves a task, and so does the macOS app. The other clients
-  don't show projects yet. Owner:
-  [project model](../../crates/tracker-domain/src/project.rs)
-  ([ADR 0059](adr/0059-give-each-task-an-optional-project.md)).
+  don't show projects yet. A `#` in the text that finds or creates a task names
+  its project. Owners:
+  [project model](../../crates/tracker-domain/src/project.rs) and
+  [task query](../../crates/tracker-application/src/task_query.rs)
+  ([ADR 0059](adr/0059-give-each-task-an-optional-project.md),
+  [ADR 0075](adr/0075-read-a-project-after-a-hash-in-the-rust-core.md)).
 - **Project totals**: a day's task totals added up per project, longest first. The
   tasks without a project have a total of their own. Owner:
   [project totals](../../crates/tracker-application/src/project_totals.rs).
@@ -256,6 +260,8 @@ such as `Features/WorklogCorrection` in both targets.
   ([ADR 0052](adr/0052-compute-the-whole-day-overview-in-the-rust-core.md)).
   `switch_times` suggests the times of a backdated switch and reads typed ones
   ([ADR 0057](adr/0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md)).
+  `task_query` reads the project after a `#` from the text that finds or creates a task
+  ([ADR 0075](adr/0075-read-a-project-after-a-hash-in-the-rust-core.md)).
 - [tracker-storage](../../crates/tracker-storage/src/sqlite/mod.rs):
   `SqliteRepository` implements the repository contract with database paths,
   [migrations](../../crates/tracker-storage/src/migrate.rs), coherent reads and
@@ -327,7 +333,7 @@ such as `Features/WorklogCorrection` in both targets.
   archive can apply to state that changed since the last read
   ([ADR 0048](adr/0048-let-the-server-refuse-stale-writes.md)).
   `tt_bridge_worklog_days`, `tt_bridge_preview_worklog_correction`,
-  `tt_bridge_switch_times` and `tt_bridge_project_totals` take a JSON request and need no open bridge.
+  `tt_bridge_switch_times`, `tt_bridge_project_totals` and `tt_bridge_read_task_query` take a JSON request and need no open bridge.
   `tt_bridge_close_worklog_gaps` reads the task's worklogs in the chosen minutes
   and returns the times that the correction then previews and sends.
   `tt_bridge_day_overview` reads the last seven local days for a time zone and
@@ -364,7 +370,11 @@ such as `Features/WorklogCorrection` in both targets.
   reads from the stores, and the task IDs that the client's `searchTasks`
   returns, and starts and stops tracking through `TrackingStore`. While the
   dialog shows, it observes the task list in `TaskCatalogStore` and searches
-  again when the list changes. Its since
+  again when it changes.
+  `tt_bridge_read_task_query` reads the project after a `#` from the typed text
+  ([ADR 0075](adr/0075-read-a-project-after-a-hash-in-the-rust-core.md)). The store
+  creates a new project through `ProjectStore`, and `TaskGroupStore` gives it the
+  sidebar's project order. Its since
   step switches as of an earlier time with the instant that
   `tt_bridge_switch_times` suggests or reads from the typed text, through the
   package's `WorklogRules` contract. When the step opens, the store reads the
@@ -514,11 +524,11 @@ such as `Features/WorklogCorrection` in both targets.
   [`TrackerWorker`](../../apps/swiftui/Sources/TimeTrackerSwiftUI/Infrastructure/RustBridge/TrackerWorker.swift)
   keeps bridge calls and decoding off the UI thread and runs them in order.
   The history, the correction sheet, Quick Track and the daily totals take worklog days, the
-  correction check, switch times and project totals from the Rust core through the package's
+  correction check, switch times, project totals and the project in a typed text from the Rust core through the package's
   `WorklogRules` contract, and
   the day overview reads its days from `tt_bridge_day_overview` through `TrackerWorker`;
   [`RustWorklogRules`](../../apps/swiftui/Sources/TimeTrackerSwiftUI/Infrastructure/RustBridge/RustWorklogRules.swift)
-  passes the JSON to the four bridge exports on the calling thread, because
+  passes the JSON to the five bridge exports on the calling thread, because
   they need no connection
   ([ADR 0049](adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)).
   The views take spacing, radii, fonts, opacities, colors, icon sizes, border
