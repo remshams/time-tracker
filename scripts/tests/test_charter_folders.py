@@ -24,7 +24,8 @@ class CharterFoldersTests(unittest.TestCase):
         (self.root / CHARTER_FOLDERS.CHARTERS / f"{name}.md").write_text(text, encoding="utf-8")
 
     def test_reads_a_wrapped_paragraph_and_no_other_code(self):
-        self.write("menu", "# Menu\n\nRun `cli`.\n\nFolders: `Features/MenuBar`,\n`Features/Navigation`.\n\nUse `tree`.\n")
+        self.write("menu", "# Menu\n\nRun `cli`.\n\n"
+                           "Folders: `Features/MenuBar`,\n`Features/Navigation`.\n\nUse `tree`.\n")
         self.write("layout", "# Layout\n\nFolders: `Shared/Dialog`\n")
         self.assertEqual(CHARTER_FOLDERS.folders_by_charter(self.root), {
             "layout": ["Shared/Dialog"], "menu": ["Features/MenuBar", "Features/Navigation"]})
