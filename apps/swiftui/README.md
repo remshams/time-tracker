@@ -1,16 +1,10 @@
-# Native macOS proof of concept
+# Time Tracker for macOS
 
-This SwiftUI app shows active and archived tasks, the running timer, and paged worklog history. You can create tasks and start, switch, and stop tracking. Choose a local database or a tracker server in Connection settings.
+The macOS app lives in the menu bar and in one window. It uses the local database that `tt` uses too, or a tracker server.
 
-## Build and run on a Mac
+## Build and run
 
-Use macOS 27 or newer, Xcode 27 or newer, and Rust 1.88 or newer. Open `apps/swiftui/TimeTracker.xcodeproj` in Xcode, select the `TimeTracker` scheme and `My Mac`, then press Run. Xcode builds the Rust library automatically. The build phase finds Rust installed with rustup or mise in their usual locations.
-
-The app builds for Apple Silicon only, in Debug and Release. Rust's default target on an Apple Silicon Mac is enough.
-
-Xcode keeps build output in DerivedData. The project signs local builds ad hoc and does not require an Apple Developer account for the current app capabilities.
-
-## Install the checked-out version
+You need macOS 27, Xcode 27 and Rust, on an Apple Silicon Mac. Open `apps/swiftui/TimeTracker.xcodeproj`, select the `TimeTracker` scheme and `My Mac`, then press Run. Xcode builds the Rust library too, and needs no Apple Developer account.
 
 To use the current checkout as your everyday app, run this from the repository root:
 
@@ -18,9 +12,7 @@ To use the current checkout as your everyday app, run this from the repository r
 python3 scripts/install-macos-app.py
 ```
 
-The script builds Release into `.build/native-release`, quits every running copy of the app, replaces `~/Applications/TimeTracker.app` and starts it. Pass `--no-launch` to leave it closed. It keeps no backup; to go back, check out the version you want and run the script again. Uncommitted changes in a `-dirty` build are only in that build, so commit or stash them before replacing it. Settings and data carry over because the bundle ID doesn't change.
-
-The script records the commit in the app's `TTGitRevision` key, with `-dirty` appended when the checkout has uncommitted or untracked files. Builds from Xcode leave the key empty. To see which version is installed:
+It replaces `~/Applications/TimeTracker.app`, starts it, and keeps your settings and data. It keeps no backup: to go back, check out the version you want and run it again. This prints the installed commit, with `-dirty` for a build with uncommitted changes:
 
 ```sh
 plutil -extract TTGitRevision raw ~/Applications/TimeTracker.app/Contents/Info.plist
@@ -230,268 +222,6 @@ This step asks when the chosen task started. The running task stops at that time
 - The time must be after the running worklog started and not before the chosen task's latest worklog ended. The step suggests only such times and gives the reason when none is left or when it refuses a typed one. If it can't read that worklog, it can still offer a time that the switch then refuses.
 - Escape goes back to the list.
 
-## Formatting and linting
-
-Install the repository's pinned tools with Swift 6.4 or newer and Python 3.12 or newer:
-
-```sh
-python3 scripts/install-swift-style-tools.py
-```
-
-The installer builds swift-format 604.0.0 with locked dependencies and downloads SwiftLint 0.65.1.
-It verifies archive checksums and executable versions, and installs both under `.build/swift-style`.
-Use `--swift` to select a toolchain and `--jobs` to limit build parallelism. Linux and macOS use
-the same formatter release and configurations, regardless of the compiler used for the app.
-
-Run these commands from the repository root:
-
-```sh
-python3 scripts/swift-style.py --format
-python3 scripts/swift-style.py
-```
-
-The first command applies formatting. The second checks formatting and lint rules without
-editing files; either tool's violations fail the command. `.swift-format` sets four-space
-indentation and a 120-column target. `.swiftlint.yml` selects code-pattern checks, including
-forced casts, forced `try`, identical operands, unused closure parameters, strong delegates,
-and functions with a cyclomatic complexity above 8.
-The selected SwiftLint rules use syntax rather than SourceKit, so they can check SwiftUI source
-on Linux without Apple's SDKs. Native compilation and UI tests still require macOS.
-
-Both commands cover the native app's production sources, the `TrackerClient` manifest,
-and its production sources and unit tests. Generated build output and native UI E2E/layout
-tests are outside the initial style scope. The second command also checks the app's views for design token
-literals, as described in [Design tokens](#design-tokens).
-
-CI requires these checks in the Linux Swift job. The repository's pre-commit hook checks Swift
-formatting when staged paths affect this scope or the style configuration. It checks the full
-working-tree scope, as the Rust formatting hook does. Enable it with `git config core.hooksPath .githooks`.
-Use `python3 scripts/swift-style.py --format-check` to run only the formatting check.
-
-## Design tokens
-
-Views take their spacing, corner radii, fonts, opacities, colors, icon sizes, border widths and animations from the tokens in
-`Sources/TimeTrackerSwiftUI/Shared/DesignTokens/DesignTokens.swift`
-([ADR 0040](../../docs/architecture/adr/0040-use-design-tokens-for-spacing-type-and-color-in-the-macos-app.md),
-[ADR 0041](../../docs/architecture/adr/0041-add-icon-border-and-motion-tokens-for-the-tracking-pill.md)):
-
-```swift
-VStack(alignment: .leading, spacing: Spacing.medium) {
-    Text("Edit worklog").font(TextRole.sheetTitle)
-    Text(error).foregroundStyle(ColorRole.error)
-}
-.padding(Spacing.xLarge)
-```
-
-- `Spacing` is a 4-point scale: `xSmall` 4, `small` 8, `medium` 12, `large` 16, `xLarge` 24, `xxLarge` 32.
-  `xxSmall` 2 is the gap between the parts of one element. Pick the nearest step instead of adding an
-  off-scale value.
-- `CornerRadius` has `small` 4 and `medium` 8.
-- `TextRole` names fonts by what the text is, such as `sheetTitle`, `detail` or `caption`, and builds on
-  the system text styles. Use `TextRole.duration(_:)` for times, so the digits keep their width.
-  Only `display` and `actionGlyph`, the glyph inside a marker disc, have a fixed size.
-- `Emphasis` holds the opacities for a resting tint, hover, pressed, a marker's halo and disabled.
-- `ColorRole` holds the semantic colors, `ColorRole.task(_:)`, the color for a task's `TaskColor`, and
-  `ColorRole.actionDisc(_:in:)`, the disc behind a white action glyph.
-  Hierarchical styles such as `.secondary` stay as they are.
-- `IconSize` has `marker` 10, `regular` 16, `button` 22 and `largeButton` 28. `BorderWidth` has `hairline` 1, `marker` 1.75
-  and `halo` 3.
-  `Motion` has `quick` and `standard` animations and the `pressScale` of a pressed marker.
-
-Icon-only buttons use `IconButtonStyle` from `Shared/IconButtons`. Hovering one shows a neutral circle behind the
-glyph and pressing darkens it; a disabled button dims and shows no circle. Use `.buttonStyle(.icon(.large))` in the
-task header and `.buttonStyle(.icon(.compact))` in sheets. A menu takes the style through
-`.menuStyle(.button)`.
-
-To add a token, add it to `DesignTokens.swift` under a name that says what it's for, not its value.
-`python3 scripts/swift-style.py` fails on a number literal in `.padding(`, `spacing:`, `horizontalSpacing:`, `verticalSpacing:`, `minLength:`, `cornerRadius:`, `.cornerRadius(`,
-`.system(size:` or `.opacity(` anywhere else in `Sources/TimeTrackerSwiftUI`. `0` is allowed, and `1` in
-opacity. It reads one line at a time and skips `//` comments and strings that open and close on that line; it doesn't parse multi-line or raw strings. `0.0` and `1.0` count as `0` and `1`. The check doesn't read frames, line widths or animations, so use `IconSize`, `BorderWidth` and `Motion` by convention. Other frame sizes and AppKit code in the menu bar keep their literals.
-
-## Unit tests
-
-The `TrackerClient` package contains Foundation-only client state and XCTest tests. It has no Rust, SwiftUI, AppKit, database, or network dependency. Run it from the repository root on a Mac or Linux machine with Swift 6.4 or newer:
-
-```sh
-swift test --package-path apps/swiftui/TrackerClient
-```
-
-The tests use an in-memory settings repository, a manually advanced wall and monotonic clock, a manual scheduler, and an async client whose responses the test controls. They cover connection rollback and persistence, captured click times, per-feature in-flight flags, task creation and renaming, error display and reload after writes, selection and pagination, history pages for a deselected task, one poll at a time, display ticks, and sleep/wake.
-
-You can also open `apps/swiftui/TrackerClient/Package.swift` in Xcode and run its package tests. The app remains a native Xcode project and links the local package. Package tests do not exercise macOS windows, menus, notification delivery, or the rendered appearance.
-
-## Native UI end-to-end tests
-
-On a Mac with Xcode selected and an active desktop session, run:
-
-```sh
-apps/swiftui/check-native-ui.sh
-```
-
-The runner reuses `.build/native-debug`, enables a six-minute XCTest execution
-limit per case, and streams output through `scripts/run-native-ui.py`. That
-process stops a silent command after three minutes. A smoke run has a 24-minute
-total limit and the complete suite 60 minutes. A
-timeout fails the check and stops its process group. Stalled macOS
-runs also capture process names and stack samples in `.build/native-ui-hang`.
-Those diagnostics share a 20-second budget, leaving time to stop the test
-process group and write the timing report before CI cancels the step.
-The test log remains in `.build/native-ui.log`; `.build/native-ui-timings.json`
-records completed cases, their durations, and any unfinished case.
-
-The helper builds `tt-cli` and `tt-server`, then runs the `TimeTrackerUITests` target in the Debug app. Each test uses a fresh SQLite database and an isolated preferences suite. Server cases start a real `tt-server` process; an ordered fault proxy exercises delays, outages, and failed requests. The CLI creates fixtures and verifies stored results while UI actions call the production Swift-to-Rust bridge.
-
-Shared launch setup starts the app, which opens its window, and waits for the
-connection. Lifecycle scenarios bring back a minimized or hidden window through
-Window > Show Time Tracker, and a closed one through the Dock or Command-0.
-
-The suite covers task creation, selection, tracking, history, rename, archive, correction, move, deletion, connection recovery, native menus, clipboard actions, settings, windows, totals, lifecycle delivery, and appearance. It covers journeys and platform behavior; single rules belong in unit tests ([ADR 0067](../../docs/architecture/adr/0067-test-journeys-in-the-native-ui-suite.md)). See the [coverage map and dedicated-Mac acceptance checklist](e2e-coverage.md) for the cases and remaining platform evidence.
-
-Use `--smoke` for launch checks or `--suite <test class>`, such as `--suite QuickTrackUITests`, for a focused run. A merge requires the smoke tests, which `scripts/mac-checks.py` runs on a [Mac set aside for agent work](../../docs/agents/macos.md#which-mac-to-use). The [nightly workflow](../../.github/workflows/native-ui.yml) runs the whole suite serially on one desktop, and `gh workflow run native-ui.yml --ref <branch>` runs it for a branch. The nightly workflow retains logs and result bundles in the `native-ui-diagnostics` artifact, including after failure. Open the result bundle in Xcode to inspect screenshots and accessibility diagnostics.
-
-The runner forwards absolute CLI, server, proxy, and Python paths using `TEST_RUNNER_` environment variables. UI automation may request permission on your first local run. Allow Xcode to control the desktop when macOS asks. All projects on a Mac share its screen, so the runner holds the lock in `~/Library/Caches/agent-screen/screen.lock` while the tests run, and waits for another project to release it. The tests also don't start while another copy of Time Tracker runs, because macOS sends the global shortcuts to every copy. The runner then waits without the lock until that copy quits. It names who it waits for and gives up after 30 minutes for both together. In that case no test ran and the script exits with 75. Some tests turn on "Keyboard navigation" in the system settings. If a stopped run leaves it on, the runner restores the old value, unless somebody kills the runner itself. Native tests require an active desktop session; real lock, sleep, multiple-display, and keyboard-layout acceptance checks require a dedicated Mac.
-
-On a Mac with Xcode selected, run the SwiftUI scene layout checks from the repository root:
-
-```sh
-apps/swiftui/check-native-layout.sh
-```
-
-This check compiles the production `TrackerSplitLayout` without the Rust bridge or a server. A SwiftUI `App` and `WindowGroup` create two fixture windows. It checks that task headings and connection footers stay outside the window chrome at two window sizes, with compact and expanded toolbars and changes in toolbar visibility. It also hides and restores one sidebar, checks that detail width follows the change, and confirms that the other window keeps its layout. It requires a macOS desktop session and cannot run on Linux. It checks the shared split layout, not the complete app. Build the app and use the manual checks below to validate commands, Settings, and dialog presentation.
-
-## Exploratory testing
-
-An agent or a person can drive the real app one command at a time, with its own data, and record a bug as a replay file. [explore/README.md](explore/README.md) describes the commands and the test charters.
-
-## Design snapshots
-
-Design reviews compare screenshots of the tracker window in light and dark with fixed data. On a Mac with Xcode selected, run:
-
-```sh
-apps/swiftui/render-design-snapshots.sh [output-dir]
-```
-
-The script compiles the `TrackerClient` sources and the app's views against a fixture client in `Tests/DesignSnapshots`. It builds the Rust bridge for the worklog rules, but doesn't launch the app. The fixture has English task names and a clock frozen at 2026-11-13 15:42 UTC, so repeated runs on one Mac produce the same window. Times use the Europe/Berlin time zone, and their format follows the Mac's locale. The window and its dialogs stay far off-screen, so they never show on the desktop, and the script doesn't need the screen lock that UI tests share. The process never appears in the Dock or takes keyboard focus.
-
-It writes PNGs to `apps/swiftui/design-snapshots/`, which git ignores, or to `output-dir`. Each scenario, such as `tracking`, `idle`, `empty`, `projects-collapsed` or `projects-none`, gets light and dark captures at the default window size and at the minimum size. File names give the window size in points, such as `idle-dark-760x532.png`. `tracking-hover` shows every icon button hovered, so the hover circle can be reviewed without a pointer. The minimum window is 532 points tall because `TrackerWindow` keeps its content at least 760×480 and the toolbar adds the rest.
-
-A sheet scenario that sets `mustFitUITestWindow` also renders in a 1024×674 window, which is the window the native UI tests get on the CI runner. The script prints each sheet's size and the gap between its bottom edge and the window's, and it fails when that gap is under 24 points, because XCUITest can't click a footer button that lies outside the window. The Split sheet's scenarios use it for a completed and a running worklog, with the move off and on, with its error, and with its validation message.
-
-The captures come from the window server, so they show the glass sidebar and vibrant text as the app does. A process may capture its own windows without the Screen Recording permission. CI doesn't run the script.
-
-The window server doesn't draw windows while the screen is locked. The script then draws the views in-process instead and adds `-flat` to the file names, such as `idle-dark-flat-760x532.png`. It checks before and after each capture, so a run can mix both kinds if the screen locks or unlocks during it. Each capture deletes the other kind's file for the same scenario, appearance and size. Other files from older runs stay, so render into an empty folder when that matters. Flat captures show the detail pane, the worklog history, the sidebar's daily total and bar, the Active/Archived picker and the connection footer as the app does, but not the sidebar's task list, the toolbar's tracking pill, or glass: the selected row is a black bar, the task color dots are white, and in dark mode the list text is dark. After a run with flat captures, even one that fails later, the script lists them on standard error and says which checks they can't support, so an agent can tell the user what it couldn't check.
-
-## Coverage and mutation testing
-
-Run these commands from the repository root on Linux or macOS. The scripts require Python 3.12 or newer. Coverage uses the selected Swift toolchain's `llvm-cov`, with `xcrun` as a fallback on macOS:
-
-```sh
-python3 scripts/swift-coverage.py
-```
-
-The command runs the package tests with instrumentation and requires at least 95% executable source line coverage. It exports `coverage.json`, `lcov.info`, `summary.json`, and `html/index.html` under `.build/swift-coverage`. Tests, generated code, and the native app are outside this report. The protocol-only dependency contract has no executable lines; the script checks its compiler parse tree before listing it separately. Missing coverage for an executable source is an error. Use `--minimum-line-coverage` to choose a stricter minimum.
-
-Build the pinned Muter tool with Swift 6.4 or newer, then run the mutation check:
-
-```sh
-python3 scripts/install-swift-muter.py
-python3 scripts/swift-mutations.py
-```
-
-The installer downloads public source and dependencies, verifies the source archive checksum, and uses the upstream dependency lockfile. It installs under `.build/swift-tools` without changing system tools, and does nothing when the pinned Muter is already there. Muter is pinned to revision `9f6c47f2180bd4c50f67a5e014c55d8dc3d24e03` and built without patches. A scheduled task looks for a newer version each week and updates the pin when the whole package still passes. The runner rejects duplicate source basenames because Muter's log names use basenames.
-
-The runner names the four mutation operators it uses, so a newer Muter adds no kinds by itself. Muter doesn't swap the branches of a ternary whose last branch is an operator expression without parentheses, such as `down ? index + 1 : index - 1`. Its side-effect removal leaves out calls on `DispatchSemaphore`, `NSRecursiveLock`, `NSCondition` and `NSConditionLock` properties that the same file creates, because removing a lock can cause a race that sequential tests can't reliably detect. It doesn't leave out `NSLock`, because that needs the index that `--skip-coverage` turns off. The package uses no locks.
-
-Mutation testing copies only the package manifest, source, and tests into a temporary directory. It runs the unmodified tests first, then applies Muter's operators across production Swift sources. Coverage filtering is disabled so uncovered mutation points also run. Muter tests four mutants at once by default, each in its own copy of the built package; `--workers` changes that. Every run of the suite uses one process, because `swift test --parallel` starts one for each test, which takes longer than the whole suite. Each mutant has a 180-second test timeout to allow the suite's bounded failure waits to finish on slower machines. The runner limits the baseline to 180 seconds and the full Muter process to 1,800 seconds; use `--timeout` to change the latter. Timeout or interruption stops compiler and test descendants before removing temporary files.
-
-Surviving, timed-out, skipped, or failed-to-build mutants fail the command. An unexplained runtime error also fails; accepting a crash as a killed mutant requires a matching test log with evidence that a test started and crashed. A missing, empty, or inconsistent report fails. The mutation score alone does not decide success. Unit fixtures bound asynchronous waits so removed callbacks fail promptly.
-
-Results and logs go to `.build/swift-mutations`, including individual test logs under `test-logs` when Muter fails or times out. For task handoffs, select affected production files using package-relative source paths:
-
-```sh
-python3 scripts/swift-mutations.py --files Sources/TrackerClient/Features/Connection/ConnectionStore.swift
-```
-
-Every pull request that can affect these checks runs the `swift-mutations` job, named `Focused Swift mutation tests`. It always runs `python3 scripts/swift-muter-regressions.py`, even when the diff contains only CI tooling changes. Then it mutates the production files that differ from the commit where the branch left `main`, each as a whole and with the package test suite enabled. `check.py --full` runs the same command:
-
-```sh
-python3 scripts/swift-mutations.py --changed-since origin/main
-```
-
-Without a changed production file, it mutates nothing. A change that touches only tests, test support or `Package.swift` therefore waits for the Mutation tests workflow, which runs the full Swift package every night, and by hand for a branch ([ADR 0064](../../docs/architecture/adr/0064-mutate-only-the-production-files-a-swift-branch-changed.md)). The `swift-pr-mutations` artifact contains the `.build/swift-mutations` results.
-
-A focused run passes with zero mutants when the selected files contain nothing Muter can mutate. A full run without mutants fails.
-
-The style, coverage, and mutation commands accept `--swift` for a specific toolchain. The required regression command reads `SWIFT_EXECUTABLE` and `SWIFT_MUTER_EXECUTABLE` when set. Coverage also accepts `--llvm-cov`; mutation testing accepts `--muter` for another tool binary. Generated artifacts are ignored by Git.
-
-These checks cover the portable client state. The native UI end-to-end suite exercises local and server workflows on macOS through the real Rust bridge. Rust coverage, mutation testing, and CRAP checks cover the Rust application and bridge separately.
-
-## Architecture
-
-Rename and archive commands pass the task name the dialog captured through `TrackerClient`, `TrackerWorker`, and the guarded `tt_bridge_rename_task_with_expected_name_at` and `tt_bridge_archive_task_with_expected_name_at` exports. Rust compares that name and changes the task in one local SQLite transaction. In remote mode, the Rust adapter sends the reviewed name without reading the task first, and the server compares it in the same SQLite transaction as the write. A rejected guard shows the error in the dialog and reloads the task list. The bridge has no unguarded rename or archive export. Restore goes through `tt_bridge_unarchive_task_at`, which has no name guard.
-
-The Xcode target links a Rust static library through a C bridging header. `TrackingPill` in the package decides what the toolbar's tracking pill shows and sends its start or stop, and the view only draws it. Views read the task list, its order and tab from `TaskCatalogStore`, whether the detail pane shows the day overview or a task, and which task, from `NavigationStore`, the shown task's worklogs from `WorklogHistoryStore`, the connection settings and status from `ConnectionStore`, the projects from `ProjectStore`, the running worklog, tracking error and timer text from `TrackingStore`, today's status and task totals from `DailyTotalsStore`, and the auto-pause preference and status from `TrackingAutomationStore`. All eight are app-wide `@Observable` stores in the portable package. The window asks `TrackingAvailability`, which reads those stores, whether tracking can start or stop. `TrackerSync` hands them each loaded task list, `TrackingStore` writes its in-flight flag and error while it starts or stops tracking, `ConnectionStore` writes its change flag and message while it connects, and `TrackingAutomationStore` writes the preference and its auto-pause bookkeeping; `WorklogHistoryStore` loads its own pages when they ask it to or the shown task changes, and `TrackerSync` loads today's report together with the task list and hands `DailyTotalsStore` the reply or the failure. Each store keeps its own observed values current: it updates them when their inputs change, and `Shared/DisplayClock` refreshes the timer text, the daily totals and the split dialog's preview on the one-second display tick, on the menu bar clock's one-minute tick and when the window or menu opens or closes. A failed tracking request's error appears once its reload returns, so it shows with the reloaded data. The tracker window scene puts all eight, `TrackingPill` and the dialog stores into the SwiftUI environment, and the Settings scene gets `ConnectionStore`, `TrackingAutomationStore`, `TaskCatalogStore`, `MenuBarPreferencesStore`, which holds the menu bar settings in the app target, and `GlobalShortcutsStore`, which holds the Open menu and Open Quick Track shortcuts. Views change the task order and tab on `TaskCatalogStore`, show the day overview or a task on `NavigationStore`, retry or page the history on `WorklogHistoryStore`, retry the connection on `ConnectionStore`, start and stop tracking and dismiss its error on `TrackingStore`, and turn the auto-pause on or off on `TrackingAutomationStore`, and Settings connects through `ConnectionStore`. No view reads `TrackerSync`. The status item gets `TrackerSync`, `TrackingStore`, `MenuBarStore` and `ConnectionStore`, with the menu observer, when it is created. The AppKit status menu reads the same stores, the auto-pause status from `TrackingAutomationStore`, the last tracked task from `MenuBarStore` and the start and stop checks from `TrackingAvailability`, and computes the running task's name from the connection, tracking and catalog stores. `TrackerMenuPresentationObserver` reads them in one `Observations` loop and rebuilds the menu after each change, one main-actor turn after a store changes. Each dialog reads its state from its own `@Observable` feature store, such as `TaskRenameStore`. Observation notifies on every assignment, so the stores assign a property only when its value changes. SwiftUI tracks the properties each view body reads. Draft edits, clock ticks, and unchanged server polls therefore do not redraw the task and worklog lists. [ADR 0026](../../docs/architecture/adr/0026-use-swift-observation-for-native-presentation.md) records the decision. A serial background queue owns every bridge operation, JSON decode, and handle release. HTTP requests and database work do not block the UI thread.
-
-```mermaid
-flowchart TD
-    Runtime[TrackerAppRuntime] --> TrackerFeatures[TrackerFeatures creates the stores]
-    Runtime --> UI[SwiftUI window and settings]
-    Runtime --> Menu[AppKit status item and menu]
-    Menu --> Sync[TrackerSync]
-    Menu --> Features
-    UI --> Features
-    TrackerFeatures --> Sync
-    Features -->|closures set by TrackerFeatures| Sync
-    TrackerFeatures & Sync --> Features[Connection, task catalog, task creation, task renaming, tracking, auto-pause, daily totals, menu bar and history state]
-    Lifecycle[AppKit notifications] -->|sleep, wake and visibility| Sync
-    Lifecycle -->|screen lock| Features
-    TrackerFeatures & Sync & Features --> Port[Injected TrackerClient and ReportClient interfaces]
-    Port --> Worker[Serial background connection worker]
-    Worker --> ABI[Task-list and totals refreshes that return their data, and focused command outcomes]
-    ABI --> Backend[Rust bridge backend]
-    Backend --> Local[TrackerApplication]
-    Local --> DB[Local SQLite tt.db]
-    Backend --> Remote[RemoteApplication and persistent Tokio runtime]
-    Remote --> Coordinator[Coherent aggregate reads and guarded command recovery]
-    Coordinator --> HTTP[HTTP client]
-    HTTP --> Server[Configured tracker-server]
-    Server --> ServerDB[Server SQLite tt.db]
-```
-
-A candidate connection must load coherent task-list resources before replacing the current backend. The dialog stores and `TrackingStore` send each request when the user acts and do not schedule or queue operations. A history page is dropped if its task is no longer selected. Each task, tracking and report cache holds its last confirmed value, and an absent observation means that resource has not loaded. Rust owns aggregate validation, command guards, identical retries and recovery after uncertain writes.
-
-Bridge commands return committed tasks, worklogs or tracking outcomes. They attach no task catalog, report or unrelated tracking state. Dialog stores call `TrackerSync.reloadAfterTaskWrite(then:)` or `reloadAfterWorklogWrite()` through a reload closure, and `TrackingStore` calls `reloadTaskList()` through a closure, to refresh the resources the next view needs. If that read fails after a validated command receipt, the edit remains successful and the previously confirmed presentation becomes stale.
-
-The [architecture document](../../docs/architecture/architecture.md#modules-and-dependencies) describes the package's folders and main stores, and how `TrackerSync` keeps the stores current.
-
-`App/TimeTrackerApp` declares the tracker window and Settings as SwiftUI `Window` scenes. A `Window` scene exists at most once, so `openWindow(id:)` focuses or restores the tracker window, or opens it when it is closed. `App/TrackerApplicationMenus` defines task, window, and Settings commands through SwiftUI `Commands`; SwiftUI supplies the standard application and text editing menus. A stable `TrackerAppRuntime` creates `TrackerFeatures`, the worker, the menu observer, `MenuBarPreferencesStore`, `GlobalShortcutsStore` and the lifecycle observer, starts `TrackerSync`, and keeps them independently of the window. It is not observable, so store updates reach views only through the stores themselves. SwiftUI hands `openWindow` only to scene content and commands, so they pass it to the runtime. The Dock and the status menu use it through `TrackerAppRuntime.showTracker()`, which opens or focuses the window and activates the app.
-
-`App/TrackerWindow` presents the existing sidebar and detail views through `App/TrackerSplitLayout`, a SwiftUI `NavigationSplitView`. Column visibility is window state and resets when the window closes and reopens; task selection, history, and tracking live in the app-wide feature stores and survive. SwiftUI owns the split divider, sidebar toggle, toolbar, and content safe areas. Settings and New Task use SwiftUI toolbar buttons; the tracking pill sits in the principal placement, and the task header holds Rename and Archive. The toolbar doesn't show the window title, so the pill fits at the minimum window width; the detail heading shows the task name. `Features/TaskCatalog` holds the sidebar toolbar except the Settings button, which stays in `App/TrackerWindow` because it opens an app scene. The task name appears in the fixed task header above the hour labels and the scrolling day groups. Toolbar controls observe each feature's in-flight flag and editor state separately from the list and history views.
-
-The app requires macOS 27. The gear and Command-comma open the same named SwiftUI Settings window through `openWindow`. The app has one tracker window and no New Window command. Command-N opens or focuses the tracker window before presenting task creation, and Window > Show Time Tracker opens or focuses it. View > Day Overview, Command-0, does the same and selects the day overview. Closing the tracker window leaves tracking and the status item running; Dock, Spotlight, and the status menu reopen it.
-
-`App/TrackerDialogs` attaches every editor sheet and the alerts for a failed tracking request or task move to the tracker window, outside the split view. SwiftUI rebuilds the detail column when its destination changes, and a sheet in there would open again and bring the window to the front. macOS shows one sheet per window, so each dialog store claims the package's `Features/Presentation/PresentationGate` while its sheet shows, and `TrackingStore` and `TaskMoveStore` claim it while their error alert shows. `TrackingStore.showsAlert` is true only while the tracker window is open, which `TrackerWindow` reports, and stays false for an error that Quick Track shows. The gate's `canPresent` is false while it is claimed or the connection isn't confirmed, and each dialog store's `open()` refuses then. A store adds only its own conditions: `WorklogDeletionStore.canOpen(worklog:)` also needs an ended worklog, and `TaskArchivingStore`'s `canArchive` and `canUnarchive` check the task. The toolbar, the context menus and the New Task menu command disable their items through `canPresent` or that store check alone. The New Task command stays reachable during a sheet, so it relies on that check. The toolbar and the menus inside the window have no open-dialog check of their own: the attached sheet or alert blocks them, and `OpenDialogUITests` proves this. When a sheet opens, `App/TrackerTaskPresentationCoordinator` calls `TrackerAppRuntime.showTracker()` so the sheet has a window. macOS keeps a window with an attached sheet open, which `OpenDialogUITests` checks too. The tracking alert doesn't open the window. If the window is closed, the alert appears when it reopens. [ADR 0036](../../docs/architecture/adr/0036-let-dialog-stores-claim-a-presentation-gate.md) and [ADR 0055](../../docs/architecture/adr/0055-let-the-presentation-gate-decide-whether-a-dialog-can-open.md) record the decision.
-
-AppKit remains at macOS integration points. `MacLifecycleObserver` receives sleep, wake, and precise window visibility notifications, while Foundation distributed notifications report screen lock and unlock, which it passes to `TrackingAutomationStore`. It passes the other events to `TrackerSync`. Nothing observes app termination; the stores, runtime and status item have no shutdown step, and the system cleans up when the app quits. The application delegate handles reopening; native calls activate or quit the app. `TrackerStatusItemController` owns the AppKit status item, colored icon and mouse actions, opens and closes the native menu, and runs its commands. `TrackerStatusMenuBuilder` lays out that menu from the menu snapshot, and `GlobalShortcutHandler` in the `GlobalShortcuts` folder registers the Open menu and Open Quick Track shortcuts, registers them again when the keyboard layout changes, and reports their errors to `GlobalShortcutsStore`. Window creation, layout, close controls, in-window task dots, and appearance styles belong to SwiftUI.
-
-SwiftUI chooses toolbar spacing and grouping from the declared placements. The controls may not match the previous AppKit toolbar pixel for pixel, and their appearance can vary between macOS releases. Validate the layout, window reopening, Settings, and dialog presentation on a Mac before relying on the migration. Rust and portable client checks do not validate native SwiftUI scenes.
-
-`TrackerSync` starts once, and the stores distinguish unloaded, confirmed and stale resource observations. Each user action sends its request right away in a Swift `Task`; nothing gates requests. Each feature state owns an in-flight flag, such as `TaskCreationStore.isSubmitting`, `TrackingStore.isSubmitting`, `WorklogHistoryStore.isLoading` or `ConnectionStore.changing`. A flag disables only its own feature's submit button or control, so tracking and connection changes stay available while a worklog correction runs. Opening another editor waits until the open sheet closes, as described for the presentation gate. [ADR 0029](../../docs/architecture/adr/0029-send-native-requests-directly.md) records the decision.
-
-Writes send the values the user acted on without reading first: the original task name, the original worklog times, or the click time and expected active worklog ID. The Rust adapter and the server reject outdated writes. Success resets or closes the editor. Failure shows the server's message in the feature and keeps the draft. Either way `TrackerSync` reloads the task list, and today's totals when a report client exists, and the stores show the reloaded values. Worklog writes also reload the selected task's history. If the remote transport times out on both attempts, the feature shows "Could not confirm the change. Check the reloaded data before trying again." followed by the bridge message. The write may have landed. Nothing looks for it or resubmits it; submitting again sends a new request with a new timestamp.
-
-Editors do not watch refreshed data, so a conflict appears when the user saves. A connection change is allowed while an editor is open; a later save goes to the new connection and can fail. Successful connection changes replace feature state and persist settings; failed changes retain the previous source.
-
-Timers run on the main run loop, and cancelling one invalidates it there, so a cancelled timer's callback never runs. The serial `TrackerWorker` queue runs bridge calls one at a time and in order because the Rust handle is not thread-safe; a connection change waits for earlier calls. `TrackerSync` owns the poll timer, `DisplayClock` the display and minute timers, and `DailyTotalsStore` the rollover timer. Sleep cancels all four while an in-flight request may finish. Wake resets the elapsed anchor and totals, then refreshes. Writes are not deferred, so a write made while the Mac sleeps fails with an error.
-
-The app target and the `TrackerClient` package build in Swift 6 language mode. The app and the library use `MainActor` as the default isolation. A declaration without an isolation attribute runs on the main actor, so state and views carry no `@MainActor` of their own. The package tests are the exception. Default isolation would make the nonisolated initializer every `XCTestCase` subclass inherits main-actor, which doesn't compile. The tests therefore mark the test methods or classes that touch main-actor code `@MainActor`. On Linux, test discovery crashes on the synchronous tests of a class marked `@MainActor` as a whole, and on a class whose tests are all synchronous `@MainActor` methods, so such tests are `async`. The library, its tests and the app enable `NonisolatedNonsendingByDefault` and `InferIsolatedConformances`, which Xcode turns on through `SWIFT_APPROACHABLE_CONCURRENCY`. A `nonisolated async` function therefore runs on its caller's actor. Mark a declaration `nonisolated` when code off the main actor uses it: the wire models in `Contracts/`, the `TrackerClient` and `ReportClient` protocols, and the bridge types that `TrackerWorker` uses. `TrackerWorker` is an actor whose executor is its serial queue, so the compiler checks that only the queue touches the Rust handle, and the handle closes there when the worker is released. Use `@concurrent` only for async work that must leave the caller's actor; the app has none today because the worker queue already runs bridge calls in the background. Function types stay nonisolated by default, so callbacks that must run on the main actor keep `@MainActor` in their type.
-
-Each task ID has one observable total. `DailyTotalsStore` compares each total in whole seconds and its explanation and assigns only changed totals. Updating a running or server-refreshed total leaves completed task rows untouched. A cache-status change updates every affected tooltip. Routine synchronization does not show the connection spinner; it appears only during an explicit connection change. Controls read their own feature's flag, so unchanged polls do not flash buttons disabled and enabled.
-
-Refreshing history for the same task retains its rows and pagination cursor until the replacement page arrives. Selecting another task or connecting to another data source clears that history immediately. Rows stay visible during synchronization without displaying another task's cached rows.
-
-The bridge passes task lists, daily reports, history pages and focused command outcomes across an in-process function call. Its costs are serialization and decoding, with no separate bridge process or IPC. Server response time and network activity need measurement on a Mac before making battery or latency claims.
-
 ## Refresh and battery behavior
 
 The app refreshes state every 5 seconds while a window is visible or an app menu is open. With windows hidden, closed, minimized, or fully covered and menus closed, it refreshes every 60 seconds. One poll runs at a time. A refresh request does nothing while another refresh is in flight, and the next poll is scheduled only after the refresh finishes. A poll can overlap the reload after a write; the serial worker orders their bridge calls. A refresh also reloads the shown task's history or the shown day overview when the running worklog or the task's latest start changed, after an outage, and a minute after the last reload, so an older worklog that another client changed shows after about a minute. A history reload keeps the older pages that you loaded.
@@ -508,58 +238,46 @@ The app follows macOS light and dark mode through SwiftUI colors and background 
 
 The Active and Archived tabs remember their selections. Worklogs load 50 at a time. The status bar shows today's combined total. Its menu shows the current task, elapsed time, connection status, today's task totals, tracking actions, and commands to open the window or quit. Closing the window leaves the menu bar item running.
 
+## Formatting and linting
+
+```sh
+python3 scripts/install-swift-style-tools.py   # once, installs the pinned tools under .build
+python3 scripts/swift-style.py --format        # apply the formatting
+python3 scripts/swift-style.py                 # check formatting, lint rules and design tokens
+```
+
+## Design tokens
+
+Views take spacing, corner radii, fonts, colors, opacities, icon sizes, border widths and animations from [DesignTokens.swift](Sources/TimeTrackerSwiftUI/Shared/DesignTokens/DesignTokens.swift), and icon-only buttons take `IconButtonStyle`. Pick the nearest step instead of adding a value between two steps. Name a new token after what it is for, not after its value.
+
+`swift-style.py` rejects number literals for spacing, corner radii, font sizes and opacities elsewhere. It doesn't read frames, line widths or animations, so use `IconSize`, `BorderWidth` and `Motion` there yourself.
+
+## Tests
+
+| Command, from the repository root | What it tests | Needs |
+|---|---|---|
+| `swift test --package-path apps/swiftui/TrackerClient` | The stores and rules of the app, without its views | Swift 6.4, also on Linux |
+| `apps/swiftui/check-native-ui.sh` | User journeys in the real app. `--smoke` and `--suite <test class>` run fewer tests | A Mac with a desktop session |
+| `apps/swiftui/check-native-layout.sh` | The layout of the split view and toolbar | A Mac with a desktop session |
+
+[Tests and tools](../../docs/agents/testing.md) covers coverage and mutation checks. [e2e-coverage.md](e2e-coverage.md) lists what the UI tests cover, how they work, and what somebody has to check by hand. [macOS work](../../docs/agents/macos.md) says which Mac to use.
+
+[explore/README.md](explore/README.md) describes how an agent or a person drives the real app for exploratory testing.
+
+## Design snapshots
+
+```sh
+apps/swiftui/render-design-snapshots.sh [output-dir]
+```
+
+This renders the window and its dialogs with fixed data, in light and dark and in two sizes, into `apps/swiftui/design-snapshots/`. It keeps its windows off the screen, so you can run it while other work uses the Mac. File names contain the size, such as `idle-dark-760x532.png`.
+
+While the screen is locked, the files get `-flat` in their name. They lack glass, the sidebar's task list and the tracking pill. Unlock the screen and run the script again to review those.
+
+## Architecture
+
+The [architecture document](../../docs/architecture/architecture.md#modules-and-dependencies) describes the package, the stores and how they stay current.
+
 ## App icon
 
-`AppIcon.icon` is an Icon Composer file. Its layers are flat SVGs in `AppIcon.icon/Assets`: three lane grooves, three worklog bars and a now marker. The bars take their hues from the task colors in [ADR 0056](../../docs/architecture/adr/0056-pick-task-colors-from-a-24-entry-hue-wheel.md). The orange bar is the running task, so it ends under the marker, and the lanes to the right of the marker stay empty. macOS draws the tile shape, glass, highlights and shadows. `icon.json` sets the dark-mode background, marker and lane colors. To change the icon, open the file in Icon Composer, which also previews the light, dark, tinted and clear appearances.
-
-## Check on a Mac
-
-Native UI tests are grouped under `Tests/UITests/App`, `Features`, and `Infrastructure`, matching application ownership. Feature helpers live beside their suites; `Support` contains shared fixtures, processes, proxy controls, and assertions. Portable tests use the same convention inside `TrackerClient/Tests/TrackerClientTests`. The [native coverage map](e2e-coverage.md) links each workflow to its suite and records the remaining dedicated-Mac checks.
-
-1. Build and run in Xcode. Check readable text in Light and Dark appearance and at the minimum window size.
-2. Test and connect to your tracker server. Confirm its tasks and timer appear. Quit and reopen to confirm the connection setting persists.
-3. Start a task, switch to another, then stop it. Confirm history and running state from another client. Change tracking in that client before clicking Stop in the Mac app and confirm the new timer is preserved.
-4. Try an invalid or unreachable address in Settings. Confirm Connect keeps the existing connection. Stop the configured server, then confirm stale state is labeled and tracking is disabled. Restart it and confirm recovery.
-5. Use a slow connection and change the selected task while history loads. Confirm the window stays responsive and old history cannot replace the new selection.
-6. Watch server requests with the window visible, then close or minimize it and keep the menu closed. Confirm the refresh interval changes from about 5 to about 60 seconds. Right-click the status dot to open its menu and confirm polling continues. Sleep and wake the Mac and confirm the elapsed time includes sleep.
-7. Switch to Local, then back to Server. Confirm each data source retains its own tasks and history.
-8. Enable automatic pause in Settings > Tracking, start a task, lock the Mac for about 30 seconds, then unlock it. Confirm the same task resumes in a new worklog and the locked interval is excluded. Repeat with the app window closed and with lock followed by sleep. Wake while still locked and confirm tracking remains paused. Start a timer from another client before unlocking and confirm the Mac preserves it. Disable the setting and confirm locking leaves tracking unchanged.
-9. Keep a running task open for several server polls. Confirm elapsed labels advance while task and worklog rows remain stable. Change tracking from another client and confirm the updated history appears without briefly showing an empty list. Repeat with a slow connection; selecting a different task must clear the old task's history. Check that today's group total matches the sidebar while the running row's bar and duration grow, that a worklog across midnight shows a row on both days, and that the oldest day hides its total until older worklogs are loaded.
-10. Check sidebar totals and the combined menu total against all of today's worklogs, including a running worklog and one crossing midnight. Confirm yesterday's time is excluded. Check the status bar matches the combined total in hours and minutes and advances with the window and menu closed. Check the menu includes archived tasks with time today as informational entries. Stop the server and confirm totals are labelled cached and the status bar uses `~`. Change the data source and confirm old totals disappear. Repeat in Light and Dark appearance and with the sidebar narrowed.
-11. Start an active task from the Today section, then click a different task to switch tracking. Check Start tracking includes tasks with no time today. Confirm clicking the running entry stops its captured worklog and its submenu's Stop tracking ends the current worklog. Check the connection status and server URL share a row, the active task and elapsed time share a row, and Total has a right-aligned duration and a separator above the tasks. Repeat with long names and URLs, cached totals, and local mode, where no server URL is shown. Keep a different task selected in the window and confirm menu actions do not change that selection. Repeat while a start or stop is still running or state is stale and confirm further tracking commands are rejected, even if an open menu still displays an older enabled entry.
-
-12. In Settings > Menu bar, turn Show today's total next to the icon off and on. Confirm the status bar switches immediately between icon-only and icon with total, the total inside the menu stays available, and the choice survives quitting and reopening the app. In Settings > Tasks, switch Task order between each option in local and server mode. Confirm the sidebar's Active and Archived lists and the menu's Today and Start tracking follow it, the selected task stays selected, tasks without logged time stay last when ordering by logged time, and the choice survives quitting and reopening the app.
-
-13. With tracking running, leave a task submenu open for at least 15 seconds and move between its entries. Confirm elapsed time, the combined total, and existing Today task durations advance while the submenu stays open and its highlighted entry stays selected. Check stable width across second, minute, and hour boundaries, timer ticks, and server polls. Repeat with keyboard navigation, the main window visible and closed, and the status bar total enabled and disabled. While the menu is open, stop or replace tracking from another client and confirm the captured timer's elapsed field becomes unavailable. Confirm an old Stop tracking entry cannot stop the new worklog and reopening shows the latest task list. Switch data sources and confirm values from the new source do not appear in the old menu.
-
-14. Create a task using the toolbar and Command-N in local and server mode. Check field focus, Return to create, Escape to cancel, inline validation errors, and readable Light and Dark appearance. Confirm the returned task is selected and a running timer stays unchanged. Try a repeated name, a name over 256 Unicode scalars, and an unavailable server. During a slow submission, confirm repeated clicks do not submit again. Lose the responses to both attempts of a creation request; confirm the sheet says the change could not be confirmed, keeps the draft, and the reloaded list shows whether the task was created.
-
-15. Use the single plus in the sidebar toolbar and New task in the context menu; confirm each opens one creation dialog. Select an active task, click the header's pencil, and save a changed name. Repeat with an archived task, with tracking running, and in local and server mode. Check the sidebar, heading, timer, and reopened menu show the new name, while the running worklog and its elapsed time remain intact. Check Cancel, unchanged names, invalid names, and slow or failed requests. Rename the same task from another client while editing and confirm Save fails with the server's message, the draft stays, and the sidebar shows the other client's name. Lose the responses to both attempts of a rename and confirm the dialog says the change could not be confirmed and the sidebar shows the reloaded name. Repeat in Light and Dark appearance and at the minimum window size.
-
-16. Check the toolbar contains one sidebar toggle, the settings gear, and one plus. Confirm the toggle remains reachable when the sidebar is hidden. Connection status sits at the sidebar bottom; the pill is the only start/stop control in the toolbar, and rename and archive sit in the task header. The task name appears once, on one line in the task header; a long name truncates and its tooltip shows the full name. Confirm no duplicate title or elapsed timer appears in the toolbar. Right-click an unselected task and rename it; confirm the clicked task changes. Check all dots have matching colors in Light and Dark appearance. Left-click the status dot to stop and restart the last task without changing window selection. Right-click and Control-click to open its menu and keep a submenu open across polls. Check hover text while running, stopped, and offline. Quit and reopen while idle, then switch servers; confirm each source remembers its own task. Check no previous task and deleted/archived previous tasks open the menu.
-
-Xcode compilation, native layout, and the lifecycle checks above require a Mac. Foundation package tests can run on Linux. If the build fails, send the error text from Xcode's Report navigator. The Build Rust bridge phase appears separately from Swift compilation and linking.
-
-17. Watch several healthy server polls and confirm the connection footer does not flash a spinner. Keep a completed task beside the running task and confirm only changing totals redraw. Right-click the dot in Light and Dark mode and check the menu background, informational labels, and submenu follow the app appearance.
-
-18. Resize the sidebar and confirm SwiftUI keeps the split layout and toolbar content aligned. Collapse and restore it repeatedly; the Show Sidebar button must remain reachable while collapsed. Check Settings, New Task, and Start/Stop from the SwiftUI toolbar and Edit Name from the task header, including slow requests and archived tasks. Test Command-N with focus in the sidebar and in the worklog history. Collapse the sidebar, close and reopen the tracker window, and confirm the sidebar shows again while the selected task stays selected. Close and reopen the window and repeat in Light and Dark appearance, full screen, and at the minimum window size. Confirm refreshes retain list and history scroll positions.
-
-
-19. Start the app and confirm one toolbar row, with each toolbar action appearing once and the full task heading below the toolbar. Test Command-N, Command-comma, Command-0, and with the day overview selected Command-[, Command-] and Command-T, and confirm the File menu has no New Window entry. In a task-name field and the server URL field, test cut, copy, paste, select all, undo, and redo. Open creation or rename and confirm New task, Edit task name, archive and bulk archive stay disabled and the worklog context menu doesn't open until the sheet closes, and that Command-N does nothing. Keep a rename request in flight and confirm tracking still works from the status menu. Test Escape, Return, and attempted close during submission. Close the tracker window while tracking, then reopen it through the status menu, Dock, and Spotlight. Confirm a background tracking error does not reopen a closed or hidden tracker window and that its alert appears when the window reopens. Repeat in Light and Dark appearance, full screen, and after several server polls. Repeated Show Time Tracker actions must reuse the one tracker window, including a minimized one.
-
-20. Open the native menu from another app. Check arrow-key navigation, the Start tracking submenu, and Escape dismissal. Start, switch, and stop tasks through menu entries and confirm the tracker window stays behind the active app. Only Open Time Tracker should reveal the tracker window.
-
-21. Edit a completed worklog through its context menu, including an overnight entry and archived-task history. Check the duration preview, Enter, Escape, validation errors, and refreshed history and totals in local and server mode. Edit a running start and confirm tracking continues with the corrected elapsed time. Change or stop the same worklog from another client while its editor is open; confirm the editor shows no warning, Save fails with the server's message, the draft remains, and history shows the other client's change. Lose the responses to both attempts of a save and confirm the sheet says the change could not be confirmed and history reloads. Repeat in Light and Dark appearance and at the minimum window size.
-
-22. Move completed and running worklogs through their context menu in local and server mode. Search using mixed case and non-adjacent characters, navigate with Up and Down while the search field has focus, and test Return and Escape. Confirm archived and source tasks are excluded, empty results disable Move, and a running timer keeps its identity, timestamps, and elapsed time. Check source history and daily totals after success. Test overlaps, an archived or removed destination, and another client's correction or move. Lose the responses to both attempts of a move and confirm the dialog says the move could not be confirmed and history reloads. Type rapidly during a slow refresh and confirm stale search results do not replace the latest query. Test sleep/wake, a connection change while the dialog is open followed by Move, which must fail with an error, and cancellation or successful dismissal without a content flash. Repeat in Light and Dark appearance and at the minimum window size.
-
-23. Delete completed worklogs through their context menu in local and server mode. Confirm the dialog shows the entry's times and duration, Escape cancels without a change, and Delete is unavailable for a running worklog. Check history, daily totals, and task ordering after success. Test another client's correction, move, or deletion before confirming, and confirm Delete fails with the server's message. Lose the responses to both attempts of a deletion and confirm the dialog says the deletion could not be confirmed and the reloaded history shows whether the entry is gone. Repeat in Light and Dark appearance and at the minimum window size.
-
-24. Archive an inactive task through the task header and context menu in local and server mode. Check the captured task name, Return to confirm, Escape to cancel, and stable content while closing. Right-click an unselected task and confirm the clicked task is archived while selection stays unchanged. Confirm the running task cannot be archived, including a timer started by another client after opening confirmation. Unarchive from Archived and check the current tab stays open, the restored task is selected on the next Active switch, and history and daily totals are preserved. Test another client's rename or archive change and confirm the dialog shows the server's message. Lose the responses to both attempts of an archive and confirm the dialog says the change could not be confirmed and the task list reloads. During a slow Unarchive request, close the tracker window, then fail the request; confirm the tracker window opens with the error dialog. Check sleep/wake, Light and Dark appearance, and the minimum window size.
-
-25. Split completed and running worklogs through their context menu in local and server mode. Check the default time, both previewed halves, and a running preview that advances. Step the picker onto and past both ends and confirm Split is disabled with the reason, including for a worklog shorter than a minute. Move the earlier and then the later half, and confirm archived and source tasks are excluded and a running timer continues on the destination when the later half moved. Test overlaps, another client's correction before confirming, and lost responses to both attempts. Repeat in Light and Dark appearance and at the minimum window size.
-
-
-Remote resource reads use the routes under `/v1`. Test connection reads health only. Task and tracking reads return values without a revision; history pages contain worklogs and continuation data. Daily totals contain task IDs, durations and the echoed cutoff. Task-list refreshes use `GET /v1/tasks`; task-list and totals refreshes use `/v1/state/daily-overview`. Both read their resources in one server transaction, and the bridge returns what a refresh read in its answer. Totals remain usable while names are unavailable; running-total projection follows the active-worklog anchor. Successful writes return original command receipts and explicitly refresh the affected resources; an old receipt cannot replace newer reads. The HTTP transport resends a failed write once with the identical body and request ID. The server replays a receipt only while it stays in its in-memory cache of 1,024 receipts; after a restart or eviction, an old command can run again if its expected values still match. See [ADR 0031](../../docs/architecture/adr/0031-remove-server-revisions-from-writes-and-reads.md).
-
-History cursors remain opaque to Swift. The Rust bridge now accepts and emits only an anchor ID and revision. Completed corrections require positive duration after microsecond canonicalization. A stop or switch at the active start fails without changing tracking. Migration 7 deletes legacy zero-duration entries, which cover no time. See [ADR 0024](../../docs/architecture/adr/0024-id-only-worklog-cursors-and-positive-durations.md) before upgrading.
+Open `AppIcon.icon` in Icon Composer to change the icon and to preview its light, dark, tinted and clear looks. The bars are worklogs in [task colors](../../docs/architecture/adr/0056-pick-task-colors-from-a-24-entry-hue-wheel.md). The orange one is the running task, so it ends under the marker, and nothing lies to the right of the marker.
