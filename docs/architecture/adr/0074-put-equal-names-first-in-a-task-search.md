@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. It partially supersedes [ADR 0009](0009-task-search.md) for the order of search results.
+Proposed. It partially supersedes [ADR 0009](0009-task-search.md) for the order of search results. [ADR 0075](0075-read-a-project-after-a-hash-in-the-rust-core.md) adds the tasks found through their project's name to the search of active tasks, after these results.
 
 ## Date
 
