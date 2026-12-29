@@ -160,7 +160,7 @@ from an up-to-date checkout of `main`, because it reads the charters there:
 2. Changes outside the charters' folders, such as in the Rust crates, are for the agent to judge. `nightly.py judged`
    records that, and makes the charters due that it names. Until then, `plan` lists the changes every night.
 3. `nightly.py prepare` builds the commit in a worktree of its own and writes the brief for the testers, who also read
-   [nightly-testers.md](nightly-testers.md). It cleans up after a run that was killed and keeps its evidence.
+   [nightly-testers.md](nightly-testers.md). It deletes the files of the run before.
 4. `nightly.py report` opens an issue with the label `exploratory-finding` for each confirmed finding. Everybody can read
    it, so its text and pictures show only test data and no paths of this computer.
 5. `nightly.py finish` saves the explored commit, replays the open findings and removes the worktree. `--cut-off` leaves
@@ -175,10 +175,17 @@ The user triages the issues, and their state decides what later runs do:
 | Closed as not planned or duplicate | The behavior stays. Testers don't report it again, and no replay runs. |
 | Closed as completed | It is fixed. Testers report it again if it comes back. |
 
-Everything else lies in `~/.local/state/time-tracker-explore`, also the evidence, whose screenshots are deleted after 14
-days. On another Mac the state starts empty, so each charter runs once more. Set `EXPLORE_NIGHTLY_HOME` to another folder
-to try the script. After a feature folder moves to another charter, delete that charter's commit from `state.json`,
-because it may not cover the folder's last changes.
+The state lies in `~/.local/state/time-tracker-explore`. On another Mac it starts empty, so each charter runs once more.
+Set `EXPLORE_NIGHTLY_HOME` to another folder to try the script. After a feature folder moves to another charter, delete
+that charter's commit from `state.json`, because it may not cover the folder's last changes.
+
+These files are deleted, so the disk doesn't fill up:
+
+| Files | Deleted by |
+| --- | --- |
+| Checkout and build, 2.6 GB | `finish`. If a run never got there, `plan` says so every night, and `finish --cut-off` or the next `prepare` deletes them. |
+| Notes, logs and screenshots of a run | The next `prepare`. Say in your report what was tried without a finding. |
+| Session folders in `~/.cache/ui-explorer/tracker`, also of other explorations | The first `prepare` after 7 days |
 
 ## Reporting
 

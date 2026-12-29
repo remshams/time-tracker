@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from unittest import mock
 
@@ -55,6 +55,7 @@ class NightlyTests(unittest.TestCase):
             spec.loader.exec_module(self.nightly)
         for patch in (mock.patch.object(self.nightly, "ROOT", self.root),
                       mock.patch.object(self.nightly, "pull_requests", return_value={}),
+                      mock.patch.object(self.nightly, "SESSIONS", self.home.parent / "sessions"),
                       mock.patch.object(self.nightly, "gh", side_effect=self.github),
                       mock.patch.dict(os.environ, EXPLORE_RESULTS=str(self.results))):
             patch.start()
@@ -187,23 +188,30 @@ class NightlyTests(unittest.TestCase):
 
     # --- Interrupted runs
 
-    def test_prepare_after_a_killed_run_works_and_keeps_its_evidence(self):
-        self.commands("prepare", "menu", "main")
+    def test_plan_names_a_killed_run_and_prepare_works_after_it(self):
+        self.explore("menu")
+        self.commands("prepare", "overview", "main")
         before = self.nightly.load_state()
-        evidence = next((self.home / "runs").iterdir()) / "notes.md"
-        evidence.write_text("found something")
+        self.assertIn(str(self.home / f"runs/{date.today()}-overview"), self.commands("plan"))
         # As `git worktree add` leaves it when it is killed.
         (self.home / "checkout/.git").unlink()
         (self.root / ".git/worktrees/checkout/locked").write_text("initializing")
-        output = self.commands("prepare", "menu", "main")
-        self.assertIn(str(evidence.parent), output)
-        self.assertEqual(evidence.read_text(), "found something")
-        self.assertEqual(len(list((self.home / "runs").iterdir())), 2)
+        self.commands("prepare", "overview", "main")
         self.assertTrue((self.home / "checkout/apps/swiftui/explore/explore").exists())
         self.assertEqual(self.nightly.load_state(), before)
         self.commands("finish")
         self.assertFalse((self.home / "checkout").exists())
         self.assertEqual(len(self.git("worktree", "list").splitlines()), 1)
+
+    def test_the_build_of_a_killed_prepare_can_be_removed(self):
+        self.explore("menu")
+        self.explore("overview")
+        self.commands("prepare", "menu", "main")
+        (self.home / "run.json").unlink()
+        self.assertRegex(self.commands("plan"), r"(?s)finish --cut-off.*nothing to do")
+        self.commands("finish", "--cut-off")
+        self.assertFalse((self.home / "checkout").exists())
+        self.assertEqual(self.commands("plan").strip(), "nothing to do")
 
     def test_a_cut_off_run_leaves_the_charter_due(self):
         self.explore("overview")
@@ -265,15 +273,20 @@ class NightlyTests(unittest.TestCase):
         self.assertEqual((run / "known/issue-1.replay").read_text(),
                          "# #1 The menu is empty\nstart\nproves expect --id a\n")
 
-    def test_only_the_screenshots_of_old_runs_are_deleted(self):
-        old, recent = (self.home / f"runs/{date.today() - timedelta(days=days)}-menu/c1" for days in (15, 13))
-        for folder in (old, recent):
+    def test_prepare_deletes_the_last_run_and_old_sessions(self):
+        old, recent = (self.nightly.SESSIONS / name for name in ("old", "recent"))
+        for folder, days in ((old, 8), (recent, 6)):
             folder.mkdir(parents=True)
-            (folder / "a.png").touch()
-            (folder / "notes.md").touch()
+            changed = time.time() - days * DAY
+            os.utime(folder, (changed, changed))
         self.explore("menu")
-        self.assertEqual([path.name for path in old.iterdir()], ["notes.md"])
-        self.assertEqual(len(list(recent.iterdir())), 2)
+        first = next((self.home / "runs").iterdir())
+        self.assertEqual((old.exists(), recent.exists()), (False, True))
+        with mock.patch.object(self.nightly, "gh", side_effect=self.nightly.NightlyError("offline")):
+            self.commands("prepare", "overview", "main", code=1)
+        self.assertTrue(first.exists())
+        self.commands("prepare", "overview", "main")
+        self.assertEqual([path.name for path in (self.home / "runs").iterdir()], [f"{date.today()}-overview"])
 
 
 @unittest.skipUnless(shutil.which("zsh"), "the helpers are for zsh")
