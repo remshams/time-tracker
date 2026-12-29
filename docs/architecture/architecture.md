@@ -821,7 +821,9 @@ it with settings, test data and the test charters. On a Mac with several project
 settings file of that Mac tells the tool to take the same screen lock as the native UI
 tests ([ADR 0070](adr/0070-keep-the-exploratory-tool-in-its-own-rust-workspace.md)).
 `nightly.py` there chooses the charter for a nightly run from the commits since its last
-one, and keeps its state, the open findings and the evidence outside the repository.
+one, and keeps its state, the open findings and the evidence outside the repository, on
+the Mac that runs it. It is made for a scheduled T3 Code task on the Mac mini and leaves
+the screen free from 04:00.
 Changes to either folder run the workspace's `cargo fmt`, Clippy and tests.
 
 ## Decisions
