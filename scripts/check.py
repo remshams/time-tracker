@@ -105,6 +105,7 @@ def checks(base: str) -> list[Check]:
         Check("File size", anything, ((PYTHON, "scripts/file-size.py"),)),
         Check("UI test classes", anything, ((PYTHON, "scripts/swift-style.py", "--ui-tests"),)),
         Check("Fixed waits in tests", anything, ((PYTHON, "scripts/fixed-waits.py"),)),
+        Check("Exploratory charters", anything, ((PYTHON, "apps/swiftui/explore/charter_folders.py"),)),
         Check("Workflow lint", workflows, (("arbitre",),), tools=("arbitre",)),
         Check("Rust lint", rust, (
             ("cargo", "clippy", "--workspace", "--all-targets", "--all-features", "--locked", "--", "-D", "warnings"),
