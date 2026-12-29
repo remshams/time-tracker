@@ -23,6 +23,11 @@ public final class ProjectStore: ChangeGuardedStore {
         projects.first { $0.id == task.projectId }
     }
 
+    /// The name of the project `projectID`, or `nil` without one.
+    public func name(projectID: String?) -> String? {
+        projects.first { $0.id == projectID }?.name
+    }
+
     /// Creates a project and adds it to the list, so it shows even when the next reload fails. The caller reloads the
     /// task list and shows a failure.
     func create(name: String, occurredAt: String) async throws -> ProjectItem {

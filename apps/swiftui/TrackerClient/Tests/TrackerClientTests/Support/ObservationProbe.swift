@@ -182,7 +182,9 @@ func assertRefreshed(_ fixture: Fixture, file: StaticString = #filePath, line: U
         features.connection.confirmed ? features.tracking.elapsed().map { Int($0) } : nil,
         file: file, line: line)
     XCTAssertEqual(
-        totals.shares, DailyTotalShare.shares(of: features.taskCatalog.tasks, durations: totals.taskDurations),
+        totals.shareGroups,
+        DailyTotalShareGroup.groups(
+            of: features.taskCatalog.tasks, durations: totals.taskDurations, totals: totals.projectTotals),
         file: file, line: line)
     for task in features.taskCatalog.tasks {
         XCTAssertEqual(

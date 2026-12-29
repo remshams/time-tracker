@@ -175,8 +175,9 @@ uses = ["Features/Connection", "Features/Presentation"]
 [targets.TrackerClient.nodes."Features/Connection"]
 uses = []
 
+# The projects under today's bar show which one the sidebar is filtered by.
 [targets.TrackerClient.nodes."Features/DailyTotals"]
-uses = ["Features/Connection", "Features/TaskCatalog", "Features/Tracking"]
+uses = ["Features/Connection", "Features/TaskCatalog", "Features/TaskGroups", "Features/Tracking"]
 
 [targets.TrackerClient.nodes."Features/DayOverview"]
 uses = ["Features/Connection", "Features/Navigation", "Features/Tracking"]

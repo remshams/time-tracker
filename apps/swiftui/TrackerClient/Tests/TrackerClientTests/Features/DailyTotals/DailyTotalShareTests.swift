@@ -40,15 +40,17 @@ final class DailyTotalShareTests: XCTestCase {
             durations: ["a": 7200, "b": 3600, "c": 1])
         XCTAssertEqual(shares.map(\.fraction), [7200.0 / 10801, 3600.0 / 10801, 1.0 / 10801])
         XCTAssertEqual(shares.map(\.percent), [67, 33, 0])
-        XCTAssertEqual(DailyTotalShare(taskID: "a", name: "A", seconds: 1, fraction: 0.125).percent, 13)
-        XCTAssertEqual(DailyTotalShare(taskID: "a", name: "A", seconds: 1, fraction: 0.124).percent, 12)
+        XCTAssertEqual(DailyTotalShare(taskID: "a", name: "A", projectID: nil, seconds: 1, fraction: 0.125).percent, 13)
+        XCTAssertEqual(DailyTotalShare(taskID: "a", name: "A", projectID: nil, seconds: 1, fraction: 0.124).percent, 12)
     }
 
     @MainActor
     func testAccessibilityLabelNamesTheTaskItsTimeAndItsPercent() async {
-        let share = DailyTotalShare(taskID: "a", name: "Client A", seconds: 3840, fraction: 1.0 / 3)
+        let share = DailyTotalShare(taskID: "a", name: "Client A", projectID: nil, seconds: 3840, fraction: 1.0 / 3)
         XCTAssertEqual(share.id, "a")
-        XCTAssertEqual(share.accessibilityLabel, "Client A, 1 hour, 4 minutes, 33 percent")
+        XCTAssertEqual(share.accessibilityLabel(projectName: nil), "Client A, 1 hour, 4 minutes, 33 percent")
+        XCTAssertEqual(
+            share.accessibilityLabel(projectName: "Acme"), "Client A, Acme, 1 hour, 4 minutes, 33 percent")
     }
 
     @MainActor
