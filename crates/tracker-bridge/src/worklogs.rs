@@ -2,13 +2,13 @@ use std::ffi::c_char;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tracker_application::{ApplicationFailureCategory, WorklogCursor};
+use tracker_application::{ApplicationFailureCategory, SearchedProject, WorklogCursor};
 use tracker_domain::{TaskId, Worklog, WorklogSplitHalf, WorklogSplitMove, WorklogTimes};
 use tracker_protocol::{WorklogCursorDto, WorklogSplitHalfDto, parse_worklog_cursor};
 
 use crate::Bridge;
 use crate::failure::BridgeError;
-use crate::ffi::{read_optional_text, read_text, timestamp, with_bridge};
+use crate::ffi::{parse, read_optional_text, read_text, timestamp, with_bridge};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -138,26 +138,33 @@ pub unsafe extern "C" fn tt_bridge_move_candidates(
 }
 
 /// Returns identifiers of non-archived tasks matching the query, best match
-/// first, from the last confirmed task cache. `through_projects` also finds
-/// tasks through the name of their project (ADR 0075).
+/// first, from the last confirmed task cache. `project` limits the search to
+/// the tasks of that project, or to those without one when it is empty. Null
+/// searches all, also through the names of their projects (ADR 0075).
 ///
 /// # Safety
-/// `bridge` must be live and uniquely accessed. `query` must be null or a valid
-/// C string. Free the result with `tt_bridge_string_free`.
+/// `bridge` must be live and uniquely accessed. Strings must be null or valid
+/// C strings. Free the result with `tt_bridge_string_free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tt_bridge_search_tasks(
     bridge: *mut Bridge,
     query: *const c_char,
-    through_projects: bool,
+    project: *const c_char,
 ) -> *mut c_char {
     // SAFETY: The caller supplies exclusive access to a live bridge or null,
-    // and a valid C string or null.
+    // and valid C strings or null.
     unsafe {
         with_bridge(bridge, |bridge| {
             let query: String = read_text(query, "Invalid task search query")?;
+            let project: Option<String> = read_optional_text(project, "Invalid project ID")?;
+            let searched = match project.as_deref() {
+                None => SearchedProject::Any,
+                Some("") => SearchedProject::Only(None),
+                Some(id) => SearchedProject::Only(Some(parse(id, "Invalid project ID")?)),
+            };
             let ids: Vec<String> = bridge
                 .application
-                .search_active_tasks(&query, through_projects)
+                .search_active_tasks(&query, searched)
                 .into_iter()
                 .map(|id| id.to_string())
                 .collect();

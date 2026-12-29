@@ -110,6 +110,16 @@ nonisolated public struct ProjectItem: Decodable, Identifiable, Equatable, Senda
     }
 }
 
+/// The project that a search for active tasks is limited to.
+nonisolated public enum SearchedProject: Equatable, Sendable {
+    /// No project is picked, so a task is also found through its project's name.
+    case any
+    /// Only the tasks without a project.
+    case withoutProject
+    /// Only the tasks of the project with this ID.
+    case project(String)
+}
+
 nonisolated public struct ProjectCommandResult: Decodable, Equatable, Sendable {
     public let project: ProjectItem
 

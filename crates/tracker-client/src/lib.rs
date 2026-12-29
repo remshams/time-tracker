@@ -2,7 +2,8 @@
 
 use jiff::{SignedDuration, Timestamp};
 use tracker_application::{
-    ApplicationError, MoveCandidate, TaskListItem, TaskOrdering, TrackerApplication,
+    ApplicationError, MoveCandidate, SearchedProject, TaskListItem, TaskOrdering,
+    TrackerApplication,
 };
 use tracker_domain::{Task, TaskId, TrackingState};
 use tracker_remote::{InactiveTaskPreview, RemoteApplication, RemoteError};
@@ -146,10 +147,10 @@ impl TrackerBackend {
     }
 
     /// Non-archived task IDs matching the query, in search order.
-    pub fn search_active_tasks(&self, query: &str, through_projects: bool) -> Vec<TaskId> {
+    pub fn search_active_tasks(&self, query: &str, searched: SearchedProject) -> Vec<TaskId> {
         match self {
-            Self::Local(application) => application.search_active_tasks(query, through_projects),
-            Self::Remote(application) => application.search_active_tasks(query, through_projects),
+            Self::Local(application) => application.search_active_tasks(query, searched),
+            Self::Remote(application) => application.search_active_tasks(query, searched),
         }
     }
 

@@ -56,6 +56,16 @@ struct QuickTrackQuery {
     /// Whether the text limits the list. A `#` alone doesn't yet.
     var isBlank: Bool { taskName.isEmpty && project?.picked == nil }
 
+    /// The project to search, or `nil` for a new project, which has no tasks.
+    var searchedProject: SearchedProject? {
+        switch project?.picked {
+        case nil: .any
+        case .noProject: .withoutProject
+        case .existing(let project): .project(project.id)
+        case .new: nil
+        }
+    }
+
     /// Asks the Rust core what `text` means (ADR 0075). `projects` starts with the one that wins among equal matches.
     /// Text the core can't read is all task name.
     @MainActor static func read(_ text: String, projects: [ProjectItem], rules: any WorklogRules) -> Self {

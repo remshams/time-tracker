@@ -27,7 +27,7 @@ final class FakeClient {
         case rename(task: String, expectedName: String, name: String, at: String)
         case correct(expected: WorklogItem, start: String, end: String?, at: String)
         case candidates(source: String, query: String)
-        case search(query: String, throughProjects: Bool = true)
+        case search(query: String, project: SearchedProject = .any)
         case move(expected: WorklogItem, destination: String)
         case split(expected: WorklogItem, at: String, move: WorklogSplitMove?, occurredAt: String)
         case delete(expected: WorklogItem)
@@ -378,8 +378,8 @@ final class FakeClient {
         }
         return value
     }
-    func searchTasks(query: String, throughProjects: Bool) async throws -> [String] {
-        let operation = Operation.search(query: query, throughProjects: throughProjects)
+    func searchTasks(query: String, project: SearchedProject) async throws -> [String] {
+        let operation = Operation.search(query: query, project: project)
         guard case .found(let value) = try await perform(operation) else {
             throw wrongReply("search", operation: operation)
         }

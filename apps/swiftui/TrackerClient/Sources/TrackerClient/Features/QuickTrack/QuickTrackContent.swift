@@ -110,10 +110,7 @@ public struct QuickTrackContent: Equatable, Sendable {
         statusLines = lines
         let tasksByID = Dictionary(inputs.tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let runningTaskID = inputs.active?.taskId
-        let picked = query.project?.picked
-        let isInPicked = { (task: TaskItem) in picked?.contains(task) ?? true }
-        let found = results.compactMap { tasksByID[$0] }.filter { !$0.archived && isInPicked($0) }
-        let matches = found.filter { $0.id != runningTaskID }
+        let matches = results.compactMap { tasksByID[$0] }.filter { !$0.archived && $0.id != runningTaskID }
         let workedToday = { (task: TaskItem) in (inputs.taskDurations[task.id] ?? 0) > 0 }
         // Without a task name, today's tasks come first. Both groups keep the search's rank order.
         var ordered =
@@ -135,16 +132,17 @@ public struct QuickTrackContent: Equatable, Sendable {
         tasks = rows
         emptyText = inputs.isConfirmed ? Self.emptyText(query) : inputs.isUnavailable ? inputs.connectionStatusText : ""
         let name = query.taskName
+        let picked = query.project?.picked
         createProject = picked ?? .noProject
         let named = inputs.tasks.filter {
-            !$0.archived && $0.name.lowercased() == name.lowercased() && isInPicked($0)
+            !$0.archived && $0.name.lowercased() == name.lowercased() && picked?.contains($0) ?? true
         }
         createName = name.isEmpty || (!named.isEmpty && !isCreating) ? nil : name
         canCreate = !inputs.isStale && !isCreating
         self.highlight = QuickTrackContent.resolve(
             highlight, foundTaskID: foundTaskID, query: query, tasks: tasks, createName: createName,
             headerSelectable: header.isRunning, canPreselectTask: !named.contains { $0.id == runningTaskID },
-            canPreselectCreate: !searchFailed && !found.contains { $0.id == runningTaskID } && !createProject.isNew)
+            canPreselectCreate: !searchFailed && !results.contains { $0 == runningTaskID } && !createProject.isNew)
     }
 
     /// Whether Tab can open the since step on a task: only while a worklog runs and can stop.

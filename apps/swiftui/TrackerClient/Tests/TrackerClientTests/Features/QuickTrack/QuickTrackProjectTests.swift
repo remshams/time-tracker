@@ -116,14 +116,12 @@ final class QuickTrackProjectTests: XCTestCase {
             QuickTrackProjectChoice(picked: .existing(globex), others: [.init(project: .noProject, text: "picks none")])
         )
         try await answer(
-            fixture, .search(query: "", throughProjects: false), with: [acmeReview.id, mail.id, review.id])
-        XCTAssertEqual(
-            headings(store), ["Globex: mail", "review"], "Only the project's tasks show.")
+            fixture, .search(query: "", project: .project("globex")), with: [mail.id, review.id])
         XCTAssertEqual(
             store.content.highlight, .task("mail"), "The project limits the list, so its first task is chosen.")
 
         store.setQuery("mail #glo")
-        try await answer(fixture, .search(query: "mail", throughProjects: false), with: [mail.id])
+        try await answer(fixture, .search(query: "mail", project: .project("globex")), with: [mail.id])
         XCTAssertNil(store.content.createName, "Globex has this task.")
 
         store.setQuery("mail")
@@ -135,7 +133,7 @@ final class QuickTrackProjectTests: XCTestCase {
         let (fixture, store) = try await opened([mail, acmeReview])
         defer { fixture.cleanup() }
         store.setQuery("code review #glo")
-        try await answer(fixture, .search(query: "code review", throughProjects: false), with: [acmeReview.id])
+        try await answer(fixture, .search(query: "code review", project: .project("globex")), with: [])
         XCTAssertEqual(store.content.createName, "code review")
         XCTAssertEqual(store.content.createProjectText, "Globex")
         XCTAssertEqual(store.content.highlight, .create)
@@ -145,19 +143,19 @@ final class QuickTrackProjectTests: XCTestCase {
             creation.operation, .create(name: "code review", project: "globex", at: "2025-01-01T00:00:00.000Z"))
     }
 
-    func testNoProjectShowsOnlyTheTasksWithoutOne() async throws {
+    func testNoProjectSearchesOnlyTheTasksWithoutOne() async throws {
         let (fixture, store) = try await opened([loose, mail])
         defer { fixture.cleanup() }
         matches["none"] = [nil]
         store.setQuery("mail #none")
-        try await answer(fixture, .search(query: "mail", throughProjects: false), with: [mail.id])
+        try await answer(fixture, .search(query: "mail", project: .withoutProject), with: [])
         XCTAssertEqual(store.content.createName, "mail")
         XCTAssertEqual(store.content.createProject, .noProject)
         store.setQuery("#none")
-        try await answer(fixture, .search(query: "", throughProjects: false), with: [mail.id])
+        try await answer(fixture, .search(query: "", project: .withoutProject), with: [])
         XCTAssertEqual(store.content.emptyText, "No tasks to start without a project")
         store.setQuery("#glo")
-        try await answer(fixture, .search(query: "", throughProjects: false), with: [loose.id])
+        try await answer(fixture, .search(query: "", project: .project("globex")), with: [])
         XCTAssertEqual(store.content.emptyText, "No tasks to start in Globex")
     }
 
@@ -167,12 +165,11 @@ final class QuickTrackProjectTests: XCTestCase {
         var rejections = 0
         store.onReject = { rejections += 1 }
         store.setQuery("#Initech")
-        try await answer(fixture, .search(query: "", throughProjects: false), with: [review.id])
-        XCTAssertEqual(store.content.tasks, [], "A new project has no tasks.")
+        XCTAssertFalse(store.isSearching, "A new project has no tasks to search.")
+        XCTAssertEqual(store.content.tasks, [])
         XCTAssertNil(store.content.createName)
         XCTAssertEqual(store.content.emptyText, "Type a task name before the # to create both")
         store.setQuery("notes #Initech")
-        try await answer(fixture, .search(query: "notes", throughProjects: false), with: [])
         XCTAssertEqual(store.content.createProjectText, "in new project “Initech”")
         XCTAssertNil(store.content.highlight)
         store.activate()
@@ -186,7 +183,6 @@ final class QuickTrackProjectTests: XCTestCase {
         let (fixture, store) = try await opened([review])
         defer { fixture.cleanup() }
         store.setQuery("notes #Initech")
-        try await answer(fixture, .search(query: "notes", throughProjects: false), with: [])
         store.moveHighlight(down: true)
         store.activate()
         let project = try await fixture.client.next()
@@ -199,7 +195,7 @@ final class QuickTrackProjectTests: XCTestCase {
         let reload = try await fixture.client.next()
         XCTAssertEqual(reload.operation, .refresh(.local))
         reload.succeed(TaskListResources(tasks: [review], projects: [acme, globex, initech], active: nil))
-        try await answer(fixture, .search(query: "notes", throughProjects: false), with: [])
+        try await answer(fixture, .search(query: "notes", project: .project("initech")), with: [])
         XCTAssertEqual(
             store.content.statusLines, ["The project \"Initech\" was created, but the task wasn't. Rejected."])
         XCTAssertEqual(store.content.highlight, .create)
@@ -215,7 +211,7 @@ final class QuickTrackProjectTests: XCTestCase {
         store.setQuery("#glo")
         XCTAssertTrue(store.beginSince())
         XCTAssertNil(store.content.since, "The shown tasks may belong to the previous text.")
-        try await answer(fixture, .search(query: "", throughProjects: false), with: [acmeReview.id, review.id])
+        try await answer(fixture, .search(query: "", project: .project("globex")), with: [review.id])
         XCTAssertEqual(store.content.highlight, .task("review"))
         let history = try await fixture.client.next()
         XCTAssertEqual(history.operation, .history(task: review.id, cursor: nil), "The step for the start opened.")

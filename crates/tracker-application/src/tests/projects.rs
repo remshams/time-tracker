@@ -249,7 +249,7 @@ fn moving_to_the_current_archived_project_changes_nothing() {
 }
 
 #[test]
-fn a_search_finds_tasks_through_their_project_after_those_with_the_name() {
+fn a_search_finds_tasks_through_their_project_unless_one_is_picked() {
     let (_, mut application, globex, _) = with_projects();
     let acme = application
         .create_project(name("Acme"), at(2))
@@ -265,11 +265,17 @@ fn a_search_finds_tasks_through_their_project_after_those_with_the_name() {
     let mail = create("Mail", Some(globex), 40);
     let acme_review = create("Code review", Some(acme), 20);
     let globe = create("Globe drawing", None, 5);
-    let search = |query| application.search_active_tasks(query, true);
+    let search = |query| application.search_active_tasks(query, SearchedProject::Any);
 
     // The name match comes first although it is the oldest task.
     assert_eq!(search("glo"), [globe, mail, review]);
     assert_eq!(search("code glo"), [review]);
     assert_eq!(search("code"), [acme_review, review]);
-    assert_eq!(application.search_active_tasks("glo", false), [globe]);
+
+    let search_in =
+        |project, query| application.search_active_tasks(query, SearchedProject::Only(project));
+    assert_eq!(search_in(Some(globex), "code"), [review]);
+    assert_eq!(search_in(Some(globex), ""), [mail, review]);
+    assert_eq!(search_in(Some(globex), "code glo"), []);
+    assert_eq!(search_in(None, ""), [globe]);
 }
