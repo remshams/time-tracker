@@ -55,7 +55,8 @@ fn totals(request: TotalsRequest) -> Result<TotalsJson, BridgeError> {
     Ok(TotalsJson { totals })
 }
 
-/// Adds up the time of tasks per project, longest first. Needs no open bridge.
+/// Adds up the time of tasks per project, longest first and the time without a
+/// project last. Needs no open bridge.
 ///
 /// The request is JSON: `{"tasks": [{"projectId", "durationMicroseconds"}]}`,
 /// where a null `projectId` is a task without a project. The answer lists each

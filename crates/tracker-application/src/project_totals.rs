@@ -18,8 +18,9 @@ pub struct ProjectTotal {
     pub duration: SignedDuration,
 }
 
-/// Adds up `tasks`, each task's project and time, longest first. Among
-/// equal times the project ID decides, and no project comes last. Projects without time have no total.
+/// Adds up `tasks`, each task's project and time: the projects longest first,
+/// among equal times by project ID, then the time without a project.
+/// Projects without time have no total.
 pub fn project_totals(
     tasks: impl IntoIterator<Item = (Option<ProjectId>, SignedDuration)>,
 ) -> Vec<ProjectTotal> {
@@ -35,8 +36,8 @@ pub fn project_totals(
         .collect();
     totals.sort_by_key(|total| {
         (
-            Reverse(total.duration),
             total.project.is_none(),
+            Reverse(total.duration),
             total.project,
         )
     });
@@ -61,9 +62,9 @@ mod tests {
     }
 
     #[test]
-    fn projects_come_longest_first_and_no_project_last_among_equals() {
+    fn projects_come_longest_first_and_no_project_last() {
         let tasks = [
-            (None, 60),
+            (None, 100),
             (Some(project(3)), 0),
             (Some(project(2)), 60),
             (Some(project(1)), 60),
@@ -77,7 +78,7 @@ mod tests {
                 total(Some(project(4)), 90),
                 total(Some(project(1)), 60),
                 total(Some(project(2)), 60),
-                total(None, 60),
+                total(None, 100),
             ]
         );
     }
@@ -85,7 +86,7 @@ mod tests {
     proptest! {
         /// Few projects and many tasks, so most projects get several tasks.
         #[test]
-        fn each_task_counts_once_for_its_own_project(
+        fn each_task_counts_once_for_its_own_project_in_order(
             tasks in prop::collection::vec(
                 (prop::option::of(1..5_u128), 0..100_000_000_000_i64), 0..30,
             )
@@ -95,6 +96,9 @@ mod tests {
                 .map(|(number, micros)| (number.map(project), SignedDuration::from_micros(micros)))
                 .collect();
             let totals = project_totals(tasks.clone());
+            let in_order = totals
+                .is_sorted_by_key(|total| (total.project.is_none(), Reverse(total.duration)));
+            prop_assert!(in_order);
             for number in [None, Some(1), Some(2), Some(3), Some(4)] {
                 let id = number.map(project);
                 let expected: SignedDuration = tasks
