@@ -822,8 +822,8 @@ settings file of that Mac tells the tool to take the same screen lock as the nat
 tests ([ADR 0070](adr/0070-keep-the-exploratory-tool-in-its-own-rust-workspace.md)).
 `nightly.py` there chooses the charter for a nightly run from the commits since its last
 one, and keeps its state and the evidence outside the repository, on the Mac that runs
-it. Confirmed findings become GitHub issues, whose replays the later runs repeat. It is made for a scheduled T3 Code task on the Mac mini and leaves
-the screen free from 04:00.
+it. It is made for a scheduled T3 Code task on the Mac mini and leaves the screen free
+from 04:00. Confirmed findings become GitHub issues, whose replays the later runs repeat.
 Changes to either folder run the workspace's `cargo fmt`, Clippy and tests.
 
 ## Decisions
