@@ -11,7 +11,8 @@ private func gap(_ startHour: Double, _ endHour: Double) -> DayOverviewGap {
 private func day(axis: (Int, Int), gaps: [DayOverviewGap] = []) -> DayOverviewDay {
     DayOverviewDay(
         date: "2026-12-09", totalSeconds: 0, trackedSeconds: 0, untrackedSeconds: 0, firstStart: nil, lastEnd: nil,
-        axis: DayOverviewAxis(startHour: axis.0, endHour: axis.1), segments: [], gaps: gaps, taskTotals: [])
+        axis: DayOverviewAxis(startHour: axis.0, endHour: axis.1), segments: [], gaps: gaps, taskTotals: [],
+        projectTotals: [])
 }
 
 @MainActor
@@ -103,6 +104,7 @@ final class DayOverviewTimelineTests: XCTestCase {
 private func segment(_ key: String, _ startHour: Double, _ endHour: Double) -> DayOverviewSegment {
     DayOverviewSegment(
         worklogId: key, key: "\(key)@2026-12-09", taskId: "t-\(key)", taskName: key, taskArchived: false,
+        projectId: nil,
         start: "2026-12-09T00:00:00.000Z", end: "2026-12-09T00:00:00.000Z", worklogStart: "2026-12-09T00:00:00.000Z",
         worklogEnd: "2026-12-09T00:00:00.000Z", startHour: startHour, endHour: endHour,
         seconds: Int((endHour - startHour) * 3600), offsetSeconds: 0, continuesBefore: false, continuesAfter: false,
@@ -114,7 +116,8 @@ private func timeline(_ segments: [DayOverviewSegment], gaps: [DayOverviewGap] =
     DayOverviewTimeline(
         day: DayOverviewDay(
             date: "2026-12-09", totalSeconds: 0, trackedSeconds: 0, untrackedSeconds: 0, firstStart: nil, lastEnd: nil,
-            axis: DayOverviewAxis(startHour: 8, endHour: 18), segments: segments, gaps: gaps, taskTotals: []))
+            axis: DayOverviewAxis(startHour: 8, endHour: 18), segments: segments, gaps: gaps, taskTotals: [],
+            projectTotals: []))
 }
 
 @MainActor

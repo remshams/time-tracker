@@ -12,12 +12,18 @@ private enum TimelineMetrics {
     static let stripe: CGFloat = 3
     static let minimumBlock: CGFloat = 18
     static let twoLineBlock: CGFloat = 34
+    /// A narrow block from this height up puts the project and the times on a line each.
+    static let threeLineBlock: CGFloat = 48
     /// A gap's mark shows its length from this height up.
     static let gapLabel: CGFloat = 14
-    /// Worklogs shorter than this many hours show only the task name; the times move to the tooltip.
+    /// Worklogs shorter than this many hours show only the task and its project; the times are in the tooltip.
     static let shortWorklog = 20.0 / 60
     /// Next to its duration, a task name keeps at least this width. With less room, the block shows only the name.
     static let nameBesideDuration: CGFloat = 48
+    /// Next to its project, a task name keeps at least this width, and the project at least the other one. With less
+    /// room, the block shows only the name.
+    static let nameBesideProject: CGFloat = 40
+    static let projectBesideName: CGFloat = 32
     static let hourLabelLift: CGFloat = 7
     /// An hour label closer than this to the running worklog's time gives way to it.
     static let runningTimeClearance: CGFloat = 14
@@ -326,6 +332,9 @@ private struct WorklogBlock: View {
     let isSelected: Bool
     let select: (String?) -> Void
     @Environment(TrackingStore.self) private var tracking
+    @Environment(ProjectStore.self) private var projects
+
+    private var projectName: String? { projects.name(projectID: segment.projectId) }
 
     private var color: Color { ColorRole.task(TaskColor.forTaskID(segment.taskId)) }
 
@@ -404,10 +413,13 @@ private struct WorklogBlock: View {
             }
         }
         .help(
-            "\(segment.taskName)\(segment.taskArchived ? " (archived)" : ""), \(format.range(of: segment, on: day))"
+            [
+                tooltipName(segment.taskName, archived: segment.taskArchived), projectName,
+                format.range(of: segment, on: day),
+            ].compactMap(\.self).joined(separator: ", ")
         )
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(format.spokenSegment(segment, on: day, seconds: seconds))
+        .accessibilityLabel(format.spokenSegment(segment, on: day, projectName: projectName, seconds: seconds))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilitySortPriority(chronologicalPriority(segment.startHour))
         .accessibilityAction { select(segment.worklogId) }
@@ -429,26 +441,62 @@ private struct WorklogBlock: View {
 
     private var showsTwoLines: Bool { !isShort && drawnHeight >= TimelineMetrics.twoLineBlock }
 
-    /// Without room for everything, the archived tag gives way first and then the duration; the name always stays. The
-    /// tooltip and VoiceOver still say that the task is archived, and the inspector shows the duration.
+    /// A block with two lines has the project on the second one, and a lower block next to the name. Without room for
+    /// everything, the archived tag gives way first, then the duration and then the project; the name always stays. The
+    /// tooltip and VoiceOver still name the project and say that the task is archived, and the inspector shows the
+    /// duration.
     @ViewBuilder private func label(seconds: Int) -> some View {
         if isShort {
             ViewThatFits(in: .horizontal) {
+                if let projectName {
+                    if segment.taskArchived { besideProject(projectName) { taggedName.layoutPriority(1) } }
+                    besideProject(projectName) { name.layoutPriority(1) }
+                    besideProject(projectName) { shortName }
+                }
                 if segment.taskArchived { taggedName }
                 name
             }
         } else if showsTwoLines {
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 firstLine(seconds: seconds)
-                range
+                secondLine
             }
         } else {
             firstLine(seconds: seconds)
         }
     }
 
+    @ViewBuilder private var secondLine: some View {
+        if let projectName {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+                    project(projectName)
+                    range.fixedSize()
+                }
+                if drawnHeight >= TimelineMetrics.threeLineBlock {
+                    VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                        project(projectName)
+                        range
+                    }
+                } else {
+                    project(projectName)
+                }
+            }
+        } else {
+            range
+        }
+    }
+
     private func firstLine(seconds: Int) -> some View {
         ViewThatFits(in: .horizontal) {
+            if let projectName, !showsTwoLines {
+                if segment.taskArchived {
+                    line(seconds: seconds) { besideProject(projectName) { taggedName.layoutPriority(1) } }
+                }
+                line(seconds: seconds) { besideProject(projectName) { name.layoutPriority(1) } }
+                line(seconds: seconds) { besideProject(projectName) { shortName } }
+                besideProject(projectName) { shortName }
+            }
             if segment.taskArchived { line(seconds: seconds) { taggedName } }
             line(seconds: seconds) { name }
             line(seconds: seconds) { name.frame(idealWidth: TimelineMetrics.nameBesideDuration) }
@@ -460,10 +508,31 @@ private struct WorklogBlock: View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
             name()
             // A lane leaves no room for the times on one line; the tooltip and VoiceOver still name them.
-            if !showsTwoLines && !sharesWidth { range }
+            if !showsTwoLines && !sharesWidth { range.layoutPriority(projectName == nil ? 0 : 1) }
             Spacer(minLength: Spacing.xSmall)
             duration(seconds)
         }
+    }
+
+    private func besideProject(_ projectName: String, @ViewBuilder name: () -> some View) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+            name()
+            project(projectName)
+        }
+    }
+
+    private func project(_ name: String) -> some View {
+        ShortenedToFit(readableWidth: TimelineMetrics.projectBesideName) {
+            Text(name)
+                .font(TextRole.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+    }
+
+    private var shortName: some View {
+        ShortenedToFit(readableWidth: TimelineMetrics.nameBesideProject) { name }
     }
 
     private var name: some View {

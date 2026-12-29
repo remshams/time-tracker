@@ -1,6 +1,6 @@
 import Foundation
 
-/// The widths of today's bar segments, the gap between them and the wider one between projects, in points.
+/// The widths of a bar's segments, the gap between them and the wider one between projects, in points.
 ///
 /// Each segment is as wide as its share, but at least `minimum`, so a task with a few seconds stays visible and
 /// clickable. Raising a share to the minimum takes width from the wider ones. When the minimum widths and gaps don't
@@ -11,7 +11,8 @@ public struct DailyTotalsBarLayout: Equatable, Sendable {
     /// One width per share, grouped and ordered like the shares.
     public let widths: [[Double]]
 
-    /// `groups` holds the fractions of each project's shares. No group is empty.
+    /// `groups` holds the fractions of each project's shares. No group is empty, unless there are no shares at
+    /// all.
     public init(groups: [[Double]], width: Double, gap: Double, groupGap: Double, minimum: Double) {
         let fractions = groups.flatMap(\.self)
         guard !fractions.isEmpty else {

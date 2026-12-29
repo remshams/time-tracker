@@ -5,13 +5,14 @@ import XCTest
 private let dates = ["2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09"]
 
 private func segment(
-    _ start: String, _ end: String, worklogID: String = "w1", taskID: String = "t1", seconds: Int = 2700,
+    _ start: String, _ end: String, worklogID: String = "w1", taskID: String = "t1", projectID: String? = nil,
+    seconds: Int = 2700,
     offsetSeconds: Int = 0, continuesBefore: Bool = false, continuesAfter: Bool = false, running: Bool = false,
     archived: Bool = false, worklog: (start: String, end: String?)? = nil
 ) -> DayOverviewSegment {
     DayOverviewSegment(
         worklogId: worklogID, key: "\(worklogID)@2026-12-09", taskId: taskID, taskName: "Code review",
-        taskArchived: archived, start: start, end: end, worklogStart: worklog?.start ?? start,
+        taskArchived: archived, projectId: projectID, start: start, end: end, worklogStart: worklog?.start ?? start,
         worklogEnd: worklog.map(\.end) ?? (running ? nil : end), startHour: 9, endHour: 10, seconds: seconds,
         offsetSeconds: offsetSeconds, continuesBefore: continuesBefore, continuesAfter: continuesAfter,
         running: running)
@@ -19,12 +20,12 @@ private func segment(
 
 private func day(
     _ date: String = "2026-12-09", segments: [DayOverviewSegment] = [], lastEnd: String? = nil,
-    taskTotals: [DayOverviewTaskTotal] = []
+    taskTotals: [DayOverviewTaskTotal] = [], projectTotals: [DayOverviewProjectTotal] = []
 ) -> DayOverviewDay {
     DayOverviewDay(
         date: date, totalSeconds: 5400, trackedSeconds: 5000, untrackedSeconds: 600, firstStart: segments.first?.start,
         lastEnd: lastEnd, axis: DayOverviewAxis(startHour: 8, endHour: 18), segments: segments, gaps: [],
-        taskTotals: taskTotals)
+        taskTotals: taskTotals, projectTotals: projectTotals)
 }
 
 private let week = dates.map { day($0) }
@@ -73,7 +74,8 @@ final class DayOverviewFormatTests: XCTestCase {
 
         XCTAssertEqual(format.range(of: part, on: week[6]), "9:27 – 10:12")
         XCTAssertEqual(
-            format.spokenSegment(part, on: week[6], seconds: 2700), "Code review, 9:27 to 10:12, 45 minutes")
+            format.spokenSegment(part, on: week[6], projectName: "Acme", seconds: 2700),
+            "Code review, Acme, 9:27 to 10:12, 45 minutes")
     }
 
     func testARunningPartEndsNow() async {
@@ -81,7 +83,7 @@ final class DayOverviewFormatTests: XCTestCase {
 
         XCTAssertEqual(format.range(of: part, on: week[6]), "15:30 – now")
         XCTAssertEqual(
-            format.spokenSegment(part, on: week[6], seconds: 60),
+            format.spokenSegment(part, on: week[6], projectName: nil, seconds: 60),
             "Code review, 15:30 to now, 1 minute, running, archived task")
     }
 
@@ -95,10 +97,10 @@ final class DayOverviewFormatTests: XCTestCase {
         XCTAssertEqual(format.range(of: morning, on: week[6]), "Tue 22:30 – 0:40")
         XCTAssertEqual(format.range(of: evening, on: week[6]), "22:30 – next day")
         XCTAssertEqual(
-            format.spokenSegment(morning, on: week[6], seconds: 2400),
+            format.spokenSegment(morning, on: week[6], projectName: nil, seconds: 2400),
             "Code review, Tue 22:30 to 0:40, 40 minutes, continues from the day before")
         XCTAssertEqual(
-            format.spokenSegment(evening, on: week[6], seconds: 5400),
+            format.spokenSegment(evening, on: week[6], projectName: nil, seconds: 5400),
             "Code review, 22:30 to next day, 1 hour, 30 minutes, continues the next day")
     }
 
@@ -169,7 +171,8 @@ final class DayOverviewFormatTests: XCTestCase {
 @MainActor
 final class DayOverviewDurationsTests: XCTestCase {
     private let running = segment(
-        "2026-12-09T14:30:00.000Z", "2026-12-09T15:42:00.000Z", worklogID: "w2", seconds: 600, offsetSeconds: 100,
+        "2026-12-09T14:30:00.000Z", "2026-12-09T15:42:00.000Z", worklogID: "w2", projectID: "p1", seconds: 600,
+        offsetSeconds: 100,
         running: true)
     private let finished = segment("2026-12-09T08:27:00.000Z", "2026-12-09T09:12:00.000Z", taskID: "t2")
 
@@ -177,8 +180,14 @@ final class DayOverviewDurationsTests: XCTestCase {
         day(
             segments: [finished, running],
             taskTotals: [
-                DayOverviewTaskTotal(taskId: "t1", taskName: "Code review", taskArchived: false, seconds: 600),
-                DayOverviewTaskTotal(taskId: "t2", taskName: "Planning", taskArchived: false, seconds: 2700),
+                DayOverviewTaskTotal(
+                    taskId: "t1", taskName: "Code review", taskArchived: false, projectId: "p1", seconds: 600),
+                DayOverviewTaskTotal(
+                    taskId: "t2", taskName: "Planning", taskArchived: false, projectId: nil, seconds: 2700),
+            ],
+            projectTotals: [
+                DayOverviewProjectTotal(projectId: "p1", seconds: 600),
+                DayOverviewProjectTotal(projectId: nil, seconds: 2700),
             ])
     }
 
@@ -191,6 +200,7 @@ final class DayOverviewDurationsTests: XCTestCase {
         XCTAssertEqual(durations.trackedSeconds(of: today), 5060)
         XCTAssertEqual(durations.seconds(of: today.taskTotals[0], on: today), 660)
         XCTAssertEqual(durations.seconds(of: today.taskTotals[1], on: today), 2700)
+        XCTAssertEqual(today.projectTotals.map { durations.seconds(of: $0, on: today) }, [660, 2700])
     }
 
     func testAPartKeepsItsReadSecondsWithoutTheElapsedTimeOfItsWorklog() async {

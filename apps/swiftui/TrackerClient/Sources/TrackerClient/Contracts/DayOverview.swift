@@ -31,13 +31,15 @@ nonisolated public struct DayOverviewDay: Decodable, Identifiable, Equatable, Se
     public let gaps: [DayOverviewGap]
     /// Each task's time on the day, most time first.
     public let taskTotals: [DayOverviewTaskTotal]
+    /// Each project's time on the day, most time first, and last the time without a project.
+    public let projectTotals: [DayOverviewProjectTotal]
 
     public var id: String { date }
 
     public init(
         date: String, totalSeconds: Int, trackedSeconds: Int, untrackedSeconds: Int, firstStart: String?,
         lastEnd: String?, axis: DayOverviewAxis, segments: [DayOverviewSegment], gaps: [DayOverviewGap],
-        taskTotals: [DayOverviewTaskTotal]
+        taskTotals: [DayOverviewTaskTotal], projectTotals: [DayOverviewProjectTotal]
     ) {
         self.date = date
         self.totalSeconds = totalSeconds
@@ -49,6 +51,22 @@ nonisolated public struct DayOverviewDay: Decodable, Identifiable, Equatable, Se
         self.segments = segments
         self.gaps = gaps
         self.taskTotals = taskTotals
+        self.projectTotals = projectTotals
+    }
+
+    /// Whether the running worklog belongs to the total's task and ends on this day.
+    public func isRunning(_ total: DayOverviewTaskTotal) -> Bool {
+        segments.contains { $0.running && $0.taskId == total.taskId }
+    }
+
+    /// Whether the running worklog belongs to one of the project's tasks and ends on this day.
+    public func isRunning(_ total: DayOverviewProjectTotal) -> Bool {
+        segments.contains { $0.running && $0.projectId == total.projectId }
+    }
+
+    /// The totals of the project's tasks, most time first.
+    public func taskTotals(in project: DayOverviewProjectTotal) -> [DayOverviewTaskTotal] {
+        taskTotals.filter { $0.projectId == project.projectId }
     }
 }
 
@@ -71,6 +89,8 @@ nonisolated public struct DayOverviewSegment: Decodable, Identifiable, Equatable
     public let taskId: String
     public let taskName: String
     public let taskArchived: Bool
+    /// `nil` without a project.
+    public let projectId: String?
     /// The part's start and end, cut at midnight.
     public let start: String
     public let end: String
@@ -97,8 +117,9 @@ nonisolated public struct DayOverviewSegment: Decodable, Identifiable, Equatable
     }
 
     public init(
-        worklogId: String, key: String, taskId: String, taskName: String, taskArchived: Bool, start: String,
-        end: String, worklogStart: String, worklogEnd: String?, startHour: Double, endHour: Double, seconds: Int,
+        worklogId: String, key: String, taskId: String, taskName: String, taskArchived: Bool,
+        projectId: String?, start: String, end: String, worklogStart: String, worklogEnd: String?, startHour: Double,
+        endHour: Double, seconds: Int,
         offsetSeconds: Int, continuesBefore: Bool, continuesAfter: Bool, running: Bool
     ) {
         self.worklogId = worklogId
@@ -106,6 +127,7 @@ nonisolated public struct DayOverviewSegment: Decodable, Identifiable, Equatable
         self.taskId = taskId
         self.taskName = taskName
         self.taskArchived = taskArchived
+        self.projectId = projectId
         self.start = start
         self.end = end
         self.worklogStart = worklogStart
@@ -144,14 +166,31 @@ nonisolated public struct DayOverviewTaskTotal: Decodable, Identifiable, Equatab
     public let taskId: String
     public let taskName: String
     public let taskArchived: Bool
+    /// `nil` without a project.
+    public let projectId: String?
     public let seconds: Int
 
     public var id: String { taskId }
 
-    public init(taskId: String, taskName: String, taskArchived: Bool, seconds: Int) {
+    public init(taskId: String, taskName: String, taskArchived: Bool, projectId: String?, seconds: Int) {
         self.taskId = taskId
         self.taskName = taskName
         self.taskArchived = taskArchived
+        self.projectId = projectId
+        self.seconds = seconds
+    }
+}
+
+/// One project's time on one day, or the time of the tasks without a project.
+nonisolated public struct DayOverviewProjectTotal: Decodable, Identifiable, Equatable, Sendable {
+    /// `nil` for the tasks without a project.
+    public let projectId: String?
+    public let seconds: Int
+
+    public var id: String? { projectId }
+
+    public init(projectId: String?, seconds: Int) {
+        self.projectId = projectId
         self.seconds = seconds
     }
 }

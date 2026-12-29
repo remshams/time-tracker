@@ -1,23 +1,30 @@
 import SwiftUI
 import TrackerClient
 
-/// The column next to the timeline: each task's time on the day, most time first, and when the day started and ended
-/// and how much of it went untracked. The day's total sits in the strip's chip above, so the column doesn't repeat it.
+/// The column next to the timeline: each task's time on the day, most time first, below its project once there is one,
+/// and when the day started and ended and how much of it went untracked. The day's total sits in the strip's chip above,
+/// so the column doesn't repeat it.
 struct DayTotalsColumn: View {
     let day: DayOverviewDay
     @Environment(DayOverviewStore.self) private var store
+    @Environment(ProjectStore.self) private var projects
 
     var body: some View {
         let format = DayOverviewFormat(store: store)
+        let hasProjects = !projects.projects.isEmpty
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.large) {
-                Text("By task")
+                Text(hasProjects ? "By project" : "By task")
                     .font(TextRole.heading)
                     .foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
-                VStack(alignment: .leading, spacing: Spacing.medium) {
-                    ForEach(day.taskTotals) { total in
-                        TaskTotalRow(total: total, day: day)
+                if hasProjects {
+                    ForEach(day.projectTotals) { ProjectTotalSection(total: $0, day: day) }
+                } else {
+                    VStack(alignment: .leading, spacing: Spacing.medium) {
+                        ForEach(day.taskTotals) { total in
+                            TaskTotalRow(total: total, day: day)
+                        }
                     }
                 }
                 Divider()
@@ -75,14 +82,11 @@ private struct TaskTotalRow: View {
 
     var body: some View {
         let color = ColorRole.task(TaskColor.forTaskID(total.taskId))
-        let isRunning = day.segments.contains { $0.running && $0.taskId == total.taskId }
+        let isRunning = day.isRunning(total)
         let seconds = DayOverviewDurations(tracking: tracking, ticking: isRunning).seconds(of: total, on: day)
-        // The indicator's center sits a little below the name's baseline, as the dot of a list item would.
-        let indicatorDrop = Spacing.xSmall
         VStack(alignment: .leading, spacing: Spacing.xSmall) {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
-                TaskIndicatorView(taskID: total.taskId, isRunning: isRunning, hasTimeToday: true)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + indicatorDrop }
+                TaskTotalIndicator(total: total, isRunning: isRunning)
                 VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                     Text(total.taskName)
                         .font(TextRole.detailEmphasis)
@@ -116,42 +120,21 @@ private struct TaskTotalRow: View {
     }
 }
 
-/// The totals in a narrow detail: one entry per task on a line under the day strip. Task names shorten to fit the
-/// line, and when the entries still don't fit, the line scrolls sideways.
-struct CompactTaskTotals: View {
+/// The totals in a narrow detail: one entry per task, or per project once there is one, on a line under the day strip.
+/// Names shorten to fit the line, and when the entries still don't fit, the line scrolls sideways.
+struct CompactTotals: View {
     let day: DayOverviewDay
-    @Environment(DayOverviewStore.self) private var store
-    @Environment(TrackingStore.self) private var tracking
+    @Environment(ProjectStore.self) private var projects
     @State private var visibleWidth: CGFloat = 0
 
     var body: some View {
-        let format = DayOverviewFormat(store: store)
         ScrollView(.horizontal) {
             AtLeastVisibleWidth(width: visibleWidth) {
                 HStack(spacing: Spacing.medium) {
-                    ForEach(day.taskTotals) { total in
-                        let color = ColorRole.task(TaskColor.forTaskID(total.taskId))
-                        let isRunning = day.segments.contains { $0.running && $0.taskId == total.taskId }
-                        let seconds = DayOverviewDurations(tracking: tracking, ticking: isRunning).seconds(
-                            of: total, on: day)
-                        HStack(spacing: Spacing.xSmall) {
-                            Circle().fill(color).frame(width: IconSize.marker, height: IconSize.marker)
-                            // The line has no room for the archived tag, so the tooltip says it.
-                            Text(total.taskName).lineLimit(1).truncationMode(.tail)
-                            Text(DurationText(seconds: seconds).hoursAndMinutes)
-                                .monospacedDigit()
-                                .fontWeight(.semibold)
-                                .foregroundStyle(isRunning ? color : Color.primary)
-                                .fixedSize()
-                        }
-                        .font(TextRole.caption)
-                        .help(
-                            "\(total.taskName)\(total.taskArchived ? " (archived)" : ""), "
-                                + format.shortDuration(seconds)
-                        )
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(spokenTotal(total, seconds: seconds))
-                        .accessibilityIdentifier("day-overview.task-total.\(total.taskId)")
+                    if projects.projects.isEmpty {
+                        ForEach(day.taskTotals) { CompactTaskTotal(total: $0, day: day) }
+                    } else {
+                        ForEach(day.projectTotals) { CompactProjectTotal(total: $0, day: day) }
                     }
                 }
             }
@@ -165,8 +148,54 @@ struct CompactTaskTotals: View {
     }
 }
 
+/// One task in the narrow totals.
+private struct CompactTaskTotal: View {
+    let total: DayOverviewTaskTotal
+    let day: DayOverviewDay
+    @Environment(DayOverviewStore.self) private var store
+    @Environment(TrackingStore.self) private var tracking
+
+    var body: some View {
+        let format = DayOverviewFormat(store: store)
+        let color = ColorRole.task(TaskColor.forTaskID(total.taskId))
+        let isRunning = day.isRunning(total)
+        let seconds = DayOverviewDurations(tracking: tracking, ticking: isRunning).seconds(of: total, on: day)
+        HStack(spacing: Spacing.xSmall) {
+            Circle().fill(color).frame(width: IconSize.marker, height: IconSize.marker)
+            // The line has no room for the archived tag, so the tooltip says it.
+            Text(total.taskName).lineLimit(1).truncationMode(.tail)
+            Text(DurationText(seconds: seconds).hoursAndMinutes)
+                .monospacedDigit()
+                .fontWeight(.semibold)
+                .foregroundStyle(isRunning ? color : Color.primary)
+                .fixedSize()
+        }
+        .font(TextRole.caption)
+        .help("\(tooltipName(total.taskName, archived: total.taskArchived)), \(format.shortDuration(seconds))")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenTotal(total, seconds: seconds))
+        .accessibilityIdentifier("day-overview.task-total.\(total.taskId)")
+    }
+}
+
+/// The mark before a task's name in the column. Its center sits a little below the name's baseline, as the dot of a list
+/// item would.
+struct TaskTotalIndicator: View {
+    let total: DayOverviewTaskTotal
+    let isRunning: Bool
+
+    var body: some View {
+        let drop = Spacing.xSmall
+        TaskIndicatorView(taskID: total.taskId, isRunning: isRunning, hasTimeToday: true)
+            .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + drop }
+    }
+}
+
+/// A task's name in a tooltip, which says that the task is archived.
+func tooltipName(_ name: String, archived: Bool) -> String { archived ? "\(name) (archived)" : name }
+
 /// What VoiceOver reads for a task's time on the day, in the column and in the narrow totals.
-private func spokenTotal(_ total: DayOverviewTaskTotal, seconds: Int) -> String {
+func spokenTotal(_ total: DayOverviewTaskTotal, seconds: Int) -> String {
     "\(total.taskName)\(total.taskArchived ? ", archived task" : ""), \(spokenDuration(seconds))"
 }
 

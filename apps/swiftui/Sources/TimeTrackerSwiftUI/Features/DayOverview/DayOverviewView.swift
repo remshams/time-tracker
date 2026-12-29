@@ -41,7 +41,7 @@ private struct DayOverviewContent: View {
                         if let segment = store.selectedSegment {
                             CompactWorklogInspector(segment: segment, day: day)
                         } else {
-                            CompactTaskTotals(day: day)
+                            CompactTotals(day: day)
                         }
                     }
                     if let error = store.shownError {
