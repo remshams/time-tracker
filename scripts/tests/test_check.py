@@ -179,7 +179,7 @@ class CheckTests(RepositoryTestCase):
         with mock.patch.object(check.shutil, "which", return_value=None), \
                 self.assertRaises(check.CheckError):
             self.run_checks(self.commit("README.md"))
-        self.assertIn("gcovr is missing. Install it with: pip install gcovr==8.9", self.output.getvalue())
+        self.assertIn("gcovr is missing. Install it with: uv tool install --force gcovr==8.9", self.output.getvalue())
 
     def install(self, name, script):
         tools = self.root.parent / "tools"
@@ -191,12 +191,14 @@ class CheckTests(RepositoryTestCase):
     def test_another_version_of_a_tool_stops_the_check_with_the_install_command(self):
         self.checks = [self.check("coverage", check.anything, tools=("gcovr",))]
         commit = self.commit("README.md")
-        for installed in ("8.2", "8.10"):
-            with self.subTest(installed), self.install("gcovr", f"echo gcovr {installed}"), \
+        # The last one is a tool that no longer starts.
+        for installed, script in (("8.2", "echo gcovr 8.2"), ("8.10", "echo gcovr 8.10"),
+                                  ("an unknown version", "exit 1")):
+            with self.subTest(installed), self.install("gcovr", script), \
                     self.assertRaises(check.CheckError):
                 self.run_checks(commit)
-            self.assertIn(f"gcovr is {installed}, but the check needs 8.9. Install it with: pip install gcovr==8.9",
-                          self.output.getvalue())
+            self.assertIn(f"gcovr is {installed}, but the check needs 8.9. Install it with: "
+                          "uv tool install --force gcovr==8.9", self.output.getvalue())
             self.assertFalse(self.log.exists())
 
     def test_the_pinned_version_is_found_in_what_each_tool_prints(self):

@@ -2,7 +2,7 @@
 # Builds and runs the Qt Test binary offscreen, then the exploratory tools' unit tests.
 # Usage: bin/test [--coverage] [test arguments]
 # With --coverage the tests build with gcov instrumentation in tests/build-coverage, and gcovr prints a line
-# and branch summary for src/. Install gcovr with `pip install gcovr`.
+# and branch summary for src/. scripts/check.py names the command that installs gcovr.
 set -euo pipefail
 app_dir=$(cd "$(dirname "$0")/.." && pwd)
 coverage=0
@@ -14,7 +14,7 @@ cargo build --manifest-path "$app_dir/../../Cargo.toml" --locked -p tracker-brid
 qmake_flags=(CONFIG+=debug)
 build_dir=$app_dir/tests/build
 if [ "$coverage" = 1 ]; then
-    command -v gcovr >/dev/null || { echo "gcovr is missing; install it with pip install gcovr" >&2; exit 1; }
+    command -v gcovr >/dev/null || { echo "gcovr is missing; scripts/check.py names the command that installs it" >&2; exit 1; }
     build_dir=$app_dir/tests/build-coverage
     qmake_flags+=("QMAKE_CXXFLAGS+=--coverage" "QMAKE_LFLAGS+=--coverage")
     # Old counters would add to the new run.

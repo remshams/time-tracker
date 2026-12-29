@@ -55,7 +55,8 @@ INSTALL_HINTS = {
     "arbitre": f"mise use -g arbitre@{TOOL_VERSIONS['arbitre']}",
     "cargo-crap": f"cargo +stable install --locked --version {TOOL_VERSIONS['cargo-crap']} cargo-crap",
     "cargo-llvm-cov": f"cargo +stable install --locked --version {TOOL_VERSIONS['cargo-llvm-cov']} cargo-llvm-cov",
-    "gcovr": f"pip install gcovr=={TOOL_VERSIONS['gcovr']}",
+    # pip would leave an older gcovr in ~/.local/bin, which comes first on the PATH.
+    "gcovr": f"uv tool install --force gcovr=={TOOL_VERSIONS['gcovr']}",
     "swift": "on Linux python3 scripts/install-swift-linux.py, on macOS Xcode 27",
 }
 

@@ -35,4 +35,4 @@ The macOS UI tests other than the smoke group still run only in CI, and remain t
 
 A pass recorded on one machine counts only in that clone. The records are small and never pruned.
 
-The checks now depend on the developer's tools matching CI's: the Rust toolchain, the Swift install, arbitre, cargo-llvm-cov, cargo-crap and gcovr. `check.py` names the install command for each missing tool except Rust, which rustup installs on first use without `llvm-tools-preview`. It doesn't check every tool's version.
+The checks now depend on the developer's tools matching CI's: the Rust toolchain, the Swift install, arbitre, cargo-llvm-cov, cargo-crap and gcovr. `check.py` names the install command for each tool that is missing or has another version, except Rust, which rustup installs on first use without `llvm-tools-preview`.
