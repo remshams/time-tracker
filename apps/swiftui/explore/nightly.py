@@ -7,7 +7,7 @@ README.md, "The nightly run", says how an agent uses the commands. Everything th
     state.json   the commit that each charter explored last, and what `judged` recorded
     run.json     the run that `prepare` set up, until `finish`
     checkout     the worktree of that run
-    runs         the evidence, one folder per run
+    runs         the folder of the latest run, with its notes, logs and screenshots
 
 The findings are GitHub issues with the label exploratory-finding, so they don't depend on this computer.
 """
@@ -32,6 +32,8 @@ from charter_folders import CHARTERS, ROOT, TARGETS, folders_by_charter
 HOME = Path(os.environ.get("EXPLORE_NIGHTLY_HOME") or Path.home() / ".local/state/time-tracker-explore")
 STATE, RUN = HOME / "state.json", HOME / "run.json"
 CHECKOUT, RUNS = HOME / "checkout", HOME / "runs"
+# Where tools/ui-explorer keeps the folder of each session, also of those that no nightly run started.
+SESSIONS = Path.home() / ".cache/ui-explorer/tracker"
 HERE = "apps/swiftui/explore"
 # What a session runs: the app, the Rust core and the server, with their dependencies and build settings.
 CODE = (*TARGETS, "apps/swiftui/TrackerClient/Package.swift", "apps/swiftui/Info.plist", "apps/swiftui/build-rust.sh",
@@ -40,7 +42,7 @@ NOT_PRODUCTION = re.compile(r"/tests?/|[/_]tests?\.rs$|/test_support|\.(md|png|s
 # Such a commit can still change a production file, for example its inline `#[cfg(test)]` module.
 NO_BEHAVIOR = re.compile(r"(test|docs|ci|chore)[(!:]")
 LONGEST_WAIT = timedelta(days=7).total_seconds()
-SCREENSHOT_DAYS = 14
+SESSION_AGE = timedelta(days=7).total_seconds()
 LABEL = "exploratory-finding"
 REPLAY_BLOCK = re.compile(r"^```replay\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
@@ -205,6 +207,11 @@ def describe(commits: list[Commit], limit: int) -> str:
 
 
 def plan() -> None:
+    if run := read(RUN):
+        print(f"The run of {run['charter']} isn't finished. Unless it still goes on, report the confirmed findings in "
+              f"{run['folder']},\nwhich the next `prepare` deletes. Then: {HERE}/nightly.py finish --cut-off\n")
+    elif CHECKOUT.exists():
+        print(f"A `prepare` that was killed left its build. Remove it: {HERE}/nightly.py finish --cut-off\n")
     git("fetch", "--quiet", "origin", "main")
     commit = git("rev-parse", "origin/main")
     state = load_state()
@@ -254,17 +261,14 @@ def remove_checkout() -> None:
     subprocess.run(["git", "worktree", "remove", "--force", "--force", str(CHECKOUT)], cwd=ROOT, capture_output=True)
 
 
-def new_folder(charter: str) -> Path:
-    """A folder for the evidence. A second run of the same night gets its own."""
-    RUNS.mkdir(parents=True, exist_ok=True)
-    number = 1
-    while True:
-        folder = RUNS / (f"{date.today()}-{charter}" + (f"-{number}" if number > 1 else ""))
-        try:
-            folder.mkdir()
-            return folder
-        except FileExistsError:
-            number += 1
+def delete_old_runs() -> None:
+    """The confirmed findings are issues by now. The latest run stays until here, to see what went wrong in it."""
+    if RUNS.exists():
+        shutil.rmtree(RUNS)
+    for session in SESSIONS.glob("*/"):
+        # A session lasts minutes, so none of these still runs.
+        if time.time() - session.stat().st_mtime > SESSION_AGE:
+            shutil.rmtree(session)
 
 
 def known_findings() -> list[dict]:
@@ -310,12 +314,12 @@ def write_brief(folder: Path, state: dict, charter: str, commit: str, until: str
 def prepare(charter: str, commit: str, until: str) -> None:
     require_charters([charter])
     commit = git("rev-parse", "--verify", f"{commit}^{{commit}}")
-    if unfinished := read(RUN):
-        print(f"The run of {unfinished['charter']} didn't finish. Its evidence stays in {unfinished['folder']}.")
-        RUN.unlink()
-    remove_checkout()
     findings = known_findings()
-    folder = new_folder(charter)
+    RUN.unlink(missing_ok=True)
+    remove_checkout()
+    delete_old_runs()
+    folder = RUNS / f"{date.today()}-{charter}"
+    folder.mkdir(parents=True)
     write_findings(folder, findings)
     try:
         git("worktree", "add", "--detach", str(CHECKOUT), commit)
@@ -380,20 +384,16 @@ def replay_findings(run: dict) -> None:
     for verdict, names in verdicts(log.read_text(encoding="utf-8"), replays).items():
         if names:
             print(f"{verdict} ({len(names)}):", *names, sep="\n  ")
-    print(f"Details: {log}. The screenshots are in ~/.cache/ui-explorer/tracker/replay-issue-<number>.\n"
+    print(f"Details: {log}. The screenshots are in {SESSIONS}/replay-issue-<number>.\n"
           "Comment on the issues that no longer occur, and leave closing them to the user.")
-
-
-def delete_old_screenshots() -> None:
-    """They are nine tenths of the evidence. The notes, replays and logs stay."""
-    oldest = str(date.today() - timedelta(days=SCREENSHOT_DAYS))
-    for picture in RUNS.glob("*/**/*.png"):
-        if picture.relative_to(RUNS).parts[0] < oldest:
-            picture.unlink()
 
 
 def finish(*, cut_off: bool) -> None:
     run = read(RUN)
+    if not run and cut_off:
+        remove_checkout()
+        print("No run is prepared. The checkout is removed.")
+        return
     if not run:
         raise NightlyError("No run is prepared.")
     if cut_off:
@@ -412,7 +412,6 @@ def finish(*, cut_off: bool) -> None:
     replay_findings(run)
     RUN.unlink()
     remove_checkout()
-    delete_old_screenshots()
 
 
 def clock(text: str) -> str:
