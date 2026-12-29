@@ -534,7 +534,7 @@ final class FakeWorklogRules: WorklogRules {
         let sums = Dictionary(grouping: decoded.tasks, by: \.projectId).mapValues {
             $0.reduce(0) { $0 + $1.durationMicroseconds }
         }
-        let totals = sums.sorted { $0.value > $1.value }.map {
+        let totals = sums.sorted { ($1.key == nil ? 1 : 0, $0.value) > ($0.key == nil ? 1 : 0, $1.value) }.map {
             ProjectTotalsRequest.Entry(projectId: $0.key, durationMicroseconds: $0.value)
         }
         guard let answer = try? JSONEncoder().encode(ProjectTotalsAnswer(totals: totals)) else {

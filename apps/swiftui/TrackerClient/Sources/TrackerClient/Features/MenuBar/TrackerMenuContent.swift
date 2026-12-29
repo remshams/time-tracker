@@ -61,17 +61,13 @@ public struct TrackerMenuContent: Equatable {
     }
 
     private static func projects(_ inputs: TrackerMenuInputs) -> [TrackerMenuProject] {
-        let inProjects = inputs.projectTotals.compactMap { total in
-            inputs.projects.first { $0.id == total.projectID }
+        guard inputs.projectTotals.contains(where: { $0.projectID != nil }) else { return [] }
+        return inputs.projectTotals.map { total in
+            TrackerMenuProject(
+                projectID: total.projectID,
+                name: inputs.projects.first { $0.id == total.projectID }?.name ?? "No project",
+                durationText: inputs.durationText(projectID: total.projectID))
         }
-        guard !inProjects.isEmpty else { return [] }
-        let rows = inProjects.map {
-            TrackerMenuProject(projectID: $0.id, name: $0.name, durationText: inputs.durationText(projectID: $0.id))
-        }
-        guard inputs.projectTotals.contains(where: { $0.projectID == nil }) else { return rows }
-        return rows + [
-            TrackerMenuProject(projectID: nil, name: "No project", durationText: inputs.durationText(projectID: nil))
-        ]
     }
 
     private static func isOtherTask(_ task: TaskItem, todayIDs: Set<String>) -> Bool {
