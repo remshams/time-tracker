@@ -16,6 +16,10 @@ public struct QuickTrackTask: Identifiable, Equatable, Sendable {
     /// The task's time today, or `nil` when it has none.
     public let durationText: DurationLineText?
     public let canStart: Bool
+    /// The task's project or "No project", or `nil` while no project exists.
+    public let projectName: String?
+    /// The project's name when the row is the first of its project in a list grouped by project.
+    public let heading: String?
     public var id: String { task.id }
 }
 
@@ -25,6 +29,8 @@ public struct QuickTrackHeader: Equatable, Sendable {
     /// The running task's ID, for its color, or `nil` while nothing runs.
     public let taskID: String?
     public let title: String
+    /// The running task's project, or `nil` without one.
+    public let projectName: String?
     /// The running worklog's time, or `nil` while nothing runs.
     public let elapsedText: DurationLineText?
     public let isRunning: Bool
@@ -40,6 +46,12 @@ public struct QuickTrackContent: Equatable, Sendable {
     public let header: QuickTrackHeader
     /// Connection, stale, auto-pause, tracking and search messages, shown under the search field.
     public let statusLines: [String]
+    /// Whether any project exists. Without one, the dialog doesn't mention projects.
+    public let hasProjects: Bool
+    /// The projects that the text after a `#` can mean, or `nil` when the text has none.
+    public let project: QuickTrackProjectChoice?
+    /// Whether the tasks stand below headings with their projects, which they do while no task name is typed.
+    public let isGrouped: Bool
     public let tasks: [QuickTrackTask]
     /// What the list says while it has no rows and no search runs. Like the sidebar, it names an outage before the first
     /// task list and stays empty while that list loads.
@@ -48,7 +60,11 @@ public struct QuickTrackContent: Equatable, Sendable {
     /// an active task already has this name, ignoring case. While a create request runs, the row stays even though
     /// the reloaded list already contains the new task, so the highlight doesn't jump to another row before the dialog
     /// closes.
+    /// With a picked project, only that project's tasks count.
     public let createName: String?
+    /// The project of the task that the "Create and start" row creates. Return creates a new one only after the user
+    /// moved to the row.
+    public let createProject: QuickTrackProject
     /// Whether the create row can run now. It can't while the state is stale or a create request runs.
     public let canCreate: Bool
     public let highlight: QuickTrackHighlight?
@@ -56,7 +72,7 @@ public struct QuickTrackContent: Equatable, Sendable {
     public let since: QuickTrackSinceContent?
 
     /// - Parameters:
-    ///   - query: the search text. An empty or blank query lists today's tasks first.
+    ///   - query: the search text. Without a task name, today's tasks come first.
     ///   - results: the task IDs of the latest search, in rank order.
     ///   - highlight: the row the user picked, if any.
     ///   - foundTaskID: the last task that a search left highlighted, if any. It goes before the first match.
@@ -64,16 +80,22 @@ public struct QuickTrackContent: Equatable, Sendable {
     ///   - searchFailed: whether the latest search failed, so `results` doesn't tell which tasks match.
     @MainActor
     init(
-        _ inputs: QuickTrackInputs, query: String, results: [String], highlight: QuickTrackHighlight?,
+        _ inputs: QuickTrackInputs, query: QuickTrackQuery, results: [String], highlight: QuickTrackHighlight?,
         foundTaskID: String? = nil, messages: [String] = [], searchFailed: Bool = false, isCreating: Bool = false,
         since: QuickTrackSinceContent? = nil
     ) {
         self.since = since
         let isRunning = inputs.active != nil
+        let projectNames = Dictionary(inputs.projects.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let runningTask = inputs.tasks.first { $0.id == inputs.active?.taskId }
+        hasProjects = !inputs.projects.isEmpty
+        project = query.project
+        isGrouped = hasProjects && query.taskName.isEmpty
         header = QuickTrackHeader(
             taskID: inputs.active?.taskId,
             title: isRunning
                 ? inputs.runningTaskName : inputs.isConfirmed ? "Not tracking" : inputs.connectionStatusText,
+            projectName: runningTask?.projectId.flatMap { projectNames[$0] },
             elapsedText: isRunning ? inputs.elapsedText : nil, isRunning: isRunning,
             isUnavailable: inputs.isUnavailable,
             canStop: isRunning && inputs.canStopTracking && !inputs.isStale,
@@ -88,44 +110,68 @@ public struct QuickTrackContent: Equatable, Sendable {
         statusLines = lines
         let tasksByID = Dictionary(inputs.tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let runningTaskID = inputs.active?.taskId
-        let matches = results.compactMap { tasksByID[$0] }.filter { !$0.archived && $0.id != runningTaskID }
+        let picked = query.project?.picked
+        let isInPicked = { (task: TaskItem) in picked?.contains(task) ?? true }
+        let found = results.compactMap { tasksByID[$0] }.filter { !$0.archived && isInPicked($0) }
+        let matches = found.filter { $0.id != runningTaskID }
         let workedToday = { (task: TaskItem) in (inputs.taskDurations[task.id] ?? 0) > 0 }
-        // Without a query, today's tasks come first. Both groups keep the search's rank order.
-        let ordered =
-            QuickTrackContent.isBlank(query)
-            ? matches.filter(workedToday) + matches.filter { !workedToday($0) } : matches
-        tasks = ordered.map { task in
-            QuickTrackTask(
-                task: task, durationText: workedToday(task) ? inputs.durationText(taskID: task.id) : nil,
-                canStart: !inputs.isStale && inputs.startableTaskIDs.contains(task.id))
+        // Without a task name, today's tasks come first. Both groups keep the search's rank order.
+        var ordered =
+            query.taskName.isEmpty ? matches.filter(workedToday) + matches.filter { !workedToday($0) } : matches
+        if isGrouped {
+            let byProject = Dictionary(grouping: ordered, by: \.projectId)
+            ordered = (inputs.projects.map(\.id) + [nil]).flatMap { byProject[$0] ?? [] }
         }
-        if inputs.isConfirmed {
-            emptyText = QuickTrackContent.isBlank(query) ? "No tasks" : "No matching tasks"
-        } else {
-            emptyText = inputs.isUnavailable ? inputs.connectionStatusText : ""
+        var rows: [QuickTrackTask] = []
+        for task in ordered {
+            let projectName = task.projectId.flatMap { projectNames[$0] } ?? QuickTrackProject.noProject.title
+            let startsGroup = isGrouped && (rows.isEmpty || rows.last?.task.projectId != task.projectId)
+            rows.append(
+                QuickTrackTask(
+                    task: task, durationText: workedToday(task) ? inputs.durationText(taskID: task.id) : nil,
+                    canStart: !inputs.isStale && inputs.startableTaskIDs.contains(task.id),
+                    projectName: hasProjects ? projectName : nil, heading: startsGroup ? projectName : nil))
         }
-        let name = TaskNameEditingPolicy.normalized(query)
-        let named = inputs.tasks.filter { !$0.archived && $0.name.lowercased() == name.lowercased() }
+        tasks = rows
+        emptyText = inputs.isConfirmed ? Self.emptyText(query) : inputs.isUnavailable ? inputs.connectionStatusText : ""
+        let name = query.taskName
+        createProject = picked ?? .noProject
+        let named = inputs.tasks.filter {
+            !$0.archived && $0.name.lowercased() == name.lowercased() && isInPicked($0)
+        }
         createName = name.isEmpty || (!named.isEmpty && !isCreating) ? nil : name
         canCreate = !inputs.isStale && !isCreating
         self.highlight = QuickTrackContent.resolve(
             highlight, foundTaskID: foundTaskID, query: query, tasks: tasks, createName: createName,
             headerSelectable: header.isRunning, canPreselectTask: !named.contains { $0.id == runningTaskID },
-            canPreselectCreate: !searchFailed && !results.contains { $0 == runningTaskID })
+            canPreselectCreate: !searchFailed && !found.contains { $0.id == runningTaskID } && !createProject.isNew)
     }
 
     /// Whether Tab can open the since step on a task: only while a worklog runs and can stop.
     public var canPickStart: Bool { header.canStop }
 
-    /// Whether `query` is empty once leading and trailing whitespace is removed.
-    public static func isBlank(_ query: String) -> Bool { TaskNameEditingPolicy.normalized(query).isEmpty }
+    /// The project that the create row shows, or `nil` while no project exists.
+    public var createProjectText: String? {
+        guard hasProjects else { return nil }
+        return createProject.isNew ? "in new project \u{201C}\(createProject.title)\u{201D}" : createProject.title
+    }
+
+    private static func emptyText(_ query: QuickTrackQuery) -> String {
+        guard query.taskName.isEmpty else { return "No matching tasks" }
+        switch query.project?.picked {
+        case nil: return "No tasks"
+        case .new: return "Type a task name before the # to create both"
+        case .noProject: return "No tasks to start without a project"
+        case .existing(let project): return "No tasks to start in \(project.name)"
+        }
+    }
 
     /// Keeps a highlight that still exists. While the user types, the first match is highlighted, or the create row when
     /// no task matches. When only the running task matches, or it has the typed name, nothing is, because the user
-    /// probably means that task.
+    /// probably means that task. Neither is a create row that also creates a project.
     /// After a failed search nothing is either, because a task may match.
     private static func resolve(
-        _ highlight: QuickTrackHighlight?, foundTaskID: String?, query: String, tasks: [QuickTrackTask],
+        _ highlight: QuickTrackHighlight?, foundTaskID: String?, query: QuickTrackQuery, tasks: [QuickTrackTask],
         createName: String?, headerSelectable: Bool, canPreselectTask: Bool, canPreselectCreate: Bool
     ) -> QuickTrackHighlight? {
         switch highlight {
@@ -133,7 +179,7 @@ public struct QuickTrackContent: Equatable, Sendable {
         case .task(let id) where tasks.contains(where: { $0.id == id }): return .task(id)
         case .create where createName != nil: return .create
         default:
-            guard !isBlank(query) else { return nil }
+            guard !query.isBlank else { return nil }
             if let match = tasks.first(where: { $0.id == foundTaskID }) ?? tasks.first {
                 return canPreselectTask ? .task(match.id) : nil
             }

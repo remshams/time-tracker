@@ -6,6 +6,13 @@ import TrackerClient
 enum QuickTrackLayout {
     static let width: CGFloat = 560
     static let rowHeight: CGFloat = 32
+    /// A project's heading above its tasks.
+    static let headingHeight: CGFloat = 28
+    /// How much of a long project name stays beside a long task name.
+    static let minimumProjectWidth: CGFloat = 110
+    /// The project line shows this many other matches, or more while none is picked. It counts the rest.
+    static let otherProjects = 3
+    static let unpickedProjects = 5
     /// Transparent space around the dialog inside its panel. The panel would cut off the glass's shadow without it.
     static let shadowMargin: CGFloat = 60
     /// The list shows this many rows before it scrolls.
@@ -26,7 +33,10 @@ struct QuickTrackView: View {
     var body: some View {
         let content = store.content
         VStack(spacing: 0) {
-            searchField(isPickingTime: content.since != nil)
+            searchField(isPickingTime: content.since != nil, hasProjects: content.hasProjects)
+            if content.since == nil, let project = content.project {
+                QuickTrackProjectLine(choice: project, pick: { store.setQuery($0.text) })
+            }
             Divider()
             if content.since == nil {
                 QuickTrackHeaderRow(
@@ -43,7 +53,7 @@ struct QuickTrackView: View {
                 taskList(content)
             }
             Divider()
-            QuickTrackKeyHints(isPickingTime: content.since != nil)
+            QuickTrackKeyHints(content: content)
         }
         .frame(width: QuickTrackLayout.width)
         .glassEffect(.regular, in: .rect(cornerRadius: CornerRadius.large))
@@ -69,14 +79,16 @@ struct QuickTrackView: View {
         }
     }
 
-    private func searchField(isPickingTime: Bool) -> some View {
+    private func searchField(isPickingTime: Bool, hasProjects: Bool) -> some View {
         HStack(spacing: Spacing.small) {
             Image(systemName: isPickingTime ? "clock.arrow.circlepath" : "magnifyingglass")
                 .font(TextRole.prominentInput)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             TextField(
-                isPickingTime ? "Since when? 9:45, or -15 for 15 minutes ago" : "Start tracking a task",
+                isPickingTime
+                    ? "Since when? 9:45, or -15 for 15 minutes ago"
+                    : hasProjects ? "Start tracking a task, # for a project" : "Start tracking a task",
                 text: Binding(get: { store.fieldText }, set: { store.setFieldText($0) })
             )
             .textFieldStyle(.plain)
@@ -111,24 +123,34 @@ struct QuickTrackView: View {
 
     private func taskList(_ content: QuickTrackContent) -> some View {
         let count = content.tasks.count + (content.createName == nil ? 0 : 1)
-        let rows = min(max(count, 1), QuickTrackLayout.visibleRows)
+        let headings = content.tasks.count { $0.heading != nil }
+        let height = min(
+            CGFloat(max(count, 1)) * QuickTrackLayout.rowHeight + CGFloat(headings) * QuickTrackLayout.headingHeight,
+            CGFloat(QuickTrackLayout.visibleRows) * QuickTrackLayout.rowHeight)
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(content.tasks) { task in
-                        QuickTrackTaskRow(
-                            task: task, isHighlighted: content.highlight == .task(task.id),
-                            canPickStart: content.canPickStart && task.canStart,
-                            start: { act(on: .task(task.id)) },
-                            pickStart: { store.beginSince(taskID: task.id) },
-                            copyValue: { store.copyValue($0, taskID: task.id) }
-                        )
+                        // Scrolling to a project's first task also shows the heading.
+                        VStack(spacing: 0) {
+                            if let heading = task.heading { QuickTrackProjectHeading(title: heading) }
+                            QuickTrackTaskRow(
+                                task: task, projectName: content.isGrouped ? nil : task.projectName,
+                                isHighlighted: content.highlight == .task(task.id),
+                                canPickStart: content.canPickStart && task.canStart,
+                                start: { act(on: .task(task.id)) },
+                                pickStart: { store.beginSince(taskID: task.id) },
+                                copyValue: { store.copyValue($0, taskID: task.id) }
+                            )
+                        }
                         .id(task.id)
                     }
                     if let name = content.createName {
                         QuickTrackCreateRow(
-                            name: name, isHighlighted: content.highlight == .create, isEnabled: content.canCreate,
-                            isCreating: store.isCreating, create: { act(on: .create) }
+                            name: name, projectText: content.createProjectText,
+                            isHighlighted: content.highlight == .create, isEnabled: content.canCreate,
+                            isCreating: store.isCreating,
+                            create: { act(on: .create) }
                         )
                         .id(QuickTrackLayout.createRowID)
                     }
@@ -143,7 +165,7 @@ struct QuickTrackView: View {
                 .padding(.horizontal, Spacing.small)
             }
             .scrollIndicators(.automatic)
-            .frame(height: CGFloat(rows) * QuickTrackLayout.rowHeight)
+            .frame(height: height)
             .padding(.vertical, Spacing.xSmall)
             .onChange(of: content.highlight) { _, highlight in
                 switch highlight {
@@ -161,7 +183,9 @@ struct QuickTrackView: View {
     /// The result count VoiceOver reads once a search for a typed query finishes.
     private func announcement(_ content: QuickTrackContent) -> String? {
         guard !store.isSearching, !store.query.isEmpty else { return nil }
-        return content.tasks.count == 1 ? "1 task" : "\(content.tasks.count) tasks"
+        let count = content.tasks.count == 1 ? "1 task" : "\(content.tasks.count) tasks"
+        guard let picked = content.project?.picked else { return count }
+        return picked.isNew ? "New project \(picked.title)" : "\(picked.title), \(count)"
     }
 }
 
@@ -187,10 +211,19 @@ private struct QuickTrackHeaderRow: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let elapsed = header.elapsedText {
-                    Text(elapsed.text)
-                        .font(TextRole.duration(.caption))
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(elapsed.spoken)
+                    HStack(spacing: Spacing.small) {
+                        Text(elapsed.text)
+                            .font(TextRole.duration(.caption))
+                            .fixedSize()
+                            .accessibilityLabel(elapsed.spoken)
+                        if let project = header.projectName {
+                            Text(project)
+                                .font(TextRole.caption)
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                        }
+                    }
+                    .foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: Spacing.medium)
@@ -228,6 +261,92 @@ private struct QuickTrackHeaderRow: View {
     }
 }
 
+/// The project that the text after the `#` picks, and the other matches. A click on one of them picks it.
+private struct QuickTrackProjectLine: View {
+    let choice: QuickTrackProjectChoice
+    let pick: (QuickTrackProjectMatch) -> Void
+
+    private var isNew: Bool { choice.picked?.isNew == true }
+    private var shown: ArraySlice<QuickTrackProjectMatch> {
+        choice.others.prefix(choice.picked == nil ? QuickTrackLayout.unpickedProjects : QuickTrackLayout.otherProjects)
+    }
+
+    var body: some View {
+        HStack(spacing: Spacing.small) {
+            Image(systemName: isNew ? "folder.badge.plus" : "folder")
+                .frame(width: IconSize.regular)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            if let picked = choice.picked {
+                Text(isNew ? "New project \u{201C}\(picked.title)\u{201D}" : picked.title)
+                    .font(TextRole.detailEmphasis)
+                    .truncationMode(.tail)
+                    .help(picked.title)
+                    .accessibilityLabel(isNew ? "New project \(picked.title)" : "Project \(picked.title)")
+                if !shown.isEmpty {
+                    Text("or").foregroundStyle(.tertiary).fixedSize().accessibilityHidden(true)
+                }
+            }
+            ForEach(shown) { match in
+                Button(match.project.title) { pick(match) }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .truncationMode(.tail)
+                    .help("Pick \(match.project.title)")
+                    .accessibilityLabel("Pick \(match.project.title)")
+            }
+            if choice.others.count > shown.count {
+                Text("+\(choice.others.count - shown.count)")
+                    .foregroundStyle(.tertiary)
+                    .fixedSize()
+                    .accessibilityLabel("\(choice.others.count - shown.count) more")
+            }
+            Spacer(minLength: 0)
+        }
+        .font(TextRole.detail)
+        .lineLimit(1)
+        .padding(.horizontal, Spacing.large)
+        .padding(.bottom, Spacing.medium)
+    }
+}
+
+/// A project above its tasks, styled like the sidebar's heading.
+private struct QuickTrackProjectHeading: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(TextRole.groupHeading)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .padding(.bottom, Spacing.xSmall)
+            .frame(
+                maxWidth: .infinity, minHeight: QuickTrackLayout.headingHeight,
+                maxHeight: QuickTrackLayout.headingHeight,
+                alignment: .bottomLeading
+            )
+            .padding(.horizontal, Spacing.small)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A project's name behind a task's name. A long task name leaves it some room.
+private struct QuickTrackProjectName: View {
+    let name: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(name).fixedSize()
+            Text(name).truncationMode(.tail).frame(minWidth: QuickTrackLayout.minimumProjectWidth, alignment: .leading)
+        }
+        .font(TextRole.detail)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .help(name)
+    }
+}
+
 /// Connection, auto-pause, tracking and search messages.
 private struct QuickTrackStatusLines: View {
     let lines: [String]
@@ -251,6 +370,8 @@ private struct QuickTrackStatusLines: View {
 /// A task with its color mark and its time today.
 private struct QuickTrackTaskRow: View {
     let task: QuickTrackTask
+    /// The project beside the task's name, or `nil` when a heading or nothing shows it.
+    let projectName: String?
     let isHighlighted: Bool
     let canPickStart: Bool
     let start: () -> Void
@@ -266,6 +387,7 @@ private struct QuickTrackTaskRow: View {
                 Text(task.task.name)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if let projectName { QuickTrackProjectName(name: projectName) }
                 Spacer(minLength: Spacing.medium)
             }
             .contentShape(Rectangle())
@@ -309,7 +431,8 @@ private struct QuickTrackTaskRow: View {
 
     private var accessibilityLabel: String {
         let time = task.durationText.map { "\($0.spoken) today" } ?? "no time today"
-        return "\(task.task.name), \(time)\(task.canStart ? "" : ", unavailable")"
+        let project = task.projectName.map { ", \($0)" } ?? ""
+        return "\(task.task.name)\(project), \(time)\(task.canStart ? "" : ", unavailable")"
     }
 }
 
@@ -342,6 +465,7 @@ private struct QuickTrackStartedEarlierButton: View {
 /// The row that creates a task named after the search text and starts it.
 private struct QuickTrackCreateRow: View {
     let name: String
+    let projectText: String?
     let isHighlighted: Bool
     let isEnabled: Bool
     let isCreating: Bool
@@ -356,6 +480,7 @@ private struct QuickTrackCreateRow: View {
             Text(isCreating ? "Creating \u{201C}\(name)\u{201D}" : "Create and start \u{201C}\(name)\u{201D}")
                 .lineLimit(1)
                 .truncationMode(.middle)
+            if let projectText { QuickTrackProjectName(name: projectText) }
             Spacer(minLength: Spacing.medium)
             if isCreating { ProgressView().controlSize(.small) }
         }
@@ -368,7 +493,7 @@ private struct QuickTrackCreateRow: View {
         .onTapGesture(perform: create)
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("Create and start \(name)")
+        .accessibilityLabel("Create and start \(name)\(projectText.map { ", \($0)" } ?? "")")
         .accessibilityValue(isHighlighted ? "Highlighted" : "")
         .accessibilityIdentifier(QuickTrackLayout.createRowID)
         .accessibilityAction(.default, create)
@@ -377,17 +502,22 @@ private struct QuickTrackCreateRow: View {
 
 /// The keys the dialog understands.
 private struct QuickTrackKeyHints: View {
-    let isPickingTime: Bool
+    let content: QuickTrackContent
 
     var body: some View {
         HStack(spacing: Spacing.large) {
-            if isPickingTime {
+            if content.since != nil {
                 hint("return", "Switch")
                 hint("← →", "Earlier or later")
                 hint("esc", "Back")
             } else {
-                hint("return", "Start or stop")
+                if content.createProject.isNew && content.createName != nil {
+                    hint(content.highlight == .create ? "return" : "↓ return", "Create project and task")
+                } else {
+                    hint("return", "Start or stop")
+                }
                 hint("↑ ↓", "Move")
+                if content.hasProjects { hint("#", "Project") }
                 hint("esc", "Clear or close")
             }
             Spacer()

@@ -5,6 +5,8 @@ import Foundation
 /// It contains only stored values, so `Observations` sees every change that alters what the dialog shows.
 nonisolated struct QuickTrackInputs: Equatable, Sendable {
     var tasks: [TaskItem]
+    /// Every project, the one tracked last first.
+    var projects: [ProjectItem]
     var active: WorklogItem?
     var elapsedSeconds: Int?
     var isStale: Bool
@@ -45,6 +47,7 @@ nonisolated struct QuickTrackInputs: Equatable, Sendable {
 /// `TrackingAvailability` decides whether tracking can start or stop. The running task's name is computed here.
 struct QuickTrackSources: Sendable {
     let catalog: TaskCatalogStore
+    let groups: TaskGroupStore
     let connection: ConnectionStore
     let tracking: TrackingStore
     let dailyTotals: DailyTotalsStore
@@ -55,6 +58,7 @@ struct QuickTrackSources: Sendable {
     func read() -> QuickTrackInputs {
         QuickTrackInputs(
             tasks: catalog.tasks,
+            projects: groups.projectsByLatestStart(),
             active: tracking.active,
             elapsedSeconds: tracking.elapsedSeconds,
             isStale: connection.stale,

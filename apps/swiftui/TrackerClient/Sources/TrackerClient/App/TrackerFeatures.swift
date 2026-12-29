@@ -131,9 +131,9 @@ public final class TrackerFeatures {
         quickTrack = QuickTrackStore(
             client: client, rules: rules, clock: clock, calendar: calendar,
             sources: QuickTrackSources(
-                catalog: taskCatalog, connection: connection, tracking: tracking, dailyTotals: dailyTotals,
-                automation: trackingAutomation, availability: trackingAvailability),
-            taskCopying: taskCopying, tracking: tracking, groups: taskGroups,
+                catalog: taskCatalog, groups: taskGroups, connection: connection, tracking: tracking,
+                dailyTotals: dailyTotals, automation: trackingAutomation, availability: trackingAvailability),
+            taskCopying: taskCopying, tracking: tracking, projects: projects, groups: taskGroups,
             switchTimeIntervalRepository: switchTimeInterval,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         quickTrack.setVisible = sync.setQuickTrackVisible(_:)
