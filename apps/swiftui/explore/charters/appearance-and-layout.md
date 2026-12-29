@@ -1,0 +1,26 @@
+# Appearance and layout
+
+Mission: find the window, dialog or menu that looks broken with somebody's real data, in light and in dark. Judge by
+screenshots, because the tree doesn't show what is cut off or unreadable.
+
+Rules: [Appearance and history](../../README.md#appearance-and-history), [Design tokens](../../README.md#design-tokens),
+[ADR 0040](../../../../docs/architecture/adr/0040-use-design-tokens-for-spacing-type-and-color-in-the-macos-app.md) and
+[ADR 0056](../../../../docs/architecture/adr/0056-pick-task-colors-from-a-24-entry-hue-wheel.md) for the task colors.
+
+Not a bug: two tasks with the same color, and a long name cut off with "…" where a tooltip has the full one.
+
+Risks: text that overlaps, is clipped or lacks contrast, a button pushed out of view, a dialog larger than its window, a
+layout that jumps when a message or a spinner appears, two places that show the same thing differently.
+
+Easy to miss:
+
+- The window can't get smaller than 760x480. Dialogs, the menu and Quick Track don't follow its size.
+- `busy` has many tasks with long names, but no project. A name can have 256 characters, without a space or in another
+  script. Long durations and long error messages stretch a layout too.
+- Errors, empty lists and progress have layouts of their own. `fault` and `--server` bring them up.
+- `--appearance` sets light or dark for a whole session, so look at the same places in two sessions.
+
+Not here: whether the blocks of the day overview are at the right place belongs to [its own charter](day-overview.md).
+
+Folders: `Shared/DesignTokens`, `Shared/Dialog`, `Shared/Durations`, `Shared/ErrorBanner`, `Shared/IconButtons`,
+`Shared/ProgressPresentation`, `Shared/TaskIndicators`

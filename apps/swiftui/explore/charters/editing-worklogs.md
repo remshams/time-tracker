@@ -13,3 +13,6 @@ Easy to miss:
 - The rules differ for a worklog that still runs, and for one that crosses midnight.
 - `cli` can change the same worklog while its dialog is open.
 - `busy` has a task with so many worklogs that the older ones load later.
+
+Folders: `Features/WorklogCorrection`, `Features/WorklogDeletion`, `Features/WorklogHistory`, `Features/WorklogMove`,
+`Features/WorklogSplit`

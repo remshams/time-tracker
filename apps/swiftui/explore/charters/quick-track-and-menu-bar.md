@@ -17,3 +17,5 @@ Easy to miss:
 - "Started earlier" reads times in several forms, and its suggestions depend on what runs.
 - The session starts with the default shortcuts, ⌃⌥T and ⌃⌥Space. The user can change them in Settings, also to a
   combination that is taken.
+
+Folders: `Features/MenuBar`, `Features/QuickTrack`, `Features/TaskCopying`
