@@ -23,6 +23,7 @@ final class ProjectStoreTests: XCTestCase {
         XCTAssertEqual(projects.project(of: assigned), globex)
         XCTAssertEqual(projects.project(of: kept), initech, "An archived project keeps its tasks.")
         XCTAssertNil(projects.project(of: free))
+        XCTAssertEqual([globex.id, nil].map { projects.name(projectID: $0) }, ["Globex", nil])
     }
 
     func testAReloadReplacesTheProjectsAndAnUnchangedOneNotifiesNoReader() async throws {
