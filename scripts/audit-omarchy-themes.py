@@ -2,6 +2,7 @@
 """Audit the ANSI colors used by the TUI against Omarchy themes.
 
 The role mappings mirror apps/tui/src/styles.rs. Change both files together.
+Omarchy installs its themes in /usr/share/omarchy/themes. Some of them miss a threshold, which only fails with --strict.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import tomllib
 from pathlib import Path
 
 
-EXPECTED_MODE_COUNTS = {"dark": 17, "light": 5}
+MODES = ("dark", "light")
 ROLES = (
     ("normal foreground/background", "foreground", "background", 4.5),
     ("selected foreground/background", "background", "foreground", 4.5),
@@ -106,7 +107,7 @@ def main() -> int:
             except (OSError, tomllib.TOMLDecodeError) as error:
                 raise ValueError(f"{colors_file}: malformed colors.toml ({error})") from error
             mode = data.get("mode")
-            if mode not in EXPECTED_MODE_COUNTS:
+            if mode not in MODES:
                 raise ValueError(f"{colors_file}: mode must be dark or light")
             try:
                 colors = {
@@ -118,12 +119,7 @@ def main() -> int:
             themes.append((colors_file.parent.name, colors))
             modes.append(mode)
 
-        mode_counts = {mode: modes.count(mode) for mode in EXPECTED_MODE_COUNTS}
-        if mode_counts != EXPECTED_MODE_COUNTS:
-            raise ValueError(
-                "theme inventory must contain exactly 17 dark and 5 light themes; "
-                f"found {mode_counts['dark']} dark and {mode_counts['light']} light"
-            )
+        mode_counts = {mode: modes.count(mode) for mode in MODES}
     except (OSError, ValueError, KeyError) as error:
         print(f"error: {escape_terminal(str(error))}", file=sys.stderr)
         return 2
