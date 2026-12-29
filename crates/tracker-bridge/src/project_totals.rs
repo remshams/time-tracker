@@ -60,7 +60,7 @@ fn totals(request: TotalsRequest) -> Result<TotalsJson, BridgeError> {
 ///
 /// The request is JSON: `{"tasks": [{"projectId", "durationMicroseconds"}]}`,
 /// where a null `projectId` is a task without a project. The answer lists each
-/// project with time as `{"totals": [{"projectId", "durationMicroseconds"}]}`.
+/// project of the tasks as `{"totals": [{"projectId", "durationMicroseconds"}]}`.
 ///
 /// # Safety
 /// `request` must be null or a valid C string. Free the result with

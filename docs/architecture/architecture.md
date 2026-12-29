@@ -62,8 +62,8 @@ of the clients and the Swift-to-Rust bridge are in [diagrams.html](diagrams.html
   ([ADR 0049](adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)).
 - **Day overview**: the last seven local days of worklogs across all tasks,
   archived ones included. Each day has its segments, the gaps of at least a
-  minute between them, totals per task, its own hour axis of at least 08:00
-  to 18:00, and tracked and untracked time. Not the same as the daily
+  minute between them, totals per task and per project, its own hour axis of at
+  least 08:00 to 18:00, and tracked and untracked time. Not the same as the daily
   overview read `/v1/state/daily-overview`, which returns tasks, tracking and
   today's totals. Owner:
   [day overview](../../crates/tracker-application/src/day_overview.rs)
@@ -337,7 +337,8 @@ such as `Features/WorklogCorrection` in both targets.
   `tt_bridge_close_worklog_gaps` reads the task's worklogs in the chosen minutes
   and returns the times that the correction then previews and sends.
   `tt_bridge_day_overview` reads the last seven local days for a time zone and
-  returns the day overview, with task names on segments and totals and each
+  returns the day overview, with totals per task and per project, task names and
+  project IDs on segments and task totals, and each
   segment's whole worklog start and end
   ([ADR 0052](adr/0052-compute-the-whole-day-overview-in-the-rust-core.md)).
 - [TrackerClient](../../apps/swiftui/TrackerClient/Sources/TrackerClient/App/TrackerFeatures.swift):

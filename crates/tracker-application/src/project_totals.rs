@@ -20,7 +20,7 @@ pub struct ProjectTotal {
 
 /// Adds up `tasks`, each task's project and time: the projects longest first,
 /// among equal times by project ID, then the time without a project.
-/// Projects without time have no total.
+/// Every project in `tasks` has a total, also one of zero.
 pub fn project_totals(
     tasks: impl IntoIterator<Item = (Option<ProjectId>, SignedDuration)>,
 ) -> Vec<ProjectTotal> {
@@ -31,7 +31,6 @@ pub fn project_totals(
     }
     let mut totals: Vec<ProjectTotal> = durations
         .into_iter()
-        .filter(|(_, duration)| duration.is_positive())
         .map(|(project, duration)| ProjectTotal { project, duration })
         .collect();
     totals.sort_by_key(|total| {
@@ -78,6 +77,7 @@ mod tests {
                 total(Some(project(4)), 90),
                 total(Some(project(1)), 60),
                 total(Some(project(2)), 60),
+                total(Some(project(3)), 0),
                 total(None, 100),
             ]
         );
@@ -111,7 +111,8 @@ mod tests {
                     .filter(|total| total.project == id)
                     .map(|total| total.duration)
                     .collect();
-                let wanted = if expected.is_zero() { vec![] } else { vec![expected] };
+                let named = tasks.iter().any(|(project, _)| *project == id);
+                let wanted = if named { vec![expected] } else { vec![] };
                 prop_assert_eq!(found, wanted);
             }
         }

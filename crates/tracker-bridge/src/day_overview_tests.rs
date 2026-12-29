@@ -2,10 +2,11 @@ use std::path::Path;
 
 use super::*;
 use crate::test_support::*;
-use tracker_domain::{Task, Worklog};
+use tracker_domain::{Project, ProjectId, ProjectName, Task, Worklog};
 
 const WRITE: &str = "00000000-0000-7000-8000-000000000001";
 const REVIEW: &str = "00000000-0000-7000-8000-000000000002";
+const ACME: &str = "00000000-0000-7000-8000-000000000003";
 const LATE: &str = "00000000-0000-7000-8000-00000000000a";
 const MORNING: &str = "00000000-0000-7000-8000-00000000000b";
 
@@ -15,7 +16,7 @@ fn utc(text: &str) -> Timestamp {
 
 /// Writes two tasks to a new database: "Write", archived this morning, with
 /// a worklog from 23:30 yesterday to 00:30 today in Berlin, and "Review",
-/// running since 08:00.
+/// running since 08:00 in the project "Acme".
 fn seed(path: &Path) {
     let repository = SqliteRepository::open(path).unwrap();
     let created = utc("2026-12-01T00:00:00Z");
@@ -24,9 +25,16 @@ fn seed(path: &Path) {
         TaskName::new("Write").unwrap(),
         created,
     );
-    let review = Task::create(
+    let acme = Project::create(
+        ACME.parse::<ProjectId>().unwrap(),
+        ProjectName::new("Acme").unwrap(),
+        created,
+    );
+    repository.create_project(&acme).unwrap();
+    let review = Task::create_in_project(
         REVIEW.parse().unwrap(),
         TaskName::new("Review").unwrap(),
+        Some(acme.id()),
         created,
     );
     repository.create_task(write.clone()).unwrap();
@@ -76,12 +84,15 @@ fn empty_day(date: &str) -> Value {
         "segments": [],
         "gaps": [],
         "taskTotals": [],
+        "projectTotals": [],
     })
 }
 
 fn expected_overview() -> Value {
-    let write = json!({ "taskId": WRITE, "taskName": "Write", "taskArchived": true });
-    let review = json!({ "taskId": REVIEW, "taskName": "Review", "taskArchived": false });
+    let write =
+        json!({ "taskId": WRITE, "taskName": "Write", "taskArchived": true, "projectId": null });
+    let review =
+        json!({ "taskId": REVIEW, "taskName": "Review", "taskArchived": false, "projectId": ACME });
     let with = |task: &Value, fields: Value| {
         let mut merged = task.clone();
         merged
@@ -119,6 +130,7 @@ fn expected_overview() -> Value {
         }))],
         "gaps": [],
         "taskTotals": [with(&write, json!({ "seconds": 1800 }))],
+        "projectTotals": [{ "projectId": null, "seconds": 1800 }],
     }));
     days.push(json!({
         "date": "2026-12-09",
@@ -170,6 +182,10 @@ fn expected_overview() -> Value {
         "taskTotals": [
             with(&review, json!({ "seconds": 14400 })),
             with(&write, json!({ "seconds": 1800 })),
+        ],
+        "projectTotals": [
+            { "projectId": ACME, "seconds": 14400 },
+            { "projectId": null, "seconds": 1800 },
         ],
     }));
     json!({ "data": { "days": days } })
