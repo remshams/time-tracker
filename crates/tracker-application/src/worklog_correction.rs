@@ -617,6 +617,15 @@ mod tests {
             prop_assert!(end == chosen || (shown.contains(&end) && starts.contains(&end)));
             prop_assert!(!ends.iter().any(|at| shown.contains(at) && *at > start));
             prop_assert!(!starts.iter().any(|at| shown.contains(at) && *at < end));
+
+            // A client reads only the worklogs that overlap the range.
+            let (from, to) = neighbor_range(instant(chosen));
+            let read = times
+                .into_iter()
+                .filter(|times| times.start() < to && times.end().is_none_or(|end| end > from))
+                .collect::<Vec<_>>();
+            prop_assert_eq!(start_after_neighbor(instant(chosen), &read).as_second(), start);
+            prop_assert_eq!(end_before_neighbor(instant(chosen), &read).as_second(), end);
         }
     }
 }
