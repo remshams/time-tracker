@@ -474,30 +474,35 @@ fn project_commands_reject_invalid_c_inputs_without_writes() {
 }
 
 #[test]
-fn a_search_finds_a_task_through_its_project_only_when_asked() {
+fn a_search_reads_all_tasks_those_of_a_project_or_those_without_one() {
     for remote in [false, true] {
         let (_server, mut bridge) = fixture(remote);
-        let globex = text(&new_project(&mut bridge, "Globex"));
-        let (name, at, query) = (text("Code review"), text(AT), text("code glo"));
-        // SAFETY: All inputs remain live and this test owns exclusive bridge access.
-        let (created, found) = unsafe {
-            (
-                response(tt_bridge_create_task_in_project_at(
+        let globex = new_project(&mut bridge, "Globex");
+        let (name, at) = (text("Code review"), text(AT));
+        let mut create = |project: Option<&CString>| {
+            // SAFETY: All inputs remain live and this test owns exclusive bridge access.
+            let created = response(unsafe {
+                tt_bridge_create_task_in_project_at(
                     &mut bridge,
                     name.as_ptr(),
-                    globex.as_ptr(),
+                    pointer(project),
                     at.as_ptr(),
-                )),
-                [true, false].map(|through_projects| {
-                    response(tt_bridge_search_tasks(
-                        &mut bridge,
-                        query.as_ptr(),
-                        through_projects,
-                    ))
-                }),
-            )
+                )
+            });
+            created["data"]["task"]["id"].clone()
         };
-        assert_eq!(found[0]["data"], json!([created["data"]["task"]["id"]]));
-        assert_eq!(found[1]["data"], json!([]));
+        let in_globex = create(Some(&text(&globex)));
+        let without = create(None);
+        let mut search = |query: &str, project: Option<&str>| {
+            let (query, project) = (text(query), project.map(text));
+            // SAFETY: All inputs remain live and this test owns exclusive bridge access.
+            response(unsafe {
+                tt_bridge_search_tasks(&mut bridge, query.as_ptr(), pointer(project.as_ref()))
+            })
+        };
+        assert_eq!(search("code glo", None)["data"], json!([in_globex]));
+        assert_eq!(search("code", Some(&globex))["data"], json!([in_globex]));
+        assert_eq!(search("code", Some(""))["data"], json!([without]));
+        assert_eq!(search("code", Some("p1"))["error"], "Invalid project ID");
     }
 }

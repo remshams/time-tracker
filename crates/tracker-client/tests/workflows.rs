@@ -124,7 +124,7 @@ async fn selected_backends_preserve_task_tracking_history_and_report_workflows()
         );
         assert!(
             backend
-                .search_active_tasks("Second", true)
+                .search_active_tasks("Second", tracker_application::SearchedProject::Any)
                 .contains(&second.id())
         );
 

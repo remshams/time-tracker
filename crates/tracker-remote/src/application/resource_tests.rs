@@ -269,12 +269,17 @@ fn active_task_search_uses_only_the_confirmed_task_cache() {
         .map(|dto| decode_task_item(dto).unwrap())
         .collect(),
     );
-    let mut found = client.search_active_tasks(&[], "pW");
+    let mut found =
+        client.search_active_tasks(&[], "pW", tracker_application::SearchedProject::Any);
     found.sort();
     let mut expected = vec![first, second];
     expected.sort();
     assert_eq!(found, expected);
-    assert!(client.search_active_tasks(&[], "zz").is_empty());
+    assert!(
+        client
+            .search_active_tasks(&[], "zz", tracker_application::SearchedProject::Any)
+            .is_empty()
+    );
 }
 fn project(id: tracker_domain::ProjectId) -> tracker_protocol::ProjectDto {
     tracker_protocol::ProjectDto {

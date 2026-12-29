@@ -4,7 +4,7 @@ use crate::test_support::*;
 fn search(bridge: &mut Bridge, query: &str) -> Value {
     let query = CString::new(query).unwrap();
     // SAFETY: The bridge and string remain live, with exclusive bridge access.
-    response(unsafe { tt_bridge_search_tasks(bridge, query.as_ptr(), true) })
+    response(unsafe { tt_bridge_search_tasks(bridge, query.as_ptr(), ptr::null()) })
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn search_rejects_null_and_non_utf8_queries_and_a_missing_bridge() {
     unsafe {
         for invalid in [ptr::null(), non_utf8.as_ptr()] {
             assert_eq!(
-                response(tt_bridge_search_tasks(&mut bridge, invalid, true))["error"],
+                response(tt_bridge_search_tasks(&mut bridge, invalid, ptr::null()))["error"],
                 "Invalid task search query"
             );
         }
@@ -67,7 +67,7 @@ fn search_rejects_null_and_non_utf8_queries_and_a_missing_bridge() {
             response(tt_bridge_search_tasks(
                 ptr::null_mut(),
                 query.as_ptr(),
-                true
+                ptr::null()
             ))["error"],
             "Database is not open"
         );

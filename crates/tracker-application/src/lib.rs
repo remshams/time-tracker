@@ -20,8 +20,8 @@ pub use error::{
 };
 pub use model::{
     ClearActiveTaskOutcome, GlobalWorklogCursor, GlobalWorklogPage, MoveCandidate, ReportRow,
-    ReportTotals, SetActiveTaskOutcome, TaskListItem, TaskOrdering, TaskWorklog, WORKLOG_PAGE_SIZE,
-    WorklogCursor, WorklogPage, WorklogPageAdoption,
+    ReportTotals, SearchedProject, SetActiveTaskOutcome, TaskListItem, TaskOrdering, TaskWorklog,
+    WORKLOG_PAGE_SIZE, WorklogCursor, WorklogPage, WorklogPageAdoption,
 };
 pub use repository::{
     ActiveTrackingRead, InactiveTaskArchive, InactiveTaskPreviewRead, ReportRead, RepositoryError,

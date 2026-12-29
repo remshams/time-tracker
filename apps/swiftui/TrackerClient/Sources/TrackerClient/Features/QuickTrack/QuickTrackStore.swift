@@ -479,17 +479,23 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// Searches for the current query. `close` and the next search drop the reply. The reply can take a while, for
     /// example behind a start that still runs. Without a search text, the list shows all tasks right away, and not the
     /// matches of the previous search: in the latest known order, followed by the tasks that result didn't have.
-    /// With a picked project only a task's own name counts, because the project's name says nothing about its tasks.
+    /// A project that doesn't exist yet has no tasks to search.
     private func search() {
         let typed = typed
         searchedTasks = sources.catalog.tasks
+        guard let project = typed.searchedProject else {
+            searches.reset()
+            set(\.results, [])
+            set(\.searchError, nil)
+            return set(\.isSearching, false)
+        }
         set(\.isSearching, true)
         if typed.isBlank {
             let known = Set(unfilteredResults)
             set(\.results, unfilteredResults + sources.catalog.tasks.map(\.id).filter { !known.contains($0) })
         }
         searches.start({ [client] in
-            try await client.searchTasks(query: typed.taskName, throughProjects: typed.project?.picked == nil)
+            try await client.searchTasks(query: typed.taskName, project: project)
         }) { [weak self] outcome in
             self?.finishSearch(outcome)
         }

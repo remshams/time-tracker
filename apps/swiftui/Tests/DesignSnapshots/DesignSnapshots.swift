@@ -559,8 +559,16 @@ private struct FixtureClient {
     func moveCandidates(sourceTaskID: String, query: String) async throws -> [WorklogMoveCandidate] {
         tasks.filter { !$0.archived && $0.id != sourceTaskID }.map { WorklogMoveCandidate(id: $0.id, name: $0.name) }
     }
-    func searchTasks(query: String, throughProjects: Bool) async throws -> [String] {
-        tasks.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }.map(\.id)
+    func searchTasks(query: String, project: SearchedProject) async throws -> [String] {
+        tasks.filter { task in
+            let isInProject =
+                switch project {
+                case .any: true
+                case .withoutProject: task.projectId == nil
+                case .project(let id): task.projectId == id
+                }
+            return isInProject && (query.isEmpty || task.name.localizedCaseInsensitiveContains(query))
+        }.map(\.id)
     }
     func moveWorklog(expected: WorklogItem, destinationTaskID: String) async throws -> WorklogMoveResult {
         throw unsupported()

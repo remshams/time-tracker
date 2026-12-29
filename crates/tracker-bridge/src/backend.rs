@@ -6,8 +6,8 @@ use tracker_application::TaskOrdering;
 use tracker_application::day_overview::OverviewDay;
 use tracker_application::{
     ApplicationError, ApplicationFailureCategory, ApplicationFailureSource, ClearActiveTaskOutcome,
-    MoveCandidate, SetActiveTaskOutcome, TaskListItem, TrackerApplication, WorklogCursor,
-    WorklogPage,
+    MoveCandidate, SearchedProject, SetActiveTaskOutcome, TaskListItem, TrackerApplication,
+    WorklogCursor, WorklogPage,
 };
 use tracker_client::{ClientReport, RefreshError, TrackerBackend};
 use tracker_domain::{
@@ -105,9 +105,8 @@ impl Backend {
     pub fn move_candidates(&self, source: TaskId, query: &str) -> Vec<MoveCandidate> {
         self.application.move_candidates(source, query)
     }
-    pub fn search_active_tasks(&self, query: &str, through_projects: bool) -> Vec<TaskId> {
-        self.application
-            .search_active_tasks(query, through_projects)
+    pub fn search_active_tasks(&self, query: &str, searched: SearchedProject) -> Vec<TaskId> {
+        self.application.search_active_tasks(query, searched)
     }
 
     fn operation_error(&self, error: ApplicationError, write: bool) -> BridgeError {

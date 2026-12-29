@@ -1,7 +1,7 @@
 //! Application read models and successful tracking outcomes.
 
 use jiff::{SignedDuration, Timestamp};
-use tracker_domain::{ActiveWorklog, Task, TaskId, Worklog, WorklogId};
+use tracker_domain::{ActiveWorklog, ProjectId, Task, TaskId, Worklog, WorklogId};
 
 /// How the task list is ordered.
 ///
@@ -59,6 +59,16 @@ impl TaskOrdering {
 pub struct TaskListItem {
     pub task: Task,
     pub latest_work_start: Option<Timestamp>,
+}
+
+/// The project that a search for active tasks is limited to (ADR 0075).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchedProject {
+    /// No project is picked, so a task is also found through its project's name.
+    Any,
+    /// Only the tasks of this project, or those without one for `None`. Only
+    /// their own names count, because the project is known already.
+    Only(Option<ProjectId>),
 }
 
 /// An eligible destination for moving an existing worklog.

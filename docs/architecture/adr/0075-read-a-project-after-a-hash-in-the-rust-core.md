@@ -20,7 +20,7 @@ A project name can have several words, and the user types only the start of one.
 - The first word that starts with `#` begins the project. The project takes as many of the following words as a project matches, and the rest belongs to the task. If none matches, all of them name a new project, as typed.
 - Every typed word must start a word of the project's name. An equal name comes first, then names that start with the text, then the others. Among equals the caller's order decides, and Quick Track passes the project tracked last first. The start of "No project" matches as well, after the projects.
 - `#` followed by a digit stays part of the task's name, unless the words are a project's whole name. Without any project, every `#` does.
-- The search of active tasks also finds tasks through words of their project's name, after all tasks whose own names match. Both groups keep the order of ADR 0074. When a project is picked, the client asks for matching names only and shows that project's tasks. Otherwise `release notes #rel` would find every task in "Release 2027" with "notes" in its name.
+- The search of active tasks also finds tasks through words of their project's name, after all tasks whose own names match. Both groups keep the order of ADR 0074. A picked project limits the search to its tasks, and then only their own names count. Otherwise `release notes #rel` would find every task in "Release 2027" with "notes" in its name.
 - A new task can have the name of a task in another project, but Quick Track offers it only after a `#`. Without one, any active task with the typed name hides the row that creates it.
 - Return never creates a project by itself. Quick Track highlights the row that creates one only after the user moved to it.
 
