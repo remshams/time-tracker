@@ -1,0 +1,398 @@
+#!/usr/bin/env python3
+"""Decide what a nightly exploratory run looks at, set it up and close it.
+
+README.md, "The nightly run", says how an agent uses the commands. Everything they keep lies in
+~/.local/state/time-tracker-explore, or in the folder that EXPLORE_NIGHTLY_HOME names:
+
+    state.json   the commit that each charter explored last, and what `judged` recorded
+    run.json     the run that `prepare` set up, until `finish`
+    checkout     the worktree of that run
+    findings     a replay for each open finding, and in findings/left the ones that the user leaves as they are
+    runs         the evidence, one folder per run
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from pathlib import Path
+
+from charter_folders import CHARTERS, ROOT, TARGETS, folders_by_charter
+
+
+HOME = Path(os.environ.get("EXPLORE_NIGHTLY_HOME") or Path.home() / ".local/state/time-tracker-explore")
+STATE, RUN, CHECKOUT, FINDINGS, RUNS = (HOME / name for name in ("state.json", "run.json", "checkout", "findings", "runs"))
+HERE = "apps/swiftui/explore"
+# The code that a session runs: the app, the Rust core and the server.
+CODE = (*TARGETS, "crates", "apps/server/src")
+NOT_PRODUCTION = re.compile(r"/tests?/|tests?\.rs$|/test_support|\.(md|png|svg|jpg)$")
+# Such a commit can still change a production file, for example its inline `#[cfg(test)]` module.
+NO_BEHAVIOR = re.compile(r"(test|docs|ci|chore)[(!:]")
+LONGEST_WAIT = timedelta(days=7).total_seconds()
+SCREENSHOT_DAYS = 14
+
+
+class NightlyError(Exception):
+    pass
+
+
+def git(*arguments: str) -> str:
+    result = subprocess.run(["git", "-c", "core.quotePath=false", *arguments], cwd=ROOT, capture_output=True, text=True)
+    if result.returncode:
+        raise NightlyError(f"git {' '.join(arguments)} failed: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def read(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def write(path: Path, value: dict) -> None:
+    """Replaces the file in one step, so a killed run leaves the old or the new one."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+# --- What changed ---------------------------------------------------------------------------------------------------
+
+
+@dataclass
+class Commit:
+    sha: str
+    time: int
+    subject: str
+    # The added and deleted lines of each production file.
+    files: dict[str, tuple[int, int]]
+
+
+@dataclass
+class Changes:
+    commits: list[Commit] = field(default_factory=list)
+
+    def files(self) -> dict[str, tuple[int, int]]:
+        total: dict[str, tuple[int, int]] = {}
+        for commit in self.commits:
+            for path, (added, deleted) in commit.files.items():
+                before = total.get(path, (0, 0))
+                total[path] = before[0] + added, before[1] + deleted
+        return total
+
+    def lines(self) -> int:
+        return sum(added + deleted for added, deleted in self.files().values())
+
+
+def changes(base: str, commit: str, belongs: Callable[[str], bool]) -> Changes:
+    """The commits after `base` that changed production code for which `belongs` is true, the newest first."""
+    log = git("log", "--no-renames", "--numstat", "--format=%x00%h%x09%ct%x09%s", f"{base}..{commit}", "--", *CODE)
+    found = []
+    for entry in log.split("\0")[1:]:
+        head, *rows = entry.splitlines()
+        sha, moment, subject = head.split("\t", 2)
+        files = {}
+        for added, deleted, path in (row.split("\t") for row in rows if row):
+            if not NOT_PRODUCTION.search(path) and belongs(path):
+                files[path] = int(added), int(deleted)
+        if files and not NO_BEHAVIOR.match(subject):
+            found.append(Commit(sha, int(moment), subject, files))
+    return Changes(found)
+
+
+def charter_of(path: str) -> str | None:
+    return next((charter for charter, folders in folders_by_charter(ROOT).items() for folder in folders
+                 if path.startswith(tuple(f"{target}/{folder}/" for target in TARGETS))), None)
+
+
+def outside_changes(base: str, commit: str) -> Changes:
+    return changes(base, commit, lambda path: charter_of(path) is None)
+
+
+def charter_changes(state: dict, charter: str, commit: str) -> Changes:
+    """What the charter should look at: its own folders, and the outside changes that `judged` gave it."""
+    explored, requested = state["charters"].get(charter), state["requested"].get(charter)
+    own = changes(explored, commit, lambda path: charter_of(path) == charter) if explored else Changes()
+    given = outside_changes(requested["from"], requested["to"]) if requested else Changes()
+    return Changes(own.commits + given.commits)
+
+
+@dataclass
+class Due:
+    charter: str
+    reason: str
+    changes: Changes
+    rank: tuple
+
+
+def due_charters(state: dict, commit: str, now: float) -> list[Due]:
+    """The charters with something to explore, the most urgent one first."""
+    found = []
+    for charter in folders_by_charter(ROOT):
+        changed = charter_changes(state, charter, commit)
+        since = min((change.time for change in changed.commits), default=now)
+        if charter not in state["charters"]:
+            found.append(Due(charter, "never explored", changed, (0,)))
+        elif now - since > LONGEST_WAIT:
+            found.append(Due(charter, f"due for {(now - since) / 86400:.0f} days", changed, (1, since)))
+        elif changed.commits or charter in state["requested"]:
+            found.append(Due(charter, f"changed lines: {changed.lines()}", changed, (2, -changed.lines())))
+    return sorted(found, key=lambda due: due.rank)
+
+
+def load_state() -> dict:
+    return {"charters": {}, "requested": {}, "outside": None, **read(STATE)}
+
+
+# --- plan and judged ------------------------------------------------------------------------------------------------
+
+
+def pull_requests(commits: list[Commit]) -> dict[str, str]:
+    """The number of each commit's pull request. Only GitHub knows it, because main is rebased."""
+    query = "".join(f'c{commit.sha}:object(expression:"{commit.sha}")'
+                    "{...on Commit{associatedPullRequests(first:1){nodes{number}}}}" for commit in commits)
+    command = ["gh", "api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-f",
+               f"query=query($owner:String!,$repo:String!){{repository(owner:$owner,name:$repo){{{query}}}}}"]
+    try:
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=60)
+        found = json.loads(result.stdout)["data"]["repository"]
+        return {commit.sha: f" #{nodes[0]['number']}" for commit in commits
+                if (nodes := found[f"c{commit.sha}"]["associatedPullRequests"]["nodes"])}
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        print("GitHub didn't tell the numbers of the pull requests.", file=sys.stderr)
+        return {}
+
+
+def describe(changed: Changes, limit: int) -> str:
+    """The commits and files, the largest files first, at most `limit` of each."""
+    commits, files = changed.commits, sorted(changed.files().items(), key=lambda item: -sum(item[1]))
+    numbers = pull_requests(commits[:limit]) if commits else {}
+    lines = [f"Commits ({len(commits)}):"]
+    lines += [f"  {commit.sha}{numbers.get(commit.sha, '')} {commit.subject}" for commit in commits[:limit]]
+    if len(commits) > limit:
+        lines.append(f"  and {len(commits) - limit} older ones, cut")
+    lines.append(f"Files ({len(files)}, {changed.lines()} lines):")
+    lines += [f"  +{added} -{deleted} {path}" for path, (added, deleted) in files[:limit]]
+    if len(files) > limit:
+        rest = sum(added + deleted for _, (added, deleted) in files[limit:])
+        lines.append(f"  and {len(files) - limit} smaller changes with {rest} lines, cut")
+    return "\n".join(lines)
+
+
+def plan() -> None:
+    git("fetch", "--quiet", "origin", "main")
+    commit = git("rev-parse", "origin/main")
+    state = load_state()
+    due = due_charters(state, commit, time.time())
+    outside = outside_changes(state["outside"], commit) if state["outside"] else Changes()
+    if not due and not outside.commits:
+        print("nothing to do")
+        return
+    if due:
+        first, *others = due
+        print(f"Charter: {first.charter}\nReason: {first.reason}")
+        if first.changes.commits:
+            print(describe(first.changes, 15))
+        if others:
+            print(f"Later: {', '.join(f'{other.charter} ({other.reason})' for other in others)}")
+        print(f"Next: {HERE}/nightly.py prepare {first.charter} {commit}")
+    else:
+        print("No charter is due.")
+    if outside.commits:
+        print(f"\nChanges outside every charter since {state['outside'][:12]}. Judge which charters should explore them:")
+        print(describe(outside, 15))
+        print(f"Then: {HERE}/nightly.py judged {commit} [CHARTER ...]\n"
+              "Name no charter if none needs to. If you name one, run `plan` again.")
+
+
+def judged(commit: str, charters: list[str]) -> None:
+    state = load_state()
+    commit = git("rev-parse", "--verify", f"{commit}^{{commit}}")
+    for charter in charters:
+        earlier = state["requested"].get(charter) or {"from": state["outside"] or commit}
+        state["requested"][charter] = {"from": earlier["from"], "to": commit}
+    state["outside"] = commit
+    write(STATE, state)
+
+
+# --- prepare --------------------------------------------------------------------------------------------------------
+
+
+def remove_checkout() -> None:
+    # Git refuses to remove a half-created worktree, but always forgets one whose folder is gone.
+    shutil.rmtree(CHECKOUT, ignore_errors=True)
+    subprocess.run(["git", "worktree", "remove", "--force", str(CHECKOUT)], cwd=ROOT, capture_output=True)
+
+
+def new_folder(charter: str) -> Path:
+    """A folder for the evidence. A second run of the same night gets its own."""
+    RUNS.mkdir(parents=True, exist_ok=True)
+    number = 1
+    while True:
+        folder = RUNS / (f"{date.today()}-{charter}" + (f"-{number}" if number > 1 else ""))
+        try:
+            folder.mkdir()
+            return folder
+        except FileExistsError:
+            number += 1
+
+
+def title(replay: Path) -> str:
+    """The comment in the first line."""
+    first = replay.read_text(encoding="utf-8").partition("\n")[0]
+    return first.lstrip("# ") if first.startswith("#") else replay.stem
+
+
+def known_findings() -> str:
+    rows = [f"- {title(replay)} (`{replay}`)" for folder in (FINDINGS, FINDINGS / "left")
+            for replay in sorted(folder.glob("*.replay"))]
+    return "\n".join(["# Known findings", "", *(rows or ["None."])]) + "\n"
+
+
+def prepare(charter: str, commit: str, until: str) -> None:
+    if charter not in folders_by_charter(ROOT):
+        raise NightlyError(f"There is no charter {charter}. They are in {CHARTERS}.")
+    commit = git("rev-parse", "--verify", f"{commit}^{{commit}}")
+    if unfinished := read(RUN):
+        print(f"The run of {unfinished['charter']} didn't finish. Its evidence stays in {unfinished['folder']}.")
+        RUN.unlink()
+    remove_checkout()
+    folder = new_folder(charter)
+    (FINDINGS / "left").mkdir(parents=True, exist_ok=True)
+    try:
+        git("worktree", "add", "--force", "--detach", str(CHECKOUT), commit)
+        with (folder / "build.log").open("w") as log:
+            if subprocess.run([CHECKOUT / HERE / "explore", "build"], stdout=log, stderr=log).returncode:
+                raise NightlyError(f"The build failed. See {folder / 'build.log'}.")
+    except NightlyError:
+        remove_checkout()
+        raise
+    changed = charter_changes(load_state(), charter, commit)
+    (folder / "KNOWN.md").write_text(known_findings(), encoding="utf-8")
+    (folder / "lib.sh").write_text(f"export UI_EXPLORER_UNTIL={until}\nR='{CHECKOUT}'\n. \"$R/{HERE}/nightly-lib.sh\"\n",
+                                   encoding="utf-8")
+    (folder / "BRIEF.md").write_text(f"""\
+# Exploratory run of {date.today()}: {charter}
+
+- Read first: `{CHECKOUT}/{HERE}/nightly-testers.md`, then `README.md` and `charters/{charter}.md` next to it.
+- Checkout: `{CHECKOUT}`, already built, at {commit[:12]}.
+- The screen is free for you until {until}.
+- Put your notes, screenshots and replays into a folder of your own in `{folder}`. `lib.sh` and `KNOWN.md` are there.
+
+## Changes since the last run
+
+{describe(changed, 60) if changed.commits else "This charter never had a run, or nothing in its folders changed."}
+""", encoding="utf-8")
+    write(RUN, {"charter": charter, "commit": commit, "folder": str(folder), "until": until})
+    print(f"Ready. The testers read {folder / 'BRIEF.md'}.\n"
+          f"Put the replay of each confirmed finding into {FINDINGS}, with its title as a comment in the first line.\n"
+          f"Then: {HERE}/nightly.py finish, or finish --cut-off if the charter wasn't explored to the end.")
+
+
+# --- finish ---------------------------------------------------------------------------------------------------------
+
+
+def verdicts(output: str, replays: list[Path]) -> dict[str, list[str]]:
+    """Sorts the findings by what `explore replay` printed. One without a result is among those that couldn't run."""
+    result: dict[str, list[str]] = {"No longer occurs": [], "Still occurs": [], "Look at its screenshot": [],
+                                    "Couldn't run": []}
+    for replay in replays:
+        found = re.search(rf"^(PASS|FAIL|BUG CONFIRMED|BROKEN) {re.escape(str(replay))}(?::.*)?$(?:\n +(.*))?", output,
+                          re.MULTILINE)
+        word, detail = found.groups() if found else ("", None)
+        # Without such a line, the replay only takes a picture of the problem.
+        proves = re.search(r"^\s*proves ", replay.read_text(encoding="utf-8"), re.MULTILINE)
+        name = f"{title(replay)} ({replay.name})"
+        if word == "BUG CONFIRMED":
+            result["Still occurs"].append(name)
+        elif word == "PASS":
+            result["No longer occurs" if proves else "Look at its screenshot"].append(name)
+        else:
+            result["Couldn't run"].append(f"{name}: {detail or 'no result'}")
+    return result
+
+
+def replay_findings(run: dict) -> None:
+    replays = sorted(FINDINGS.glob("*.replay"))
+    if not replays:
+        print("There are no open findings to replay.")
+        return
+    log = Path(run["folder"]) / "findings.txt"
+    with log.open("w") as output:
+        # The tool starts no session that could last longer than the end time.
+        subprocess.run([CHECKOUT / HERE / "explore", "replay", *replays], stdout=output, stderr=output,
+                       env={**os.environ, "UI_EXPLORER_UNTIL": run["until"]})
+    for verdict, names in verdicts(log.read_text(encoding="utf-8"), replays).items():
+        if names:
+            print(f"{verdict} ({len(names)}):", *names, sep="\n  ")
+    print(f"Details: {log}. The screenshots are in ~/.cache/ui-explorer/tracker/replay-<name>. No finding was removed.")
+
+
+def delete_old_screenshots() -> None:
+    """They are nine tenths of the evidence. The notes, replays and logs stay."""
+    oldest = str(date.today() - timedelta(days=SCREENSHOT_DAYS))
+    for picture in RUNS.glob("*/**/*.png"):
+        if picture.relative_to(RUNS).parts[0] < oldest:
+            picture.unlink()
+
+
+def finish(*, cut_off: bool) -> None:
+    run = read(RUN)
+    if not run:
+        raise NightlyError("No run is prepared.")
+    if cut_off:
+        print(f"{run['charter']} stays due.")
+    else:
+        # Before the replays, which say nothing about whether the charter was explored.
+        state = load_state()
+        state["charters"][run["charter"]] = run["commit"]
+        state["requested"].pop(run["charter"], None)
+        # Changes outside the charters count from the first run on.
+        state["outside"] = state["outside"] or run["commit"]
+        write(STATE, state)
+        print(f"{run['charter']} is explored at {run['commit'][:12]}.")
+    replay_findings(run)
+    RUN.unlink()
+    remove_checkout()
+    delete_old_screenshots()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("plan", help="print what tonight's run should look at, or \"nothing to do\"")
+    command = commands.add_parser("judged", help="record that you judged the changes outside every charter")
+    command.add_argument("commit", help="the commit that `plan` printed")
+    command.add_argument("charters", nargs="*", metavar="CHARTER", help="becomes due because of these changes")
+    command = commands.add_parser("prepare", help="check out and build the commit, and write the testers' brief")
+    command.add_argument("charter")
+    command.add_argument("commit")
+    command.add_argument("--until", default="04:00", help="when the screen must be free, default: 04:00")
+    command = commands.add_parser("finish", help="save the explored commit, replay the open findings and clean up")
+    command.add_argument("--cut-off", action="store_true", help="the exploring didn't end, so the charter stays due")
+    arguments = parser.parse_args()
+    try:
+        if arguments.command == "plan":
+            plan()
+        elif arguments.command == "judged":
+            judged(arguments.commit, arguments.charters)
+        elif arguments.command == "prepare":
+            prepare(arguments.charter, arguments.commit, arguments.until)
+        else:
+            finish(cut_off=arguments.cut_off)
+    except NightlyError as error:
+        print(f"nightly: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

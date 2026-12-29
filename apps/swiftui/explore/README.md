@@ -149,6 +149,29 @@ or to two, or doesn't exist. All other code belongs to no charter: `App`, `Infra
 and the files directly in `Shared`. The folders don't limit a tester.
 Most sections of Settings live in the folder of their feature, so try a section there too when its code changed.
 
+## The nightly run
+
+`nightly.py` decides which charter a night explores and sets the run up, so an agent only spends time on testing. Run it
+from an up-to-date checkout of `main`, because it reads the charters there:
+
+1. `nightly.py plan` compares `origin/main` with the commit that each charter explored last. It prints "nothing to do",
+   or a charter with its changes and the next command. It chooses a charter that was never explored, then one that has
+   been due for more than 7 days, then the one with the most changed lines. The others stay due.
+2. Changes outside the charters' folders, such as in the Rust crates, are for the agent to judge. `nightly.py judged`
+   records that, and makes the charters due that it names. Until then, `plan` lists the changes every night.
+3. `nightly.py prepare` builds the commit in a worktree of its own and writes the brief for the testers, who also read
+   [nightly-testers.md](nightly-testers.md). It cleans up after a run that was killed and keeps its evidence.
+4. The agent puts the replay of each confirmed finding into the `findings` folder.
+5. `nightly.py finish` saves the explored commit, replays the open findings and removes the worktree. `--cut-off` leaves
+   the charter due. No session starts in the last 9 minutes before the end time of 04:00, so finish some time before
+   that if the findings should be replayed. Those without a turn count as "couldn't run".
+
+`finish` removes no finding. The user deletes the replay of a fixed one, or moves it to `findings/left` to leave the
+behavior as it is. Testers still see it there as known, but no run replays it.
+
+Everything lies in `~/.local/state/time-tracker-explore`, also the evidence, whose screenshots are deleted after 14 days.
+Set `EXPLORE_NIGHTLY_HOME` to another folder to try the script.
+
 ## Reporting
 
 Keep a log of what you tried, so the gaps are visible as well as the findings. For each finding give:

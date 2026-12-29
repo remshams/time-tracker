@@ -1,0 +1,45 @@
+# Testing in a nightly run
+
+For the testers of a run that `nightly.py` prepared, in addition to the [README](README.md). Its rules bind you.
+
+## Limits
+
+- Change nothing in the checkout and don't run `build` again. Make no commits, pull requests, issues or subagents.
+- No osascript, System Events or `screencapture`, and don't copy a built test runner. Stop only processes you started.
+- If a system, password or permission dialog shows, end your session and report it at once.
+
+## How to save screen time
+
+Other testers and jobs share the screen, so plan a session before you take it:
+
+- Write a zsh script for each session of one to three minutes: `start`, the steps, `shot` where you need a picture, and
+  `end`. Read the output and the pictures after `end`.
+- `start` can wait for the screen. Run the script in the background, and read code or write the next script meanwhile.
+- The run's `lib.sh` gives you `e`, which logs each command, and helpers for tasks and worklogs:
+
+  ```sh
+  UI_EXPLORER_SESSION=c1 N=<your folder>; . <the run's folder>/lib.sh
+  e start --seed workday
+  ```
+
+- Run all your new replays in one `replay` command near the end.
+
+## Findings
+
+- The changes in the brief say where new bugs are likely. They don't limit you.
+- `KNOWN.md` lists what earlier runs found and what the user leaves as it is. Don't report it again.
+- Report only what printed `BUG CONFIRMED`. A problem that only a picture shows gets a replay without `proves` that ends
+  with a `shot`.
+- Avoid fixed dates and times of day in a replay, because later runs repeat it. Its first line is a comment with the title.
+- First check that neither the app's README nor an ADR decided the behavior that way.
+- Be strict with the severity, and say how likely a daily user meets the problem: often, occasionally, rarely.
+- Note each problem with the tool itself with the exact command and its output.
+- "Found nothing here" is a good result.
+
+## Confirming a finding
+
+Somebody other than its tester confirms a finding, and tries to disprove it:
+
+- Does the replay's last step show the problem, or a mistake of the replay, such as a wrong element or a short wait?
+- Does it happen again in a fresh session, with a longer wait, and in another way that a user would take?
+- Is the severity right, and does another finding have the same cause?
