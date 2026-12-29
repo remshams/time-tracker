@@ -48,7 +48,7 @@ public struct QuickTrackProjectChoice: Equatable, Sendable {
 }
 
 /// The search text, read as a task name and a project.
-struct QuickTrackQuery {
+struct QuickTrackQuery: Equatable {
     var taskName = ""
     /// `nil` when the text names no project.
     var project: QuickTrackProjectChoice?

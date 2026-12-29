@@ -204,6 +204,29 @@ final class QuickTrackProjectTests: XCTestCase {
         XCTAssertEqual(retry.operation, .create(name: "notes", project: "initech", at: "2025-01-01T00:00:00.000Z"))
     }
 
+    func testANewProjectDropsTheRunningSearch() async throws {
+        let (fixture, store) = try await opened([review])
+        defer { fixture.cleanup() }
+        store.setQuery("code")
+        let late = try await fixture.client.next()
+        store.setQuery("code #Initech")
+        XCTAssertFalse(store.isSearching)
+        late.found([review.id])
+        try await fixture.replyHandled()
+        XCTAssertEqual(store.content.tasks, [])
+    }
+
+    func testAProjectChangedElsewhereIsSearchedInsteadOfTheOneBefore() async throws {
+        let (fixture, store) = try await opened([review, acmeReview])
+        defer { fixture.cleanup() }
+        store.setQuery("code #glo")
+        try await answer(fixture, .search(query: "code", project: .project("globex")), with: [review.id])
+        matches["glo"] = ["acme"]
+        fixture.features.projects.acceptTaskList(projects: [acme, globex, initech])
+        try await answer(fixture, .search(query: "code", project: .project("acme")), with: [acmeReview.id])
+        XCTAssertEqual(store.content.highlight, .task("acme-review"), "Return must not start Globex's task.")
+    }
+
     func testReturnAndTabWaitForTheTasksOfATypedProject() async throws {
         let active = WorklogItem(id: "running", taskId: loose.id, start: activeWorklog.start, end: nil)
         let (fixture, store) = try await opened([loose, acmeReview, review], active: active)
