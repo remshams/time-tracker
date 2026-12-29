@@ -161,17 +161,24 @@ from an up-to-date checkout of `main`, because it reads the charters there:
    records that, and makes the charters due that it names. Until then, `plan` lists the changes every night.
 3. `nightly.py prepare` builds the commit in a worktree of its own and writes the brief for the testers, who also read
    [nightly-testers.md](nightly-testers.md). It cleans up after a run that was killed and keeps its evidence.
-4. The agent puts the replay of each confirmed finding into the `findings` folder.
+4. `nightly.py report` opens an issue with the label `exploratory-finding` for each confirmed finding. Everybody can read
+   it, so its text and pictures show only test data and no paths of this computer.
 5. `nightly.py finish` saves the explored commit, replays the open findings and removes the worktree. `--cut-off` leaves
    the charter due. No session starts that could last past the end time of 04:00, so stop exploring some time before
    that if the findings should be replayed. Those without a turn count as "couldn't run".
 
-`finish` removes no finding. The user deletes the replay of a fixed one, or moves it to `findings/left` to leave the
-behavior as it is. Testers still see it there as known, but no run replays it.
+The user triages the issues, and their state decides what later runs do:
 
-Everything lies in `~/.local/state/time-tracker-explore`, also the evidence, whose screenshots are deleted after 14 days.
-Set `EXPLORE_NIGHTLY_HOME` to another folder to try the script. After a feature folder moves to another charter, delete
-that charter's commit from `state.json`, because it may not cover the folder's last changes.
+| Issue | Later runs |
+| --- | --- |
+| Open | Testers don't report it again, and `finish` runs its replay. The agent comments when it no longer occurs. |
+| Closed as not planned | The behavior stays. Testers don't report it again, and no replay runs. |
+| Closed as completed | It is fixed. Testers report it again if it comes back. |
+
+Everything else lies in `~/.local/state/time-tracker-explore`, also the evidence, whose screenshots are deleted after 14
+days. On another Mac the state starts empty, so each charter runs once more. Set `EXPLORE_NIGHTLY_HOME` to another folder
+to try the script. After a feature folder moves to another charter, delete that charter's commit from `state.json`,
+because it may not cover the folder's last changes.
 
 ## Reporting
 

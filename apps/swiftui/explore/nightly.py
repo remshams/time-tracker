@@ -7,8 +7,9 @@ README.md, "The nightly run", says how an agent uses the commands. Everything th
     state.json   the commit that each charter explored last, and what `judged` recorded
     run.json     the run that `prepare` set up, until `finish`
     checkout     the worktree of that run
-    findings     a replay for each open finding, and in findings/left the ones that the user leaves as they are
     runs         the evidence, one folder per run
+
+The findings are GitHub issues with the label exploratory-finding, so they don't depend on this computer.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from charter_folders import CHARTERS, ROOT, TARGETS, folders_by_charter
 
 HOME = Path(os.environ.get("EXPLORE_NIGHTLY_HOME") or Path.home() / ".local/state/time-tracker-explore")
 STATE, RUN = HOME / "state.json", HOME / "run.json"
-CHECKOUT, FINDINGS, RUNS = HOME / "checkout", HOME / "findings", HOME / "runs"
+CHECKOUT, RUNS = HOME / "checkout", HOME / "runs"
 HERE = "apps/swiftui/explore"
 # What a session runs: the app, the Rust core and the server, with their dependencies and build settings.
 CODE = (*TARGETS, "apps/swiftui/TrackerClient/Package.swift", "apps/swiftui/Info.plist", "apps/swiftui/build-rust.sh",
@@ -40,6 +41,8 @@ NOT_PRODUCTION = re.compile(r"/tests?/|[/_]tests?\.rs$|/test_support|\.(md|png|s
 NO_BEHAVIOR = re.compile(r"(test|docs|ci|chore)[(!:]")
 LONGEST_WAIT = timedelta(days=7).total_seconds()
 SCREENSHOT_DAYS = 14
+LABEL = "exploratory-finding"
+REPLAY_BLOCK = re.compile(r"^```replay\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
 class NightlyError(Exception):
@@ -252,21 +255,40 @@ def new_folder(charter: str) -> Path:
             number += 1
 
 
-def title(replay: Path) -> str:
-    """The comment in the first line."""
-    first = replay.read_text(encoding="utf-8").partition("\n")[0]
-    return first.lstrip("# ") if first.startswith("#") else replay.stem
+def gh(*arguments: str) -> str:
+    try:
+        result = subprocess.run(["gh", *arguments], cwd=ROOT, capture_output=True, text=True)
+    except OSError as error:
+        raise NightlyError(f"Can't run gh: {error}") from None
+    if result.returncode:
+        raise NightlyError(f"gh {' '.join(arguments[:2])} failed: {result.stderr.strip()}")
+    return result.stdout.strip()
 
 
-def known_findings() -> str:
-    rows = [f"- {title(replay)} (`{replay}`)" for folder in (FINDINGS, FINDINGS / "left")
-            for replay in sorted(folder.glob("*.replay"))]
-    return "\n".join(["# Known findings", "", *(rows or ["None."])]) + "\n"
+def known_findings() -> list[dict]:
+    """The findings that nobody should report again: the open ones, and those that the user leaves as they are."""
+    # Anybody can open an issue in a public repository, and a replay runs on this computer.
+    issues = json.loads(gh("issue", "list", "--label", LABEL, "--author", "@me", "--state", "all", "--limit", "1000",
+                           "--json", "number,title,body,state,stateReason"))
+    return [issue for issue in issues if issue["state"] == "OPEN" or issue["stateReason"] == "NOT_PLANNED"]
+
+
+def write_findings(folder: Path, findings: list[dict]) -> None:
+    """KNOWN.md for the testers, and for `finish` the replay of each open finding with its title in the first line."""
+    rows = [f"- #{issue['number']} {issue['title']}" + ("" if issue["state"] == "OPEN" else " (left as it is)")
+            for issue in findings]
+    (folder / "KNOWN.md").write_text("\n".join(["# Known findings", "", *(rows or ["None."])]) + "\n", encoding="utf-8")
+    (folder / "known").mkdir()
+    for issue in findings:
+        if issue["state"] == "OPEN":
+            # The website saves an edited text with Windows line ends.
+            block = REPLAY_BLOCK.search(issue["body"].replace("\r\n", "\n"))
+            (folder / f"known/issue-{issue['number']}.replay").write_text(
+                f"# #{issue['number']} {issue['title']}\n{block[1] if block else ''}", encoding="utf-8")
 
 
 def write_brief(folder: Path, state: dict, charter: str, commit: str, until: str) -> None:
     changed = charter_changes(state, charter, commit)
-    (folder / "KNOWN.md").write_text(known_findings(), encoding="utf-8")
     library = f"export UI_EXPLORER_UNTIL={until}\nR='{CHECKOUT}'\n. \"$R/{HERE}/nightly-lib.sh\"\n"
     (folder / "lib.sh").write_text(library, encoding="utf-8")
     (folder / "BRIEF.md").write_text(f"""\
@@ -290,8 +312,9 @@ def prepare(charter: str, commit: str, until: str) -> None:
         print(f"The run of {unfinished['charter']} didn't finish. Its evidence stays in {unfinished['folder']}.")
         RUN.unlink()
     remove_checkout()
+    findings = known_findings()
     folder = new_folder(charter)
-    (FINDINGS / "left").mkdir(parents=True, exist_ok=True)
+    write_findings(folder, findings)
     try:
         git("worktree", "add", "--detach", str(CHECKOUT), commit)
         with (folder / "build.log").open("w") as log:
@@ -305,11 +328,19 @@ def prepare(charter: str, commit: str, until: str) -> None:
     write(RUN, {"charter": charter, "commit": commit, "folder": str(folder), "until": until,
                 "requested": state["requested"].get(charter)})
     print(f"Ready. The testers read {folder / 'BRIEF.md'}.\n"
-          f"Put the replay of each confirmed finding into {FINDINGS}, with its title as a comment in the first line.\n"
+          f"For each confirmed finding: {HERE}/nightly.py report TITLE TEXT_FILE REPLAY_FILE [PICTURE ...]\n"
           f"Then: {HERE}/nightly.py finish, or finish --cut-off if the charter wasn't explored to the end.")
 
 
-# --- finish ---------------------------------------------------------------------------------------------------------
+# --- report and finish ----------------------------------------------------------------------------------------------
+
+
+def report(title: str, text: Path, replay: Path, pictures: list[str]) -> None:
+    """Opens the issue of a finding, in the form that `prepare` reads."""
+    description, steps = (file.read_text(encoding="utf-8").strip() for file in (text, replay))
+    body = f"{description}\n\n```replay\n{steps}\n```\n"
+    attached = [word for picture in pictures for word in ("--attach", picture)]
+    print(gh("issue", "create", "--label", LABEL, "--title", title, "--body", body, *attached))
 
 
 def verdicts(output: str, replays: list[Path]) -> dict[str, list[str]]:
@@ -322,8 +353,9 @@ def verdicts(output: str, replays: list[Path]) -> dict[str, list[str]]:
         # A failed step has its reason in the second line. A file that can't be read has it in the first.
         word, step, reason = found.groups() if found else ("", None, None)
         # Without such a line, the replay only takes a picture of the problem.
-        proves = re.search(r"^\s*proves ", replay.read_text(encoding="utf-8"), re.MULTILINE)
-        name = f"{title(replay)} ({replay.name})"
+        text = replay.read_text(encoding="utf-8")
+        proves = re.search(r"^\s*proves ", text, re.MULTILINE)
+        name = text.partition("\n")[0].removeprefix("# ")
         if word == "BUG CONFIRMED":
             result["Still occurs"].append(name)
         elif word == "PASS":
@@ -334,7 +366,7 @@ def verdicts(output: str, replays: list[Path]) -> dict[str, list[str]]:
 
 
 def replay_findings(run: dict) -> None:
-    replays = sorted(FINDINGS.glob("*.replay"))
+    replays = sorted(Path(run["folder"], "known").glob("*.replay"))
     if not replays:
         print("There are no open findings to replay.")
         return
@@ -346,7 +378,8 @@ def replay_findings(run: dict) -> None:
     for verdict, names in verdicts(log.read_text(encoding="utf-8"), replays).items():
         if names:
             print(f"{verdict} ({len(names)}):", *names, sep="\n  ")
-    print(f"Details: {log}. The screenshots are in ~/.cache/ui-explorer/tracker/replay-<name>. No finding was removed.")
+    print(f"Details: {log}. The screenshots are in ~/.cache/ui-explorer/tracker/replay-issue-<number>.\n"
+          "Comment on the issues that no longer occur, and leave closing them to the user.")
 
 
 def delete_old_screenshots() -> None:
@@ -396,6 +429,11 @@ def main() -> int:
     command.add_argument("charter")
     command.add_argument("commit")
     command.add_argument("--until", type=clock, default="04:00", help="when the screen must be free, default: 04:00")
+    command = commands.add_parser("report", help="open an issue for a confirmed finding")
+    command.add_argument("title")
+    command.add_argument("text", type=Path, help="a Markdown file that describes the finding")
+    command.add_argument("replay", type=Path)
+    command.add_argument("pictures", nargs="*", metavar="PICTURE")
     command = commands.add_parser("finish", help="save the explored commit, replay the open findings and clean up")
     command.add_argument("--cut-off", action="store_true", help="the exploring didn't end, so the charter stays due")
     arguments = parser.parse_args()
@@ -406,6 +444,8 @@ def main() -> int:
             judged(arguments.commit, arguments.charters)
         elif arguments.command == "prepare":
             prepare(arguments.charter, arguments.commit, arguments.until)
+        elif arguments.command == "report":
+            report(arguments.title, arguments.text, arguments.replay, arguments.pictures)
         else:
             finish(cut_off=arguments.cut_off)
     except NightlyError as error:
