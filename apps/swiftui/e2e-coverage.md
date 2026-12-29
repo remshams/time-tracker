@@ -17,7 +17,7 @@ apps/swiftui/check-native-ui.sh --suite QuickTrackUITests
 apps/swiftui/check-native-ui.sh --pagination
 ```
 
-The full suite requires macOS, Xcode 27, and a desktop session. The runner builds `tt-cli` and `tt-server`, supplies an absolute Python 3 path, and disables parallel XCTest execution. `scripts/mac-checks.py` runs only the smoke tests before a merge. The nightly workflow `native-ui.yml` runs the suite on one macOS runner and the package tests on another ([ADR 0073](../../docs/architecture/adr/0073-run-the-native-ui-suite-in-one-job.md)). The suite runs serially because status items, menus, shortcuts, and the clipboard share its desktop. The Return correction case temporarily enables system button navigation through the global Core Foundation preference domain and verifies AppKit's mode before launch. It then Tabs to the native Save button and presses Return. Teardown restores and verifies the exact prior key value or absence. Bounded fresh AppKit processes verify the original mode, enabled navigation and restored mode, independently of the long-lived runner's cached getter. The keyboard layout cases select the US and German input sources for the whole Mac and restore the selected and enabled sources in teardown. Window layout cases resize the real AppKit window through an isolated DEBUG fixture event.
+The full suite requires macOS, Xcode 27, and a desktop session. On the first run, allow Xcode to control the desktop when macOS asks. The runner builds `tt-cli` and `tt-server`, supplies an absolute Python 3 path, and disables parallel XCTest execution. `scripts/mac-checks.py` runs only the smoke tests before a merge. The nightly workflow `native-ui.yml` runs the suite on one macOS runner and the package tests on another ([ADR 0073](../../docs/architecture/adr/0073-run-the-native-ui-suite-in-one-job.md)). The suite runs serially because status items, menus, shortcuts, and the clipboard share its desktop. The Return correction case temporarily enables system button navigation through the global Core Foundation preference domain and verifies AppKit's mode before launch. It then Tabs to the native Save button and presses Return. Teardown restores and verifies the exact prior key value or absence. Bounded fresh AppKit processes verify the original mode, enabled navigation and restored mode, independently of the long-lived runner's cached getter. The keyboard layout cases select the US and German input sources for the whole Mac and restore the selected and enabled sources in teardown. Window layout cases resize the real AppKit window through an isolated DEBUG fixture event.
 
 The previous seven-test native UI step took 7 minutes 20 seconds in [CI run 37833088852](https://github.com/remshams/time-tracker/actions/runs/37833088852). That historical measurement is not the baseline for issue #44. The nightly job has a 95-minute limit and its UI step 70 minutes. Each case has a 360-second execution allowance. The suite fails after 3600 seconds overall, smoke and pagination runs after 1440 seconds, and every run after 180 seconds without output. Diagnostic commands share one 20-second budget. Logs and result bundles are retained.
 
@@ -85,15 +85,15 @@ Record the macOS/Xcode version, application revision, backend, steps, result, an
 | 6 | Real day rollover and DST transition, alongside portable calendar tests | Open |
 | 7 | Visual readability and control geometry across supported macOS appearances | Automated geometry and identity checks; visual acceptance open |
 | 8 | Drag native window borders to the minimum size and expand them | Open. Hosted pointer drags did not resize the window; CI checks real AppKit window sizing and resulting control geometry through a guarded DEBUG fixture notification. |
+| 9 | Cut, copy, paste, select all, undo and redo in the task name and server URL fields | Open |
+| 10 | Full screen, and dragging the edge of the sidebar | Open |
+| 11 | Reopening the closed window through Spotlight, and no New Window command in the File menu | Open |
+| 12 | A task submenu open for 15 seconds or more while tracking runs: the times advance, and the highlighted entry stays selected | Open |
+| 13 | Long task names and server URLs in the menu | Open |
+| 14 | Scroll positions of the task list and the history after several polls | Open |
+| 15 | A failed Unarchive after the window was closed opens the window with the error | Open |
+| 16 | A slow connection: the window stays responsive while history loads | Open |
 
 While a native popup tracks, its label and actions retain the captured task. Live durations continue updating, and the sidebar reconciles current state. Reopening the popup captures the current task.
 
 Changing the data source through Settings closes an open native menu. Captured-source invalidation while a menu snapshot exists remains covered by portable state tests rather than an artificial native session hook.
-
-## Local validation
-
-At checkpoint `a80d4d8`, the Python suite passes 64 tests. Rust workspace tests and coverage pass, and all 1,174 reported functions are below the CRAP threshold of 12. Scoped `tracker-swift-bridge` mutations produce 87 caught and 43 unviable cases, with zero missed or timed-out cases. The bridge crate's unit and integration tests remain enabled.
-
-The `a80d4d8` change adds native Swift tests, accessibility observations, and native menu shortcut delivery during AppKit tracking. It does not change portable Swift state or Rust production behavior. Portable Swift mutations are therefore unchanged; the Rust bridge check covers the production boundary exercised by the native journeys. Native Swift line coverage is not inferred from the portable package's coverage percentage.
-
-Native worklog deletion at `23aa8c2` changes portable Swift state (`WorklogDeletionState`, `TrackerSession`) and adds the `tt_bridge_delete_worklog` export, so the `a80d4d8` conclusions above do not apply to it. At that commit the Python suite passes 171 tests, with 2 skipped because they need the Muter tool. Rust workspace tests and coverage pass, and all 1,452 reported functions are below the CRAP threshold of 12. Scoped `tracker-swift-bridge` mutations of `backend.rs`, `worklogs.rs`, and `lib.rs` produce 92 caught and 43 unviable cases, with zero missed or timed-out cases. The portable package passes 476 tests with 99.05% line coverage. The pull request's focused Swift mutation job covers the changed portable files.
