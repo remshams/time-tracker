@@ -289,7 +289,7 @@ def prepare(charter: str, commit: str, until: str) -> None:
 
 ## Changes since the last run
 
-{describe(changed, 60) if changed.commits else "This charter never had a run, or nothing in its folders changed."}
+{describe(changed, 60) if changed.commits else "None to compare with, because this is the charter's first run."}
 """, encoding="utf-8")
     write(RUN, {"charter": charter, "commit": commit, "folder": str(folder), "until": until})
     print(f"Ready. The testers read {folder / 'BRIEF.md'}.\n"
