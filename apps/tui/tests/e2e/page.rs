@@ -643,9 +643,13 @@ pub(crate) struct StatusBar {
 }
 
 impl StatusBar {
-    /// The full text of the status line.
+    /// The message on the status line, without the key hint at its right edge.
     pub(crate) fn text(&self) -> String {
-        trimmed_row(&self.screen, Layout::of(&self.screen).status_row())
+        let row = trimmed_row(&self.screen, Layout::of(&self.screen).status_row());
+        row.strip_suffix("? keys")
+            .unwrap_or(&row)
+            .trim_end()
+            .to_owned()
     }
 
     /// Whether the line reports an error through its label.
