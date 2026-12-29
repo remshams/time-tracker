@@ -27,6 +27,10 @@ OUTCOMES = {"passed", "failed", "runtimeError", "buildError", "timeout", "noCove
 # What Muter counts as killed. A timeout still stays unresolved here.
 KILLED = {"failed", "runtimeError", "timeout"}
 # Named here so that a newer Muter adds no new kinds. Its SwapRangeOperator can make code that doesn't compile.
+# SwapTernary skips a ternary whose last branch is an operator expression without parentheses, such as
+# `down ? index + 1 : index - 1`. RemoveSideEffects skips calls on DispatchSemaphore, NSRecursiveLock, NSCondition and
+# NSConditionLock properties that the file creates. It doesn't skip NSLock, because that needs the index that
+# --skip-coverage turns off.
 OPERATORS = ("RelationalOperatorReplacement", "RemoveSideEffects", "ChangeLogicalConnector", "SwapTernary")
 # A crashing mutant can crash hundreds of tests. Symbolicated backtraces make
 # that run exceed Muter's per-mutant timeout; the runtime's "Fatal error"
