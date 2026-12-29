@@ -64,7 +64,7 @@ def gh(*arguments: str) -> str:
     except OSError as error:
         raise NightlyError(f"Can't run gh: {error}") from None
     except subprocess.TimeoutExpired:
-        raise NightlyError(f"gh {' '.join(arguments[:2])} took too long. Look what it did before you repeat it.") from None
+        raise NightlyError(f"gh {' '.join(arguments[:2])} took too long. Look what it did first.") from None
     if result.returncode:
         # When only a picture fails, the output names the issue that exists nevertheless.
         raise NightlyError(f"gh {' '.join(arguments[:2])} failed: {result.stderr.strip()} {result.stdout.strip()}")
@@ -208,10 +208,12 @@ def describe(commits: list[Commit], limit: int) -> str:
 
 def plan() -> None:
     if run := read(RUN):
-        print(f"The run of {run['charter']} isn't finished. Unless it still goes on, report the confirmed findings in "
-              f"{run['folder']},\nwhich the next `prepare` deletes. Then: {HERE}/nightly.py finish --cut-off\n")
+        print(f"The run of {run['charter']} isn't finished. Unless it still goes on, report the confirmed findings in\n"
+              f"{run['folder']}, which the next `prepare` deletes.\n"
+              f"Then: {HERE}/nightly.py finish, or finish --cut-off if the charter wasn't explored to the end. "
+              "Both replay the open findings first.\n")
     elif CHECKOUT.exists():
-        print(f"A `prepare` that was killed left its build. Remove it: {HERE}/nightly.py finish --cut-off\n")
+        print(f"A build was left behind. Unless a `prepare` still runs, remove it: {HERE}/nightly.py finish --cut-off\n")
     git("fetch", "--quiet", "origin", "main")
     commit = git("rev-parse", "origin/main")
     state = load_state()
@@ -268,7 +270,7 @@ def delete_old_runs() -> None:
     for session in SESSIONS.glob("*/"):
         # A session lasts minutes, so none of these still runs.
         if time.time() - session.stat().st_mtime > SESSION_AGE:
-            shutil.rmtree(session)
+            shutil.rmtree(session, ignore_errors=True)
 
 
 def known_findings() -> list[dict]:
