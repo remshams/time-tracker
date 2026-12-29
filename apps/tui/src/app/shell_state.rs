@@ -25,6 +25,7 @@ pub(crate) struct ShellState {
     report_return: Option<ReportState>,
     task_list_return: Option<TaskListState>,
     screen_generation: u64,
+    help_is_open: bool,
 }
 
 impl ShellState {
@@ -38,6 +39,7 @@ impl ShellState {
             report_return: None,
             task_list_return: None,
             screen_generation: 0,
+            help_is_open: false,
         }
     }
 
@@ -47,6 +49,14 @@ impl ShellState {
 
     pub(crate) fn quit(&mut self) {
         self.lifecycle = Lifecycle::Quitting;
+    }
+
+    pub(crate) fn help_is_open(&self) -> bool {
+        self.help_is_open
+    }
+
+    pub(crate) fn toggle_help(&mut self) {
+        self.help_is_open = !self.help_is_open;
     }
 
     pub(crate) fn status(&self) -> &Status {

@@ -1,4 +1,5 @@
 pub mod all_worklogs;
+pub(crate) mod help;
 pub mod reports;
 pub mod task_list;
 pub mod worklog_history;
@@ -64,6 +65,16 @@ impl InputState<'_> {
             Self::AllWorklogs(state) => all_worklogs::footer_hints(state, width),
         }
     }
+
+    /// The keys that work now, without `?` and Ctrl+C. Empty where `?` is text.
+    pub(crate) fn help(self) -> Vec<help::KeyHelp> {
+        match self {
+            Self::TaskList(state) => task_list::help(state),
+            Self::WorklogHistory(state) => worklog_history::help(state),
+            Self::Reports(state) => reports::help(state),
+            Self::AllWorklogs(state) => all_worklogs::help(state),
+        }
+    }
 }
 
 /// A screen keymap result before the event-loop command is tagged.
@@ -80,9 +91,18 @@ pub(crate) fn map_key(state: InputState<'_>, key: KeyEvent) -> Option<Command> {
     if key.kind != KeyEventKind::Press {
         return None;
     }
-    if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+    if is_ctrl_c(key) {
         return Some(Command::Quit);
     }
+    // A mode that takes text maps ? itself.
+    map_screen_key(state, key).or_else(|| help::opens(key).then_some(Command::ToggleHelp))
+}
+
+fn is_ctrl_c(key: KeyEvent) -> bool {
+    key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)
+}
+
+fn map_screen_key(state: InputState<'_>, key: KeyEvent) -> Option<Command> {
     match state {
         InputState::TaskList(state) => task_list::map(state, key).map(|command| match command {
             KeymapCommand::Local(command) => Command::TaskList(command),

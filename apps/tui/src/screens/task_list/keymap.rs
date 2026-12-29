@@ -3,6 +3,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::screens::KeymapCommand;
+use crate::screens::help::{KeyHelp, ROWS, TABS};
 
 use super::{TaskListCommand, TaskListMode, TaskListState, TaskView};
 
@@ -167,6 +168,50 @@ fn map_previewing(key: KeyEvent) -> Option<KeymapCommand<TaskListCommand>> {
     } else {
         None
     }
+}
+
+/// Lists the keys of the current mode for the help.
+pub(crate) fn help(state: &TaskListState) -> Vec<KeyHelp> {
+    match state.mode() {
+        TaskListMode::Normal => normal_help(state),
+        TaskListMode::Search | TaskListMode::Input { .. } => Vec::new(),
+        TaskListMode::ConfirmArchive { .. } | TaskListMode::ConfirmInactiveArchive { .. } => {
+            vec![("y enter", "Archive"), ("n esc", "Cancel")]
+        }
+        TaskListMode::PreviewingInactiveTasks { .. } => vec![("esc", "Cancel")],
+        TaskListMode::ArchivingInactiveTasks { .. } => Vec::new(),
+    }
+}
+
+fn normal_help(state: &TaskListState) -> Vec<KeyHelp> {
+    let actions: &[KeyHelp] = match state.view() {
+        TaskView::Active => &[
+            ("space", "Start or stop the task"),
+            ("a", "Add a task"),
+            ("e", "Rename the task"),
+            ("d", "Archive the task"),
+            ("D", "Archive every inactive task"),
+        ],
+        TaskView::Archived => &[("u", "Restore the task")],
+    };
+    let leave: &[KeyHelp] = if state.search_query().is_some() {
+        &[("esc", "Clear the search"), ("q", "Quit")]
+    } else {
+        &[("q esc", "Quit")]
+    };
+    [
+        actions,
+        &[
+            ("enter", "Open the task's worklogs"),
+            ("/", "Search"),
+            ("s", "Change the order"),
+            ("c", "Copy the task's name"),
+        ],
+        &ROWS,
+        &[TABS],
+        leave,
+    ]
+    .concat()
 }
 
 /// Returns the footer hints for the current mode.

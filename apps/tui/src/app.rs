@@ -199,6 +199,7 @@ impl AppState {
                 self.shell.quit();
                 self.discard_queued_reads();
             }
+            (_, Command::ToggleHelp) => self.shell.toggle_help(),
             (Screen::TaskList, Command::TaskList(command)) => {
                 self.handle_task_list_command(command);
             }
@@ -366,6 +367,9 @@ impl AppState {
     }
 
     pub(crate) fn command_for(&self, key: KeyEvent) -> Option<Command> {
+        if self.shell.help_is_open() {
+            return crate::screens::help::map(key);
+        }
         crate::screens::map_key(self.shell.input_state(), key)
     }
 

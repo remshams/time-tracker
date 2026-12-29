@@ -3,6 +3,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use crate::screens::KeymapCommand;
+use crate::screens::help::{KeyHelp, ROWS};
 use crate::support::timestamps::is_timestamp_character;
 
 use super::{MoveFocus, WorklogHistoryCommand, WorklogHistoryMode, WorklogHistoryState};
@@ -185,6 +186,53 @@ fn map_correction_input(key: KeyEvent) -> Option<WorklogHistoryCommand> {
         _ => return None,
     };
     Some(command)
+}
+
+/// Lists the keys of the current mode for the help.
+pub(crate) fn help(state: &WorklogHistoryState) -> Vec<KeyHelp> {
+    match state.mode() {
+        WorklogHistoryMode::Normal if !state.history().is_available() => {
+            vec![("r", "Try again"), ("esc", "Back"), ("q", "Quit")]
+        }
+        WorklogHistoryMode::Normal => [
+            &[
+                ("e", "Correct the times"),
+                ("m", "Move to another task"),
+                ("d", "Delete"),
+                ("o", "Load older worklogs"),
+                ("r", "Reload"),
+            ],
+            &ROWS[..],
+            &[("esc", "Back"), ("q", "Quit")],
+        ]
+        .concat(),
+        WorklogHistoryMode::ConfirmDeletion { .. } => {
+            vec![("d y enter", "Delete"), ("n esc", "Cancel")]
+        }
+        WorklogHistoryMode::Correction(_) => vec![
+            ("j k", "5 minutes later or earlier"),
+            ("J K", "1 hour later or earlier"),
+            ("← →", "Move the cursor"),
+            ("backspace", "Remove the character before the cursor"),
+            ("delete", "Remove the character at the cursor"),
+            ("tab ⇧tab", "Switch between start and end"),
+            ("enter", "Save"),
+            ("esc", "Cancel"),
+        ],
+        WorklogHistoryMode::Move(draft) => move_help(draft.focus()),
+    }
+}
+
+pub(crate) fn move_help(focus: MoveFocus) -> Vec<KeyHelp> {
+    match focus {
+        MoveFocus::Search => Vec::new(),
+        MoveFocus::Results => vec![
+            ("j k ↓ ↑", "Next or previous task"),
+            ("tab ⇧tab", "Back to the search"),
+            ("enter", "Move the worklog"),
+            ("esc", "Cancel"),
+        ],
+    }
 }
 
 pub(crate) fn footer_hints(state: &WorklogHistoryState, width: u16) -> &'static str {
