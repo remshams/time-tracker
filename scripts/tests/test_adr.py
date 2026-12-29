@@ -16,10 +16,6 @@ OWN = "0002-use-another-clock.md"
 MOVED = "0003-use-another-clock.md"
 
 
-def row(file: str, title: str) -> str:
-    return f"| [{file[:4]}]({file}) | {title} | Accepted |\n"
-
-
 class AdrTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -27,7 +23,6 @@ class AdrTests(unittest.TestCase):
         self.root = Path(directory.name)
         self.git("init", "--quiet", "--initial-branch=main")
         self.write(f"{FOLDER}/{FIRST}", "# 0001: keep records\n")
-        self.index(row(FIRST, "Keep records"))
         self.write("README.md", "See ADR 0001.\n")
 
     def git(self, *arguments):
@@ -42,9 +37,6 @@ class AdrTests(unittest.TestCase):
     def read(self, name):
         return (self.root / name).read_text(encoding="utf-8")
 
-    def index(self, *rows):
-        self.write(f"{FOLDER}/README.md", "# Records\n\n| Record | Title | Status |\n|---|---|---|\n" + "".join(rows))
-
     def commit(self):
         self.git("add", "--all")
         self.git("commit", "--quiet", "--message", "change")
@@ -55,13 +47,10 @@ class AdrTests(unittest.TestCase):
     def collide(self):
         """main and a branch rebased onto it each brought a record 0002."""
         self.write(f"{FOLDER}/{MAINS}", "# 0002: run at night\n")
-        self.index(row(FIRST, "Keep records"), row(MAINS, "Run at night"))
         self.write("README.md", f"See ADR 0001.\nNightly runs: ADR 0002, [ADR 0002]({FOLDER}/{MAINS}).\n")
         self.commit()
         self.git("checkout", "--quiet", "-b", "feature")
         self.write(f"{FOLDER}/{OWN}", "# 0002: use another clock\n\nAfter ADR 0001.\n")
-        # A rebase leaves the rows in the order in which the conflict was resolved.
-        self.index(row(FIRST, "Keep records"), row(OWN, "Use another clock"), row(MAINS, "Run at night"))
         self.write("README.md", self.read("README.md") + f"Clock: ADR 0002, [ADR 0002]({FOLDER}/{OWN}#decision). "
                                                          f"It runs [at night (ADR 0002)]({FOLDER}/{MAINS}).\n")
         self.write("src/clock.rs", "//! Reads the clock (ADRs 0002 and 0001). Port 0002 is not a record.\n")
@@ -87,9 +76,6 @@ class AdrTests(unittest.TestCase):
         ])
         self.assertEqual(self.read("src/clock.rs"),
                          "//! Reads the clock (ADRs 0003 and 0001). Port 0002 is not a record.\n")
-        self.assertEqual(self.read(f"{FOLDER}/README.md").splitlines()[4:],
-                         [row(name, title).strip() for name, title in (
-                             (FIRST, "Keep records"), (MAINS, "Run at night"), (MOVED, "Use another clock"))])
         self.assertIn(f"{FOLDER}/{OWN} is now {MOVED}", changes)
         self.assertEqual(self.problems(), "")
 
@@ -110,7 +96,6 @@ class AdrTests(unittest.TestCase):
         self.git("checkout", "--quiet", "-b", "feature")
         for name in (MAINS, OWN):
             self.write(f"{FOLDER}/{name}", f"# 0002: {name[5:-3]}\n")
-        self.index(row(FIRST, "Keep records"), row(MAINS, "Run at night"), row(OWN, "Use another clock"))
         self.commit()
         ADR.renumber(self.root, "main")
         self.assertEqual(ADR.records(self.root), [FIRST, MAINS, MOVED])
@@ -118,15 +103,6 @@ class AdrTests(unittest.TestCase):
     def test_a_heading_with_another_number_fails(self):
         self.write(f"{FOLDER}/{FIRST}", "# 0004: keep records\n")
         self.assertIn(f'{FOLDER}/{FIRST}:1: start the heading with "# 0001: "', self.problems())
-
-    def test_a_record_outside_the_index_fails(self):
-        self.write(f"{FOLDER}/{MAINS}", "# 0002: run at night\n")
-        self.assertIn(f"list every record once, in order: {MAINS}", self.problems())
-
-    def test_unordered_rows_fail(self):
-        self.write(f"{FOLDER}/{MAINS}", "# 0002: run at night\n")
-        self.index(row(MAINS, "Run at night"), row(FIRST, "Keep records"))
-        self.assertIn("out of order", self.problems())
 
     def test_a_citation_that_goes_elsewhere_fails(self):
         for text, problem in (

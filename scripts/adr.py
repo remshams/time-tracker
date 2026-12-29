@@ -3,7 +3,7 @@
 
 Two branches that each add a record take the same next number. Git merges both files without a conflict, so after a
 rebase two records share a number and every "ADR NNNN" is ambiguous. `check` fails then, and also when a file name, a
-heading, the index or a citation disagrees about a number.
+heading or a citation disagrees about a number.
 
 After the rebase, `renumber` gives this branch's records the next free numbers. It rewrites links to them everywhere,
 and "ADR NNNN" on the lines this branch changed, because the other lines cite main's record. It prints every line it
@@ -21,9 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = "docs/architecture/adr"
-INDEX = f"{FOLDER}/README.md"
 RECORD = re.compile(r"(?P<number>\d{4})-[a-z0-9-]+\.md")
-ROW = re.compile(r"^\| \[(?P<label>\d{4})\]\((?P<file>[^)]+)\) \|", re.MULTILINE)
 # The number can stand anywhere in a link's label, such as "[ADR 0048]" and "[0017]".
 LINK = re.compile(r"\[(?P<label>[^\]\[]*)\]\((?P<path>[^)\s]*?)(?P<file>\d{4}-[a-z0-9-]+\.md)(?:#[^)]*)?\)")
 CITATION = re.compile(r"\bADRs? (?P<number>\d{4})\b")
@@ -75,10 +73,6 @@ def problems(root: Path) -> list[str]:
         heading = (root / FOLDER / name).read_text(encoding="utf-8").split("\n", 1)[0]
         if not heading.startswith(f"# {name[:4]}: "):
             found.append(f"{FOLDER}/{name}:1: start the heading with \"# {name[:4]}: \"")
-    rows = [match["file"] for match in ROW.finditer((root / INDEX).read_text(encoding="utf-8"))]
-    if rows != names:
-        wrong = sorted(set(names) ^ set(rows)) or ["the rows are out of order or repeated"]
-        found.append(f"{INDEX}: list every record once, in order: {', '.join(wrong)}")
     numbers = {name[:4] for name in names}
     for path, text in texts(root).items():
         for line, content in enumerate(text.split("\n"), 1):
@@ -128,15 +122,6 @@ def renumber_line(line: str, old: str, new: str, changed: bool) -> str:
     return re.sub("\0(\\d+)\0", lambda match: kept[int(match[1])], line)
 
 
-def sort_index(root: Path) -> None:
-    path = root / INDEX
-    lines = path.read_text(encoding="utf-8").split("\n")
-    places = [place for place, line in enumerate(lines) if ROW.match(line)]
-    for place, row in zip(places, sorted(lines[place] for place in places)):
-        lines[place] = row
-    path.write_text("\n".join(lines), encoding="utf-8")
-
-
 def renumber(root: Path, main: str) -> list[str]:
     """Gives this branch's records that share a number with main's the next free ones. Returns the changed lines."""
     base = git(root, "merge-base", "HEAD", main).strip()
@@ -158,8 +143,6 @@ def renumber(root: Path, main: str) -> list[str]:
                     (root / path).write_bytes("\n".join(lines).encode("utf-8"))
             (root / FOLDER / old).rename(root / FOLDER / new)
             output.append(f"{FOLDER}/{old} is now {new}")
-    if output:
-        sort_index(root)
     return output
 
 

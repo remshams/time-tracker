@@ -4,7 +4,7 @@
 
 Accepted
 
-The records moved to `docs/architecture/adr/` when the project adopted the architecture-docs standard.
+The records moved to `docs/architecture/adr/` when the project adopted the architecture-docs standard. Their README no longer lists each record, because the table repeated the file names, headings and Status sections.
 
 ## Date
 

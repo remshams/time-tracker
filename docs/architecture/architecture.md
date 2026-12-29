@@ -811,6 +811,6 @@ Changes to either folder run the workspace's `cargo fmt`, Clippy and tests.
 
 ## Decisions
 
-The [ADR index](adr/README.md) lists every decision with its status. Follow the
+The [decision records](adr/README.md) each start with their status. Follow the
 supersession notes when reading older records. Protocol and schema upgrade steps
 are in [Deploy a server](../deployment.md#protocol-and-schema-upgrades).
