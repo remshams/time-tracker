@@ -56,6 +56,17 @@ def git(*arguments: str) -> str:
     return result.stdout.strip()
 
 
+def gh(*arguments: str) -> str:
+    try:
+        result = subprocess.run(["gh", *arguments], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise NightlyError(f"Can't run gh: {error}") from None
+    if result.returncode:
+        # When only a picture fails, the output names the issue that exists nevertheless.
+        raise NightlyError(f"gh {' '.join(arguments[:2])} failed: {result.stderr.strip()} {result.stdout.strip()}")
+    return result.stdout.strip()
+
+
 def read(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
@@ -164,14 +175,13 @@ def pull_requests(commits: list[Commit]) -> dict[str, str]:
     """The number of each commit's pull request. Only GitHub knows it, because main is rebased."""
     query = "".join(f'c{commit.sha}:object(expression:"{commit.sha}")'
                     "{...on Commit{associatedPullRequests(first:1){nodes{number}}}}" for commit in commits)
-    command = ["gh", "api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-f",
-               f"query=query($owner:String!,$repo:String!){{repository(owner:$owner,name:$repo){{{query}}}}}"]
     try:
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=60)
-        found = json.loads(result.stdout)["data"]["repository"]
+        found = json.loads(gh("api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-f", "query=query("
+                              f"$owner:String!,$repo:String!){{repository(owner:$owner,name:$repo){{{query}}}}}"))
+        found = found["data"]["repository"]
         return {commit.sha: f" #{nodes[0]['number']}" for commit in commits
                 if (nodes := found[f"c{commit.sha}"]["associatedPullRequests"]["nodes"])}
-    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+    except (NightlyError, ValueError, KeyError, TypeError):
         print("GitHub didn't tell the numbers of the pull requests.", file=sys.stderr)
         return {}
 
@@ -255,36 +265,26 @@ def new_folder(charter: str) -> Path:
             number += 1
 
 
-def gh(*arguments: str) -> str:
-    try:
-        result = subprocess.run(["gh", *arguments], cwd=ROOT, capture_output=True, text=True)
-    except OSError as error:
-        raise NightlyError(f"Can't run gh: {error}") from None
-    if result.returncode:
-        raise NightlyError(f"gh {' '.join(arguments[:2])} failed: {result.stderr.strip()}")
-    return result.stdout.strip()
-
-
 def known_findings() -> list[dict]:
     """The findings that nobody should report again: the open ones, and those that the user leaves as they are."""
     # Anybody can open an issue in a public repository, and a replay runs on this computer.
     issues = json.loads(gh("issue", "list", "--label", LABEL, "--author", "@me", "--state", "all", "--limit", "1000",
                            "--json", "number,title,body,state,stateReason"))
-    return [issue for issue in issues if issue["state"] == "OPEN" or issue["stateReason"] == "NOT_PLANNED"]
+    return [issue for issue in issues if issue["stateReason"] != "COMPLETED"]
 
 
 def write_findings(folder: Path, findings: list[dict]) -> None:
     """KNOWN.md for the testers, and for `finish` the replay of each open finding with its title in the first line."""
-    rows = [f"- #{issue['number']} {issue['title']}" + ("" if issue["state"] == "OPEN" else " (left as it is)")
+    rows = [f"- #{issue['number']} {issue['title']}" + ("" if issue["state"] == "OPEN" else " (closed, stays as it is)")
             for issue in findings]
     (folder / "KNOWN.md").write_text("\n".join(["# Known findings", "", *(rows or ["None."])]) + "\n", encoding="utf-8")
     (folder / "known").mkdir()
     for issue in findings:
         if issue["state"] == "OPEN":
             # The website saves an edited text with Windows line ends.
-            block = REPLAY_BLOCK.search(issue["body"].replace("\r\n", "\n"))
+            blocks = REPLAY_BLOCK.findall(issue["body"].replace("\r\n", "\n"))
             (folder / f"known/issue-{issue['number']}.replay").write_text(
-                f"# #{issue['number']} {issue['title']}\n{block[1] if block else ''}", encoding="utf-8")
+                f"# #{issue['number']} {issue['title']}\n{blocks[-1] if blocks else ''}", encoding="utf-8")
 
 
 def write_brief(folder: Path, state: dict, charter: str, commit: str, until: str) -> None:
@@ -335,11 +335,11 @@ def prepare(charter: str, commit: str, until: str) -> None:
 # --- report and finish ----------------------------------------------------------------------------------------------
 
 
-def report(title: str, text: Path, replay: Path, pictures: list[str]) -> None:
+def report(title: str, text: Path, replay: Path, pictures: list[Path]) -> None:
     """Opens the issue of a finding, in the form that `prepare` reads."""
     description, steps = (file.read_text(encoding="utf-8").strip() for file in (text, replay))
     body = f"{description}\n\n```replay\n{steps}\n```\n"
-    attached = [word for picture in pictures for word in ("--attach", picture)]
+    attached = [word for picture in pictures for word in ("--attach", str(picture.resolve()))]
     print(gh("issue", "create", "--label", LABEL, "--title", title, "--body", body, *attached))
 
 
@@ -433,7 +433,7 @@ def main() -> int:
     command.add_argument("title")
     command.add_argument("text", type=Path, help="a Markdown file that describes the finding")
     command.add_argument("replay", type=Path)
-    command.add_argument("pictures", nargs="*", metavar="PICTURE")
+    command.add_argument("pictures", nargs="*", type=Path, metavar="PICTURE")
     command = commands.add_parser("finish", help="save the explored commit, replay the open findings and clean up")
     command.add_argument("--cut-off", action="store_true", help="the exploring didn't end, so the charter stays due")
     arguments = parser.parse_args()

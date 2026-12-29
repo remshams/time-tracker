@@ -17,7 +17,7 @@ Other testers and jobs share the screen, so plan a session before you take it:
   folder.
 - `start` can wait for the screen. Run the script in the background, and read code or write the next script meanwhile.
 - The run's `lib.sh` gives you `e`, which logs each command, and helpers for tasks and worklogs. It ends the session when
-  your script stops, also after an error:
+  your script stops, also after an error, so never run two scripts with the same session name at once:
 
   ```sh
   UI_EXPLORER_SESSION=c1 N=<your folder>; . <the run's folder>/lib.sh

@@ -172,7 +172,7 @@ The user triages the issues, and their state decides what later runs do:
 | Issue | Later runs |
 | --- | --- |
 | Open | Testers don't report it again, and `finish` runs its replay. The agent comments when it no longer occurs. |
-| Closed as not planned | The behavior stays. Testers don't report it again, and no replay runs. |
+| Closed as not planned or duplicate | The behavior stays. Testers don't report it again, and no replay runs. |
 | Closed as completed | It is fixed. Testers report it again if it comes back. |
 
 Everything else lies in `~/.local/state/time-tracker-explore`, also the evidence, whose screenshots are deleted after 14
