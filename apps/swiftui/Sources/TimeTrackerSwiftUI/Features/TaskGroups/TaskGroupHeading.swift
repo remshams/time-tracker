@@ -2,8 +2,8 @@ import SwiftUI
 import TrackerClient
 
 /// The heading of a project's tasks in the sidebar: its name and today's total. A click on it or on its chevron hides or
-/// shows the tasks. While they are hidden, it shows their number and a mark for a running task. The plus button and,
-/// while the tasks show, the chevron appear under the pointer.
+/// shows the tasks, unless the sidebar shows only this project. While they are hidden, it shows their number and a mark
+/// for a running task. The plus button and, while the tasks show, the chevron appear under the pointer.
 ///
 /// macOS merges a list's section header into one accessibility element, so the title speaks for the whole heading and the
 /// other parts are hidden.
@@ -56,8 +56,12 @@ struct TaskGroupHeading: View {
                     .disabled(!gate.canPresent)
                 Divider()
             }
-            Button("Expand all") { withAnimation(Motion.standard) { taskGroups.expandAll() } }
-            Button("Collapse all") { withAnimation(Motion.standard) { taskGroups.collapseAll() } }
+            if taskGroups.filter == nil {
+                Button("Expand all") { withAnimation(Motion.standard) { taskGroups.expandAll() } }
+                Button("Collapse all") { withAnimation(Motion.standard) { taskGroups.collapseAll() } }
+            } else {
+                Button("Show all projects") { withAnimation(Motion.standard) { taskGroups.show(only: nil) } }
+            }
         }
     }
 
@@ -78,7 +82,7 @@ struct TaskGroupHeading: View {
             .font(TextRole.duration())
             .hidden()
             .overlay(alignment: .trailing) {
-                if !group.tasks.isEmpty && (group.isCollapsed || hovered) {
+                if group.canCollapse && (group.isCollapsed || hovered) {
                     Image(systemName: "chevron.right")
                         .font(TextRole.captionEmphasis)
                         .foregroundStyle(.secondary)
@@ -108,7 +112,7 @@ private struct TaskGroupTitle: View {
             .foregroundStyle(.secondary)
             .lineLimit(1)
             .truncationMode(.tail)
-            .focusable(!group.tasks.isEmpty, interactions: .activate)
+            .focusable(group.canCollapse, interactions: .activate)
             .onKeyPress(keys: [.space, .return]) { _ in
                 toggle()
                 return .handled

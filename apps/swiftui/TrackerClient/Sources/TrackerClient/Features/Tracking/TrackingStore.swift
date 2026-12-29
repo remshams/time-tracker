@@ -53,17 +53,19 @@ public final class TrackingStore: ChangeGuardedStore {
     private let clock: any TrackerClock
     private let connection: ConnectionStore
     private let catalog: TaskCatalogStore
+    private let groups: TaskGroupStore
     private let gate: PresentationGate
     private let displayClock: DisplayClock
 
     init(
         client: any TrackerClient, clock: any TrackerClock, connection: ConnectionStore, catalog: TaskCatalogStore,
-        gate: PresentationGate, displayClock: DisplayClock
+        groups: TaskGroupStore, gate: PresentationGate, displayClock: DisplayClock
     ) {
         self.client = client
         self.clock = clock
         self.connection = connection
         self.catalog = catalog
+        self.groups = groups
         self.gate = gate
         self.displayClock = displayClock
         displayClock.onTick { [weak self] in self?.refreshElapsedSeconds() }
@@ -74,9 +76,10 @@ public final class TrackingStore: ChangeGuardedStore {
     }
 
     /// Starts tracking `taskID`, which stops the running worklog first, and calls `finished` once the request and
-    /// its reload end. `accepted` runs before the reload, and only when the tracker accepted the request. `at` backdates
-    /// the start, and the stop of the running worklog, to an earlier time; the core rejects a time that isn't after the
-    /// running worklog's start. Does nothing when `TrackingAvailability.canStart(taskID:)` is false.
+    /// its reload end. `accepted` runs before the reload, and only when the tracker accepted the request. It then also
+    /// turns off a project filter that hides the task in the sidebar. `at` backdates the start, and the stop of the
+    /// running worklog, to an earlier time; the core rejects a time that isn't after the running worklog's start. Does
+    /// nothing when `TrackingAvailability.canStart(taskID:)` is false.
     public func startTracking(
         taskID: String, at time: Date? = nil, then finished: @escaping @MainActor () -> Void = {},
         accepted: @escaping @MainActor () -> Void = {}
@@ -84,9 +87,12 @@ public final class TrackingStore: ChangeGuardedStore {
         guard availability.canStart(taskID: taskID) else { return }
         let expectedActiveID = active?.id
         let occurredAt = formatTimestamp(time ?? clock.now)
-        sendTracking(then: finished, accepted: accepted) { client in
-            try await client.startTracking(
+        let projectID = catalog.tasks.first { $0.id == taskID }?.projectId
+        sendTracking(then: finished, accepted: accepted) { [groups] client in
+            let result = try await client.startTracking(
                 taskID: taskID, expectedActiveID: expectedActiveID, occurredAt: occurredAt)
+            groups.clearFilter(hiding: projectID)
+            return result
         }
     }
 

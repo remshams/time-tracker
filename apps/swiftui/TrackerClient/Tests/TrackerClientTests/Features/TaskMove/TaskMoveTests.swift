@@ -128,6 +128,7 @@ final class TaskMoveTests: XCTestCase {
         XCTAssertFalse(store.canSubmit, "A blank project name can't be created.")
         store.setNewProjectName("Umbrella")
         XCTAssertTrue(store.canSubmit)
+        fixture.features.taskGroups.show(only: ProjectFilter(projectID: globex.id))
         store.submit()
         XCTAssertFalse(store.canSubmit)
         store.setNewProjectName("Changed")
@@ -146,6 +147,7 @@ final class TaskMoveTests: XCTestCase {
         XCTAssertFalse(store.isSubmitting)
         XCTAssertNil(store.error)
         XCTAssertEqual(fixture.features.projects.project(of: moved(to: umbrella.id)), umbrella)
+        XCTAssertNil(fixture.features.taskGroups.filter, "The moved task leaves the filtered project.")
 
         store.openNewProject(for: moved(to: umbrella.id))
         XCTAssertEqual(store.newProjectName, "")

@@ -1,12 +1,15 @@
 import Foundation
 import Observation
 
-/// Groups the sidebar's tasks by project and holds which groups are collapsed, for the whole app.
+/// Groups the sidebar's tasks by project and holds which groups are collapsed and the project filter, for the whole app.
 ///
 /// The tasks come from `TaskCatalogStore` and the projects from `ProjectStore`. The collapsed groups are saved on this
 /// Mac and apply to both tabs. The IDs of another connection's projects stay saved, so switching back restores them.
+/// The filter applies to both tabs and isn't saved.
 @Observable
 public final class TaskGroupStore {
+    /// The only project the sidebar shows, or `nil` for all.
+    public private(set) var filter: ProjectFilter?
     private var collapsed: Set<String>
     private let catalog: TaskCatalogStore
     private let projects: ProjectStore
@@ -20,34 +23,49 @@ public final class TaskGroupStore {
     }
 
     /// The current tab's groups: the project tracked last comes first, projects that were never tracked follow by
-    /// name, and the tasks without a project come last. The Active tab also has the projects without tasks. Empty
-    /// without any project, and the sidebar then shows one plain list.
+    /// name, and the tasks without a project come last. The Active tab also has the projects without tasks. With a
+    /// filter, there is only its group, also without tasks. Empty without any project, and the sidebar then shows one
+    /// plain list.
     public var groups: [TaskGroup] {
         guard !projects.projects.isEmpty else { return [] }
-        let isActiveTab = catalog.tab == .active
         let tasks = Dictionary(grouping: catalog.visibleTasks, by: \.projectId)
-        var groups = projectsByLatestStart().compactMap { project -> TaskGroup? in
-            let own = tasks[project.id] ?? []
-            let offersNewTask = isActiveTab && project.takesTasks
-            return offersNewTask || !own.isEmpty ? group(project, tasks: own, offersNewTask: offersNewTask) : nil
+        if let filter {
+            let project = projects.projects.first { $0.id == filter.projectID }
+            return [group(project, tasks: tasks[filter.projectID] ?? [])]
         }
-        if let own = tasks[nil] { groups.append(group(nil, tasks: own, offersNewTask: false)) }
+        var groups = projectsByLatestStart().map { group($0, tasks: tasks[$0.id] ?? []) }
+            .filter { $0.offersNewTask || !$0.tasks.isEmpty }
+        if let own = tasks[nil] { groups.append(group(nil, tasks: own)) }
         return groups
     }
 
-    /// Collapses or expands `group`. Does nothing for a group without tasks.
+    /// Collapses or expands `group`, if it can collapse.
     public func toggle(_ group: TaskGroup) {
-        guard !group.tasks.isEmpty else { return }
+        guard group.canCollapse else { return }
         update(collapsed.symmetricDifference([group.id]))
     }
 
     public func expandAll() { update(collapsed.subtracting(groups.map(\.id))) }
 
-    public func collapseAll() { update(collapsed.union(groups.filter { !$0.tasks.isEmpty }.map(\.id))) }
+    public func collapseAll() { update(collapsed.union(groups.filter(\.canCollapse).map(\.id))) }
 
-    /// Expands the group of the project `projectID`, or of the tasks without a project when it is `nil`, so a task that
-    /// was just shown, moved or created is visible.
-    func expand(projectID: String?) { update(collapsed.subtracting([TaskGroup.id(projectID: projectID)])) }
+    /// Shows only the filter's project, or all projects when it is `nil`.
+    public func show(only filter: ProjectFilter?) { self.filter = filter }
+
+    /// Expands the group of the project `projectID`, or of the tasks without a project when it is `nil`, and turns off
+    /// a filter that hides it, so a task that was just shown, moved or created is visible.
+    func expand(projectID: String?) {
+        clearFilter(hiding: projectID)
+        update(collapsed.subtracting([TaskGroup.id(projectID: projectID)]))
+    }
+
+    /// Turns off a filter that hides the tasks of the project `projectID`, because the user started one of them.
+    func clearFilter(hiding projectID: String?) {
+        if let filter, filter.projectID != projectID { show(only: nil) }
+    }
+
+    /// Drops the filter, because its project belongs to the previous connection.
+    func acceptConnection() { show(only: nil) }
 
     private func update(_ groups: Set<String>) {
         guard groups != collapsed else { return }
@@ -55,11 +73,12 @@ public final class TaskGroupStore {
         repository?.save(groups)
     }
 
-    private func group(_ project: ProjectItem?, tasks: [TaskItem], offersNewTask: Bool) -> TaskGroup {
-        TaskGroup(
-            project: project, tasks: tasks,
-            isCollapsed: !tasks.isEmpty && collapsed.contains(TaskGroup.id(projectID: project?.id)),
-            offersNewTask: offersNewTask)
+    private func group(_ project: ProjectItem?, tasks: [TaskItem]) -> TaskGroup {
+        let canCollapse = filter == nil && !tasks.isEmpty
+        return TaskGroup(
+            project: project, tasks: tasks, canCollapse: canCollapse,
+            isCollapsed: canCollapse && collapsed.contains(TaskGroup.id(projectID: project?.id)),
+            offersNewTask: catalog.tab == .active && project?.takesTasks == true)
     }
 
     /// Every project, the one tracked last first. Active and archived tasks count, so a project has the same place in

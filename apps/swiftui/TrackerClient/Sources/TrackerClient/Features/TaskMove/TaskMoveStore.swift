@@ -3,9 +3,10 @@ import Observation
 
 /// Moves a task to another project, to none or to a new one, and holds the New project dialog.
 ///
-/// The menus call `move` for a project that exists, which expands it in the sidebar, so the task stays visible. A
-/// failure shows as an alert. `openNewProject` opens the dialog, which saves the project and then moves the task, as two
-/// separate saves. The project stays when the move fails, and the next try only repeats the move.
+/// A move expands the project in the sidebar and turns off a filter that hides it, so the task stays visible. The menus
+/// call `move` for a project that exists. A failure shows as an alert. `openNewProject` opens the dialog, which saves the
+/// project and then moves the task, as two separate saves. The project stays when the move fails, and the next try only
+/// repeats the move.
 ///
 /// Closing leaves the dialog's content in place, because SwiftUI renders the sheet during its dismissal animation.
 /// `openNewProject` replaces it.
@@ -108,6 +109,7 @@ public final class TaskMoveStore {
     public func submit() {
         guard canSubmit, let task else { return }
         if let createdProject, catalog.tasks.first(where: { $0.id == task.id })?.projectId == createdProject.id {
+            groups.expand(projectID: createdProject.id)
             isPresented = false
             return
         }
@@ -123,6 +125,7 @@ public final class TaskMoveStore {
                 _ = try await client.moveTask(
                     taskID: task.id, expectedProjectID: task.projectId, projectID: createdProject?.id,
                     occurredAt: occurredAt)
+                groups.expand(projectID: createdProject?.id)
                 isPresented = false
             } catch {
                 self.error = ProjectStore.message(

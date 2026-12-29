@@ -490,10 +490,12 @@ final class MemorySettings: ConnectionSettingsRepository {
 @MainActor
 extension TrackingStore {
     /// Builds the store for tests of its state, which send no tracking request.
-    convenience init() {
+    convenience init(clock: FakeClock = FakeClock()) {
+        let catalog = TaskCatalogStore()
         self.init(
-            client: FakeClient(), clock: FakeClock(), connection: ConnectionStore(settings: .local),
-            catalog: TaskCatalogStore(), gate: PresentationGate(),
+            client: FakeClient(), clock: clock, connection: ConnectionStore(settings: .local), catalog: catalog,
+            groups: TaskGroupStore(catalog: catalog, projects: ProjectStore(client: FakeClient())),
+            gate: PresentationGate(),
             displayClock: DisplayClock(scheduler: FakeScheduler()))
     }
 }

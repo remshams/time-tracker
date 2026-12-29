@@ -347,8 +347,8 @@ such as `Features/WorklogCorrection` in both targets.
   ([ADR 0026](adr/0026-use-swift-observation-for-native-presentation.md),
   [ADR 0029](adr/0029-send-native-requests-directly.md)). Views read the task
   list, tab and each tab's selected task from the observable `TaskCatalogStore`,
-  the projects from `ProjectStore`, the tab's tasks per project and which projects
-  are collapsed from `TaskGroupStore`,
+  the projects from `ProjectStore`, the tab's tasks per project, which projects
+  are collapsed and which one the sidebar is filtered by from `TaskGroupStore`,
   whether the detail pane shows the day overview or that task from
   `NavigationStore`, the shown task's worklogs from `WorklogHistoryStore`, the last seven days, the
   selected day and the selected worklog from `DayOverviewStore`, the
@@ -455,6 +455,7 @@ such as `Features/WorklogCorrection` in both targets.
   adds and renames projects through `ProjectStore`.
   `NavigationStore`, `TaskMoveStore`, `TaskArchivingStore` and `QuickTrackStore` expand a
   task's project through `TaskGroupStore` when they show, move, restore or create the task.
+  This turns off a filter that hides the task, and so does `TrackingStore` when a task starts.
   The dialog stores and `TrackingStore` also share one
   `Features/Presentation/PresentationGate`, which a dialog store claims while
   its sheet shows and `TrackingStore` and `TaskMoveStore` claim while their

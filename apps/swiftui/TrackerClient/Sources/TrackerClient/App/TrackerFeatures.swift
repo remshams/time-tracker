@@ -16,8 +16,9 @@ public final class TrackerFeatures {
     /// Views and the dialog stores read the projects here, and the dialog stores create and rename them; the sync
     /// writes them with the task list.
     public let projects: ProjectStore
-    /// The sidebar reads the tasks grouped by project here and collapses and expands the groups. The navigation, the
-    /// move and Quick Track expand the group of a task they show, move or create.
+    /// The sidebar reads the tasks grouped by project here, collapses and expands the groups and shows only one of them.
+    /// The navigation, the move, the archiving, Quick Track and the tracking make sure that a task they show, move,
+    /// restore, create or start isn't hidden by that filter.
     public let taskGroups: TaskGroupStore
     /// Views read what the detail pane shows here and show the day overview or a task.
     public let navigation: NavigationStore
@@ -91,8 +92,8 @@ public final class TrackerFeatures {
         worklogHistory = WorklogHistoryStore(
             client: client, rules: rules, clock: clock, navigation: navigation, connection: connection)
         tracking = TrackingStore(
-            client: client, clock: clock, connection: connection, catalog: taskCatalog, gate: presentationGate,
-            displayClock: displayClock)
+            client: client, clock: clock, connection: connection, catalog: taskCatalog, groups: taskGroups,
+            gate: presentationGate, displayClock: displayClock)
         dayOverview = DayOverviewStore(
             client: client, clock: clock, calendar: calendar, navigation: navigation, connection: connection)
         dailyTotals = DailyTotalsStore(
@@ -113,7 +114,8 @@ public final class TrackerFeatures {
             dailyTotals: dailyTotals, menuBar: menuBar, automation: trackingAutomation,
             availability: trackingAvailability)
         sync = TrackerSync(
-            client: client, reports: reports, scheduler: scheduler, catalog: taskCatalog, projects: projects,
+            client: client, reports: reports, scheduler: scheduler, catalog: taskCatalog, groups: taskGroups,
+            projects: projects,
             history: worklogHistory, dayOverview: dayOverview, connection: connection, tracking: tracking,
             dailyTotals: dailyTotals, menuBar: menuBar, automation: trackingAutomation, settings: settings,
             displayClock: displayClock)
