@@ -19,3 +19,5 @@ Easy to miss:
   path to use, and the app repeats an unanswered write once.
 - The pause between two tries to connect grows to 60 seconds.
 - The local database is the session's own and starts empty, so the seed's tasks must disappear after a switch to it.
+
+Folders: `Features/Connection`, `Features/Tracking`

@@ -137,10 +137,18 @@ Exact steps belong in replay files, not in a charter.
 - [The day overview and its worklog actions](charters/day-overview.md)
 - [Editing worklogs](charters/editing-worklogs.md)
 - [Server outages, recovery and other clients](charters/server-outages.md)
+- [Tasks, projects and the sidebar](charters/tasks-and-projects.md)
+- [Archiving inactive tasks in bulk](charters/bulk-archiving.md)
+- [Settings](charters/settings.md)
+- [Appearance and layout](charters/appearance-and-layout.md)
 
-Nobody has written a charter yet for tasks and the sidebar, archiving in bulk, Settings, or appearance and layout. The
-tool can test all of them, so choose your own mission there. Only the automatic pause when the screen locks is out of
-reach, because a locked screen would stop the other jobs on the Mac.
+The automatic pause when the screen locks is out of reach, because a locked screen would stop the other jobs on the Mac.
+
+The last paragraph of a charter lists the feature folders whose code it tests, for example `Features/MenuBar` for that
+folder in the app and in `TrackerClient`. `charter_folders.py` fails when a folder belongs to no charter or to two, or
+doesn't exist. When you add or rename a feature folder, name it in one charter. Code outside these folders, such as
+`App`, `Infrastructure`, `Contracts` and the Rust crates, belongs to no charter. The folders don't limit a tester: follow
+a problem wherever it leads.
 
 ## Reporting
 
