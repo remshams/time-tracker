@@ -260,9 +260,7 @@ private let scenarios: [Scenario] = [
         collapsed: ["Acme", "Northwind shop relaunch and customer data migration 2027"]),
     Scenario(
         name: "projects-none",
-        tasks: fixtureTasks.map {
-            TaskItem(id: $0.id, name: $0.name, archived: $0.archived, latestStart: $0.latestStart)
-        },
+        tasks: tasksWithoutProjects,
         active: fixtureActive, select: "t1", projects: []),
     Scenario(name: "idle", tasks: fixtureTasks, active: nil, select: "t2"),
     Scenario(name: "empty", tasks: [], active: nil, select: nil),
@@ -561,7 +559,7 @@ private struct FixtureClient {
     func moveCandidates(sourceTaskID: String, query: String) async throws -> [WorklogMoveCandidate] {
         tasks.filter { !$0.archived && $0.id != sourceTaskID }.map { WorklogMoveCandidate(id: $0.id, name: $0.name) }
     }
-    func searchTasks(query: String) async throws -> [String] {
+    func searchTasks(query: String, throughProjects: Bool) async throws -> [String] {
         tasks.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }.map(\.id)
     }
     func moveWorklog(expected: WorklogItem, destinationTaskID: String) async throws -> WorklogMoveResult {
@@ -776,9 +774,33 @@ private struct QuickTrackScenario {
     var interval = SwitchTimeInterval.fifteen
     /// Whether the tracker can't be reached since the app started.
     var outage = false
+    var tasks = fixtureTasks
+    var projects = fixtureProjects
+    /// Presses Return after the moves.
+    var submits = false
     /// Renders the Quick Track section of Settings instead of the dialog.
     var settings = false
 }
+
+private let tasksWithoutProjects = fixtureTasks.map {
+    TaskItem(id: $0.id, name: $0.name, archived: $0.archived, latestStart: $0.latestStart)
+}
+
+private let manyProjects =
+    fixtureProjects
+    + ["Internal", "Initech", "Nordlicht", "Northwind B2B", "Novum", "Stark", "Support North"].enumerated().map {
+        ProjectItem(id: projectID(10 + $0.offset), name: $0.element, archived: false)
+    }
+
+/// A task in every project, and the fixture's tasks without one.
+private let manyProjectTasks =
+    fixtureTasks
+    + manyProjects.enumerated().map { index, project in
+        TaskItem(
+            id: "p\(index)", name: "Planning \(index + 1)", archived: false,
+            latestStart: stamp(-Double(index + 2) * day),
+            projectId: project.id)
+    }
 
 private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-tracking", active: fixtureActive),
@@ -787,6 +809,21 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-idle", active: nil, moves: [true, true]),
     QuickTrackScenario(name: "quick-track-unavailable", active: fixtureActive, outage: true),
     QuickTrackScenario(name: "quick-track-create", active: nil, query: "Quarterly planning"),
+    QuickTrackScenario(
+        name: "quick-track-no-projects", active: fixtureActive, tasks: tasksWithoutProjects, projects: []),
+    QuickTrackScenario(
+        name: "quick-track-projects-many", active: nil, tasks: manyProjectTasks,
+        projects: manyProjects),
+    QuickTrackScenario(name: "quick-track-project-one", active: fixtureActive, query: "team #no project"),
+    QuickTrackScenario(
+        name: "quick-track-project-several", active: fixtureActive, query: "review #nor", projects: manyProjects),
+    QuickTrackScenario(name: "quick-track-project-unpicked", active: fixtureActive, query: "#", projects: manyProjects),
+    QuickTrackScenario(name: "quick-track-project-create", active: fixtureActive, query: "release notes #glo"),
+    QuickTrackScenario(name: "quick-track-project-new", active: fixtureActive, query: "release notes #Initech"),
+    // The fixture client saves the project and rejects the task.
+    QuickTrackScenario(
+        name: "quick-track-project-task-failed", active: fixtureActive, query: "release notes #Initech", moves: [true],
+        submits: true),
     QuickTrackScenario(name: "quick-track-since", active: fixtureActive, query: "review", since: true),
     QuickTrackScenario(name: "quick-track-settings", active: fixtureActive, interval: .ten, settings: true),
     QuickTrackScenario(name: "quick-track-since-interval-10", active: fixtureActive, query: "review", since: true, interval: .ten),
@@ -803,7 +840,7 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
 private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppearance.Name, to directory: URL)
     throws -> (url: URL, flat: Bool)
 {
-    var client = FixtureClient(tasks: fixtureTasks, active: scenario.active)
+    var client = FixtureClient(tasks: scenario.tasks, projects: scenario.projects, active: scenario.active)
     client.taskListFails = scenario.outage
     client.readsFail = scenario.outage
     let features = TrackerFeatures(
@@ -816,6 +853,10 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
     if !scenario.query.isEmpty { features.quickTrack.setQuery(scenario.query) }
     spinRunLoop(0.3)
     for down in scenario.moves { features.quickTrack.moveHighlight(down: down) }
+    if scenario.submits {
+        features.quickTrack.activate()
+        spinRunLoop(0.5)
+    }
     features.quickTrack.setSwitchTimeInterval(scenario.interval)
     if scenario.since {
         features.quickTrack.beginSince()

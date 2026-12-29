@@ -210,11 +210,13 @@ uses = ["Features/Presentation", "Features/Projects", "Features/TaskCatalog", "F
 [targets.TrackerClient.nodes."Features/Projects"]
 uses = []
 
-# A created task expands its project in the sidebar.
+# The dialog groups the tasks in the sidebar's project order and creates projects. A created task expands its project in
+# the sidebar.
 [targets.TrackerClient.nodes."Features/QuickTrack"]
 uses = [
     "Features/Connection",
     "Features/DailyTotals",
+    "Features/Projects",
     "Features/TaskCatalog",
     "Features/TaskCopying",
     "Features/TaskEditing",

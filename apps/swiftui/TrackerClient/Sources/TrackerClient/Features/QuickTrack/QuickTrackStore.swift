@@ -58,13 +58,15 @@ public final class QuickTrackStore: ChangeGuardedStore {
     private let taskCopying: TaskCopying
     private let switchTimeIntervalRepository: (any SwitchTimeIntervalRepository)?
     private let tracking: TrackingStore
+    private let projects: ProjectStore
     private let groups: TaskGroupStore
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
         client: any TrackerClient, rules: any WorklogRules, clock: any TrackerClock, calendar: Calendar,
         sources: QuickTrackSources,
-        taskCopying: TaskCopying, tracking: TrackingStore, groups: TaskGroupStore,
+        taskCopying: TaskCopying, tracking: TrackingStore, projects: ProjectStore,
+        groups: TaskGroupStore,
         switchTimeIntervalRepository: (any SwitchTimeIntervalRepository)? = nil,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
@@ -74,6 +76,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         self.calendar = calendar
         self.sources = sources
         self.taskCopying = taskCopying
+        self.projects = projects
         self.groups = groups
         self.switchTimeIntervalRepository = switchTimeIntervalRepository
         switchTimeInterval = switchTimeIntervalRepository?.load() ?? .standard
@@ -98,9 +101,14 @@ public final class QuickTrackStore: ChangeGuardedStore {
             now: now, calendar: calendar)
         if let step, step.selected == nil, step.typedTime == nil, let chosen = since?.chosen { pinnedSince = chosen }
         return QuickTrackContent(
-            inputs, query: query, results: results, highlight: highlight, foundTaskID: foundTaskID,
+            inputs, query: typed, results: results, highlight: highlight, foundTaskID: foundTaskID,
             messages: [searchError, createError].compactMap { $0 }, searchFailed: searchError != nil,
             isCreating: isCreating, since: since)
+    }
+
+    /// The search text as a task name and a project. Only the projects that take tasks can be picked.
+    private var typed: QuickTrackQuery {
+        QuickTrackQuery.read(query, projects: groups.projectsByLatestStart().filter(\.takesTasks), rules: rules)
     }
 
     /// The core's switch times for `step` at `now`, or `nil` while nothing runs or the step's task is gone (ADR 0057).
@@ -168,7 +176,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         guard isPresented, liveSinceStep() == nil, !isCreating else { return false }
         if taskID != nil {
             afterSearch = nil
-        } else if isSearching && !QuickTrackContent.isBlank(query) {
+        } else if isSearching && !typed.isBlank {
             afterSearch = .beginSince
             return true
         }
@@ -302,7 +310,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
             return onReject()
         }
         if let step = sinceStep { return switchSince(step) }
-        if isSearching && !QuickTrackContent.isBlank(query) {
+        if isSearching && !typed.isBlank {
             afterSearch = .activate
             return
         }
@@ -345,15 +353,16 @@ public final class QuickTrackStore: ChangeGuardedStore {
         guard !isCreating, !tracking.isSubmitting else { return onReject() }
         if content.highlight == .create {
             guard content.canCreate, let name = content.createName else { return onReject() }
-            create(name)
+            create(name, in: content.createProject)
         } else if !performHighlightedAction(content) {
             onReject()
         }
     }
 
-    /// Creates a task named `name`, reloads the task list and starts the new task, then closes the dialog. A rejected
-    /// name, or a new task that doesn't start, keeps the dialog open with the error and the search text.
-    private func create(_ name: String) {
+    /// Creates a task named `name` in `project`, reloads the task list and starts the new task, then closes the
+    /// dialog. A rejected name, or a new task that doesn't start, keeps the dialog open with the error and the search
+    /// text. A new project is saved first and stays when the task fails, so the same text then finds it.
+    private func create(_ name: String, in project: QuickTrackProject) {
         if let message = TaskNameEditingPolicy.transportError(name) {
             set(\.createError, message)
             return onReject()
@@ -363,13 +372,26 @@ public final class QuickTrackStore: ChangeGuardedStore {
         let occurredAt = formatTimestamp(clock.now)
         Task { [weak self, session] in
             guard let self else { return }
+            var createdProject: ProjectItem?
             do {
-                let created = try await client.createTask(name: name, projectID: nil, occurredAt: occurredAt).task
+                var projectID: String?
+                switch project {
+                case .noProject: break
+                case .existing(let existing): projectID = existing.id
+                case .new(let projectName):
+                    createdProject = try await projects.create(name: projectName, occurredAt: occurredAt)
+                    projectID = createdProject?.id
+                }
+                let created = try await client.createTask(
+                    name: name, projectID: projectID, occurredAt: occurredAt
+                ).task
                 groups.expand(projectID: created.projectId)
                 await reloadAfterWrite({})
                 startCreated(created, in: session)
             } catch {
-                showCreateError(writeFailure(error).localizedDescription, in: session)
+                showCreateError(
+                    ProjectStore.message(for: error, createdProject: createdProject, unsaved: "the task wasn't"),
+                    in: session)
                 await reloadAfterWrite({})
                 // An uncertain failure may still have created the task; searching again lists it if it exists.
                 if isPresented && session == self.session { search() }
@@ -457,15 +479,18 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// Searches for the current query. `close` and the next search drop the reply. The reply can take a while, for
     /// example behind a start that still runs. Without a search text, the list shows all tasks right away, and not the
     /// matches of the previous search: in the latest known order, followed by the tasks that result didn't have.
+    /// With a picked project only a task's own name counts, because the project's name says nothing about its tasks.
     private func search() {
+        let typed = typed
         searchedTasks = sources.catalog.tasks
         set(\.isSearching, true)
-        if QuickTrackContent.isBlank(query) {
+        if typed.isBlank {
             let known = Set(unfilteredResults)
             set(\.results, unfilteredResults + sources.catalog.tasks.map(\.id).filter { !known.contains($0) })
         }
-        let query = TaskNameEditingPolicy.normalized(query)
-        searches.start({ [client] in try await client.searchTasks(query: query) }) { [weak self] outcome in
+        searches.start({ [client] in
+            try await client.searchTasks(query: typed.taskName, throughProjects: typed.project?.picked == nil)
+        }) { [weak self] outcome in
             self?.finishSearch(outcome)
         }
     }
@@ -474,7 +499,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
     /// puts another task ahead of it, and Return starts the task that the user saw highlighted.
     private func accept(_ found: [String]) {
         set(\.results, found)
-        if QuickTrackContent.isBlank(query) { unfilteredResults = found }
+        if typed.isBlank { unfilteredResults = found }
         guard case .task(let id) = content.highlight else { return }
         set(\.foundTaskID, id)
         // Another task replaced the picked row, which must not take the highlight back when it returns.

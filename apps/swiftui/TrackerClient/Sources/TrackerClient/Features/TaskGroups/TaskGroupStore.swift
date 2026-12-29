@@ -62,8 +62,9 @@ public final class TaskGroupStore {
             offersNewTask: offersNewTask)
     }
 
-    /// Active and archived tasks count, so a project has the same place in both tabs.
-    private func projectsByLatestStart() -> [ProjectItem] {
+    /// Every project, the one tracked last first. Active and archived tasks count, so a project has the same place in
+    /// both tabs.
+    func projectsByLatestStart() -> [ProjectItem] {
         var latest: [String: Date] = [:]
         for task in catalog.tasks {
             guard let projectID = task.projectId, let start = parseTimestamp(task.latestStart) else { continue }

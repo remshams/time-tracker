@@ -27,7 +27,7 @@ final class FakeClient {
         case rename(task: String, expectedName: String, name: String, at: String)
         case correct(expected: WorklogItem, start: String, end: String?, at: String)
         case candidates(source: String, query: String)
-        case search(query: String)
+        case search(query: String, throughProjects: Bool = true)
         case move(expected: WorklogItem, destination: String)
         case split(expected: WorklogItem, at: String, move: WorklogSplitMove?, occurredAt: String)
         case delete(expected: WorklogItem)
@@ -378,8 +378,8 @@ final class FakeClient {
         }
         return value
     }
-    func searchTasks(query: String) async throws -> [String] {
-        let operation = Operation.search(query: query)
+    func searchTasks(query: String, throughProjects: Bool) async throws -> [String] {
+        let operation = Operation.search(query: query, throughProjects: throughProjects)
         guard case .found(let value) = try await perform(operation) else {
             throw wrongReply("search", operation: operation)
         }
@@ -512,6 +512,8 @@ final class FakeWorklogRules: WorklogRules {
     /// Without a set answer, the tasks add up as in the core, whose tests cover the sums.
     var projectTotalsAnswer: String?
     var switchTimesAnswer: (@MainActor (SwitchTimesRequest) -> String)?
+    /// Without a set answer, no text can be read, so it is all task name.
+    var taskQueryAnswer: (@MainActor (TaskQueryRequest) -> TaskQueryAnswer)?
     private(set) var switchTimesRequests: [SwitchTimesRequest] = []
 
     func worklogDays(_ request: String) -> String {
@@ -537,6 +539,13 @@ final class FakeWorklogRules: WorklogRules {
             return Self.unreadable
         }
         return #"{"data":\#(String(decoding: answer, as: UTF8.self))}"#
+    }
+
+    func readTaskQuery(_ request: String) -> String {
+        guard let decoded = try? JSONDecoder().decode(TaskQueryRequest.self, from: Data(request.utf8)),
+            let taskQueryAnswer
+        else { return Self.unreadable }
+        return Self.answer(taskQueryAnswer(decoded))
     }
 
     func previewWorklogCorrection(_ request: String) -> String {

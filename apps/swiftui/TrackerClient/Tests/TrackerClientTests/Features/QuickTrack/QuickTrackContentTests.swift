@@ -11,7 +11,7 @@ final class QuickTrackContentTests: XCTestCase {
     ) -> QuickTrackInputs {
         let tasks = [firstTask, secondTask, thirdTask, archivedTask]
         return QuickTrackInputs(
-            tasks: tasks, active: active, elapsedSeconds: active == nil ? nil : 65, isStale: stale,
+            tasks: tasks, projects: [], active: active, elapsedSeconds: active == nil ? nil : 65, isStale: stale,
             isConfirmed: confirmed, isUnavailable: stale,
             connectionStatusText: stale ? "Unavailable" : "Local database", trackingError: trackingError,
             autoPauseStatusText: autoPause, runningTaskName: active == nil ? "No timer running" : firstTask.name,
@@ -29,7 +29,8 @@ final class QuickTrackContentTests: XCTestCase {
         highlight: QuickTrackHighlight? = nil, messages: [String] = [], isCreating: Bool = false
     ) -> QuickTrackContent {
         QuickTrackContent(
-            inputs, query: query, results: results ?? allResults, highlight: highlight, messages: messages,
+            inputs, query: QuickTrackQuery(taskName: TaskNameEditingPolicy.normalized(query)),
+            results: results ?? allResults, highlight: highlight, messages: messages,
             isCreating: isCreating)
     }
 
