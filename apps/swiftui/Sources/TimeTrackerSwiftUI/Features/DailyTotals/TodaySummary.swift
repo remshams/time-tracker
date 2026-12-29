@@ -2,16 +2,19 @@ import SwiftUI
 import TrackerClient
 
 /// The top of the sidebar and the day overview's destination: today's total across all tasks, one bar that splits it
-/// by task, and a readout that names the hovered or selected task and its share. Clicking the summary, pressing ⌘0, or
-/// pressing Space or Return while it has focus shows the day overview; clicking a segment, or pressing Space or Return
-/// on it, shows its task, on the other tab if needed.
+/// by task, and a readout that names the hovered or selected task and its share. Once there is a project, the bar groups
+/// the tasks by project, and the projects with the most time take the readout's place until a segment is hovered.
+/// Clicking the summary, pressing ⌘0, or pressing Space or Return while it has focus shows the day overview; clicking a
+/// segment, or pressing Space or Return on it, shows its task, on the other tab if needed.
 struct TodaySummary: View {
     @Environment(DailyTotalsStore.self) private var dailyTotals
     @Environment(NavigationStore.self) private var navigation
+    @Environment(ProjectStore.self) private var projects
     @State private var hovered: String?
     @State private var isHovered = false
 
     var body: some View {
+        let groups = dailyTotals.shareGroups
         let shares = dailyTotals.shares
         let selected = navigation.shownTaskID
         let isSelected = navigation.showsDayOverview
@@ -19,8 +22,15 @@ struct TodaySummary: View {
         // arrives.
         VStack(alignment: .leading, spacing: Spacing.small) {
             heading
-            DailyTotalsBar(shares: shares, selected: selected, hovered: $hovered)
-            readout(shares.first { $0.id == hovered } ?? shares.first { $0.id == selected })
+            DailyTotalsBar(groups: groups, selected: selected, hovered: $hovered)
+            let hoveredShare = shares.first { $0.id == hovered }
+            if projects.projects.isEmpty {
+                readout(hoveredShare ?? shares.first { $0.id == selected })
+            } else {
+                TodayProjectsRow(groups: groups)
+                    .opacity(hoveredShare == nil ? 1 : 0)
+                    .overlay { readout(hoveredShare) }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Spacing.small)
@@ -101,10 +111,18 @@ struct TodaySummary: View {
             Text(share?.name ?? " ")
                 .lineLimit(1)
                 .truncationMode(.tail)
+                .layoutPriority(1)
+            if let projectName = projects.name(projectID: share?.projectID) {
+                Text(projectName)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
             Spacer(minLength: Spacing.xSmall)
             Text(share.map { "\($0.percent)%" } ?? "")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
+                .fixedSize()
         }
         .font(TextRole.caption)
         .opacity(share == nil ? 0 : 1)
@@ -112,13 +130,16 @@ struct TodaySummary: View {
     }
 }
 
-/// One segment per task with time today, as wide as the task's share, or an empty track without shares. Every segment
-/// keeps its full color; the selected one is taller.
+/// One segment per task with time today, as wide as the task's share, or an empty track without shares. Projects have a
+/// wider gap between them. Every segment keeps its full color, unless the sidebar's filter hides its project; the
+/// selected one is taller.
 private struct DailyTotalsBar: View {
-    let shares: [DailyTotalShare]
+    let groups: [DailyTotalShareGroup]
     let selected: String?
     @Binding var hovered: String?
     @Environment(NavigationStore.self) private var navigation
+    @Environment(TaskGroupStore.self) private var taskGroups
+    @Environment(ProjectStore.self) private var projects
 
     private static let height: CGFloat = 8
     /// The selected task's segment. The bar keeps this height, so selecting a task doesn't move the list.
@@ -128,23 +149,33 @@ private struct DailyTotalsBar: View {
 
     var body: some View {
         GeometryReader { proxy in
-            if shares.isEmpty {
+            if groups.isEmpty {
                 RoundedRectangle(cornerRadius: CornerRadius.small, style: .continuous)
                     .fill(.quaternary)
                     .frame(height: Self.height)
                     .frame(maxHeight: .infinity)
             } else {
                 let layout = DailyTotalsBarLayout(
-                    fractions: shares.map(\.fraction), width: proxy.size.width, gap: Spacing.xxSmall,
-                    minimum: Self.minimumSegment)
-                HStack(spacing: layout.gap) {
-                    ForEach(Array(zip(shares, layout.widths)), id: \.0.id) { share, width in
-                        segment(share, width: width)
+                    groups: groups.map { $0.shares.map(\.fraction) }, width: proxy.size.width, gap: Spacing.xxSmall,
+                    groupGap: Spacing.small, minimum: Self.minimumSegment)
+                HStack(spacing: layout.groupGap) {
+                    ForEach(Array(zip(groups, layout.widths)), id: \.0.projectID) { group, widths in
+                        HStack(spacing: layout.gap) {
+                            ForEach(Array(zip(group.shares, widths)), id: \.0.id) { share, width in
+                                segment(share, width: width)
+                            }
+                        }
+                        .opacity(isShown(group) ? Emphasis.full : Emphasis.disabled)
                     }
                 }
+                .animation(Motion.standard, value: taskGroups.filter)
             }
         }
         .frame(height: Self.selectedHeight)
+    }
+
+    private func isShown(_ group: DailyTotalShareGroup) -> Bool {
+        taskGroups.filter.map { $0.projectID == group.projectID } ?? true
     }
 
     private func segment(_ share: DailyTotalShare, width: CGFloat) -> some View {
@@ -174,7 +205,7 @@ private struct DailyTotalsBar: View {
             }
         }
         .help("\(share.name), \(share.percent)%")
-        .accessibilityLabel(share.accessibilityLabel)
+        .accessibilityLabel(share.accessibilityLabel(projectName: projects.name(projectID: share.projectID)))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("today-summary.share.\(share.taskID)")
     }

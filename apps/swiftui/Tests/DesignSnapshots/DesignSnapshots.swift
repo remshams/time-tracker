@@ -248,6 +248,8 @@ private struct Scenario {
     var projects = fixtureProjects
     /// Collapses the sidebar's groups with these titles.
     var collapsed: Set<String> = []
+    /// Shows only this project's tasks in the sidebar.
+    var filter: ProjectFilter? = nil
     /// Fails the history and day overview reads as an unreachable tracker would, so the panels show their error.
     var readsFail = false
 }
@@ -258,6 +260,9 @@ private let scenarios: [Scenario] = [
     Scenario(
         name: "projects-collapsed", tasks: fixtureTasks, active: fixtureActive, select: "t3",
         collapsed: ["Acme", "Northwind shop relaunch and customer data migration 2027"]),
+    Scenario(
+        name: "projects-filtered", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        filter: ProjectFilter(projectID: fixtureProjects[0].id)),
     Scenario(
         name: "projects-none",
         tasks: tasksWithoutProjects,
@@ -659,6 +664,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
         features.taskGroups.toggle(group)
     }
     if let select = scenario.select { features.navigation.showTask(id: select) }
+    if let filter = scenario.filter { features.taskGroups.show(only: filter) }
     spinRunLoop(0.5)
     if let daysAgo = scenario.overviewDaysAgo {
         features.navigation.showDayOverview()

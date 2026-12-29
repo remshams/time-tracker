@@ -40,6 +40,25 @@ final class ProjectDailyTotalTests: XCTestCase {
         XCTAssertEqual(totals.projectSeconds(projectID: nil), 5)
     }
 
+    func testTheBarGroupsTheTasksInTheOrderOfTheTotals() async throws {
+        let fixture = try await start([
+            task("a", projectID: nil), task("b", projectID: acme.id), task("c", projectID: nil, archived: true),
+            task("d", projectID: acme.id),
+        ])
+        defer { fixture.cleanup() }
+        let groups = fixture.features.dailyTotals.shareGroups
+        XCTAssertEqual(groups.map(\.projectID), [acme.id, nil])
+        XCTAssertEqual(groups.map(\.seconds), [10, 6], "The totals round down once, as the headings do.")
+        XCTAssertEqual(groups.map { $0.shares.map(\.taskID) }, [["d", "b"], ["c", "a"]])
+    }
+
+    func testAProjectWithLessThanASecondHasNoSegment() async {
+        XCTAssertEqual(
+            DailyTotalShareGroup.groups(
+                of: [task("a", projectID: acme.id)], durations: ["a": 0.9],
+                totals: [ProjectDailyTotal(projectID: acme.id, seconds: 0)]), [])
+    }
+
     func testTimeWithoutAProjectCountsBeforeAnyTaskHasOne() async throws {
         let fixture = try await start([task("a", projectID: nil)])
         defer { fixture.cleanup() }

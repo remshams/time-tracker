@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		A10000000000000000000031 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000030 /* AppIcon.icon */; };
 		514FB80C5D7E28612F5DEC8E /* DurationLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B97A0AE126FECB273EB49C2 /* DurationLabel.swift */; };
+		58E53E27ABC6B373AE9990FE /* TodayProjectsRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2126222FA76A6699B2C0DF66 /* TodayProjectsRow.swift */; };
 		772635F03B29C3590CF54E9B /* TodaySummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7866040F6B5C114A5CF3D32 /* TodaySummary.swift */; };
 		0C391F78DA9ADAAB4A231999 /* RunLoopTrackerScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A74173FE9F17D4DA10A0F5D9 /* RunLoopTrackerScheduler.swift */; };
 		F30DD6C09A7D9D49A4CD415B /* SystemTrackerClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BC77CADC2857417D88C840D /* SystemTrackerClock.swift */; };
@@ -145,6 +146,7 @@
 
 /* Begin PBXFileReference section */
 		3B97A0AE126FECB273EB49C2 /* DurationLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DurationLabel.swift; sourceTree = "<group>"; };
+		2126222FA76A6699B2C0DF66 /* TodayProjectsRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayProjectsRow.swift; sourceTree = "<group>"; };
 		F7866040F6B5C114A5CF3D32 /* TodaySummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodaySummary.swift; sourceTree = "<group>"; };
 		A74173FE9F17D4DA10A0F5D9 /* RunLoopTrackerScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunLoopTrackerScheduler.swift; sourceTree = "<group>"; };
 		0BC77CADC2857417D88C840D /* SystemTrackerClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemTrackerClock.swift; sourceTree = "<group>"; };
@@ -392,6 +394,7 @@
 		402A9F1B1FD9A87989A87012 /* DailyTotals */ = {
 			isa = PBXGroup;
 			children = (
+				2126222FA76A6699B2C0DF66 /* TodayProjectsRow.swift */,
 				F7866040F6B5C114A5CF3D32 /* TodaySummary.swift */,
 			);
 			path = DailyTotals;
@@ -1100,6 +1103,7 @@
 				C0147D9420674D6A388FFC88 /* DialogDatePicker.swift in Sources */,
 				7A1C0E5B2F4D8A6E9B3C1D80 /* DialogSheet.swift in Sources */,
 				7A1C0E5B2F4D8A6E9B3C1D70 /* IconButtonStyle.swift in Sources */,
+				58E53E27ABC6B373AE9990FE /* TodayProjectsRow.swift in Sources */,
 				772635F03B29C3590CF54E9B /* TodaySummary.swift in Sources */,
 				C06F25F76FAA72DB1B696C6D /* TrackerApplicationDelegate.swift in Sources */,
 				EEFD5BD538B369A492C794E7 /* TrackerApplicationMenus.swift in Sources */,

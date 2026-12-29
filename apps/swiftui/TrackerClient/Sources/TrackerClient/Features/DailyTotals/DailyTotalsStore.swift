@@ -55,10 +55,12 @@ public final class DailyTotalsStore: ChangeGuardedStore {
     public private(set) var totalsExplanation = "Today's total is unavailable"
     /// Today's duration for each catalog task that a report covers.
     public private(set) var taskDurations: [String: TimeInterval] = [:]
-    /// Each catalog task's part of today's total in the order the bar shows them. Empty while no report covers today.
-    public private(set) var shares: [DailyTotalShare] = []
-    /// Each project's part of today's total, longest first, and the time without a project. Empty while no report covers
-    /// today.
+    /// Each catalog task's part of today's total, grouped by project, in the order the bar shows them. Without projects
+    /// there is one group. Empty while no report covers today.
+    public private(set) var shareGroups: [DailyTotalShareGroup] = []
+    public var shares: [DailyTotalShare] { shareGroups.flatMap(\.shares) }
+    /// Each project's part of today's total, longest first, and last the time without a project. Empty while no report
+    /// covers today.
     public private(set) var projectTotals: [ProjectDailyTotal] = []
     /// The current local day. It changes at midnight, so the views that read it, such as last tracked, change with it.
     public private(set) var day: DateInterval?
@@ -332,8 +334,8 @@ public final class DailyTotalsStore: ChangeGuardedStore {
             totals[task.id] = duration(taskID: task.id, active: active)
         }
         set(\.taskDurations, durations)
-        set(\.shares, DailyTotalShare.shares(of: tasks, durations: durations))
         set(\.projectTotals, ProjectDailyTotal.totals(of: tasks, durations: durations, rules: rules))
+        set(\.shareGroups, DailyTotalShareGroup.groups(of: tasks, durations: durations, totals: projectTotals))
         taskTotals = Dictionary(
             uniqueKeysWithValues: tasks.map {
                 (

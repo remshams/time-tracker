@@ -1,26 +1,32 @@
 import Foundation
 
-/// The widths of today's bar segments and the gap between them, in points.
+/// The widths of today's bar segments, the gap between them and the wider one between projects, in points.
 ///
 /// Each segment is as wide as its share, but at least `minimum`, so a task with a few seconds stays visible and
 /// clickable. Raising a share to the minimum takes width from the wider ones. When the minimum widths and gaps don't
-/// fit, the gaps go and the minimum shrinks, so every segment stays inside the bar.
+/// fit, all gaps go and the minimum shrinks, so every segment stays inside the bar.
 public struct DailyTotalsBarLayout: Equatable, Sendable {
     public let gap: Double
-    /// One width per share, in the order of the shares.
-    public let widths: [Double]
+    public let groupGap: Double
+    /// One width per share, grouped and ordered like the shares.
+    public let widths: [[Double]]
 
-    public init(fractions: [Double], width: Double, gap: Double, minimum: Double) {
+    /// `groups` holds the fractions of each project's shares. No group is empty.
+    public init(groups: [[Double]], width: Double, gap: Double, groupGap: Double, minimum: Double) {
+        let fractions = groups.flatMap(\.self)
         guard !fractions.isEmpty else {
             self.gap = gap
+            self.groupGap = groupGap
             widths = []
             return
         }
         let count = Double(fractions.count)
-        let crowded = count * (minimum + gap) > width + gap
+        let gaps = gap * Double(fractions.count - groups.count) + groupGap * Double(groups.count - 1)
+        let crowded = count * minimum + gaps > width
         self.gap = crowded ? 0 : gap
+        self.groupGap = crowded ? 0 : groupGap
         let minimum = min(minimum, max(0, width) / count)
-        let usable = max(0, width - self.gap * (count - 1))
+        let usable = max(0, width - (crowded ? 0 : gaps))
         // Each pass that finds a share below the minimum adds at least one, so one pass per share and a last one to
         // confirm are enough.
         var narrow = Set<Int>()
@@ -35,7 +41,11 @@ public struct DailyTotalsBarLayout: Equatable, Sendable {
             uniqueKeysWithValues: Self.wide(fractions, narrow: narrow, usable: usable, minimum: minimum).map {
                 ($0.index, $0.width)
             })
-        widths = fractions.indices.map { wide[$0] ?? minimum }
+        var remaining = fractions.indices.map { wide[$0] ?? minimum }[...]
+        widths = groups.map { group in
+            defer { remaining = remaining.dropFirst(group.count) }
+            return Array(remaining.prefix(group.count))
+        }
     }
 
     /// The widths of the shares outside `narrow`, which split what the narrow ones leave by their fractions.
