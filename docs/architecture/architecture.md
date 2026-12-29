@@ -757,7 +757,7 @@ check`, which compares the HTTP API with its pinned version,
 `scripts/swift-style.py --ui-tests`, which rejects a UI test class that inherits
 another class's tests, `scripts/fixed-waits.py`, which rejects a fixed wait in a
 test without a reason, and `apps/swiftui/explore/charter_folders.py`, which checks that
-each feature folder of the macOS app belongs to one exploratory charter. Swift changes also
+each folder in `Features` and `Shared` of the macOS app belongs to one exploratory charter. Swift changes also
 run `scripts/swift-style.py`, whose SwiftLint rules limit the complexity of a function,
 the Swift feature dependency check and the Swift tests with coverage.
 Changes to `tt-desktop`, the Rust crates or `tt-cli` run
