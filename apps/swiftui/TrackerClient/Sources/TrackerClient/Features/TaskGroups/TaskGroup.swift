@@ -13,6 +13,8 @@ public struct TaskGroup: Equatable, Identifiable {
     public let canCollapse: Bool
     /// Whether the sidebar hides the tasks.
     public let isCollapsed: Bool
+    /// Whether tasks can move here. An archived project takes none.
+    public var takesTasks: Bool { project?.takesTasks ?? true }
     /// Whether the heading offers a new task in the project.
     public let offersNewTask: Bool
 

@@ -10,7 +10,8 @@ Not a bug:
 - Two tasks may have the same name. Two projects may not, whatever their case, and archived ones count too.
 - New project… saves the project and then the task. If the second save fails, the project stays.
 - "Yesterday" and the task order follow the start of a worklog, not its end.
-- An empty project shows only in Active, and an archived one only where it has tasks.
+- An empty project shows only in Active, like an empty No project once there is a project. An archived project shows
+  only where it has tasks.
 - A project's time includes its archived tasks.
 - Starting a task doesn't expand its project. Creating, moving, restoring or showing one does.
 - The project filter isn't saved. The total and the bar still cover the whole day, and the filtered project can't be
@@ -18,6 +19,8 @@ Not a bug:
 - Hiding a task deselects it while several are selected. If none would be left, the one that was selected first stays
   open, as a single hidden task does. ⌘-click can't deselect the last task.
 - With several tasks selected, the context menu only moves them, and no start is offered in the toolbar.
+- Dragging a selected task drags all selected ones. Dragging another one moves only that and keeps the selection.
+- A drop outside the sidebar's projects, or on the task's own project, does nothing.
 - Several tasks move one after the other. After a failure the moved ones stay moved, and the next try moves the rest.
 - Starting, creating, moving, restoring or showing a task of another project turns the filter off.
 - Archiving asks first, and restoring doesn't. A restored task isn't started, and the tab stays.
