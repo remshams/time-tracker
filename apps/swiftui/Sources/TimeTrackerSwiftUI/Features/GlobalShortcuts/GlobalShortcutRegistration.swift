@@ -8,7 +8,7 @@ final class GlobalShortcutRegistration {
     private struct Slot {
         let shortcut: GlobalShortcut
         let keyCode: UInt32
-        /// Nil for Open menu while the menu is open.
+        /// Nil while the menu is open.
         var hotKey: EventHotKeyRef?
         let identifier: UInt32
     }
@@ -86,23 +86,25 @@ final class GlobalShortcutRegistration {
         slots[action] = Slot(
             shortcut: shortcut, keyCode: keyCode, hotKey: replacement, identifier: nextIdentifier)
         if let previous { UnregisterEventHotKey(previous) }
-        if action == .openMenu, dismissTrackedMenu != nil {
-            UnregisterEventHotKey(replacement)
-            slots[action]?.hotKey = nil
-        }
+        if dismissTrackedMenu != nil { suspend(action) }
+    }
+
+    /// Unregisters the hotkey but keeps its slot, so that the open menu still recognizes the shortcut.
+    private func suspend(_ action: GlobalShortcutAction) {
+        if let hotKey = slots[action]?.hotKey { UnregisterEventHotKey(hotKey) }
+        slots[action]?.hotKey = nil
     }
 
     func beginMenuTracking(dismiss: @escaping @MainActor () -> Void) {
         guard dismissTrackedMenu == nil else { return }
-        // Menu tracking consumes keys before AppKit dispatch and suspends Carbon hotkey delivery.
-        // Only the Open menu shortcut matters while the menu is open. Quick Track does nothing then.
-        if let hotKey = slots[.openMenu]?.hotKey { UnregisterEventHotKey(hotKey) }
-        slots[.openMenu]?.hotKey = nil
+        // Menu tracking consumes keys before AppKit dispatch and holds Carbon hotkey events back until the menu closes.
+        // A held event would block the keys after it and open Quick Track later.
+        GlobalShortcutAction.allCases.forEach(suspend)
         dismissTrackedMenu = dismiss
         menuEventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let consumed = MainActor.assumeIsolated {
-                guard let self, self.matchesTrackedShortcut(event) else { return false }
-                self.dismissTrackedMenu?()
+                guard let self, let action = self.trackedAction(for: event) else { return false }
+                self.runTracked(action, isRepeat: event.isARepeat)
                 return true
             }
             return consumed ? nil : event
@@ -120,7 +122,7 @@ final class GlobalShortcutRegistration {
         }
     }
 
-    /// Leaves Open menu unregistered. The caller registers the saved shortcuts again.
+    /// Leaves both shortcuts unregistered. The caller registers the saved shortcuts again.
     func endMenuTracking() {
         if let menuEventMonitor { NSEvent.removeMonitor(menuEventMonitor) }
         menuEventMonitor = nil
@@ -133,12 +135,19 @@ final class GlobalShortcutRegistration {
         dismissTrackedMenu = nil
     }
 
-    private func matchesTrackedShortcut(_ event: NSEvent) -> Bool {
-        guard dismissTrackedMenu != nil, let slot = slots[.openMenu],
-            event.type == .keyDown, !event.isARepeat,
+    /// The global shortcut that `event` presses while the menu is open.
+    private func trackedAction(for event: NSEvent) -> GlobalShortcutAction? {
+        guard dismissTrackedMenu != nil, event.type == .keyDown else { return nil }
+        return slots.first { _, slot in
             UInt32(event.keyCode) == slot.keyCode
-        else { return false }
-        return GlobalShortcut.Modifiers(event.modifierFlags) == slot.shortcut.modifiers
+                && GlobalShortcut.Modifiers(event.modifierFlags) == slot.shortcut.modifiers
+        }?.key
+    }
+
+    /// Open menu closes the open menu, but not while the key that opened it is still held. Quick Track does nothing,
+    /// but the menu must not get its key, because Space chooses the highlighted item.
+    private func runTracked(_ action: GlobalShortcutAction, isRepeat: Bool) {
+        if action == .openMenu, !isRepeat { dismissTrackedMenu?() }
     }
 
     private func consumeTrackedShortcut() {
@@ -147,16 +156,14 @@ final class GlobalShortcutRegistration {
         defer { isConsumingTrackedShortcut = false }
         let application = NSApplication.shared
         // Leave other keys and pointer events in their original queue order for the menu.
-        guard
-            let head = application.nextEvent(
-                matching: .any, until: .distantPast,
-                inMode: .eventTracking, dequeue: false),
-            matchesTrackedShortcut(head),
+        while let head = application.nextEvent(
+            matching: .any, until: .distantPast,
+            inMode: .eventTracking, dequeue: false),
+            let action = trackedAction(for: head),
             application.nextEvent(
                 matching: .keyDown, until: .distantPast,
                 inMode: .eventTracking, dequeue: true) != nil
-        else { return }
-        dismissTrackedMenu?()
+        { runTracked(action, isRepeat: head.isARepeat) }
     }
 
     private func installHandler() throws {
@@ -191,9 +198,7 @@ final class GlobalShortcutRegistration {
                     RunLoop.main.perform(inModes: [.common]) { [weak registration] in
                         MainActor.assumeIsolated {
                             guard let registration,
-                                registration.registeredAction(identifier: triggeredID) == action,
-                                // Quick Track does nothing while the status menu is open.
-                                action == .openMenu || registration.dismissTrackedMenu == nil
+                                registration.registeredAction(identifier: triggeredID) == action
                             else { return }
                             registration.actions[action]?()
                         }
