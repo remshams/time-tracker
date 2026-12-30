@@ -24,7 +24,7 @@ struct ConnectionSummary: View {
                 Text(connection.statusText)
                     .font(TextRole.caption)
                     .foregroundStyle(.secondary)
-                    .help(connection.message ?? connection.statusText)
+                    .help(connection.failure ?? connection.statusText)
                     .accessibilityIdentifier("connection-summary.status")
             }
             .frame(maxWidth: .infinity, alignment: .leading)

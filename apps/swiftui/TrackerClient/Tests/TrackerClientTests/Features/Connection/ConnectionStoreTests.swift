@@ -100,7 +100,6 @@ final class ConnectionStoreTests: XCTestCase {
         XCTAssertFalse(store.stale)
         XCTAssertFalse(store.protocolBlocked)
         XCTAssertEqual(store.statusText, "Connected")
-        XCTAssertNil(store.message)
         XCTAssertNil(store.failure)
 
         let local = ConnectionStore(settings: .local)

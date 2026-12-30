@@ -286,7 +286,7 @@ final class TaskRenameTests: XCTestCase {
             fixture.features.connection.stale
         }
         XCTAssertEqual(fixture.taskRename.error, "Name rejected")
-        XCTAssertEqual(fixture.features.connection.message, "Cannot confirm server state")
+        XCTAssertEqual(fixture.features.connection.failure, "Cannot confirm server state")
         XCTAssertEqual(fixture.taskRename.name, "Desired name")
         XCTAssertFalse(fixture.taskRename.isSubmitting)
         XCTAssertTrue(fixture.taskRename.canSubmit)

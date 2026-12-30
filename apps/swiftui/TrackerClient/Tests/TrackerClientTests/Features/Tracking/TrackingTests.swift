@@ -171,7 +171,7 @@ final class TrackingTests: XCTestCase {
         XCTAssertEqual(
             fixture.features.tracking.recordedError,
             "Could not confirm the change. Check the reloaded data before trying again. Write response lost")
-        XCTAssertEqual(fixture.features.connection.message, "Confirmation offline")
+        XCTAssertEqual(fixture.features.connection.failure, "Confirmation offline")
         XCTAssertEqual(fixture.features.tracking.error, fixture.features.tracking.recordedError)
         XCTAssertFalse(fixture.features.tracking.isSubmitting)
     }

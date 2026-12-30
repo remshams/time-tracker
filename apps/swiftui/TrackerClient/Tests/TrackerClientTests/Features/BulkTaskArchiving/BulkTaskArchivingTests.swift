@@ -103,7 +103,7 @@ final class BulkTaskArchivingTests: XCTestCase {
             try await failPreview(fixture, request, failure)
 
             XCTAssertTrue(fixture.features.connection.stale, failure.message)
-            XCTAssertEqual(fixture.features.connection.message, failure.message)
+            XCTAssertEqual(fixture.features.connection.failure, failure.message)
             XCTAssertEqual(fixture.bulkTaskArchiving.error, failure.message)
             XCTAssertFalse(fixture.bulkTaskArchiving.isLoading)
         }
@@ -711,7 +711,7 @@ final class BulkTaskArchivingTests: XCTestCase {
         } until: {
             fixture.features.connection.stale
         }
-        XCTAssertEqual(fixture.features.connection.message, "Offline")
+        XCTAssertEqual(fixture.features.connection.failure, "Offline")
         XCTAssertEqual(
             fixture.bulkTaskArchiving.error, "Archive rejected Refresh the preview before trying again.")
         fixture.bulkTaskArchiving.refresh()
