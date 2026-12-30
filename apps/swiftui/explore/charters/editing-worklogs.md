@@ -11,6 +11,7 @@ Not a bug:
   differ by seconds from the times shown.
 - When this app stops the worklog while its dialog is open, the dialog takes over the end and keeps the draft.
 - A worklog without a whole minute between its start and end can't be split.
+- The search in the move and split dialogs finds tasks by project name, but gives `#` no meaning, unlike Quick Track.
 - The later half of a split is the new worklog, and it keeps running if the original ran.
 - The oldest loaded day has no total while older worklogs can still be loaded.
 
