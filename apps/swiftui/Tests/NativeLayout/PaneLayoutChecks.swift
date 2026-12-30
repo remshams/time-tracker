@@ -249,7 +249,7 @@ private final class LayoutChecks: ObservableObject {
         if sidebarVisible {
             let footer = try frame(fixture.footer, in: window)
             let sidebar = try frame(fixture.sidebar, in: window)
-            guard !footer.isEmpty, !sidebar.isEmpty, usable.contains(footer), sidebar.width >= 279,
+            guard !footer.isEmpty, !sidebar.isEmpty, usable.contains(footer), sidebar.width >= 309,
                   sidebar.maxX <= detail.minX + 1 else {
                 throw LayoutFailure(message: "The sidebar footer overlaps chrome or the sidebar overlaps detail")
             }
