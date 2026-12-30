@@ -36,7 +36,7 @@ In the main window, click the plus button in the sidebar header. You can also ri
 
 The sheet keeps the draft in memory. Rust validates the name and creates its permanent UUID before submitting it to the configured backend. SQLite stores that UUID as the task's primary key. Names may repeat; IDs must be unique. Names must contain text, cannot contain control characters, and cannot exceed 256 Unicode scalars.
 
-The project menu lists the projects by name, without the archived ones, followed by No project, which is selected when the dialog opens, and New project…. Choosing New project… adds a field for its name. Create then saves the project first and the task after it, as two separate saves. If the project fails, for example because another project already has the name, no task is created and the draft stays. If only the task fails, the project stays, the message says so, and the dialog selects the project for the next try.
+The project menu lists the projects by name, without the archived ones, followed by No project and New project…. The dialog opens with the project of the sidebar's filter chosen, or without a filter with the [default project](#default-project). Choosing New project… adds a field for its name. Create then saves the project first and the task after it, as two separate saves. If the project fails, for example because another project already has the name, no task is created and the draft stays. If only the task fails, the project stays, the message says so, and the dialog selects the project for the next try.
 
 Create is disabled during submission. Validation and request errors appear in the sheet and keep the draft. After success or failure, the app reloads the task list. If the server times out on both attempts, the sheet says that the change could not be confirmed. The task may exist, so check the reloaded list before creating it again: another Create sends a new request and can add a second task with the same name. The app does not queue offline writes.
 
@@ -148,6 +148,10 @@ The app must remain running to receive lock and unlock events. A locked Mac waki
 
 The server's conditional idle-start guard was also strengthened. Deploy the server update to your tracker host to use that guard. The HTTP protocol is unchanged.
 
+## Default project
+
+Settings > Tasks > Default project chooses the project for new tasks. It is No project at first. The New task dialog opens with it, unless the sidebar is filtered or you open the dialog from a project's heading, and Quick Track creates tasks in it unless a `#` picks another project. It doesn't change what Quick Track finds, and it moves no existing task. The choice is saved on this Mac. While the current data source doesn't have the project, or the project is archived, Settings shows No project and new tasks get none. The choice stays saved and applies again once the project is back.
+
 ## Task order
 
 Settings > Tasks > Task order controls the order of the sidebar's Active and Archived lists and of the menu's Today and Start tracking. Most recently logged first is the default and puts the task whose latest worklog started last at the top. That is usually the running task, but not when another task has a worklog with a later start, for example after you moved the running worklog's start back. Least recently logged first reverses the order. Both put tasks with no logged time last, sorted by name. By name ignores logged time. Equal names fall back to the task ID. The app sorts the tasks itself, so local and server mode show the same order. The choice is saved on this Mac. The sidebar follows it at once and keeps the selected task; the menu applies it the next time it opens, and an open menu keeps its rows in place.
@@ -208,7 +212,7 @@ Once a project exists, the list without a search groups the tasks by project, in
 
 A `#` picks a project, before or after the task's name, as in `code #glo` or `#glo code`. The start of a word in the project's name is enough. The line under the search field shows the picked project and the other matches, and clicking one of those picks it. An equal name wins, then a name that starts with the text, then the project tracked last. `#no project` picks the tasks without one. `#123` stays part of the task's name unless it starts a project's whole name, as in `#2027 relaunch`, and without any project every `#` does.
 
-- With a picked project, the list shows only its tasks, and a new task is created in it. Without one, a new task has no project.
+- With a picked project, the list shows only its tasks, and a new task is created in it. Without one, a new task goes to the [default project](#default-project), which the row names.
 - If no project matches, the last row offers to create the task and the project together, with the project's name as typed. It is never highlighted by default, so Return alone creates no project. Press Down first. The project and the task are saved one after the other, so if the task fails, the project stays and the same text finds it for the next try.
 
 - Return starts the highlighted task, switching from the running one, and closes the dialog once the tracker accepted the change. If it fails, the dialog stays open with the error. With nothing highlighted, Return does nothing.

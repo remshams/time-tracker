@@ -451,7 +451,10 @@ such as `Features/WorklogCorrection` in both targets.
   dialog stores `TrackerSync`'s `reloadAfterTaskWrite(then:)` or
   `reloadAfterWorklogWrite()` as their reload closures. `TaskCreationStore` also
   gets `NavigationStore.show(_:)` and `ProjectStore`, which owns the projects
-  that each task list load brings, creates new ones and renames them. For a task in a new
+  that each task list load brings, creates new ones, renames them and keeps the
+  default project for new tasks, whose ID the app saves on this Mac.
+  `TaskCreationStore` opens with the project of the filter in `TaskGroupStore`, or
+  else with that default. For a task in a new
   project, `TaskCreationStore` sends two writes, the project and then the task.
   `TaskMoveStore` moves a task to another project, to none or, with the same two
   writes, to a new one. `ProjectManagementStore` holds the Projects dialog and

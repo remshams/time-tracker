@@ -68,6 +68,7 @@ final class TrackerAppRuntime {
             lastTrackedTasks: UserDefaultsLastTrackedTasks(defaults: launch.defaults),
             taskOrder: UserDefaultsTaskOrder(defaults: launch.defaults),
             collapsedGroups: UserDefaultsCollapsedGroups(defaults: launch.defaults),
+            defaultProject: UserDefaultsDefaultProject(defaults: launch.defaults),
             switchTimeInterval: UserDefaultsSwitchTimeInterval(defaults: launch.defaults),
             reports: worker)
         features.trackingPill.announce = { AccessibilityNotification.Announcement($0).post() }
