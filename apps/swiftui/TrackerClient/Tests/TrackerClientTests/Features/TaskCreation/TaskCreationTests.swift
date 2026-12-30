@@ -495,6 +495,7 @@ final class TaskCreationTests: XCTestCase {
         fixture.taskCreation.submit()
         XCTAssertEqual(fixture.taskCreation.error, "Task names must not contain control characters.")
         XCTAssertEqual(fixture.taskCreation.name, "Valid\u{0000}suffix")
+        XCTAssertEqual(fixture.taskCreation.refusedField, .name)
         XCTAssertFalse(fixture.taskCreation.isSubmitting)
         XCTAssertEqual(fixture.client.operations.count, 1)
         XCTAssertTrue(creation.consume())

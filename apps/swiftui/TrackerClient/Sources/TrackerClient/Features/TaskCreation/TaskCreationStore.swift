@@ -10,6 +10,11 @@ public enum TaskCreationProject: Hashable, Sendable {
     case new
 }
 
+/// A text field of the New task dialog.
+public enum TaskCreationField: Sendable {
+    case name, newProjectName
+}
+
 /// Holds the task creation dialog and sends its requests. A new project and the task are two separate saves, so the
 /// project stays when the task fails, and the dialog then selects it for the next try.
 ///
@@ -24,7 +29,11 @@ public final class TaskCreationStore {
     public private(set) var project = TaskCreationProject.none
     public private(set) var newProjectName = ""
     public private(set) var isSubmitting = false
-    public private(set) var error: String?
+    public private(set) var error: String? {
+        didSet { if error == nil { refusedField = nil } }
+    }
+    /// The field that the user has to correct after `error`, or `nil` while that isn't clear. It takes the focus.
+    public private(set) var refusedField: TaskCreationField?
 
     private let client: any TrackerClient
     private let clock: any TrackerClock
@@ -88,6 +97,7 @@ public final class TaskCreationStore {
         guard canSubmit else { return }
         if let message = TaskNameEditingPolicy.transportError(name) {
             error = message
+            refusedField = .name
             return
         }
         isSubmitting = true
@@ -110,6 +120,10 @@ public final class TaskCreationStore {
                 if let createdProject {
                     project = .existing(createdProject.id)
                     newProjectName = ""
+                    // The field for the new project's name, which can have the focus, is gone.
+                    refusedField = .name
+                } else if project == .new, (error as? BridgeFailure)?.isConnectionFailure == false {
+                    refusedField = .newProjectName
                 }
                 self.error = ProjectStore.message(
                     for: error, createdProject: createdProject, unsaved: "the task wasn't")
