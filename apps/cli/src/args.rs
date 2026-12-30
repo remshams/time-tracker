@@ -99,6 +99,9 @@ pub enum Tasks {
         /// Case-insensitive subsequence search. Equal names come first, then recent activity.
         #[arg(long)]
         search: Option<String>,
+        /// Only the tasks of this project, which can be archived.
+        #[arg(long)]
+        project: Option<ProjectId>,
     },
     Get {
         task_id: TaskId,

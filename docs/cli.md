@@ -44,7 +44,7 @@ The global `--at TIME` option supplies the command's operation time instead of t
 ## Tasks
 
 ```text
-tt-cli tasks list [--state active|archived|all] [--sort worked|updated|created] [--search QUERY]
+tt-cli tasks list [--state active|archived|all] [--sort worked|updated|created] [--search QUERY] [--project PROJECT_ID]
 tt-cli tasks get TASK_ID
 tt-cli tasks create NAME [--project PROJECT_ID]
 tt-cli tasks rename TASK_ID NAME
@@ -56,9 +56,9 @@ tt-cli tasks preview-inactive
 tt-cli tasks archive-inactive --preview JSON_OR_FILE --yes
 ```
 
-Listing defaults to active tasks ordered by most recently worked. Search uses the TUI's case-insensitive subsequence matching, so `bre` matches `Build release`. Search results start with the tasks whose name equals the query, ignoring case and surrounding spaces, followed by the other matches in recent activity order, regardless of `--sort`. Mutations select tasks by identifier, so duplicate names are safe. `rename` and `archive` send no expected name and act on the task's current state in local and server mode, so another client's rename in between does not cause a conflict.
+Listing defaults to active tasks ordered by most recently worked. Search uses the TUI's case-insensitive subsequence matching, so `bre` matches `Build release`. Search results start with the tasks whose name equals the query, ignoring case and surrounding spaces, followed by the other matches in recent activity order, regardless of `--sort`. `--project` lists only the tasks of that project and combines with the other options. An unknown ID fails with `operation_failed` and exit status 3. Mutations select tasks by identifier, so duplicate names are safe. `rename` and `archive` send no expected name and act on the task's current state in local and server mode, so another client's rename in between does not cause a conflict.
 
-Each returned task has a `project_id`, which is null for a task without a project. `create --project` puts the new task in a project. `set-project` moves an existing task to a project, or out of its project with `--none`. The task's whole tracked time moves with it, including earlier time. Running and archived tasks can move too. An unknown or archived project fails with `operation_failed` and exit status 3, and nothing changes. See [Projects](#projects) for the IDs.
+Each returned task has a `project_id`, which is null for a task without a project. `list` also returns each task's `project_name` next to `task`, null in the same case. `create --project` puts the new task in a project. `set-project` moves an existing task to a project, or out of its project with `--none`. The task's whole tracked time moves with it, including earlier time. Running and archived tasks can move too. An unknown or archived project fails with `operation_failed` and exit status 3, and nothing changes. See [Projects](#projects) for the IDs.
 
 `preview-inactive` returns a token for tasks with no work in the preceding 14 days whose creation and metadata update are also older than 14 days. A running timer protects its task. Local and server mode return the same shape: `count`, `tasks` with each candidate in the format `tasks create` returns, and the `preview` token. Pass the returned token unchanged to `archive-inactive --preview`, either as a JSON argument or as `@PATH` to a file containing the token. The token belongs to its selected backend and retains the preview time. Local tokens also retain the candidate IDs. `--yes` explicitly confirms the bulk archive. A malformed token fails with `invalid_input` and exit status 2 before the CLI opens the database or contacts the server. A remote token fails this way when its preview time is not microsecond-canonical, its count differs from its candidate IDs, a candidate ID is invalid or repeated, or its period is not 14 days. Server mode doesn't send a remote token's candidate IDs, so changing one valid ID to another goes undetected. A remote token that still contains `revision` comes from an older version and fails the same way, so generate a new preview.
 
@@ -116,6 +116,24 @@ tt-cli reports --start RFC3339 --end RFC3339
 Reports default to today. Presets cover the selected local calendar period, including Monday through Sunday for a week and the full calendar month or year. Date ranges include both supplied dates. The application converts calendar dates to a half-open UTC interval using the selected timezone, so daylight-saving days retain their actual length. Explicit timestamp ranges include the start and exclude the end.
 
 Timezone selection uses `--timezone`, a valid `TZ` IANA name, the system timezone, then UTC. Use `--timezone` for repeatable automation across machines. Report output includes the effective interval, timezone, per-task durations, and total duration in integer microseconds. Reports include archived tasks and clip running work at the command's current time.
+
+Each row has the `project_name` of its task, which is null for a task without a project. `project_totals` adds up the rows per project, longest first, and ends with the time of the tasks without a project, whose `project_id` and `project_name` are null. The totals add up to `total_us`. A project without time in the interval is left out:
+
+```json
+{
+  "rows": [
+    {"task": {"id": "…", "name": "Review", "project_id": "…"}, "duration_us": 3600000000, "project_name": "Globex"},
+    {"task": {"id": "…", "name": "Admin", "project_id": null}, "duration_us": 1800000000, "project_name": null}
+  ],
+  "total_us": 5400000000,
+  "project_totals": [
+    {"project_id": "…", "project_name": "Globex", "duration_us": 3600000000},
+    {"project_id": null, "project_name": null, "duration_us": 1800000000}
+  ]
+}
+```
+
+The example leaves out some fields, such as the interval and the task's timestamps.
 
 ## Daily notes
 
