@@ -38,14 +38,17 @@ the step was misspelt.
 With --video, the session folder also gets video.mp4, which shows only the app and at most its last minute. A launch in
 the middle of a file starts the video again. Each input waits a moment, so that somebody can follow. This can hide a bug
 that needs fast input, so look at the verdict. A video that fails changes no verdict. There is none if the app doesn't
-run at the end of the file.
+run at the end of the file, or if another copy of it ran meanwhile, because the video could show that one. A menu of the
+status item is in the video, but not the item itself.
 
 The files share a turn on the screen, but nothing else: each one gets the app, the driver and the data new. On a computer
 with a session limit, a turn lasts that long. A file that doesn't fit into the rest of it starts again in the next turn,
-after the break. Without a limit, all files share one turn. With --keep, each file has a turn of its own.
+after the break. One that needs longer than a whole turn is broken. Without a limit, all files share one turn, and other
+sessions wait until it is over. With --keep, each file has a turn of its own. After a crash of the app or the driver, the
+next file still runs. Stopping this command also ends its session, except with --keep.
 
 A file's session is called replay- and the name of the file. If several files have the same name, the later ones get a
-number, so each one keeps its folder.
+number, so each one keeps its folder. The next replay of the same name deletes the folder, so copy what you need longer.
 
 Exits with 1 when a file failed, and with 3 when a file is broken.";
 

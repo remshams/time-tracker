@@ -78,14 +78,7 @@ explore steps "key cmd+f" "type groc" "expect --role Button --contains Groceries
 explore end
 ```
 
-`steps` runs several steps in one command and stops at the first one that fails, which it names. Each step is one
-argument, written like a line of a [replay](#replays), so `expect`, `let` and `equal` work too.
-
-`explore --help` lists every command, and `explore <command> --help` its options. Run `start` in the background if your
-shell has a time limit, because it can wait long.
-
-Exit codes: 1 means that the command failed and the session goes on, 2 that the command itself is wrong, and 3 that no
-session runs. An element that doesn't appear is a 1.
+`explore --help` lists every command and the exit codes, and `explore <command> --help` says how to use one.
 
 A session's folder is `~/.cache/ui-explorer/<app>/<session>`. It holds the logs and
 messages of the last session with that name.
@@ -113,8 +106,7 @@ lock = "~/Library/Caches/agent-screen/screen.lock"   # the file that the other j
 - The file belongs to the computer. No option or variable overrides it, because an agent can't see who else waits.
 - `start` prints the limits that apply, so a missing file gets noticed.
 
-With `UI_EXPLORER_UNTIL=04:00`, the screen is free at 04:00. No session starts that could last longer. Without
-`max_session_seconds`, a session ends in time for its cleanup.
+`UI_EXPLORER_UNTIL` sets a time at which the screen must be free, see `start --help`.
 
 When the core, its supervisor process or the driver crashes, the others notice, quit the app and free the screen. If
 somebody kills the supervisor, the driver quits the app by itself, and `end` removes the session's data. If the driver
@@ -151,40 +143,14 @@ type groc
 proves expect --role Button --contains "Groceries"
 ```
 
-Write the expectations for the correct behavior, and put `proves` before the step that shows the bug. A failure there
-prints `BUG CONFIRMED`, and one before it prints `BROKEN`. A click that several elements match is always `BROKEN`,
-because it says nothing about the app. `explore replay --help` describes all kinds of lines, the verdicts and what a
-failed replay saves.
-
-Give one command all the files you want to run. Their sessions share turns on the screen, so the break comes after each
-turn and not after each file:
-
-- With `max_session_seconds`, a turn lasts that long. When the time is over in the middle of a file, the file starts
-  again in the next turn, because its result would say nothing. Only a file that has a whole turn and still needs longer
-  is `BROKEN`.
-- Without a limit, all files share one turn. Sessions of other apps and checkouts wait until it is over.
-- When the app, the driver or the supervisor crashes, the next file still runs, if necessary in a new turn.
-- Stopping the command also ends its session, except with `--keep`.
-- Each file keeps its session folder, `replay-` and the file's name, until a replay of that name runs again. If several
-  files of one command have the same name, the later ones get a number, such as `replay-search-2`.
+A failure of the line with `proves` prints `BUG CONFIRMED`. `explore replay --help` describes all kinds of lines, the
+verdicts, what a failed replay saves, and how several files share turns on the screen.
 
 ### Videos
 
-`explore replay --video FILE...` also records the app while each file runs, and prints where `video.mp4` lies in the
-session's folder.
-
-- The video shows only the app's own windows, dialogs, menus and panels on gray, and the pointer. It needs no
-  permission, because the driver loads a small library into the app, and macOS lets an app record itself.
-- The status item's menu is in the video, but not the item itself, because macOS draws it in the menu bar. During the
-  recording, macOS replaces the window's buttons with a badge. So the driver ignores the warning "Invalid view
-  geometry" while it records, also one of the app.
-- It is cut to the part of the screen that the app used and to its last minute. A launch in the middle of a file starts
-  it again.
-- Each input waits 0.7 seconds, so that somebody can follow. That can hide a bug that needs fast input.
-- If the recording fails, the replay prints `no video` with the reason and keeps its verdict. There is also no video if
-  the app doesn't run at the end of the file, for example after a crash, or if another copy of the app ran meanwhile,
-  because macOS would show that one too.
-- The next replay of the same name deletes the video, so copy it if you need it longer. `--keep` doesn't go with `--video`.
+`explore replay --video FILE...` also records the app, see `replay --help`. It needs no permission, because the driver
+loads a small library into the app, and macOS lets an app record itself. During the recording, macOS replaces the
+window's buttons with a badge, so the driver ignores the warning "Invalid view geometry" then, also one of the app.
 
 ## Connect an app
 
