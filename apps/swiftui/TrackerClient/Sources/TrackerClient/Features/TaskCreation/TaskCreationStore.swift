@@ -123,19 +123,25 @@ public final class TaskCreationStore {
                     newProjectName = ""
                     // The field for the new project's name, which can have the focus, is gone.
                     refusedField = .name
-                } else if (error as? BridgeFailure)?.isConnectionFailure == false {
-                    switch project {
-                    case .none: refusedField = .name
-                    case .new: refusedField = .newProjectName
-                    // The project can be the reason too, for example when it was archived elsewhere.
-                    case .existing: break
-                    }
+                } else {
+                    refusedField = refusedField(by: error)
                 }
                 self.error = ProjectStore.message(
                     for: error, createdProject: createdProject, unsaved: "the task wasn't")
                 isSubmitting = false
                 await reloadAfterWrite({})
             }
+        }
+    }
+
+    /// The field that the tracker refused with `error`, or `nil` when that isn't clear.
+    private func refusedField(by error: Error) -> TaskCreationField? {
+        guard (error as? BridgeFailure)?.isConnectionFailure == false else { return nil }
+        switch project {
+        case .none: return .name
+        case .new: return .newProjectName
+        // The project can be the reason too, for example when it was archived elsewhere.
+        case .existing: return nil
         }
     }
 
