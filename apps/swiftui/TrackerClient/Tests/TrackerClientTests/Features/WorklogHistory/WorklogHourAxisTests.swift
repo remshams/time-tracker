@@ -72,9 +72,33 @@ final class WorklogHourAxisTests: XCTestCase {
 
     @MainActor
     func testBothEndsAreLabelledAndInnerLabelsKeepAStepAway() async {
-        XCTAssertEqual(axis([("09:00", "17:00")]).labeledHours, [9, 12, 14, 17])
-        XCTAssertEqual(axis([("08:00", "16:00")]).labeledHours, [8, 10, 12, 14, 16])
-        XCTAssertEqual(axis([("08:00", "19:00")]).labeledHours, [8, 12, 15, 19])
+        XCTAssertEqual(axis([("09:00", "17:00")]).labeledHours(in: 500), [9, 12, 14, 17])
+        XCTAssertEqual(axis([("08:00", "16:00")]).labeledHours(in: 500), [8, 10, 12, 14, 16])
+        XCTAssertEqual(axis([("08:00", "19:00")]).labeledHours(in: 500), [8, 12, 15, 19])
+    }
+
+    @MainActor
+    func testANarrowAxisLeavesOutLabelsThatComeTooClose() async {
+        let workday = axis([("08:00", "18:00")])
+        let twelve = Locale(identifier: "en_US")
+        XCTAssertEqual(
+            workday.labeledHours(in: 195, locale: twelve), [8, 10, 12, 14, 16, 18], "10am starts 4 points after 8am.")
+        XCTAssertEqual(workday.labeledHours(in: 194, locale: twelve), [8, 12, 14, 16, 18])
+        XCTAssertEqual(
+            workday.labeledHours(in: 142, locale: twelve), [8, 12, 18],
+            "In the smallest window, 2pm is too close to 12pm, and 4pm to 6pm.")
+        XCTAssertEqual(
+            workday.labeledHours(in: 142, locale: Locale(identifier: "en_GB")), [8, 10, 12, 14, 16, 18],
+            "24-hour labels are shorter.")
+        XCTAssertEqual(workday.labeledHours(in: 60, locale: twelve), [8, 18], "The ends always show.")
+    }
+
+    @MainActor
+    func testTheLabelBeforeTheLastOneKeepsItsDistance() async {
+        let evening = axis([("14:00", "24:00")])
+        let twelve = Locale(identifier: "en_US")
+        XCTAssertEqual(evening.labeledHours(in: 230, locale: twelve), [14, 16, 18, 20, 22, 24])
+        XCTAssertEqual(evening.labeledHours(in: 229, locale: twelve), [14, 16, 18, 20, 24])
     }
 
     @MainActor
