@@ -27,7 +27,7 @@ All projects on a Mac share one screen and pointer, so UI tests that run at the 
   ```
 
 - After a change to `tools/ui-explorer` or `apps/swiftui/explore`, run `selftest.replay` on a Mac for agent work.
-- `scripts/mac-checks.py` runs `tools/ui-explorer/drivers/macos/check/run` when the tool changed. It checks what the driver refuses and that it records a video, but not what happens when XCTest starts the wrong copy of the app. Try that by hand after a change to `Target.swift` ([why](../../tools/ui-explorer/README.md#what-the-tool-refuses)).
+- `scripts/mac-checks.py` runs `tools/ui-explorer/drivers/macos/check/run` when the tool changed. It checks dragging, tooltips, what the driver refuses, the end after a killed supervisor and the video, but not what happens when XCTest starts the wrong copy of the app. Try that by hand after a change to `Target.swift` ([why](../../tools/ui-explorer/README.md#what-the-tool-refuses)). The driver must answer `fatal` before any input. XCTest then quits the wrong copy, even one that ran before, so use a copy without real data.
 
 ## Before a PR is ready
 
