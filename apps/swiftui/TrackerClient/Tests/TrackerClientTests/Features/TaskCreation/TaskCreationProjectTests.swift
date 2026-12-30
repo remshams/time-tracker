@@ -233,6 +233,22 @@ final class TaskCreationProjectTests: XCTestCase {
         XCTAssertEqual(chosen, [.existing(globex.id), .existing(initech.id), .none])
     }
 
+    func testAnOpenDialogDropsAProjectThatIsGone() async throws {
+        let fixture = Fixture(defaultProject: MemoryDefaultProject(globex.id))
+        defer { fixture.cleanup() }
+        try await openDialog(fixture)
+        XCTAssertEqual(fixture.taskCreation.project, .existing(globex.id))
+        fixture.sync.refresh()
+        let reload = try await fixture.client.next()
+        try await fixture.update("the reload without the project") {
+            reload.succeed(TaskListResources(tasks: [], projects: [initech], active: nil))
+        }
+        XCTAssertEqual(fixture.taskCreation.project, .none)
+        fixture.taskCreation.submit()
+        let creation = try await fixture.client.next()
+        XCTAssertEqual(creation.operation, .create(name: "Planning", at: now))
+    }
+
     func testAFilterOnAnArchivedProjectChoosesNoneInsteadOfTheDefault() async throws {
         let archived = ProjectItem(id: globex.id, name: globex.name, archived: true)
         let chosen = try await chosenProjects(

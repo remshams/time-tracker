@@ -26,7 +26,16 @@ public final class TaskCreationStore {
         didSet { gate.update(self, isShown: isPresented) }
     }
     public private(set) var name = ""
-    public private(set) var project = TaskCreationProject.none
+    /// The chosen project, or none while it takes no tasks, for example because the connection changed while the dialog
+    /// shows.
+    public private(set) var project: TaskCreationProject {
+        get {
+            guard case .existing(let id) = chosenProject else { return chosenProject }
+            return projects.openProjects.contains { $0.id == id } ? chosenProject : .none
+        }
+        set { chosenProject = newValue }
+    }
+    private var chosenProject = TaskCreationProject.none
     public private(set) var newProjectName = ""
     public private(set) var isSubmitting = false
     public private(set) var error: String? {
@@ -67,7 +76,7 @@ public final class TaskCreationStore {
     /// Opens the dialog with the project of the sidebar's filter chosen, or the default project without a filter.
     public func open() {
         guard let filter = groups.filter else { return open(projectID: projects.defaultProject?.id) }
-        open(projectID: projects.openProjects.first { $0.id == filter.projectID }?.id)
+        open(projectID: filter.projectID)
     }
 
     /// Opens the dialog with the project `projectID` chosen, or none when it is `nil`.
