@@ -46,18 +46,21 @@ impl SendFailure {
 
 impl Transport {
     pub(crate) fn new(endpoint: &str) -> Result<Self, RemoteError> {
+        // `localhost:8118` parses as a URL with the scheme `localhost`.
         let base = Url::parse(endpoint)
-            .map_err(|_| RemoteError::InvalidEndpoint("endpoint must be an absolute URL"))?;
-        if !matches!(base.scheme(), "http" | "https")
-            || base.host_str().is_none()
-            || !base.username().is_empty()
+            .ok()
+            .filter(|url| matches!(url.scheme(), "http" | "https"))
+            .ok_or(RemoteError::InvalidEndpoint(
+                "Enter the full server address, such as http://192.168.1.20:8118.",
+            ))?;
+        if !base.username().is_empty()
             || base.password().is_some()
             || base.query().is_some()
             || base.fragment().is_some()
             || base.path() != "/"
         {
             return Err(RemoteError::InvalidEndpoint(
-                "endpoint must be an HTTP URL with no credentials, path, query, or fragment",
+                "Enter only the address and port of the server, such as http://192.168.1.20:8118.",
             ));
         }
 

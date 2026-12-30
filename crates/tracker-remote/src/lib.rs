@@ -11,7 +11,8 @@ pub use application::{InactiveTaskPreview, RemoteApplication, RemoteFailureKind}
 /// `ApplicationError` in operation results.
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum RemoteError {
-    #[error("invalid tracker endpoint: {0}")]
+    /// The endpoint isn't the plain address of an HTTP server. The message is a sentence for the user.
+    #[error("{0}")]
     InvalidEndpoint(&'static str),
     #[error("tracker server is unavailable: {0}")]
     Unavailable(String),
