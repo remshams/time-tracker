@@ -62,7 +62,7 @@ struct TrackerStatusMenuBuilder {
             connection.mode == .server
             ? connection.serverURL.trimmingCharacters(in: .whitespacesAndNewlines) : nil
         addText(content.connectionStatusText, value: serverURL, to: menu)
-        if content.isStale { addText("Showing last confirmed state", to: menu) }
+        if content.showsLastConfirmedState { addText("Showing last confirmed state", to: menu) }
         let elapsedField = addText(
             content.runningTaskName, project: content.runningProjectName, value: content.elapsedText?.text, to: menu,
             liveValue: true)
