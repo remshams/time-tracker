@@ -52,6 +52,11 @@ final class TaskRenameUITests: TrackerUITestCase {
         XCTAssertEqual(app.textFields["task-name.input"].value as? String, "My draft")
         XCTAssertEqual(try fixture.tasks().first?.name, "External name")
         XCTAssertTrue(app.buttons["task-name.submit"].isEnabled)
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("Second draft")
+        waitUntil("The refused name still has the cursor") {
+            self.app.textFields["task-name.input"].value as? String == "Second draft"
+        }
         app.buttons["task-name.cancel"].click()
         waitUntil("The reload shows the external name") { self.taskDetailsNameText == "External name" }
         let latest = try XCTUnwrap(fixture.tasks().first)

@@ -91,4 +91,24 @@ final class WorklogCorrectionUITests: TrackerUITestCase {
         let saved = try XCTUnwrap(fixture.worklogs(task).first)
         XCTAssertEqual(TrackerFixture.date(saved.start), hour.addingTimeInterval(900))
     }
+
+    func testDigitsTypedAfterARefusedSaveCorrectTheSameField() throws {
+        let task = try fixture.create("Refused correction")
+        let hour = Self.hourStart(hoursAgo: 2)
+        _ = try fixture.completed(task, start: hour, end: hour.addingTimeInterval(600))
+        let log = try fixture.completed(task, start: hour.addingTimeInterval(1200), end: hour.addingTimeInterval(1800))
+        launch()
+        select(task)
+        openCorrection(log)
+        focusMinuteOfFirstPicker()
+        app.typeKey("5", modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("worklog-correction.error", containing: "overlaps")
+        app.typeText("15")
+        app.typeKey(.return, modifierFlags: [])
+        waitUntil("The corrected dialog closes") { !self.element("worklog-correction.start").exists }
+        let saved = try XCTUnwrap(fixture.worklogs(task).first { $0.id == log.id })
+        XCTAssertEqual(TrackerFixture.date(saved.start), hour.addingTimeInterval(900))
+        XCTAssertEqual(saved.end, log.end)
+    }
 }

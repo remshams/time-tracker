@@ -58,4 +58,26 @@ final class TaskCreationUITests: TrackerUITestCase {
         XCTAssertEqual(try fixture.projects(), [project])
         XCTAssertEqual(try fixture.tasks().map(\.projectID), [project.id, project.id])
     }
+
+    func testARefusedProjectNameTakesTheFocusForItsCorrection() throws {
+        let taken = try fixture.createProject("Globex")
+        launch()
+        openCreation()
+        chooseProject("New project…")
+        XCTAssertTrue(element("task-creation.project-name").waitForExistence(timeout: timeout))
+        app.typeText(taken.name)
+        replaceText(app.textFields["task-name.input"], "Quarterly planning")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("task-name.error", containing: "already has this name")
+        // No click: the refused field alone has to have the cursor.
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("Initech")
+        app.typeKey(.return, modifierFlags: [])
+        waitUntil("The corrected dialog closes") { !self.element("task-name.input").exists }
+        let project = try XCTUnwrap(fixture.projects().first { $0.id != taken.id })
+        XCTAssertEqual(project.name, "Initech")
+        let task = try XCTUnwrap(fixture.tasks().first)
+        XCTAssertEqual(task.name, "Quarterly planning")
+        XCTAssertEqual(task.projectID, project.id)
+    }
 }

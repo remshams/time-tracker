@@ -28,4 +28,30 @@ final class WorklogMoveUITests: TrackerUITestCase {
         select(destination)
         XCTAssertTrue(element("worklog-history.row.\(log.id)").waitForExistence(timeout: timeout))
     }
+
+    func testAnotherTaskCanBeTypedAfterARefusedMove() throws {
+        let source = try fixture.create("Source")
+        let busy = try fixture.create("Busy")
+        let vacant = try fixture.create("Vacant")
+        let start = Date().addingTimeInterval(-3600)
+        let end = start.addingTimeInterval(600)
+        _ = try fixture.completed(busy, start: start, end: end)
+        let log = try fixture.completed(source, start: start, end: end)
+        launch()
+        select(source)
+        openMove(log)
+        app.typeText("busy")
+        waitUntil("The search finds only the busy task") {
+            self.element("worklog-move.candidate.\(busy.id)").exists
+                && !self.element("worklog-move.candidate.\(vacant.id)").exists
+        }
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("worklog-move.error", containing: "overlaps")
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("vacant")
+        XCTAssertTrue(element("worklog-move.candidate.\(vacant.id)").waitForExistence(timeout: timeout))
+        app.typeKey(.return, modifierFlags: [])
+        waitUntil("The corrected dialog closes") { !self.element("worklog-move.search").exists }
+        XCTAssertEqual(try fixture.worklogs(vacant).map(\.id), [log.id])
+    }
 }
