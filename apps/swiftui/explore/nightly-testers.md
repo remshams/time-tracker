@@ -34,6 +34,11 @@ Other testers and jobs share the screen, so plan a session before you take it:
   again. If a title sounds like your finding, read the issue with `gh issue view <number>`.
 - Report only what printed `BUG CONFIRMED`. A problem that only a picture shows gets a replay without `proves` that ends
   with `shot $SESSION_DIR/<name>.png`, so each later run takes a new picture.
+- Record a video if the problem only becomes clear over several steps, such as a focus that gets lost or a list that
+  jumps: `replay --video`, once the replay is final. Copy the printed `video.mp4` into your notes folder, because the next
+  replay of that name deletes it, and hand the copy to `nightly.py report` after the pictures. Look at some of its frames
+  first, for example with `ffmpeg`, because everybody can see it. If one picture shows the problem, take only that. If
+  there is no video, report the finding without it.
 - Avoid fixed dates and times of day in a replay, because later runs repeat it. Its file name has no spaces.
 - First check that neither the app's README nor an ADR decided the behavior that way.
 - Be strict with the severity, and say how likely a daily user meets the problem: often, occasionally, rarely.

@@ -169,7 +169,8 @@ from an up-to-date checkout of `main`, because it reads the charters there:
 3. `nightly.py prepare` builds the commit in a worktree of its own and writes the brief for the testers, who also read
    [nightly-testers.md](nightly-testers.md). It deletes the files of the run before.
 4. `nightly.py report` opens an issue with the label `exploratory-finding` for each confirmed finding. Everybody can read
-   it, so its text and pictures show only test data and no paths of this computer.
+   it, so its text, pictures and videos show only test data and no paths of this computer. It leaves out a video that is
+   missing or larger than 10 MB, and opens the issue anyway.
 5. `nightly.py finish` saves the explored commit, replays the open findings and removes the worktree. `--cut-off` leaves
    the charter due. No session starts that could last past the end time of 04:00, so stop exploring some time before
    that if the findings should be replayed. Those without a turn count as "couldn't run".
@@ -191,7 +192,7 @@ These files are deleted, so the disk doesn't fill up:
 | Files | Deleted by |
 | --- | --- |
 | Checkout and build, 2.6 GB | `finish`. If a run never got there, `plan` says so every night, and `finish --cut-off`, which replays the open findings first, or the next `prepare` deletes them. |
-| Notes, logs and screenshots of a run | The next `prepare`. Say in your report what was tried without a finding. |
+| Notes, logs, screenshots and copied videos of a run | The next `prepare`. Say in your report what was tried without a finding. |
 | Session folders in `~/.cache/ui-explorer/tracker`, also of other explorations and with another `EXPLORE_NIGHTLY_HOME` | The first `prepare` after 7 days |
 
 ## Reporting
@@ -216,4 +217,8 @@ shows the bug. [selftest.replay](selftest.replay) is an example, and it checks t
 ```sh
 $E replay ~/.cache/agent-tmp/my-notes/*.replay    # all in one command, so they share the turns on the screen
 $E replay apps/swiftui/explore/selftest.replay
+$E replay --video ~/.cache/agent-tmp/my-notes/a.replay    # also records video.mp4 and prints its path
 ```
+
+A video shows a problem over several steps, or a fix before and after it in a pull request. To compare two versions,
+record the same replay in a checkout of each, and copy the first video before you record the second. Both get the same path.
