@@ -3,12 +3,17 @@
 Mission: find the window, dialog or menu that looks broken with somebody's real data, in light and in dark. Judge by
 screenshots, because the tree doesn't show what is cut off or unreadable.
 
-Rules: [Appearance and history](../../README.md#appearance-and-history), [Design tokens](../../README.md#design-tokens),
+Rules: [Design tokens](../../README.md#design-tokens),
 [ADR 0040](../../../../docs/architecture/adr/0040-use-design-tokens-for-spacing-type-and-color-in-the-macos-app.md) and
 [ADR 0056](../../../../docs/architecture/adr/0056-pick-task-colors-from-a-24-entry-hue-wheel.md) for the task colors.
 
-Not a bug: two tasks with the same color, and a long name cut off with "…" where a tooltip has the full one. The tool
-can't show tooltips, so look for `.help`, or `toolTip` in the menu, in the code.
+Not a bug:
+
+- Two tasks can have the same color.
+- A long name is cut off with "…" where a tooltip has the full one. The tool can't show tooltips, so look for `.help`,
+  or `toolTip` in the menu, in the code.
+- The window and the menu show tasks as `H:MM:SS`. Project headings, the total next to the menu bar icon and narrow
+  views show `H:MM`.
 
 Risks: text that overlaps, is clipped or lacks contrast, a button pushed out of view, a dialog larger than its window, a
 layout that jumps when a message or a spinner appears, two places that show the same thing differently.

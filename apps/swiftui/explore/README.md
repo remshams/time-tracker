@@ -130,8 +130,8 @@ What they leave open, and what you should look at:
 
 ## Charters
 
-Each charter is a mission for about an hour of work in several sessions. It names the goal, the rules and the risks, and
-leaves the steps to you. Two runs of the same charter should try different things:
+Each charter is a mission for about an hour of work in several sessions. It names the goal and the risks, lists what
+looks like a bug but is decided, and leaves the steps to you. Two runs of the same charter should try different things:
 
 - Before you start, choose an angle of your own, such as a kind of user, an unusual day, a risk from the list or a
   mix of two features. Write it into your log.
@@ -140,6 +140,19 @@ leaves the steps to you. Two runs of the same charter should try different thing
 - Compare the screen with `cli` after each write.
 
 Exact steps belong in replay files, not in a charter.
+
+These decisions hold in every charter, so none of this is a bug:
+
+- A save sends what the user saw. If another client changed that, the save fails without a warning before it, and the
+  draft stays. Saving again keeps failing until the user cancels and starts again.
+- If the server gives no answer to two tries, the app says that it couldn't confirm the change, which may have been
+  saved. Trying again is a new change and can create a second task.
+- If the save works but the reload after it fails, the dialog closes and the app shows its old data as such.
+- A dialog stays open when the connection changes. Its save then goes to the new data source and can fail.
+- If another client changes an older worklog, the history and the day overview can take a minute to show it.
+
+When something in the app should stay although a tester could take it for a bug, add it to "Not a bug" in the charter
+that owns the folder. Don't describe there what the app or its code already shows.
 
 - [Quick Track, the menu bar and the global shortcuts](charters/quick-track-and-menu-bar.md)
 - [The day overview and its worklog actions](charters/day-overview.md)
@@ -203,8 +216,8 @@ Keep a log of what you tried, so the gaps are visible as well as the findings. F
 - the charter and your angle, and a severity: `bug` (wrong data, lost work, a crash, a stuck state), `ux` (confusing
   but correct) or `docs`;
 - the path of a replay file that shows it;
-- what you expected, with the README section or ADR that says so, and what happened, with tree lines, `cli` output and
-  a screenshot path;
+- what you expected and why, such as an ADR, a comment in the code or another place in the app that does it right, and
+  what happened, with tree lines, `cli` output and a screenshot path;
 - whether it happened again in a fresh session;
 - a suspected cause with `file:line` if you found one, marked as a guess.
 
