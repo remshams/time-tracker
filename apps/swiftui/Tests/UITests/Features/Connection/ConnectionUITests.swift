@@ -50,6 +50,21 @@ final class ConnectionUITests: TrackerUITestCase {
         assertRunning(local)
     }
 
+    func testACorrectedServerAddressCanBeTypedAfterAFailedConnect() throws {
+        let remote = try TrackerFixture(source: .server)
+        addTeardownBlock { try remote.cleanup() }
+        launch()
+        openConnectionSettings()
+        chooseConnection("Server", endpoint: "http://127.0.0.1:\(try TrackerFixture.availablePort())")
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("connection.result", containing: "Connection unchanged")
+        XCTAssertTrue(element("connection.result").isHittable, "The result shows without scrolling.")
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText(remote.serverURL!)
+        app.typeKey(.return, modifierFlags: [])
+        waitForText("connection.result", containing: "Connected.")
+    }
+
     /// Connecting replaces the selected task in the detail pane. A sheet that belongs to the pane would open again then
     /// and bring the tracker window in front of Settings.
     func testConnectingWithAnOpenDialogKeepsSettingsInFront() throws {
