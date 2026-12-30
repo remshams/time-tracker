@@ -46,12 +46,7 @@ pub(crate) async fn execute(
         }
         Request::Create(name) => backend.create_project(name, now).await?,
         Request::Rename { id, name } => {
-            let current = read(backend)
-                .await?
-                .iter()
-                .find(|project| project.id() == id)
-                .map(|project| project.name().clone())
-                .ok_or_else(|| not_found(id))?;
+            let current = find(read(backend).await?, id)?.name().clone();
             backend.rename_project(id, &current, name, now).await?
         }
     };
@@ -67,8 +62,11 @@ async fn read(backend: &mut Backend) -> Result<&[Project], CliError> {
     Ok(backend.projects())
 }
 
-pub(crate) fn not_found(id: ProjectId) -> CliError {
-    CliError::application(RepositoryError::ProjectNotFound { id }.into())
+pub(crate) fn find(projects: &[Project], id: ProjectId) -> Result<&Project, CliError> {
+    projects
+        .iter()
+        .find(|project| project.id() == id)
+        .ok_or_else(|| CliError::application(RepositoryError::ProjectNotFound { id }.into()))
 }
 
 /// The name of a project from the read that also returned its tasks.

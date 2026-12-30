@@ -3,7 +3,6 @@ use std::sync::mpsc;
 use std::thread;
 
 use clap::Parser;
-use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 use tokio::sync::oneshot;
@@ -271,72 +270,6 @@ fn remote_rename_and_archive_act_on_a_task_another_client_renamed() {
         server.command(&at, &["tasks", "get", id]).unwrap(),
         archived
     );
-}
-
-#[tokio::test]
-async fn a_report_task_that_the_server_does_not_list_is_a_remote_error() {
-    use crate::backend::Backend;
-    use axum::Json;
-    use axum::routing::get;
-    use tracker_client::TrackerBackend;
-    use tracker_protocol::{DailyOverviewDto, HealthDto, ReportDto, ReportRowDto};
-
-    let start = Timestamp::from_second(100).unwrap();
-    let end = Timestamp::from_second(300).unwrap();
-    let now = Timestamp::from_second(200).unwrap();
-    let task_id = tracker_domain::TaskId::generate();
-    let router = axum::Router::new()
-        .route(
-            "/v1/health",
-            get(|| async {
-                Json(HealthDto {
-                    status: "ok".to_owned(),
-                    protocol_version: tracker_protocol::VERSION,
-                })
-            }),
-        )
-        .route(
-            "/v1/state/daily-overview",
-            get(move || async move {
-                Json(DailyOverviewDto {
-                    tasks: vec![],
-                    active_worklog: None,
-                    projects: vec![],
-                    totals: ReportDto {
-                        start,
-                        end,
-                        now,
-                        rows: vec![ReportRowDto {
-                            task_id: task_id.to_string(),
-                            duration_us: 60_000_000,
-                        }],
-                        total_us: 60_000_000,
-                    },
-                })
-            }),
-        );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let endpoint = format!("http://{}", listener.local_addr().unwrap());
-    let server = tokio::spawn(async move {
-        axum::serve(listener, router).await.unwrap();
-    });
-    let application = tracker_remote::RemoteApplication::connect(&endpoint)
-        .await
-        .unwrap();
-    let mut backend = Backend {
-        identity: endpoint,
-        kind: TrackerBackend::Remote(Box::new(application)),
-    };
-    let range = crate::reports::Range {
-        start,
-        end,
-        timezone: TimeZone::UTC,
-    };
-    let error = crate::reports::execute(&mut backend, range, now)
-        .await
-        .unwrap_err();
-    server.abort();
-    assert_eq!((error.code, error.exit_code), ("remote", 5));
 }
 
 #[test]

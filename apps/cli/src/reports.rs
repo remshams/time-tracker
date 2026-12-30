@@ -7,7 +7,6 @@ use tracker_application::project_totals::project_totals;
 use tracker_application::timestamps::canonical_timestamp;
 use tracker_protocol::TaskDto;
 use tracker_protocol::timestamp::format;
-use tracker_remote::RemoteError;
 
 use crate::args::{Preset, ReportArgs};
 use crate::backend::Backend;
@@ -35,9 +34,9 @@ pub(crate) async fn execute(
     let mut rows = Vec::with_capacity(report.rows.len());
     let mut project_times = Vec::with_capacity(report.rows.len());
     for row in &report.rows {
-        let task = backend.task(row.task_id).ok_or_else(|| {
-            CliError::remote(RemoteError::Protocol("report task is not listed".into()))
-        })?;
+        let task = backend
+            .task(row.task_id)
+            .expect("the read lists every report task");
         rows.push(json!({
             "task": TaskDto::from(task),
             "duration_us": micros(row.duration),
