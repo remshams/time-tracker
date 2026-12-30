@@ -10,7 +10,7 @@ struct TaskProjectMenu: View {
     var body: some View {
         let name = projects.project(of: task)?.name ?? "No project"
         Menu {
-            TaskProjectChoices(task: task)
+            TaskProjectChoices(tasks: [task])
         } label: {
             Text(name).lineLimit(1).truncationMode(.tail)
         }
@@ -27,21 +27,39 @@ struct TaskProjectMenu: View {
     }
 }
 
-/// The project choices as a submenu of the task's context menu.
-struct TaskProjectSubmenu: View {
-    let task: TaskItem
+/// Opens the project choices for several tasks.
+struct TasksProjectMenu: View {
+    let tasks: [TaskItem]
     @Environment(TaskMoveStore.self) private var move
 
     var body: some View {
-        Menu("Project") { TaskProjectChoices(task: task) }
+        Menu("Move to project") {
+            TaskProjectChoices(tasks: tasks)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .buttonSizing(.fitted)
+        .disabled(!move.canMove)
+        .accessibilityIdentifier("selected-tasks.move")
+    }
+}
+
+/// The project choices as a submenu of a task's context menu, for the task or the ones selected together.
+struct TaskProjectSubmenu: View {
+    let tasks: [TaskItem]
+    @Environment(TaskMoveStore.self) private var move
+
+    var body: some View {
+        Menu(tasks.count == 1 ? "Project" : "Move \(tasks.count) tasks to project") { TaskProjectChoices(tasks: tasks) }
             .disabled(!move.canMove)
     }
 }
 
-/// The projects with a checkmark at the task's own, then "No project" and "New project…". Archived projects take no
+/// The projects with a checkmark at the one that all tasks have, then "No project" and "New project…". Archived projects take no
 /// tasks, so they aren't listed.
 private struct TaskProjectChoices: View {
-    let task: TaskItem
+    let tasks: [TaskItem]
     @Environment(ProjectStore.self) private var projects
     @Environment(TaskMoveStore.self) private var move
 
@@ -51,12 +69,13 @@ private struct TaskProjectChoices: View {
         if !open.isEmpty { Divider() }
         choice("No project", projectID: nil)
         Divider()
-        Button("New project…") { move.openNewProject(for: task) }
+        Button("New project…") { move.openNewProject(for: tasks) }
     }
 
     private func choice(_ title: String, projectID: String?) -> some View {
         Toggle(
             title,
-            isOn: Binding(get: { task.projectId == projectID }, set: { _ in move.move(task, to: projectID) }))
+            isOn: Binding(
+                get: { tasks.allSatisfy { $0.projectId == projectID } }, set: { _ in move.move(tasks, to: projectID) }))
     }
 }

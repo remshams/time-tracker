@@ -32,10 +32,10 @@ final class TaskMoveTests: XCTestCase {
             let fixture = Fixture()
             defer { fixture.cleanup() }
             let store = try await start(fixture)
-            store.move(moved(to: from), to: to)
+            store.move([moved(to: from)], to: to)
             XCTAssertFalse(store.canMove, "One move runs at a time.")
-            store.move(task, to: "initech")
-            store.openNewProject(for: task)
+            store.move([task], to: "initech")
+            store.openNewProject(for: [task])
             XCTAssertFalse(store.isPresented)
             let request = try await fixture.client.next()
             XCTAssertEqual(request.operation, .moveTask(task: "t", expectedProject: from, project: to, at: now))
@@ -56,7 +56,7 @@ final class TaskMoveTests: XCTestCase {
         }
         try await fixture.start(
             TaskListResources(tasks: [archivedTask(in: old.id)], projects: [globex, old], active: nil))
-        fixture.features.taskMove.move(archivedTask(in: old.id), to: globex.id)
+        fixture.features.taskMove.move([archivedTask(in: old.id)], to: globex.id)
         let request = try await fixture.client.next()
         XCTAssertEqual(
             request.operation, .moveTask(task: "t", expectedProject: old.id, project: globex.id, at: now))
@@ -71,7 +71,7 @@ final class TaskMoveTests: XCTestCase {
         defer { fixture.cleanup() }
         let store = try await start(fixture)
         let sent = fixture.client.operations.count
-        store.move(task, to: globex.id)
+        store.move([task], to: globex.id)
         XCTAssertTrue(store.canMove)
         try await fixture.settled()
         XCTAssertEqual(fixture.client.operations.count, sent)
@@ -82,7 +82,7 @@ final class TaskMoveTests: XCTestCase {
         defer { fixture.cleanup() }
         let store = try await start(fixture)
         let gate = fixture.features.presentationGate
-        store.move(task, to: initech.id)
+        store.move([task], to: initech.id)
         let request = try await fixture.client.next()
         request.fail(BridgeFailure(message: "Task changed in the meantime", kind: "conflict"))
         let reload = try await fixture.client.next()
@@ -94,7 +94,7 @@ final class TaskMoveTests: XCTestCase {
         XCTAssertEqual(fixture.features.taskCatalog.tasks, [moved(to: nil)])
         XCTAssertFalse(gate.canPresent)
         XCTAssertFalse(gate.showsSheet, "An alert doesn't reveal the window.")
-        store.move(moved(to: nil), to: initech.id)
+        store.move([moved(to: nil)], to: initech.id)
         store.dismissMoveError()
         XCTAssertNil(store.moveError)
         XCTAssertTrue(gate.canPresent)
@@ -105,7 +105,7 @@ final class TaskMoveTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let store = try await start(fixture)
-        store.move(task, to: nil)
+        store.move([task], to: nil)
         let request = try await fixture.client.next()
         request.fail(BridgeFailure(message: "Timed out", kind: "unavailable", uncertain: true))
         try await reload([task], [globex, initech], in: fixture)
@@ -119,10 +119,10 @@ final class TaskMoveTests: XCTestCase {
         defer { fixture.cleanup() }
         let store = try await start(fixture)
         let umbrella = ProjectItem(id: "umbrella", name: "Umbrella", archived: false)
-        store.openNewProject(for: task)
+        store.openNewProject(for: [task])
         XCTAssertTrue(store.isPresented)
         XCTAssertTrue(fixture.features.presentationGate.showsSheet)
-        XCTAssertEqual(store.task, task)
+        XCTAssertEqual(store.tasks, [task])
         XCTAssertFalse(store.canSubmit)
         store.setNewProjectName(" \n ")
         XCTAssertFalse(store.canSubmit, "A blank project name can't be created.")
@@ -149,7 +149,7 @@ final class TaskMoveTests: XCTestCase {
         XCTAssertEqual(fixture.features.projects.project(of: moved(to: umbrella.id)), umbrella)
         XCTAssertNil(fixture.features.taskGroups.filter, "The moved task leaves the filtered project.")
 
-        store.openNewProject(for: moved(to: umbrella.id))
+        store.openNewProject(for: [moved(to: umbrella.id)])
         XCTAssertEqual(store.newProjectName, "")
         XCTAssertNil(store.createdProject)
     }
@@ -158,7 +158,7 @@ final class TaskMoveTests: XCTestCase {
         let fixture = Fixture()
         defer { fixture.cleanup() }
         let store = try await start(fixture)
-        store.openNewProject(for: task)
+        store.openNewProject(for: [task])
         store.setNewProjectName("initech")
         store.submit()
         let creation = try await fixture.client.next()
@@ -182,7 +182,7 @@ final class TaskMoveTests: XCTestCase {
         defer { fixture.cleanup() }
         let store = try await start(fixture)
         let umbrella = ProjectItem(id: "umbrella", name: "Umbrella", archived: false)
-        store.openNewProject(for: task)
+        store.openNewProject(for: [task])
         store.setNewProjectName("Umbrella")
         store.submit()
         let creation = try await fixture.client.next()
@@ -212,5 +212,127 @@ final class TaskMoveTests: XCTestCase {
         store.submit()
         XCTAssertFalse(store.isPresented, "The reloaded task shows that the move succeeded.")
         XCTAssertEqual(fixture.client.operations.last, .refresh(.local), "The move isn't sent again.")
+    }
+
+    private func several(movedTo projectIDs: [String?]) -> [TaskItem] {
+        zip(["a", "b", "c"], projectIDs).map { id, projectID in
+            TaskItem(id: id, name: "Task \(id)", archived: false, latestStart: nil, projectId: projectID)
+        }
+    }
+
+    /// Answers one move after the other and returns the moved tasks' IDs.
+    private func answerMoves(_ count: Int, in fixture: Fixture) async throws -> [String] {
+        var taskIDs: [String] = []
+        for _ in 0..<count {
+            let request = try await fixture.client.next()
+            guard case .moveTask(let taskID, _, _, _) = request.operation else {
+                XCTFail("Unexpected request: \(request.operation)")
+                return taskIDs
+            }
+            taskIDs.append(taskID)
+            request.saved(task: task)
+        }
+        return taskIDs
+    }
+
+    func testSeveralTasksMoveOneAfterTheOtherAndStaySelected() async throws {
+        let collapsed = MemoryCollapsedGroups([globex.id, initech.id])
+        let fixture = Fixture(collapsedGroups: collapsed)
+        defer { fixture.cleanup() }
+        let before = several(movedTo: [globex.id, initech.id, globex.id])
+        try await fixture.start(TaskListResources(tasks: before, projects: [globex, initech], active: nil))
+        let features = fixture.features
+        // The filter shows the tasks of a project that is collapsed without it.
+        features.taskGroups.show(only: ProjectFilter(projectID: globex.id))
+        features.navigation.select(["a", "c"])
+        features.taskMove.move(features.navigation.tasksForAction(on: before[2]) + [before[1]], to: initech.id)
+        let moved = try await answerMoves(2, in: fixture)
+        XCTAssertEqual(moved, ["a", "c"], "A task that is there already needs no request.")
+        let after = several(movedTo: [initech.id, initech.id, initech.id])
+        try await reload(after, [globex, initech], in: fixture)
+        XCTAssertNil(features.taskMove.moveError)
+        XCTAssertNil(features.taskGroups.filter)
+        XCTAssertEqual(collapsed.saved, [globex.id], "The new project shows the tasks.")
+        XCTAssertEqual(features.navigation.selectedTaskIDs, ["a", "c"])
+    }
+
+    func testTheFirstFailureStopsTheMovesAndTheNextTryMovesTheRest() async throws {
+        let collapsed = MemoryCollapsedGroups([globex.id])
+        let fixture = Fixture(collapsedGroups: collapsed)
+        defer { fixture.cleanup() }
+        let before = several(movedTo: [globex.id, globex.id, globex.id])
+        try await fixture.start(TaskListResources(tasks: before, projects: [globex, initech], active: nil))
+        let features = fixture.features
+        features.taskGroups.show(only: ProjectFilter(projectID: globex.id))
+        features.navigation.select(["a", "b", "c"])
+        features.taskMove.move(before, to: initech.id)
+        _ = try await answerMoves(1, in: fixture)
+        let refused = try await fixture.client.next()
+        refused.fail(BridgeFailure(message: "Task changed in the meantime", kind: "conflict"))
+        let after = several(movedTo: [initech.id, globex.id, globex.id])
+        try await reload(after, [globex, initech], in: fixture)
+        XCTAssertEqual(features.taskMove.moveError, "1 of 3 tasks moved. \"Task b\": Task changed in the meantime")
+        XCTAssertEqual(features.navigation.selectedTaskIDs, ["a", "b", "c"])
+        XCTAssertEqual(collapsed.saved, [], "The tasks that didn't move show too.")
+
+        features.taskMove.dismissMoveError()
+        features.taskMove.move(features.navigation.tasksForAction(on: after[1]), to: initech.id)
+        let retried = try await answerMoves(2, in: fixture)
+        XCTAssertEqual(retried, ["b", "c"])
+        try await reload(several(movedTo: [initech.id, initech.id, initech.id]), [globex, initech], in: fixture)
+        XCTAssertNil(features.taskMove.moveError)
+    }
+
+    func testARefusedFirstMoveLeavesTheSidebarAlone() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let tasks = several(movedTo: [globex.id, globex.id, globex.id])
+        try await fixture.start(TaskListResources(tasks: tasks, projects: [globex, initech], active: nil))
+        fixture.features.taskGroups.show(only: ProjectFilter(projectID: globex.id))
+        fixture.features.taskMove.move(tasks, to: nil)
+        let refused = try await fixture.client.next()
+        refused.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
+        try await reload(tasks, [globex, initech], in: fixture)
+        XCTAssertEqual(fixture.features.taskMove.moveError, "0 of 3 tasks moved. \"Task a\": Server offline")
+        XCTAssertNotNil(fixture.features.taskGroups.filter)
+    }
+
+    func testSeveralTasksMoveToANewProjectAndTheNextTryMovesTheRest() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let umbrella = ProjectItem(id: "umbrella", name: "Umbrella", archived: false)
+        let before = several(movedTo: [globex.id, nil, initech.id])
+        try await fixture.start(TaskListResources(tasks: before, projects: [globex, initech], active: nil))
+        let store = fixture.features.taskMove
+        store.openNewProject(for: before)
+        store.setNewProjectName("Umbrella")
+        store.submit()
+        let creation = try await fixture.client.next()
+        creation.saved(project: umbrella)
+        _ = try await answerMoves(1, in: fixture)
+        let refused = try await fixture.client.next()
+        refused.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
+        try await reload(
+            several(movedTo: [umbrella.id, nil, initech.id]), [globex, initech, umbrella], in: fixture)
+        XCTAssertTrue(store.isPresented)
+        XCTAssertEqual(
+            store.error, #"The project "Umbrella" was created, but only 1 of 3 tasks moved. Server offline"#)
+
+        store.submit()
+        _ = try await answerMoves(1, in: fixture)
+        let refusedAgain = try await fixture.client.next()
+        refusedAgain.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
+        try await reload(
+            several(movedTo: [umbrella.id, umbrella.id, initech.id]), [globex, initech, umbrella], in: fixture)
+        XCTAssertEqual(
+            store.error, #"The project "Umbrella" was created, but only 2 of 3 tasks moved. Server offline"#,
+            "The count includes the earlier tries.")
+
+        store.submit()
+        let last = try await answerMoves(1, in: fixture)
+        XCTAssertEqual(last, ["c"])
+        try await reload(
+            several(movedTo: [umbrella.id, umbrella.id, umbrella.id]), [globex, initech, umbrella], in: fixture)
+        XCTAssertFalse(store.isPresented)
     }
 }

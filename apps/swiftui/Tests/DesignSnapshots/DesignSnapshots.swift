@@ -246,11 +246,24 @@ private func overview(endingWith latest: [OverviewPart]) -> DayOverview {
     return DayOverview(days: days)
 }
 
+/// The fixture's tasks and 24 more with long names, in different projects.
+private let manyLongTasks =
+    fixtureTasks
+    + (1...24).map { number in
+        TaskItem(
+            id: "long\(number)",
+            name: "Prepare the data migration workshop with the customer's operations team, part \(number)",
+            archived: false, latestStart: stamp(-Double(number + 6) * day),
+            projectId: number % 4 == 0 ? nil : projectID(number % 3 + 1))
+    }
+
 private struct Scenario {
     let name: String
     let tasks: [TaskItem]
     let active: WorklogItem?
     let select: String?
+    /// Selects these tasks together in the sidebar.
+    var selectTogether: Set<String> = []
     /// Shows every icon button as hovered, for reviewing the hover circle.
     var showsHover = false
     /// Selects the day overview and steps back this many days.
@@ -374,18 +387,31 @@ private let scenarios: [Scenario] = [
             features.taskCreation.setNewProjectName("Initech")
             features.taskCreation.submit()
         }),
+    Scenario(
+        name: "selected-tasks", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        selectTogether: ["t2", "t4", "t5"]),
+    Scenario(
+        name: "selected-tasks-many", tasks: manyLongTasks, active: fixtureActive, select: "t1",
+        selectTogether: Set(manyLongTasks.filter { !$0.archived }.map(\.id))),
+    Scenario(
+        name: "sheet-project-new-tasks", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        selectTogether: ["t2", "t4", "t5"],
+        sheet: { features in
+            features.taskMove.openNewProject(for: ["t2", "t4", "t5"].map { fixtureTask($0) })
+            features.taskMove.setNewProjectName("Initech")
+        }),
     // A task without a project.
     Scenario(name: "no-project", tasks: fixtureTasks, active: fixtureActive, select: "t3"),
     Scenario(
         name: "sheet-project-new", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.taskMove.openNewProject(for: fixtureTask("t1"))
+            features.taskMove.openNewProject(for: [fixtureTask("t1")])
             features.taskMove.setNewProjectName("Initech")
         }),
     Scenario(
         name: "sheet-project-new-taken", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.taskMove.openNewProject(for: fixtureTask("t1"))
+            features.taskMove.openNewProject(for: [fixtureTask("t1")])
             features.taskMove.setNewProjectName("Globex")
             features.taskMove.submit()
         }),
@@ -393,7 +419,7 @@ private let scenarios: [Scenario] = [
     Scenario(
         name: "sheet-project-new-saved", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { features in
-            features.taskMove.openNewProject(for: fixtureTask("t1"))
+            features.taskMove.openNewProject(for: [fixtureTask("t1")])
             features.taskMove.setNewProjectName("Initech")
             features.taskMove.submit()
         }),
@@ -723,6 +749,7 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     }
     if let select = scenario.select { features.navigation.showTask(id: select) }
     if let filter = scenario.filter { features.taskGroups.show(only: filter) }
+    if !scenario.selectTogether.isEmpty { features.navigation.select(scenario.selectTogether) }
     spinRunLoop(0.5)
     if let daysAgo = scenario.overviewDaysAgo {
         features.navigation.showDayOverview()

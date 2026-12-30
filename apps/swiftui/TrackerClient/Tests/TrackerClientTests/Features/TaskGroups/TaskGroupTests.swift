@@ -205,7 +205,7 @@ final class TaskGroupTests: XCTestCase {
                     list([task("a", in: acme), task("b", in: globex), task("c", in: nil)], [acme, globex]),
                     collapsed: collapsed)
                 defer { fixture.cleanup() }
-                fixture.features.taskMove.move(task("a", in: acme), to: projectID)
+                fixture.features.taskMove.move([task("a", in: acme)], to: projectID)
                 let request = try await fixture.client.next()
                 if fails {
                     request.fail(BridgeFailure(message: "Task changed in the meantime", kind: "conflict"))
@@ -251,5 +251,47 @@ final class TaskGroupTests: XCTestCase {
         history.succeed(emptyPage)
         try await fixture.settled()
         XCTAssertEqual(shown(groups), ["Acme: a z"])
+    }
+
+    func testHidingTasksDeselectsThemUnlessOnlyOneIsSelected() async throws {
+        let tasks = [task("a", in: acme), task("b", in: acme), task("c", in: globex), task("d", in: globex)]
+        let hides: [(String, (TaskGroupStore) -> Void)] = [
+            ("collapsing", { $0.toggle($0.groups[0]) }),
+            ("filtering", { $0.show(only: ProjectFilter(projectID: "globex")) }),
+        ]
+        for (name, hide) in hides {
+            let (fixture, groups, _) = try await start(list(tasks, [acme, globex]))
+            defer { fixture.cleanup() }
+            let navigation = fixture.features.navigation
+            navigation.showTask(id: "a")
+            navigation.select(["a", "b", "c", "d"])
+            hide(groups)
+            XCTAssertEqual(navigation.selectedTaskIDs, ["c", "d"], name)
+        }
+
+        let (fixture, groups, _) = try await start(list(tasks, [acme, globex]))
+        defer { fixture.cleanup() }
+        let navigation = fixture.features.navigation
+        navigation.select(["b", "c"])
+        groups.toggle(groups.groups[0])
+        XCTAssertEqual(navigation.shownTaskID, "c", "The only one left shows its details.")
+        navigation.select(["c", "d"])
+        groups.collapseAll()
+        XCTAssertEqual(navigation.shownTaskID, "c", "As without several, a hidden task stays open.")
+        groups.toggle(groups.groups[0])
+        navigation.select(["a", "c"])
+        XCTAssertEqual(navigation.shownTaskID, "a", "The hidden task doesn't join the newly selected one.")
+    }
+
+    func testTurningTheFilterOffDeselectsTheTasksOfACollapsedProject() async throws {
+        let (fixture, groups, _) = try await start(
+            list([task("a", in: acme), task("b", in: acme), task("c", in: globex)], [acme, globex]),
+            collapsed: [acme.id])
+        defer { fixture.cleanup() }
+        groups.show(only: ProjectFilter(projectID: acme.id))
+        fixture.features.navigation.select(["a", "b"])
+        XCTAssertEqual(fixture.features.navigation.selectedTaskIDs, ["a", "b"])
+        groups.show(only: nil)
+        XCTAssertEqual(fixture.features.navigation.shownTaskID, "a")
     }
 }

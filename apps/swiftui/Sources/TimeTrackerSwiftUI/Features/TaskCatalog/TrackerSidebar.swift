@@ -3,7 +3,8 @@ import TrackerClient
 
 /// Today's summary, the Active and Archived switch, and one two-line row for each task in the tab, under a heading for
 /// each project once there is one, or only for the filtered project. When the selected task or its project changes, or
-/// its project expands, the list scrolls the task into view.
+/// its project expands, the list scrolls the task into view. ⌘-click, ⇧-click, ⇧ with the arrow keys and ⌘A select
+/// several tasks.
 struct TrackerSidebar: View {
     let availability: TrackingAvailability
     @Environment(TaskCatalogStore.self) private var catalog
@@ -15,8 +16,8 @@ struct TrackerSidebar: View {
         Binding(get: { catalog.tab }, set: { catalog.changeTab($0) })
     }
 
-    private var selectionBinding: Binding<String?> {
-        Binding(get: { navigation.shownTaskID }, set: { if let taskID = $0 { navigation.showTask(id: taskID) } })
+    private var selectionBinding: Binding<Set<String>> {
+        Binding(get: { navigation.selectedTaskIDs }, set: { navigation.select($0) })
     }
 
     /// The task the list keeps in view, and the group that shows its row. A collapsed group shows none, so expanding it

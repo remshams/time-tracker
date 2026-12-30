@@ -6,6 +6,8 @@ public enum DetailDestination: Equatable {
     case noTasks
     case dayOverview
     case task(TaskItem)
+    /// The tasks selected together, at least two, in the sidebar's order.
+    case tasks([TaskItem])
     /// No task is selected, or the first task list is still loading.
     case nothingSelected
 
@@ -14,6 +16,7 @@ public enum DetailDestination: Equatable {
         switch self {
         case .dayOverview: "Day Overview"
         case .task(let task): task.name
+        case .tasks(let tasks): "\(tasks.count) tasks selected"
         case .noTasks, .nothingSelected: "Time Tracker"
         }
     }
