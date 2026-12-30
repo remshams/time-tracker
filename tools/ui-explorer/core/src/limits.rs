@@ -19,6 +19,8 @@ pub struct Limits {
     pub handover: Duration,
     /// How often a waiting session looks whether the screen is free.
     pub lock_poll: Duration,
+    /// How long a video shows each state before the next input changes it.
+    pub video_pause: Duration,
 }
 
 impl Limits {
@@ -30,6 +32,7 @@ impl Limits {
         answer: Duration::from_secs(90),
         handover: Duration::from_secs(10),
         lock_poll: Duration::from_secs(5),
+        video_pause: Duration::from_millis(700),
     };
 }
 

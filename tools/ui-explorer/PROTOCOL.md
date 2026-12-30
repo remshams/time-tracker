@@ -51,7 +51,8 @@ top left corner of the main display.
 
 | Action | Fields | Result |
 | --- | --- | --- |
-| `launch` | `arguments`, `environment`, `alone` | `pid` of the app |
+| `launch` | `arguments`, `environment`, `alone`, and `video`: the path of an MP4 file to record from now on, or null | `pid` of the app |
+| `video` | `video`: the same path | ends the recording and answers once the file is complete |
 | `terminate` | | |
 | `front` | `other`: true for the other app | `front` |
 | `menu` | `items`: the names from the menu bar on | `front` |
@@ -78,6 +79,9 @@ another app would get the keys. While a system dialog is in front of the app, th
 
 `alone` is true when global shortcuts of the app would reach another copy of it too. If one runs, the driver answers
 `launch` with `fatal` before it starts anything, and `key` with `error`. It looks right before it sends the key.
+
+A `video` may show only the tested app, and at most its last minute. A `launch` with `video` replaces an earlier video at
+that path. A recording that can't start or fails is no error of `launch`. The driver answers `error` to `video` then.
 
 After `launch`, the driver must compare the program's path of the process it controls with `app`, and answer `fatal` if
 they differ. It repeats this before each later command. If the app isn't running any more, that is an `error`, and

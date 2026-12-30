@@ -10,7 +10,7 @@ as it is.
 | Part | Job |
 | --- | --- |
 | `core` | The command line in Rust: sessions, the screen lock, time limits, element matching and replays. It builds and tests without a Mac. |
-| `drivers/macos` | A small Xcode project that launches a macOS app through XCTest, sends the input, and reads elements and screenshots. |
+| `drivers/macos` | A small Xcode project that launches a macOS app through XCTest, sends the input, and reads elements and screenshots. `Recorder.swift` is the library for [videos](#videos). |
 | The app's folder | `explorer.toml`, a script for test data, the test missions and usually a short wrapper. It lives next to the app. |
 
 ## How the parts work together
@@ -168,6 +168,24 @@ turn and not after each file:
 - Each file keeps its session folder, `replay-` and the file's name, until a replay of that name runs again. If several
   files of one command have the same name, the later ones get a number, such as `replay-search-2`.
 
+### Videos
+
+`explore replay --video FILE...` also records the app while each file runs, and prints where `video.mp4` lies in the
+session's folder.
+
+- The video shows only the app's own windows, dialogs, menus and panels on gray, and the pointer. It needs no
+  permission, because the driver loads a small library into the app, and macOS lets an app record itself.
+- The status item's menu is in the video, but not the item itself, because macOS draws it in the menu bar. During the
+  recording, macOS replaces the window's buttons with a badge. So the driver ignores the warning "Invalid view
+  geometry" while it records, also one of the app.
+- It is cut to the part of the screen that the app used and to its last minute. A launch in the middle of a file starts
+  it again.
+- Each input waits 0.7 seconds, so that somebody can follow. That can hide a bug that needs fast input.
+- If the recording fails, the replay prints `no video` with the reason and keeps its verdict. There is also no video if
+  the app doesn't run at the end of the file, for example after a crash, or if another copy of the app ran meanwhile,
+  because macOS would show that one too.
+- The next replay of the same name deletes the video, so copy it if you need it longer. `--keep` doesn't go with `--video`.
+
 ## Connect an app
 
 1. Write an `explorer.toml` next to the app. Relative paths start at its folder, and all scripts run there.
@@ -252,6 +270,9 @@ Its limits:
   and several displays are untested.
 - A screenshot shows the app's windows, menus and status items on gray. Another app's window in front of them is in the
   picture too.
+- A video needs an app that macOS lets load other libraries and write into the session's folder: one without the hardened
+  runtime and the sandbox, such as a local debug build.
+- An open or save panel may be in the video and show the names of folders on this computer.
 - The clipboard gets its old content back when the session ends normally, but not when somebody kills the driver.
 
 ## Work on the tool
@@ -268,7 +289,8 @@ the wrong app. It needs no screen, and runs on Linux too.
 
 `drivers/macos/check/run` runs a session of the real driver with a tiny app of its own. It checks that the driver refuses
 input beside another copy of the app, plain keys for another app, keys under a system dialog, and a click under another
-window. It needs a Mac and a turn on the screen of about 30 seconds. Run it after a change to the driver or the core.
+window. It also checks that it records a video, but none beside another copy of the app. It needs a Mac and the screen for
+about a minute. Run it after a change to the driver or the core.
 
 Be careful with mutation tests. The tool stops processes by their path, and a mutant can make a path match too much.
 `.cargo/mutants.toml` leaves out the worst ones. Still, run cargo-mutants on `processes.rs`, `settings.rs`,

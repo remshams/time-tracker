@@ -4,5 +4,8 @@ set -eu
 cd "$(dirname "$0")"
 # Otherwise configurations of older SDKs pile up beside the new one.
 rm -f .build/Build/Products/*.xctestrun
+mkdir -p .build
+xcrun swiftc -swift-version 6 -parse-as-library -emit-library -module-name UIExplorerRecorder \
+    -target arm64-apple-macos27.0 -o .build/Recorder.dylib Recorder.swift Sources/VideoFiles.swift
 exec xcodebuild -project UIExplorerDriver.xcodeproj -scheme UIExplorerDriver -destination platform=macOS,arch=arm64 \
     -derivedDataPath .build -quiet CODE_SIGNING_ALLOWED=NO build-for-testing

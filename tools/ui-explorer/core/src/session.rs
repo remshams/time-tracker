@@ -19,6 +19,8 @@ pub const SUPERVISE: &str = "_supervise";
 pub const LAUNCHED: &str = "launched";
 /// Part of the folder names that wait for the next session to clean up after them.
 pub const KILLED: &str = ".killed-";
+/// The video of a recorded session.
+pub const VIDEO: &str = "video.mp4";
 const POLL: Duration = Duration::from_millis(5);
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -68,6 +70,8 @@ pub struct Options {
     pub shares_turn: bool,
     /// Whether it waits until another copy of the app quits, instead of giving up at once.
     pub waits_for_copies: bool,
+    /// Records the app in the session's folder.
+    pub video: bool,
     /// What `start` hands to the app's scripts.
     pub app_options: Vec<String>,
 }

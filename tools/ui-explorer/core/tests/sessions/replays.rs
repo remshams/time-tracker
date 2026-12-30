@@ -3,7 +3,7 @@
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::computer::*;
 
@@ -66,6 +66,36 @@ fn replays_tell_a_confirmed_bug_from_a_broken_file() {
     );
     for name in ["replay-good", "replay-bug", "replay-broken"] {
         computer.assert_clean(name);
+    }
+}
+
+#[test]
+fn a_replay_can_record_a_video_that_changes_no_verdict() {
+    for (mode, saved) in [("good", true), ("no video", false)] {
+        let computer = Computer::new(mode);
+        let bug = write(
+            &computer,
+            "bug.replay",
+            "start\nproves expect --id missing --timeout 0\n",
+        );
+        let ran = computer.run(&["replay", "--video", &bug]);
+        assert_eq!(ran.code, 1, "{ran:?}");
+        assert!(ran.output.starts_with("BUG CONFIRMED"), "{ran:?}");
+        let video = computer.session("replay-bug").join("video.mp4");
+        let line = if saved {
+            format!("\n     saved {}", video.display())
+        } else {
+            "\n     no video: macOS refused".into()
+        };
+        assert!(ran.output.contains(&line), "{ran:?}");
+        assert_eq!(video.exists(), saved);
+        let recorded = |computer: &Computer| computer.sent("replay-bug")[0]["video"].clone();
+        assert_eq!(recorded(&computer), json!(video));
+        // Without the option, the driver doesn't touch the app.
+        let ran = computer.run(&["replay", &bug]);
+        assert!(!ran.output.contains("video"), "{ran:?}");
+        assert_eq!(recorded(&computer), Value::Null);
+        computer.assert_clean("replay-bug");
     }
 }
 
@@ -170,6 +200,28 @@ fn a_replay_that_the_end_of_the_turn_cuts_off_runs_again_in_the_next_one() {
     let ran = computer.run(&["replay", &files[0]]);
     assert_eq!(ran.code, 3);
     assert!(!ran.errors.contains("starts again"), "{ran:?}");
+}
+
+#[test]
+fn a_turn_that_ends_while_a_video_is_written_keeps_the_verdict() {
+    let computer = Computer::new("good");
+    computer.limit_sessions(5);
+    let files = ["a.replay", "slow-video.replay"].map(|name| {
+        write(
+            &computer,
+            name,
+            "start\nproves expect --id missing --timeout 0\n",
+        )
+    });
+    let ran = computer.run(&["replay", "--video", &files[0], &files[1]]);
+    assert!(
+        ran.errors.ends_with("0 passed, 2 failed, 0 broken"),
+        "{ran:?}"
+    );
+    assert!(ran.output.contains("no video: "), "{ran:?}");
+    assert!(!ran.errors.contains("starts again"), "{ran:?}");
+    // The time was over for the session that both files shared.
+    assert_eq!(computer.state("replay-slow-video")["cut_off"], true);
 }
 
 #[test]

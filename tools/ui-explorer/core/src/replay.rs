@@ -35,6 +35,11 @@ another app is in front or several elements match a click. Without a `proves` li
 counts. When a step fails, the session folder gets a screenshot, failure.png, and the element tree, failure.tree, unless
 the step was misspelt.
 
+With --video, the session folder also gets video.mp4, which shows only the app and at most its last minute. A launch in
+the middle of a file starts the video again. Each input waits a moment, so that somebody can follow. This can hide a bug
+that needs fast input, so look at the verdict. A video that fails changes no verdict. There is none if the app doesn't
+run at the end of the file.
+
 The files share a turn on the screen, but nothing else: each one gets the app, the driver and the data new. On a computer
 with a session limit, a turn lasts that long. A file that doesn't fit into the rest of it starts again in the next turn,
 after the break. Without a limit, all files share one turn. With --keep, each file has a turn of its own.
@@ -78,10 +83,14 @@ pub trait Player {
     fn run(&self, words: &[String]) -> Result<String>;
     /// Whether somebody else uses the session of the same name.
     fn taken(&self) -> bool;
+    /// Whether somebody or something has ended the session, even if parts of it still run.
+    fn is_ending(&self) -> bool;
     /// Whether the time was over because files before this one had used it up. Asked after the end of the session.
     fn cut_off(&self) -> bool;
     /// Saves what the screen shows now, and says where.
     fn evidence(&self) -> Vec<String>;
+    /// Saves the video of the session, and says where. None when nobody asked for one.
+    fn video(&self) -> Option<String>;
 }
 
 /// Runs the steps until one fails, and prints what they print.
@@ -121,13 +130,12 @@ pub fn run<P: Player>(
             .and_then(|player| Ok((player, parse(&std::fs::read_to_string(path)?)?)));
         let (verdict, report) = match prepared {
             Ok((player, steps)) => {
-                let played = play(&player, &name, &steps, keep);
-                if player.cut_off() {
+                let (mut played, ended_early) = play(&player, &name, &steps, keep);
+                if ended_early && player.cut_off() {
                     eprintln!("{name} starts again in a new turn, because the time was over.");
-                    play(&player, &name, &steps, keep)
-                } else {
-                    played
+                    (played, _) = play(&player, &name, &steps, keep);
                 }
+                played
             }
             Err(failure) => (
                 Verdict::Broken,
@@ -218,13 +226,13 @@ fn parse_step(number: usize, line: &str) -> Result<Step> {
     })
 }
 
-fn play(player: &dyn Player, path: &str, steps: &[Step], keep: bool) -> (Verdict, String) {
+/// Returns the result, and whether the session began to end before the last step was over. Then the result can be wrong,
+/// because the app's own commands still work while the app already quits.
+fn play(player: &dyn Player, path: &str, steps: &[Step], keep: bool) -> ((Verdict, String), bool) {
     let mut names = player.names();
     if player.taken() {
-        return (
-            Verdict::Broken,
-            format!("BROKEN {path}: another replay with this name runs"),
-        );
+        let report = format!("BROKEN {path}: another replay with this name runs");
+        return ((Verdict::Broken, report), false);
     }
     let marked = steps.iter().any(|step| step.proves);
     let mut result = (Verdict::Passed, format!("PASS {path}"));
@@ -247,9 +255,15 @@ fn play(player: &dyn Player, path: &str, steps: &[Step], keep: bool) -> (Verdict
         if tested || matches!(failure, Failure::Blocked(_)) {
             lines.extend(player.evidence());
         }
-        result = (verdict, lines.join("\n").replace('\n', "\n     "));
+        result = (verdict, lines.join("\n"));
         break;
     }
+    // Before the video, because that can take long and doesn't change the result.
+    let ended_early = player.is_ending();
+    if let Some(video) = player.video() {
+        result.1 += &format!("\n{video}");
+    }
+    result.1 = result.1.replace('\n', "\n     ");
     if !keep && let Err(failure) = player.run(&["end".into()]) {
         // The next file's session cleans up too, so this doesn't change the result.
         eprintln!(
@@ -257,7 +271,7 @@ fn play(player: &dyn Player, path: &str, steps: &[Step], keep: bool) -> (Verdict
             failure.text()
         );
     }
-    result
+    (result, ended_early)
 }
 
 /// Returns what the step printed.
@@ -349,6 +363,8 @@ mod tests {
         results: RefCell<Vec<Result<String>>>,
         calls: RefCell<Vec<String>>,
         taken: bool,
+        ends_early: bool,
+        cut_off: bool,
     }
 
     impl Player for Fake {
@@ -369,8 +385,16 @@ mod tests {
             self.taken
         }
 
+        fn is_ending(&self) -> bool {
+            self.ends_early
+        }
+
         fn cut_off(&self) -> bool {
-            false
+            self.cut_off
+        }
+
+        fn video(&self) -> Option<String> {
+            None
         }
 
         fn evidence(&self) -> Vec<String> {
@@ -396,7 +420,7 @@ mod tests {
             results: results.into(),
             ..Fake::default()
         };
-        let (verdict, report) = play(&fake, "case", &parse(text).unwrap(), false);
+        let ((verdict, report), _) = play(&fake, "case", &parse(text).unwrap(), false);
         (verdict, report, fake.calls.into_inner())
     }
 
@@ -594,7 +618,7 @@ mod tests {
             taken: true,
             ..Fake::default()
         };
-        let (verdict, _) = play(&fake, "case", &parse("start").unwrap(), false);
+        let ((verdict, _), _) = play(&fake, "case", &parse("start").unwrap(), false);
         assert_eq!(verdict, Verdict::Broken);
         assert_eq!(fake.calls.into_inner(), Vec::<String>::new());
     }
@@ -607,6 +631,35 @@ mod tests {
         };
         play(&fake, "case", &parse("start").unwrap(), true);
         assert_eq!(fake.calls.into_inner(), ["start"]);
+    }
+
+    #[test]
+    fn only_a_file_whose_steps_reached_the_end_of_the_turn_starts_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("bug.replay");
+        std::fs::write(&file, "start\nproves expect --id a").unwrap();
+        // The second try passes.
+        for (ends_early, cut_off, text) in [
+            (true, true, "1 passed, 0 failed, 0 broken"),
+            (false, true, "0 passed, 1 failed, 0 broken"),
+            (true, false, "0 passed, 1 failed, 0 broken"),
+        ] {
+            let result = run(std::slice::from_ref(&file), false, &|_| {
+                Ok(Fake {
+                    results: vec![
+                        passed(""),
+                        Err(Failure::Failed("missing".into())),
+                        passed(""),
+                        passed(""),
+                    ]
+                    .into(),
+                    ends_early,
+                    cut_off,
+                    ..Fake::default()
+                })
+            });
+            assert_eq!(result.unwrap_or_else(|failure| failure.text().into()), text);
+        }
     }
 
     #[test]
