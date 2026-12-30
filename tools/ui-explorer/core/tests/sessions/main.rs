@@ -252,8 +252,6 @@ fn a_click_waits_until_its_element_is_free_and_says_why_it_cannot() {
                 "drag",
                 "--at",
                 "1,2",
-                "--to-role",
-                "Button",
                 "--to-name",
                 "Delete",
                 "--to-nth",
@@ -272,6 +270,10 @@ fn a_click_waits_until_its_element_is_free_and_says_why_it_cannot() {
                 "0",
             ],
             "dragged 45,5 to 45,5, app in front",
+        ),
+        (
+            &["drag", "--id", "first", "--to-role", "TextField"],
+            "dragged 45,5 to 5,5, app in front",
         ),
         (
             &["drag", "--id", "second", "--to-at", "-3,4"],
