@@ -77,8 +77,6 @@ final class TaskSelectionScrollUITests: TrackerUITestCase {
         XCTAssertFalse(isVisibleInSidebar(backlog[0]), "The list is taller than the sidebar.")
     }
 
-    // The tracking pill's "Show Task" calls the same catalog method, but a right click on the toolbar opens the
-    // toolbar's own menu in UI tests, so this test uses today's summary.
     func testShowingATaskFromTodaysSummaryScrollsToIt() throws {
         let backlog = try createBacklog(count: backlogSize)
         // The project tracked last comes first, so the running task is at the top.
