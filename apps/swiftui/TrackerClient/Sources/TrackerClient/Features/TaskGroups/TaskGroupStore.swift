@@ -70,16 +70,13 @@ public final class TaskGroupStore {
 
     /// Expands the group of the project `projectID`, or of the tasks without a project when it is `nil`, and turns off
     /// a filter that hides it, so a task that was just shown, moved or created is visible.
-    func expand(projectID: String?) {
-        clearFilter(hiding: projectID)
-        update(collapsed.subtracting([TaskGroup.id(projectID: projectID)]))
-    }
+    func expand(projectID: String?) { expand(projectIDs: [projectID]) }
 
-    /// Expands the groups of `projectIDs` after a move, like `expand(projectID:)`. The selection stays, because the task
-    /// list doesn't have the moved tasks in their new project yet, so they could count as hidden.
-    func expandAfterMove(projectIDs: Set<String?>) {
-        if let filter, projectIDs != [filter.projectID] { catalog.setFilter(nil) }
+    /// Expands the groups of `projectIDs` like `expand(projectID:)`. The groups expand before the filter turns off, so
+    /// their selected tasks don't count as hidden.
+    func expand(projectIDs: Set<String?>) {
         update(collapsed.subtracting(projectIDs.map(TaskGroup.id(projectID:))))
+        for projectID in projectIDs { clearFilter(hiding: projectID) }
     }
 
     /// Turns off a filter that hides the tasks of the project `projectID`, because the user started one of them.

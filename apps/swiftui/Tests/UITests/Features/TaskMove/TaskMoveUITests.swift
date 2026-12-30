@@ -55,7 +55,7 @@ final class TaskMoveUITests: TrackerUITestCase {
         launch()
         select(first)
         XCUIElement.perform(withKeyModifiers: .command) { taskRow(second).click() }
-        waitForText("selected-tasks.count", containing: "2 tasks selected")
+        XCTAssertTrue(app.staticTexts["2 tasks selected"].waitForExistence(timeout: timeout))
 
         taskRow(second).rightClick()
         let submenu = app.menuItems["Move 2 tasks to project"]
@@ -69,7 +69,7 @@ final class TaskMoveUITests: TrackerUITestCase {
             let projectIDs = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0.projectID) })
             return projectIDs == [first.id: nil, second.id: nil, other.id: acme.id]
         }
-        waitForText("selected-tasks.count", containing: "2 tasks selected")
+        XCTAssertTrue(app.staticTexts["2 tasks selected"].waitForExistence(timeout: timeout))
 
         // ⌘-click deselects one, and the last one stays selected in the list and in the detail pane.
         XCUIElement.perform(withKeyModifiers: .command) { taskRow(second).click() }

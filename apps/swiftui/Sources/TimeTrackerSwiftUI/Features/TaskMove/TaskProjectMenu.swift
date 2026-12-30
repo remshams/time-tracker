@@ -56,8 +56,8 @@ struct TaskProjectSubmenu: View {
     }
 }
 
-/// The projects with a checkmark at the one that all tasks have, then "No project" and "New project…". Archived projects take no
-/// tasks, so they aren't listed.
+/// The projects with a checkmark at the one that all tasks have, then "No project" and "New project…". Archived projects
+/// take no tasks, so they aren't listed.
 private struct TaskProjectChoices: View {
     let tasks: [TaskItem]
     @Environment(ProjectStore.self) private var projects

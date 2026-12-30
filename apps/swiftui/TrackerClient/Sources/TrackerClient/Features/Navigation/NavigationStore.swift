@@ -45,8 +45,8 @@ public final class NavigationStore: ChangeGuardedStore {
     /// The tasks the sidebar marks as selected: the shown task or the ones selected together, or none while the
     /// overview shows.
     public var selectedTaskIDs: Set<String> {
-        if let shownTaskID { return [shownTaskID] }
-        return showsDayOverview ? [] : catalog.jointlySelectedTaskIDs
+        // The overview deselects the tasks selected together.
+        shownTaskID.map { [$0] } ?? catalog.jointlySelectedTaskIDs
     }
 
     /// The tasks that an action on `task`'s row applies to, as in Finder: the ones selected together when `task` is one
@@ -81,18 +81,15 @@ public final class NavigationStore: ChangeGuardedStore {
         set(\.dayOverviewAwaitsFocus, false)
     }
 
-    /// Selects the tasks that the user marked in the sidebar, and shows the one or the summary of several. The list can
-    /// still name a task that a collapsed project hides, so such a task counts only on its own. Does nothing for none,
+    /// Selects the tasks that the user marked in the sidebar, and shows the only one or the summary of several. Leaves
+    /// out tasks without a row, because the list still names one that a collapsed project hides. Does nothing for none,
     /// because the tab keeps a selected task.
     public func select(_ taskIDs: Set<String>) {
-        if taskIDs.count > 1 {
-            let shown = groups.shownTasks.map(\.id).filter(taskIDs.contains)
-            guard shown.count < 2 else {
-                catalog.selectTogether(Set(shown))
-                return showTaskPane()
-            }
-            if let taskID = shown.first { showTask(id: taskID) }
-        } else if let taskID = taskIDs.first {
+        let shown = groups.shownTasks.map(\.id).filter(taskIDs.contains)
+        if shown.count > 1 {
+            catalog.selectTogether(Set(shown))
+            showTaskPane()
+        } else if let taskID = shown.first {
             showTask(id: taskID)
         }
     }

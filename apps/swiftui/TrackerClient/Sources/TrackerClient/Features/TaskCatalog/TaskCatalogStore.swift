@@ -103,7 +103,6 @@ public final class TaskCatalogStore: ChangeGuardedStore {
 
     /// Deselects the tasks selected together that aren't in `taskIDs`. One task selected alone stays selected.
     func keepSelectedTogether(_ taskIDs: Set<String>) {
-        guard !jointlySelectedTaskIDs.isEmpty else { return }
         selectTogether(jointlySelectedTaskIDs.intersection(taskIDs))
     }
 
@@ -133,7 +132,7 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         let previousLatest = selectedTask?.latestStart
         set(\.loaded, true)
         set(\.tasks, taskOrder.sorted(newTasks))
-        keepSelectedTogether(jointlySelectedTaskIDs)
+        selectTogether(jointlySelectedTaskIDs)
         if tabHolds(selectedTaskID) {
             rememberSelection()
             updateDerivedValues()

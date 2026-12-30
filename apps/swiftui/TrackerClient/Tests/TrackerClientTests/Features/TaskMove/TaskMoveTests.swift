@@ -335,4 +335,23 @@ final class TaskMoveTests: XCTestCase {
             several(movedTo: [umbrella.id, umbrella.id, umbrella.id]), [globex, initech, umbrella], in: fixture)
         XCTAssertFalse(store.isPresented)
     }
+
+    func testMovingAnotherTaskDeselectsTheOnesThatTheFilterThenHides() async throws {
+        let fixture = Fixture(collapsedGroups: MemoryCollapsedGroups([globex.id]))
+        defer { fixture.cleanup() }
+        let before = several(movedTo: [globex.id, globex.id, globex.id])
+        try await fixture.start(TaskListResources(tasks: before, projects: [globex, initech], active: nil))
+        let features = fixture.features
+        features.taskGroups.show(only: ProjectFilter(projectID: globex.id))
+        features.navigation.select(["a", "b"])
+        features.taskMove.move(features.navigation.tasksForAction(on: before[2]), to: initech.id)
+        let moved = try await answerMoves(1, in: fixture)
+        XCTAssertEqual(moved, ["c"])
+        let reload = try await fixture.client.next()
+        reload.succeed(
+            TaskListResources(
+                tasks: several(movedTo: [globex.id, globex.id, initech.id]), projects: [globex, initech], active: nil))
+        try await fixture.settledAfterHistoryReload()
+        XCTAssertEqual(features.navigation.shownTaskID, "a", "One hidden task may stay open, but not two.")
+    }
 }

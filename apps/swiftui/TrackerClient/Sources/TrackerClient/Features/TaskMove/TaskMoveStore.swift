@@ -63,14 +63,15 @@ public final class TaskMoveStore {
         let occurredAt = formatTimestamp(clock.now)
         Task { [weak self] in
             guard let self else { return }
+            let result = await saveMoves(of: tasks, to: projectID, occurredAt: occurredAt)
             var message: String?
-            if let failure = await saveMoves(of: tasks, to: projectID, occurredAt: occurredAt) {
-                message = writeFailure(failure.error).localizedDescription
-                if tasks.count > 1, let reason = message {
-                    message = "\(failure.moved) of \(tasks.count) tasks moved. \"\(failure.task.name)\": \(reason)"
-                }
+            if let failure = result.failure {
+                let reason = writeFailure(failure.error).localizedDescription
+                message =
+                    tasks.count == 1
+                    ? reason : "\(result.moved) of \(tasks.count) tasks moved. \"\(failure.task.name)\": \(reason)"
             }
-            await reloadAfterWrite({})
+            await reloadAfterWrite { groups.expand(projectIDs: result.projectIDsToShow) }
             isSubmitting = false
             moveError = message
         }
@@ -81,7 +82,7 @@ public final class TaskMoveStore {
 
     /// Opens the dialog that moves `tasks` to a new project.
     public func openNewProject(for tasks: [TaskItem]) {
-        guard canMove, !tasks.isEmpty else { return }
+        guard canMove else { return }
         self.tasks = tasks
         newProjectName = ""
         createdProject = nil
@@ -123,49 +124,50 @@ public final class TaskMoveStore {
         let occurredAt = formatTimestamp(clock.now)
         Task { [weak self] in
             guard let self else { return }
-            var moved = tasks.count - missing.count
+            var result = MoveResult()
             do {
                 if createdProject == nil {
                     createdProject = try await projects.create(name: newProjectName, occurredAt: occurredAt)
                 }
-                if let failure = await saveMoves(of: missing, to: createdProject?.id, occurredAt: occurredAt) {
-                    moved += failure.moved
-                    throw failure.error
-                }
+                result = await saveMoves(of: missing, to: createdProject?.id, occurredAt: occurredAt)
+                if let failure = result.failure { throw failure.error }
                 isPresented = false
             } catch {
+                let moved = tasks.count - missing.count + result.moved
                 self.error = ProjectStore.message(
                     for: error, createdProject: createdProject,
                     unsaved: tasks.count == 1 ? "the task wasn't moved" : "only \(moved) of \(tasks.count) tasks moved")
             }
             isSubmitting = false
-            await reloadAfterWrite({})
+            await reloadAfterWrite { groups.expand(projectIDs: result.projectIDsToShow) }
         }
     }
 
-    /// Why a task's move failed, and how many tasks moved before it.
-    private struct MoveFailure {
-        let task: TaskItem
-        let moved: Int
-        let error: any Error
+    private struct MoveResult {
+        var moved = 0
+        var failure: (task: TaskItem, error: any Error)?
+        /// The projects to expand after the reload, once a task moved: the new one, and those of the tasks that didn't
+        /// move, so they can be tried again.
+        var projectIDsToShow: Set<String?> = []
     }
 
-    /// Moves `tasks` one after the other and stops at the first failure, which it returns. Once a task moved, the
-    /// projects of all `tasks` show their rows, so those that didn't move can be tried again.
-    private func saveMoves(of tasks: [TaskItem], to projectID: String?, occurredAt: String) async -> MoveFailure? {
-        for (index, task) in tasks.enumerated() {
+    /// Moves `tasks` one after the other and stops at the first failure.
+    private func saveMoves(of tasks: [TaskItem], to projectID: String?, occurredAt: String) async -> MoveResult {
+        var result = MoveResult()
+        for task in tasks {
             do {
                 _ = try await client.moveTask(
                     taskID: task.id, expectedProjectID: task.projectId, projectID: projectID, occurredAt: occurredAt)
+                result.moved += 1
             } catch {
-                if index > 0 {
-                    groups.expandAfterMove(projectIDs: Set(tasks[index...].map(\.projectId) + [projectID]))
-                }
-                return MoveFailure(task: task, moved: index, error: error)
+                result.failure = (task, error)
+                break
             }
         }
-        groups.expandAfterMove(projectIDs: [projectID])
-        return nil
+        if result.moved > 0 {
+            result.projectIDsToShow = Set(tasks.dropFirst(result.moved).map(\.projectId) + [projectID])
+        }
+        return result
     }
 
     private func updateGate() {
