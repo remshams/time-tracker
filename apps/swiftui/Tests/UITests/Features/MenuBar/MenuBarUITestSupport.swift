@@ -44,12 +44,7 @@ extension TrackerUITestCase {
 
     func chooseTaskOrder(_ title: String) {
         openSettings()
-        let picker = element("settings.task-order")
-        picker.click()
-        let item = app.menuItems[title].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: timeout))
-        item.click()
-        waitUntil("Settings selects \(title)") { picker.value as? String == title }
+        chooseSetting(title, in: "settings.task-order")
     }
 
     func copyFromMenu(_ action: MenuCopyAction, task: FixtureTask) {
