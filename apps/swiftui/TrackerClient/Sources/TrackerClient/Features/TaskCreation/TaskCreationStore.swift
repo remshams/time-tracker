@@ -32,7 +32,8 @@ public final class TaskCreationStore {
     public private(set) var error: String? {
         didSet { if error == nil { refusedField = nil } }
     }
-    /// The field that the user has to correct after `error`, or `nil` while that isn't clear. It takes the focus.
+    /// The field that takes the focus after `error`: the refused one, or the name when the new project was saved and its
+    /// field is gone. `nil` while it isn't clear which field was refused.
     public private(set) var refusedField: TaskCreationField?
 
     private let client: any TrackerClient
@@ -122,8 +123,13 @@ public final class TaskCreationStore {
                     newProjectName = ""
                     // The field for the new project's name, which can have the focus, is gone.
                     refusedField = .name
-                } else if project == .new, (error as? BridgeFailure)?.isConnectionFailure == false {
-                    refusedField = .newProjectName
+                } else if (error as? BridgeFailure)?.isConnectionFailure == false {
+                    switch project {
+                    case .none: refusedField = .name
+                    case .new: refusedField = .newProjectName
+                    // The project can be the reason too, for example when it was archived elsewhere.
+                    case .existing: break
+                    }
                 }
                 self.error = ProjectStore.message(
                     for: error, createdProject: createdProject, unsaved: "the task wasn't")

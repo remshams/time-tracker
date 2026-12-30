@@ -40,7 +40,7 @@ enum DialogSize {
 /// edge and large capsule buttons at the trailing edge.
 ///
 /// The caller keeps the identifiers, keyboard shortcuts and disabled states on the controls it passes in. While
-/// `isSubmitting`, the content takes no keys and clicks, and a swipe or Escape doesn't dismiss the sheet. The caller
+/// `isSubmitting`, the content takes no typing and clicks, and a swipe or Escape doesn't dismiss the sheet. The caller
 /// disables only its buttons then, because a disabled field loses the focus, and the user couldn't type the correction
 /// after a refused save.
 struct DialogSheet<Content: View, Status: View, Actions: View>: View {

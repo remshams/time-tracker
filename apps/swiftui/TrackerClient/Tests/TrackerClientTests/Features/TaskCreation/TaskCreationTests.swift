@@ -236,6 +236,7 @@ final class TaskCreationTests: XCTestCase {
         XCTAssertEqual(reload.operation, .refresh(fixture.features.connection.settings))
         XCTAssertFalse(fixture.taskCreation.isSubmitting)
         XCTAssertEqual(fixture.taskCreation.error, "Invalid task name")
+        XCTAssertEqual(fixture.taskCreation.refusedField, .name)
         let reloaded = TaskListResources(tasks: [archivedTask], active: nil)
         try await fixture.update("the reloaded task list") {
             reload.succeed(reloaded)

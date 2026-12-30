@@ -12,7 +12,7 @@ struct TaskCreationSheet: View {
             ), actionTitle: "Create",
             progressTitle: "Creating task...", isSubmitting: creation.isSubmitting,
             canSubmit: creation.canSubmit, error: creation.error,
-            isNameRefused: creation.refusedField == .name,
+            focusesNameAfterError: creation.refusedField == .name,
             cancel: creation.cancel, submit: creation.submit
         ) {
             DialogRow("Project") { TaskCreationProjectPicker() }
