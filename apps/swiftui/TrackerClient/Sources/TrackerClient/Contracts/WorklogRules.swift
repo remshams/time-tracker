@@ -1,7 +1,7 @@
 import Foundation
 
-/// The Rust core's pure rules: the worklog days, the correction preview (ADR 0049), the times of a backdated switch
-/// (ADR 0057), the totals per project and the project in a typed text (ADR 0075).
+/// The Rust core's pure rules: the worklog days, the correction preview, the times of a backdated switch, the
+/// totals per project and the project in a typed text (ADR 0049).
 ///
 /// Each call passes a JSON request to the bridge export and returns its JSON answer, `{"data": ...}` or
 /// `{"error": ...}`. The package encodes the requests and decodes the answers, so its tests cover the JSON contract;

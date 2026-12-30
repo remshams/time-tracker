@@ -5,7 +5,7 @@ A Q_PROPERTY of type QVariantList, or QList<QVariantMap>, hands QML a new list o
 notify. A view that uses it as a model recreates all of its delegates, so a poll or a
 clock tick closes open menus and drops the rows' state. Lists that views show are
 QAbstractListModel subclasses keyed by a stable id, such as TaskListModel, and update their
-rows in place through Shared/KeyedListModel.h (ADR 0039).
+rows in place through Shared/KeyedListModel.h (ADR 0042).
 """
 
 from __future__ import annotations

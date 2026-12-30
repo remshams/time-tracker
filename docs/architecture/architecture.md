@@ -210,7 +210,7 @@ Both desktop apps follow the same pattern:
 - **Stores**: each feature has a store that owns its state and its user actions.
   Views show the stores' values and call their actions. In the macOS app, a check
   enforces the ownership
-  ([ADR 0054](adr/0054-keep-shared-state-in-one-owning-store.md)).
+  ([ADR 0030](adr/0030-keep-state-in-feature-stores.md)).
 - **`TrackerSync`**: loads tasks, tracking and today's totals after connecting,
   after writes and on a poll, and hands them to the stores.
 - **Bridge calls**: calls that need the database or the server run in order on one
@@ -334,10 +334,9 @@ them in the same transaction as the write or read.
 
 A mismatch rejects the operation, which the server reports as HTTP 409. The apps
 then reload. Some writes carry no reviewed values and apply to the current state,
-such as creating, restoring, resuming and bulk archiving
-([ADR 0048](adr/0048-let-the-server-refuse-stale-writes.md)). A server restart
+such as creating, restoring, resuming and bulk archiving. A server restart
 forgets the receipts, so replay protection is limited, not exactly-once execution
-([ADR 0031](adr/0031-remove-server-revisions-from-writes-and-reads.md)).
+([ADR 0048](adr/0048-let-the-server-refuse-stale-writes.md)).
 
 ## Tests and quality gates
 
@@ -361,7 +360,7 @@ commands and the details.
 
 ## Decisions
 
-The [decision records](adr/README.md) each start with their status. Follow the
-supersession notes when reading older records. [diagrams.html](diagrams.html) holds
+The [decision records](adr/README.md) say why the design is the way it is and what
+was rejected. [diagrams.html](diagrams.html) holds
 older method-level diagrams. Protocol and schema upgrade steps are in
 [Deploy a server](../deployment.md#protocol-and-schema-upgrades).

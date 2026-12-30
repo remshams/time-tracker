@@ -2,6 +2,10 @@ import Foundation
 
 /// A task's color: one of 12 hues, 30 degrees apart, in a pale or a deep tone. A hash of the task ID picks one of
 /// the 24 entries, the same rule as tt-desktop, so a task has one color on every client.
+///
+/// The color isn't stored, because that would need a migration and a protocol change for something cosmetic. Colors by
+/// task order would change whenever a task is added or archived. The rule isn't in the Rust core, because views ask for a
+/// color per row on every redraw; both apps check their copies against the same test values.
 nonisolated public struct TaskColor: Hashable, Sendable {
     enum Tone: Sendable {
         case pale, deep

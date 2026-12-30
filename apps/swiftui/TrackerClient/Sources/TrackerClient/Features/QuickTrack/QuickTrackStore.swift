@@ -114,7 +114,7 @@ public final class QuickTrackStore: ChangeGuardedStore {
         QuickTrackQuery.read(query, projects: groups.projectsByLatestStart().filter(\.takesTasks), rules: rules)
     }
 
-    /// The core's switch times for `step` at `now`, or `nil` while nothing runs or the step's task is gone (ADR 0057).
+    /// The core's switch times for `step` at `now`, or `nil` while nothing runs or the step's task is gone (ADR 0049).
     /// The store asks again only when the request changes, which happens at most once a second.
     private func askSwitchTimes(
         _ step: QuickTrackSinceStep, inputs: QuickTrackInputs, at now: Date

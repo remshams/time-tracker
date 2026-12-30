@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Check the numbers of the architecture decision records, or renumber the records that lost theirs to main.
+"""Check the architecture decision records, or renumber the records that lost their number to main.
 
 Two branches that each add a record take the same next number. Git merges both files without a conflict, so after a
 rebase two records share a number and every "ADR NNNN" is ambiguous. `check` fails then, and also when a file name, a
-heading or a citation disagrees about a number.
+heading or a citation disagrees about a number, or when a record is too long to be read.
 
-After the rebase, `renumber` gives this branch's records the next free numbers. It rewrites links to them everywhere,
+After the rebase, `renumber` gives this branch's records the next numbers that no record ever had. It rewrites links to them everywhere,
 and "ADR NNNN" on the lines this branch changed, because the other lines cite main's record. It prints every line it
 changed. A second run changes nothing.
 """
@@ -21,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = "docs/architecture/adr"
+WORD_LIMIT = 350
 RECORD = re.compile(r"(?P<number>\d{4})-[a-z0-9-]+\.md")
 # The number can stand anywhere in a link's label, such as "[ADR 0048]" and "[0017]".
 LINK = re.compile(r"\[(?P<label>[^\]\[]*)\]\((?P<path>[^)\s]*?)(?P<file>\d{4}-[a-z0-9-]+\.md)(?:#[^)]*)?\)")
@@ -57,6 +58,13 @@ def texts(root: Path) -> dict[str, str]:
     return found
 
 
+def last_number(root: Path) -> int:
+    """The highest number that a record has or had. Old commits and issues still mention the deleted ones."""
+    history = git(root, "log", "--format=", "--name-only", "--", FOLDER).splitlines()
+    names = [*records(root), *(Path(name).name for name in history)]
+    return max(int(name[:4]) for name in names if RECORD.fullmatch(name))
+
+
 def duplicates(names: list[str]) -> dict[str, list[str]]:
     by_number: dict[str, list[str]] = {}
     for name in names:
@@ -70,9 +78,13 @@ def problems(root: Path) -> list[str]:
     for number, files in duplicates(names).items():
         found.append(f"ADR {number} is taken twice: {', '.join(files)}. Run `python3 scripts/adr.py renumber`.")
     for name in names:
-        heading = (root / FOLDER / name).read_text(encoding="utf-8").split("\n", 1)[0]
+        text = (root / FOLDER / name).read_text(encoding="utf-8")
+        heading = text.split("\n", 1)[0]
         if not heading.startswith(f"# {name[:4]}: "):
             found.append(f"{FOLDER}/{name}:1: start the heading with \"# {name[:4]}: \"")
+        if (words := len(text.split())) > WORD_LIMIT:
+            found.append(f"{FOLDER}/{name}: {words} words, but the limit is {WORD_LIMIT}. Keep the reason, what applies "
+                         "now and what was rejected. Move details into code comments, tests or the pull request.")
     numbers = {name[:4] for name in names}
     for path, text in texts(root).items():
         for line, content in enumerate(text.split("\n"), 1):
@@ -123,7 +135,7 @@ def renumber_line(line: str, old: str, new: str, changed: bool) -> str:
 
 
 def renumber(root: Path, main: str) -> list[str]:
-    """Gives this branch's records that share a number with main's the next free ones. Returns the changed lines."""
+    """Gives this branch's records that share a number with main's the next unused ones. Returns the changed lines."""
     base = git(root, "merge-base", "HEAD", main).strip()
     on_main = {Path(name).name for name in git(root, "ls-tree", "--name-only", base, f"{FOLDER}/").splitlines()}
     output = []
@@ -131,7 +143,7 @@ def renumber(root: Path, main: str) -> list[str]:
         own = [name for name in files if name not in on_main]
         # With no record of main's, the first of the branch's own records keeps the number.
         for old in own if len(own) < len(files) else own[1:]:
-            new = f"{max(int(name[:4]) for name in records(root) if RECORD.fullmatch(name)) + 1:04}{old[4:]}"
+            new = f"{last_number(root) + 1:04}{old[4:]}"
             changed = changed_lines(root, base)
             for path, text in texts(root).items():
                 lines = text.split("\n")

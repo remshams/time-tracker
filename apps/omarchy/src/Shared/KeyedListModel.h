@@ -7,7 +7,7 @@
 // moves and inserts, and emits dataChanged only for the roles that differ. A view keeps the
 // delegate of every row that is still there, with its open menu, focus and scroll position.
 // A store that handed QML a new QVariantList on every poll or clock tick would recreate all
-// of them instead (ADR 0039).
+// of them instead (ADR 0042).
 //
 // Row needs `QString key() const`, unique within one list. A subclass adds Q_OBJECT and
 // implements roleNames() and value().

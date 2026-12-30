@@ -3,8 +3,8 @@
 Mission: find out whether the overview tells the truth about each of the last seven days, and whether its actions do
 what they say on the worklog that is selected.
 
-Rules: [ADR 0049](../../../../docs/architecture/adr/0049-group-worklogs-into-local-days-in-the-rust-core.md)
-and [ADR 0052](../../../../docs/architecture/adr/0052-compute-the-whole-day-overview-in-the-rust-core.md).
+Rules: the comments in [`worklog_days.rs`](../../../../crates/tracker-application/src/worklog_days.rs) and
+[`day_overview.rs`](../../../../crates/tracker-application/src/day_overview.rs).
 
 Not a bug:
 

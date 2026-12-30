@@ -11,6 +11,9 @@ use crate::task_query::starts_word;
 /// all other matches. Each group sorts by recent activity, then creation time, then task identity.
 /// An empty query selects every item.
 ///
+/// There is no score for how well a name matches, because a task used long ago could then come
+/// before one used today. Only an equal name says which task the user means.
+///
 /// `task_activity` returns an item's task and the start of its latest worklog.
 pub fn search_tasks<T>(
     items: impl IntoIterator<Item = T>,

@@ -62,7 +62,7 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Verify the headless server dependencies
         run: python3 scripts/server-dependencies.py
-      - name: Check the numbers of the architecture decision records
+      - name: Check the architecture decision records
         run: python3 scripts/adr.py check
       - name: Check the length of the source files
         run: python3 scripts/file-size.py

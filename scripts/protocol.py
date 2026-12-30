@@ -25,8 +25,8 @@ ROUTE_SOURCES = "crates/tracker-server/src"
 # The bodies are in tracker-protocol, and the server's handlers declare the query parameters.
 TYPE_SOURCES = ("crates/tracker-protocol/src", ROUTE_SOURCES)
 PIN = "crates/tracker-protocol/wire.json"
-# These describe what earlier versions changed, so they name versions.
-HISTORY = ("docs/deployment.md", "docs/architecture/adr/")
+# Its upgrade notes describe what earlier versions changed, so they name versions.
+HISTORY = "docs/deployment.md"
 DOC_VERSION = re.compile(r"\bprotocol(?: version)?[ -]v?\d+\b", re.IGNORECASE)
 
 COMMENT = re.compile(r'("(?:[^"\\]|\\.)*")|//[^\n]*')

@@ -200,8 +200,8 @@ fn router() -> Router {
         with self.assertRaisesRegex(PROTOCOL.ProtocolError, "protocol.py pin"):
             self.problems()
 
-    def test_only_the_upgrade_notes_and_decision_records_name_a_version(self):
-        self.write("docs/architecture/adr/0001-first.md", "Protocol 4 removes fields.\n")
+    def test_only_the_upgrade_notes_name_a_version(self):
+        self.write(PROTOCOL.HISTORY, "Protocol 4 removes fields.\n")
         self.git("add", "--all")
         self.assertEqual(self.problems(), "")
         for text in ("Servers require protocol 7.", "Servers require `/v1` protocol version 7.", "A protocol-7 client."):

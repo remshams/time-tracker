@@ -1,58 +1,19 @@
 # 0047: keep a daily note per task and local date
 
-## Status
-
-Accepted. Partially superseded by [ADR 0048](0048-let-the-server-refuse-stale-writes.md), which removes the write gate this record's note rules referred to, and by [ADR 0063](0063-raise-the-protocol-version-for-every-api-change.md) for keeping the protocol version.
-
-## Date
-
-2026-12-03
-
 ## Context
 
-The user copies what they worked on into a spreadsheet at the end of the day: one row per task with the rounded time and a short description. Worklogs only hold intervals, and one task often has several worklogs a day, so a description on a worklog would be split or repeated. The description belongs to the task and the day, not to an interval.
-
-The clients decide where a day starts: the macOS app and `tt-desktop` send the local day as UTC bounds to the daily overview, and the server never knows the user's time zone.
+At the end of the day, the user copies a row for each task into a spreadsheet: the task, the rounded time and what they did. A task often has several worklogs a day, so a description on a worklog would be split or repeated.
 
 ## Decision
 
-- A daily note is plain text for one task on one local calendar date, stored separately from worklogs. Each task has at most one note per date.
-- The date is the client's local date as `YYYY-MM-DD` text. The client picks it from its own clock and time zone; the core and the server treat it as a key and never derive it from timestamps. Notes don't need UTC bounds, so a notes read takes only the date.
-- The text is trimmed, uses `\n` line endings, keeps tabs and line breaks, rejects other control characters and has at most 2,000 Unicode scalar values. Saving empty text deletes the note. Clients count scalars, not graphemes, so their counters match the core.
-- A save carries the reviewed text: the note the user saw, or none. The repository compares it with the stored text and writes in one SQLite transaction. A mismatch fails with `daily_note_changed` (HTTP 409), and the client offers a reload. Saving the stored text again changes nothing.
-- Tasks are never deleted, so notes stay with their task. Archived tasks keep and accept notes.
-- The core accepts any date. Clients reject future dates from their own clock: the desktop apps only offer today, and `tt-cli notes set` checks its local date. The server can't check "future" without trusting a client's idea of today, so it doesn't.
-- Migration 8 adds the STRICT table `daily_notes` with primary key `(task_id, note_date)`, checks for the date form and the text length, and an index by date.
-- The server adds `GET /v1/daily-notes/{date}` and `PUT /v1/daily-notes/{date}/{task_id}`. The protocol version stays at 6, because the change only adds routes and older clients never call them. A client talking to an older server gets a bare 404 and reports that the server needs an update, for the read as well as the save.
-- Notes are not cached in the application or the remote client. A failed note save needs no recovery read. No failure of a note request gates later writes; see [ADR 0048](0048-let-the-server-refuse-stale-writes.md).
-- Copying for the spreadsheet happens in each desktop client: `task ⇥ rounded duration ⇥ note`, with line breaks joined by `"; "`, tabs turned into spaces and rows separated by line breaks. The rounding is the 15-minute rounding the macOS app already uses for its rounded copy. The format stays in the clients because it is presentation, and both clients test it against the cases below.
+- A daily note is plain text for one task on one local date, stored apart from the worklogs. A task has at most one note per date, and saving empty text deletes it.
+- The client picks the date from its own clock and time zone. The core and the server treat it as a key and never derive it from a timestamp, because the server doesn't know the user's time zone.
+- So the core accepts any date, and the clients refuse dates in the future.
+- A save carries the text that the user saw, and the server refuses it when the stored text differs ([ADR 0048](0048-let-the-server-refuse-stale-writes.md)).
+- A note stays when its task has no time left on that date. The desktop apps hide it until the task has time there again.
+- The desktop apps build the text for the spreadsheet, with times rounded to 15 minutes. That is presentation, so each app has its own copy, and their tests check the same cases.
 
-## Copy cases
+## Rejected alternatives
 
-Both desktop clients keep these cases in their copy tests. Rounding goes to the nearest 15 minutes, with halves rounded up, and shows `Ym` when the hours are zero.
-
-| Time today | Rounded |
-| --- | --- |
-| 0 s | `0m` |
-| 7 m 29 s | `0m` |
-| 7 m 30 s | `15m` |
-| 45 m | `45m` |
-| 1 h 22 m 30 s | `1h 30m` |
-| 2 h | `2h 0m` |
-| 3 h 14 m 42 s | `3h 15m` |
-
-| Task name | Note | Copied row |
-| --- | --- | --- |
-| `Review` | `Fixed tests` + line break + `Wrote docs` | `Review⇥1h 30m⇥Fixed tests; Wrote docs` |
-| `A⇥B` | `x⇥y` | `A B⇥1h 30m⇥x y` |
-| `Review` | none | `Review⇥1h 30m⇥` |
-
-`⇥` stands for a tab. Each line break in a note becomes `"; "`, so an empty line becomes `"; ; "`. Rows are joined with a line break and the copy has no trailing line break.
-
-## Consequences
-
-The server has to be upgraded before the desktop clients, or their notes views report that the server needs an update. Old `tt` and `tt-cli` clients keep working against the new server.
-
-Editing notes of past days needs no schema or protocol change, because the core already accepts any date. Only the desktop views limit themselves to today.
-
-A note whose task has no time on a date stays stored. The desktop views list only tasks with time that day, so such a note is hidden until time is tracked again.
+- **A description on each worklog.** The spreadsheet needs one text per task and day.
+- **UTC bounds instead of a date.** A note needs only a key for its day, not an interval.

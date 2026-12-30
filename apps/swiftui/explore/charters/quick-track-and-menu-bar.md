@@ -3,10 +3,9 @@
 Mission: find out whether somebody can run their day from the keyboard and the menu bar without ever opening the
 window, and whether what they see there is always true.
 
-Rules: [ADR 0057](../../../../docs/architecture/adr/0057-suggest-and-read-backdated-switch-times-in-the-rust-core.md) for
-"Started earlier", [ADR 0074](../../../../docs/architecture/adr/0074-put-equal-names-first-in-a-task-search.md) for
-the order of found tasks and
-[ADR 0075](../../../../docs/architecture/adr/0075-read-a-project-after-a-hash-in-the-rust-core.md) for `#`.
+Rules: the comments in [`switch_times.rs`](../../../../crates/tracker-application/src/switch_times.rs) for "Started earlier", in
+[`task_search.rs`](../../../../crates/tracker-application/src/task_search.rs) for the order of found tasks and in
+[`task_query.rs`](../../../../crates/tracker-application/src/task_query.rs) for `#`.
 
 Not a bug, in the menu bar:
 

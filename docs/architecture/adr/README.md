@@ -1,13 +1,25 @@
 # Architecture decision records
 
-This directory holds the architecture decisions for Time Tracker. Each record is one Markdown file named `NNNN-kebab-title.md`, numbered in decision order. Records use a lightweight format with five sections: Status, Date, Context, Decision, and Consequences.
+Each record explains one decision that shapes Time Tracker: why it was made, what applies now and what was rejected. `grep -m1 '^# ' docs/architecture/adr/0*.md` lists them.
 
-## Rules
+## When to write one
 
-- A record starts as Proposed. Once a decision is approved, its status changes to Accepted.
-- Accepted records are immutable. Fixing a typo is fine; changing what was decided is not. Write a new record instead.
-- When every decision in a record changes, write a new record and mark the old one Superseded. The old record keeps its content and gains a Status note pointing at the replacement, for example `Superseded by ADR 0009`.
-- When only part of a record changes, mark it `Partially superseded by ADR NNNN; all other decisions remain accepted.`
-- When a record replaces all or part of an older one, the two link to each other. The new record doesn't need to list the replaced clauses.
-- There is no index to update. The file names and headings hold the numbers and titles, and `grep -m1 '^# ' docs/architecture/adr/0*.md` lists them. `scripts/adr.py check` compares the file names, headings and citations.
-- Another branch can take your record's number first. After a rebase, run `python3 scripts/adr.py renumber`. It gives your record the next free number and rewrites its citations.
+Most changes need no record. Suggest one in a single sentence when all three apply, and write it only after the user agreed:
+
+- The decision is expensive to reverse.
+- It had a real alternative.
+- A later reader would otherwise undo it.
+
+Everything else belongs closer to the code: a rule in a comment or a test, a design value in the token file, the reason for a change in the pull request description.
+
+## How to write one
+
+- Name the file `NNNN-kebab-title.md` and use the sections Context, Decision and Rejected alternatives.
+- Number it one above the highest number ever used. Numbers up to 0076 are taken, also those of deleted records, because old commits and issues still mention them.
+- Stay under 350 words. Leave out what the code, a test or the [architecture document](../architecture.md) already says.
+- A record describes what applies now. When a decision changes, edit its record. When it no longer matters, delete the record. Git keeps the old text, for example `git log -p -- 'docs/architecture/adr/0049-*'`.
+- Look for a record to extend before you add one.
+
+`scripts/adr.py check` checks the length, the file names, the headings and the citations.
+
+Another branch can take your record's number first. After a rebase, run `python3 scripts/adr.py renumber`. It gives your record the next number and rewrites its citations.
