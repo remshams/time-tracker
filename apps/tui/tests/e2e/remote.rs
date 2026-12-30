@@ -17,6 +17,8 @@ pub(crate) struct RemoteTestContext {
     local: TestContext,
     database_path: std::path::PathBuf,
     address: SocketAddr,
+    /// Keeps the port of `address` while the server isn't running.
+    _reservation: TcpStream,
     server: Option<Child>,
 }
 
@@ -37,11 +39,12 @@ impl RemoteTestContext {
     pub(crate) fn new_without_server() -> Self {
         let local = TestContext::new();
         let database_path = local.home().join("remote-server.db");
-        let address = unused_loopback_address();
+        let (address, reservation) = reserve_loopback_address();
         Self {
             local,
             database_path,
             address,
+            _reservation: reservation,
             server: None,
         }
     }
@@ -134,12 +137,19 @@ impl Drop for RemoteTestContext {
     }
 }
 
-fn unused_loopback_address() -> SocketAddr {
+/// An address for the server to bind. While the returned connection is open, the system doesn't hand
+/// out its port, but a server can still listen on it.
+fn reserve_loopback_address() -> (SocketAddr, TcpStream) {
     let listener = TcpListener::bind(("127.0.0.1", 0))
         .expect("the test must be able to reserve a loopback port");
-    listener
+    let address = listener
         .local_addr()
-        .expect("the loopback listener must expose its address")
+        .expect("the loopback listener must expose its address");
+    let _client = TcpStream::connect(address).expect("the loopback listener must accept");
+    let (accepted, _) = listener
+        .accept()
+        .expect("the loopback connection must open");
+    (address, accepted)
 }
 
 fn health_check(address: SocketAddr) -> bool {
