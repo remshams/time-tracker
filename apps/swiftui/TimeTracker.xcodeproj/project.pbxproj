@@ -41,6 +41,7 @@
 		547C118F7FB1E47BBCD519B9 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF149CF30295C296B13AF32E /* SettingsView.swift */; };
 		0A65C064D466FC9FA040A35B /* ConnectionSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5534AB05B3FFE276794F6960 /* ConnectionSummary.swift */; };
 		116FD31CDE5706ECFF597C6B /* TaskDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06B499A2444EA3FAAE07ED5E /* TaskDetails.swift */; };
+		1364DA4C8864D4621A2FDC92 /* SelectedTasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BA3D1E8E0D896598A97918D /* SelectedTasksView.swift */; };
 		7FBEEB35620238CE40748E5C /* TrackingPillView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71F20B879B98320D4A7AEDE2 /* TrackingPillView.swift */; };
 		9E82F3064B92340F13818E35 /* WorklogFormatting.swift in Sources */ = {isa = PBXBuildFile; fileRef = E786E1D879C1F865A5C80932 /* WorklogFormatting.swift */; };
 		D1A1000000000000000000B2 /* WorklogSpanPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A1000000000000000000A2 /* WorklogSpanPanel.swift */; };
@@ -187,6 +188,7 @@
 		AF149CF30295C296B13AF32E /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		5534AB05B3FFE276794F6960 /* ConnectionSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionSummary.swift; sourceTree = "<group>"; };
 		06B499A2444EA3FAAE07ED5E /* TaskDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDetails.swift; sourceTree = "<group>"; };
+		9BA3D1E8E0D896598A97918D /* SelectedTasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectedTasksView.swift; sourceTree = "<group>"; };
 		71F20B879B98320D4A7AEDE2 /* TrackingPillView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingPillView.swift; sourceTree = "<group>"; };
 		E786E1D879C1F865A5C80932 /* WorklogFormatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogFormatting.swift; sourceTree = "<group>"; };
 		D1A1000000000000000000A2 /* WorklogSpanPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorklogSpanPanel.swift; sourceTree = "<group>"; };
@@ -534,6 +536,7 @@
 				75631B989F572350EFA93FB4 /* TaskHeader.swift */,
 				1114FD27618CA688748B0C4F /* TrackerSidebarToolbar.swift */,
 				06B499A2444EA3FAAE07ED5E /* TaskDetails.swift */,
+				9BA3D1E8E0D896598A97918D /* SelectedTasksView.swift */,
 			);
 			path = TaskCatalog;
 			sourceTree = "<group>";
@@ -1157,6 +1160,7 @@
 				547C118F7FB1E47BBCD519B9 /* SettingsView.swift in Sources */,
 				0A65C064D466FC9FA040A35B /* ConnectionSummary.swift in Sources */,
 				116FD31CDE5706ECFF597C6B /* TaskDetails.swift in Sources */,
+				1364DA4C8864D4621A2FDC92 /* SelectedTasksView.swift in Sources */,
 				7FBEEB35620238CE40748E5C /* TrackingPillView.swift in Sources */,
 				9E82F3064B92340F13818E35 /* WorklogFormatting.swift in Sources */,
 				D1A1000000000000000000B2 /* WorklogSpanPanel.swift in Sources */,

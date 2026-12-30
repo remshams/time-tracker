@@ -11,13 +11,12 @@ struct TrackerSidebar: View {
     @Environment(TaskGroupStore.self) private var taskGroups
     @Environment(NavigationStore.self) private var navigation
     @FocusState private var isListFocused: Bool
+    /// The rows the list highlights. The navigation may take a change only in part, for example none when ⌘-click
+    /// deselects the last row, and the list redraws only a value of its own that changes back.
+    @State private var highlighted: Set<String> = []
 
     private var tabBinding: Binding<TaskTab> {
         Binding(get: { catalog.tab }, set: { catalog.changeTab($0) })
-    }
-
-    private var selectionBinding: Binding<Set<String>> {
-        Binding(get: { navigation.selectedTaskIDs }, set: { navigation.select($0) })
     }
 
     /// The task the list keeps in view, and the group that shows its row. A collapsed group shows none, so expanding it
@@ -49,7 +48,7 @@ struct TrackerSidebar: View {
             .padding(.bottom, Spacing.xSmall)
 
             ScrollViewReader { proxy in
-                List(selection: selectionBinding) {
+                List(selection: $highlighted) {
                     if groups.isEmpty {
                         rows(catalog.visibleTasks)
                     } else {
@@ -63,6 +62,12 @@ struct TrackerSidebar: View {
                     }
                 }
                 .listStyle(.sidebar)
+                .onChange(of: highlighted) {
+                    guard highlighted != navigation.selectedTaskIDs else { return }
+                    navigation.select(highlighted)
+                    highlighted = navigation.selectedTaskIDs
+                }
+                .onChange(of: navigation.selectedTaskIDs, initial: true) { highlighted = navigation.selectedTaskIDs }
                 .focused($isListFocused)
                 // The list takes focus when the window opens or reopens, unless ⌘0 opened it for the overview. Without
                 // this, macOS focuses the first control of a reopened window, and with keyboard navigation on that

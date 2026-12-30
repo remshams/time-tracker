@@ -15,6 +15,10 @@ Not a bug:
 - Starting a task doesn't expand its project. Creating, moving, restoring or showing one does.
 - The project filter isn't saved. The total and the bar still cover the whole day, and the filtered project can't be
   collapsed. The selected task stays selected when the filter hides it.
+- Hiding a task deselects it while several are selected. If none would be left, the one that was selected first stays
+  open, as a single hidden task does. ⌘-click can't deselect the last task.
+- With several tasks selected, the context menu only moves them, and no start is offered in the toolbar.
+- Several tasks move one after the other. After a failure the moved ones stay moved, and the next try moves the rest.
 - Starting, creating, moving, restoring or showing a task of another project turns the filter off.
 - Archiving asks first, and restoring doesn't. A restored task isn't started, and the tab stays.
 - A failed restore opens the window if it is closed.
