@@ -51,8 +51,8 @@ pub use tracking::{
 pub use worklog_days::tt_bridge_worklog_days;
 pub use worklogs::{
     tt_bridge_close_worklog_gaps, tt_bridge_correct_worklog_at, tt_bridge_delete_worklog,
-    tt_bridge_history, tt_bridge_move_candidates, tt_bridge_move_worklog, tt_bridge_search_tasks,
-    tt_bridge_split_worklog_at,
+    tt_bridge_history, tt_bridge_move_candidates, tt_bridge_move_candidates_with_projects,
+    tt_bridge_move_worklog, tt_bridge_search_tasks, tt_bridge_split_worklog_at,
 };
 
 pub struct Bridge {

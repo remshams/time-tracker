@@ -38,9 +38,6 @@ async fn remote_client_round_trips_every_application_operation() {
         "Renamed project"
     );
 
-    let candidates = client.move_candidates(first.id(), "Second");
-    assert_eq!(candidates.len(), 1);
-    assert_eq!(candidates[0].id, second.id());
     assert_eq!(
         client.search_active_tasks("Second", tracker_application::SearchedProject::Any),
         [second.id()]

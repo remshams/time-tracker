@@ -23,29 +23,40 @@ pub fn search_active_tasks_in(
     query: &str,
     searched: SearchedProject,
 ) -> Vec<TaskId> {
-    let by_name = active_matches(items, query);
-    if let SearchedProject::Only(picked) = searched {
-        return by_name
-            .iter()
+    let found = match searched {
+        SearchedProject::Any => active_matches_with_projects(items, projects, query),
+        SearchedProject::Only(picked) => active_matches(items, query)
+            .into_iter()
             .filter(|item| item.task.project_id() == picked)
-            .map(|item| item.task.id())
-            .collect();
-    }
-    let through_project = active_matches(items, "").into_iter().filter(|item| {
-        let project = projects
-            .iter()
-            .find(|project| Some(project.id()) == item.task.project_id());
-        !by_name.contains(item)
-            && project.is_some_and(|project| {
-                matches_through_project(query, item.task.name().as_str(), project.name().as_str())
-            })
-    });
-    by_name
-        .iter()
-        .copied()
-        .chain(through_project)
-        .map(|item| item.task.id())
-        .collect()
+            .collect(),
+    };
+    found.into_iter().map(|item| item.task.id()).collect()
+}
+
+fn active_matches_with_projects<'a>(
+    items: &'a [TaskListItem],
+    projects: &[Project],
+    query: &str,
+) -> Vec<&'a TaskListItem> {
+    let mut found = active_matches(items, query);
+    let through_project = active_matches(items, "")
+        .into_iter()
+        .filter(|item| {
+            let project = projects
+                .iter()
+                .find(|project| Some(project.id()) == item.task.project_id());
+            !found.contains(item)
+                && project.is_some_and(|project| {
+                    matches_through_project(
+                        query,
+                        item.task.name().as_str(),
+                        project.name().as_str(),
+                    )
+                })
+        })
+        .collect::<Vec<_>>();
+    found.extend(through_project);
+    found
 }
 
 fn active_matches<'a>(items: &'a [TaskListItem], query: &str) -> Vec<&'a TaskListItem> {
@@ -53,14 +64,18 @@ fn active_matches<'a>(items: &'a [TaskListItem], query: &str) -> Vec<&'a TaskLis
     search_tasks(active, query, |item| (&item.task, item.latest_work_start))
 }
 
-/// Selects move destinations from a caller's cached task catalog.
+/// Selects the tasks to offer as destinations for a worklog of the source task,
+/// from a caller's cached task catalog, in the order of [`search_active_tasks_in`].
 /// Archived tasks and the source task are excluded even when the query is empty.
+/// A client that doesn't show projects passes none, and then only the tasks'
+/// own names count.
 pub fn move_candidates_for_tasks(
     items: &[TaskListItem],
+    projects: &[Project],
     source_task_id: TaskId,
     query: &str,
 ) -> Vec<MoveCandidate> {
-    active_matches(items, query)
+    active_matches_with_projects(items, projects, query)
         .into_iter()
         .filter(|item| item.task.id() != source_task_id)
         .map(|item| MoveCandidate {
@@ -71,19 +86,6 @@ pub fn move_candidates_for_tasks(
 }
 
 impl<R: TrackerRepository> TrackerApplication<R> {
-    /// Eligible move destinations from the current task catalog.
-    pub fn move_candidates(
-        &self,
-        source_task_id: TaskId,
-        query: &str,
-    ) -> Vec<crate::MoveCandidate> {
-        move_candidates_for_tasks(
-            &self.tasks(TaskOrdering::RecentlyWorked),
-            source_task_id,
-            query,
-        )
-    }
-
     /// IDs of the non-archived tasks in `searched` matching the query, from the
     /// current task catalog.
     pub fn search_active_tasks(&self, query: &str, searched: SearchedProject) -> Vec<TaskId> {

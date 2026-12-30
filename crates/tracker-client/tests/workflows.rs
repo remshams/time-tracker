@@ -118,10 +118,6 @@ async fn selected_backends_preserve_task_tracking_history_and_report_workflows()
             .unwrap();
         assert_eq!(renamed.name(), &name("Reviewed project"));
         assert_eq!(backend.read_task(first.id()).await.unwrap().task, renamed);
-        assert_eq!(
-            backend.move_candidates(first.id(), "Second")[0].id,
-            second.id()
-        );
         assert!(
             backend
                 .search_active_tasks("Second", tracker_application::SearchedProject::Any)

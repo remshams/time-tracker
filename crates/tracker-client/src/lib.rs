@@ -2,8 +2,7 @@
 
 use jiff::{SignedDuration, Timestamp};
 use tracker_application::{
-    ApplicationError, MoveCandidate, SearchedProject, TaskListItem, TaskOrdering,
-    TrackerApplication,
+    ApplicationError, SearchedProject, TaskListItem, TaskOrdering, TrackerApplication,
 };
 use tracker_domain::{Task, TaskId, TrackingState};
 use tracker_remote::{InactiveTaskPreview, RemoteApplication, RemoteError};
@@ -136,13 +135,6 @@ impl TrackerBackend {
         match self {
             Self::Local(application) => application.current_tracking(),
             Self::Remote(application) => application.current_tracking(),
-        }
-    }
-
-    pub fn move_candidates(&self, source: TaskId, query: &str) -> Vec<MoveCandidate> {
-        match self {
-            Self::Local(application) => application.move_candidates(source, query),
-            Self::Remote(application) => application.move_candidates(source, query),
         }
     }
 

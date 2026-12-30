@@ -109,7 +109,8 @@ pub unsafe extern "C" fn tt_bridge_correct_worklog_at(
     }
 }
 
-/// Returns destination identifiers and names from the last confirmed task cache.
+/// Returns destination identifiers and names from the last confirmed task cache,
+/// found by the tasks' own names. For a client that doesn't show projects.
 ///
 /// # Safety
 /// `bridge` must be live and uniquely accessed. Strings must be null or valid
@@ -122,13 +123,44 @@ pub unsafe extern "C" fn tt_bridge_move_candidates(
 ) -> *mut c_char {
     // SAFETY: The caller supplies exclusive access to a live bridge or null,
     // and valid C strings or null.
+    unsafe { answer_move_candidates(bridge, source_task_id, query, false) }
+}
+
+/// Returns the same as `tt_bridge_move_candidates`, followed by the destinations
+/// found through the names of their projects.
+///
+/// # Safety
+/// `bridge` must be live and uniquely accessed. Strings must be null or valid
+/// C strings. Free the result with `tt_bridge_string_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tt_bridge_move_candidates_with_projects(
+    bridge: *mut Bridge,
+    source_task_id: *const c_char,
+    query: *const c_char,
+) -> *mut c_char {
+    // SAFETY: The caller supplies exclusive access to a live bridge or null,
+    // and valid C strings or null.
+    unsafe { answer_move_candidates(bridge, source_task_id, query, true) }
+}
+
+/// # Safety
+/// `bridge` must be live and uniquely accessed. Strings must be null or valid
+/// C strings.
+unsafe fn answer_move_candidates(
+    bridge: *mut Bridge,
+    source_task_id: *const c_char,
+    query: *const c_char,
+    through_projects: bool,
+) -> *mut c_char {
+    // SAFETY: The caller supplies exclusive access to a live bridge or null,
+    // and valid C strings or null.
     unsafe {
         with_bridge(bridge, |bridge| {
             let source = read_text(source_task_id, "Invalid source task ID")?;
             let query: String = read_text(query, "Invalid move search query")?;
             let candidates: Vec<Value> = bridge
                 .application
-                .move_candidates(source, &query)
+                .move_candidates(source, &query, through_projects)
                 .into_iter()
                 .map(|candidate| json!({ "id": candidate.id.to_string(), "name": candidate.name }))
                 .collect();

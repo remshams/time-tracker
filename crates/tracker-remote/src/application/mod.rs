@@ -25,8 +25,8 @@ use reqwest::{Method, StatusCode};
 use tracker_application::timestamps::canonical_timestamp as canonical;
 use tracker_application::{
     ApplicationError, ApplicationFailureCategory, ClearActiveTaskOutcome, GlobalWorklogCursor,
-    GlobalWorklogPage, MoveCandidate, SetActiveTaskOutcome, TaskListItem, TaskOrdering,
-    WorklogCursor, WorklogPage,
+    GlobalWorklogPage, SetActiveTaskOutcome, TaskListItem, TaskOrdering, WorklogCursor,
+    WorklogPage,
 };
 use tracker_domain::{
     ActiveWorklog, InactivityPeriod, Task, TaskId, TaskName, Tracker, TrackingState, Worklog,

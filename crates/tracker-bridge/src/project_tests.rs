@@ -506,3 +506,33 @@ fn a_search_reads_all_tasks_those_of_a_project_or_those_without_one() {
         assert_eq!(search("code", Some("p1"))["error"], "Invalid project ID");
     }
 }
+
+#[test]
+fn only_the_move_candidates_with_projects_are_found_through_their_project() {
+    for remote in [false, true] {
+        let (_server, mut bridge) = fixture(remote);
+        let globex = new_project(&mut bridge, "Globex");
+        let mut create = |name: &str| {
+            create_task(&mut bridge, name, Some(&globex))["data"]["task"]["id"].clone()
+        };
+        let source = create("Code review");
+        let destination = create("Mail");
+        let (source, query) = (text(source.as_str().unwrap()), text("glo"));
+        // SAFETY: All inputs remain live and this test owns exclusive bridge access.
+        let (by_name, with_projects) = unsafe {
+            (
+                tt_bridge_move_candidates(&mut bridge, source.as_ptr(), query.as_ptr()),
+                tt_bridge_move_candidates_with_projects(
+                    &mut bridge,
+                    source.as_ptr(),
+                    query.as_ptr(),
+                ),
+            )
+        };
+        assert_eq!(response(by_name)["data"], json!([]));
+        assert_eq!(
+            response(with_projects)["data"],
+            json!([{ "id": destination, "name": "Mail" }])
+        );
+    }
+}

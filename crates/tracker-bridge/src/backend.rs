@@ -1,13 +1,11 @@
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use tokio::runtime::{Builder, Runtime};
-#[cfg(test)]
-use tracker_application::TaskOrdering;
 use tracker_application::day_overview::OverviewDay;
 use tracker_application::{
     ApplicationError, ApplicationFailureCategory, ApplicationFailureSource, ClearActiveTaskOutcome,
-    MoveCandidate, SearchedProject, SetActiveTaskOutcome, TaskListItem, TrackerApplication,
-    WorklogCursor, WorklogPage,
+    MoveCandidate, SearchedProject, SetActiveTaskOutcome, TaskListItem, TaskOrdering,
+    TrackerApplication, WorklogCursor, WorklogPage, move_candidates_for_tasks,
 };
 use tracker_client::{ClientReport, RefreshError, TrackerBackend};
 use tracker_domain::{
@@ -102,8 +100,21 @@ impl Backend {
     pub fn current_tracking(&self) -> &TrackingState {
         self.application.current_tracking()
     }
-    pub fn move_candidates(&self, source: TaskId, query: &str) -> Vec<MoveCandidate> {
-        self.application.move_candidates(source, query)
+    /// The tasks to offer as destinations for a worklog of `source`.
+    /// `through_projects` also finds them through the names of their projects.
+    pub fn move_candidates(
+        &self,
+        source: TaskId,
+        query: &str,
+        through_projects: bool,
+    ) -> Vec<MoveCandidate> {
+        let items = self.application.tasks(TaskOrdering::RecentlyWorked);
+        let projects = if through_projects {
+            self.projects()
+        } else {
+            &[]
+        };
+        move_candidates_for_tasks(&items, projects, source, query)
     }
     pub fn search_active_tasks(&self, query: &str, searched: SearchedProject) -> Vec<TaskId> {
         self.application.search_active_tasks(query, searched)

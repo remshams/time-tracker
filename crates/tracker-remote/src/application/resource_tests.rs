@@ -226,31 +226,6 @@ fn previews_require_complete_unique_ids_and_a_period() {
     }
 }
 #[test]
-fn move_candidates_use_only_the_confirmed_task_cache() {
-    let source = TaskId::generate();
-    let destination = TaskId::generate();
-    let archived = TaskId::generate();
-    let mut client = TasksClient::default();
-    client.adopt_catalog(
-        vec![
-            task(source),
-            task(destination),
-            TaskDto {
-                archived: true,
-                ..task(archived)
-            },
-        ]
-        .into_iter()
-        .map(|dto| decode_task_item(dto).unwrap())
-        .collect(),
-    );
-    let candidates = client.move_candidates(source, "pW");
-    assert_eq!(candidates.len(), 1);
-    assert_eq!(candidates[0].id, destination);
-    assert!(client.move_candidates(source, "zz").is_empty());
-}
-
-#[test]
 fn active_task_search_uses_only_the_confirmed_task_cache() {
     let first = TaskId::generate();
     let second = TaskId::generate();
