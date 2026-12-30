@@ -3,6 +3,7 @@
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 struct Server(Child);
@@ -14,11 +15,24 @@ impl Drop for Server {
     }
 }
 
+/// Held while a listener is open or while another test starts processes. A starting process briefly
+/// holds a copy of every open listener, which would keep the port in use after the test closed it.
+static LISTENER_OR_SPAWN: Mutex<()> = Mutex::new(());
+
+/// An address for the server to bind. While the returned connection is open, the system doesn't hand
+/// out its port, but a server can still listen on it.
+fn reserve_address() -> (SocketAddr, TcpStream) {
+    let _lock = LISTENER_OR_SPAWN.lock().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let _client = TcpStream::connect(address).unwrap();
+    let (accepted, _) = listener.accept().unwrap();
+    (address, accepted)
+}
+
 fn check_server(compatibility: bool, explicit_database: bool) {
     let directory = tempfile::tempdir().unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address: SocketAddr = listener.local_addr().unwrap();
-    drop(listener);
+    let (address, _reservation) = reserve_address();
     let database = directory.path().join("explicit.db");
     let mut command = Command::new(env!("CARGO_BIN_EXE_tt-server"));
     if compatibility {
@@ -86,6 +100,7 @@ fn canonical_and_compatibility_commands_serve_explicit_and_default_databases() {
 
 #[test]
 fn help_and_validation_report_the_standalone_command() {
+    let _lock = LISTENER_OR_SPAWN.lock().unwrap();
     let help = Command::new(env!("CARGO_BIN_EXE_tt-server"))
         .arg("--help")
         .output()
