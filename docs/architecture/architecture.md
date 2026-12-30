@@ -443,7 +443,11 @@ such as `Features/WorklogCorrection` in both targets.
   `TrackerFeatures` sets.
   `WorklogCorrectionStore`, `WorklogMoveStore` and `WorklogSplitStore` observe
   the worklog that `TrackingStore` stopped last, so their open dialogs take over
-  the end after a stop, a switch or an auto-pause.
+  the end after a stop, a switch or an auto-pause. The move and split dialogs
+  search their destinations with the task search that Quick Track uses, and list
+  them below their projects in the order of `TaskGroupStore` while nothing is
+  typed, and in the search's order otherwise
+  ([ADR 0075](adr/0075-read-a-project-after-a-hash-in-the-rust-core.md)).
   `TrackerFeatures`, which `TrackerAppRuntime` and the
   test fixture create, creates and holds the stores, `TrackingAvailability`,
   `TaskCopying`, `TrackerMenuSources`, `QuickTrackSources` and `TrackerSync`,

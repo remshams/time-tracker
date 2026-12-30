@@ -144,9 +144,9 @@ enum ViewReads {
         let store = features.worklogMove
         _ = store.isPresented
         _ = store.original
-        _ = store.sourceTaskName
+        _ = store.sourceTitle
         _ = store.query
-        _ = store.candidates
+        _ = store.destinationGroups
         _ = store.selectedTaskID
         _ = store.isSearching
         _ = store.isSubmitting

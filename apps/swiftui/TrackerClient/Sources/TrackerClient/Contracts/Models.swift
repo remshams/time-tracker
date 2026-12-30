@@ -256,16 +256,6 @@ nonisolated public struct WorklogCorrectionResult: Decodable, Equatable, Sendabl
     }
 }
 
-nonisolated public struct WorklogMoveCandidate: Decodable, Identifiable, Equatable, Sendable {
-    public let id: String
-    public let name: String
-
-    public init(id: String, name: String) {
-        self.id = id
-        self.name = name
-    }
-}
-
 public typealias WorklogMoveResult = WorklogCorrectionResult
 public typealias WorklogDeletionResult = WorklogCorrectionResult
 

@@ -41,7 +41,7 @@ private let sameNameTasks =
             id: "t9", name: "Code review", archived: false, latestStart: stamp(-4 * hour), projectId: projectID(3))
     ]
 
-/// A worklog of the task `id` that runs as long as `fixtureActive`.
+/// A running worklog of the task `id`.
 private func running(_ id: String) -> WorklogItem {
     WorklogItem(id: worklogID(1), taskId: id, start: stamp(-1.2 * hour), end: nil)
 }
@@ -57,7 +57,7 @@ private func worklogID(_ number: Int) -> String {
     "00000000-0000-4000-8000-\(String(format: "%012d", number))"
 }
 
-private let fixtureActive = WorklogItem(id: worklogID(1), taskId: "t1", start: stamp(-1.2 * hour), end: nil)
+private let fixtureActive = running("t1")
 
 /// A worklog that started four minutes ago, right after another one.
 private let fixtureSwitched = WorklogItem(id: worklogID(50), taskId: "t5", start: stamp(-4.0 / 60 * hour), end: nil)
@@ -456,11 +456,23 @@ private let scenarios: [Scenario] = [
         name: "sheet-worklog-delete", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { $0.worklogDeletion.open(worklog: fixtureWorklog(2)) }),
     Scenario(
-        name: "sheet-worklog-move", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        name: "sheet-worklog-move", tasks: sameNameTasks, active: fixtureActive, select: "t1",
+        sheet: { $0.worklogMove.open(worklog: fixtureWorklog(2)) }),
+    Scenario(
+        name: "sheet-worklog-move-search", tasks: sameNameTasks, active: fixtureActive, select: "t1",
         sheet: { features in
             features.worklogMove.open(worklog: fixtureWorklog(2))
-            features.worklogMove.select(taskID: "t2")
+            features.worklogMove.setQuery("code")
         }),
+    Scenario(
+        name: "sheet-worklog-move-search-project", tasks: sameNameTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.worklogMove.open(worklog: fixtureWorklog(2))
+            features.worklogMove.setQuery("glo")
+        }),
+    Scenario(
+        name: "sheet-worklog-move-no-projects", tasks: tasksWithoutProjects, active: fixtureActive, select: "t1",
+        sheet: { $0.worklogMove.open(worklog: fixtureWorklog(2)) }, projects: []),
     Scenario(
         name: "sheet-worklog-move-running", tasks: fixtureTasks, active: fixtureActive, select: "t1",
         sheet: { $0.worklogMove.open(worklog: fixtureActive) }),
@@ -594,9 +606,6 @@ private struct FixtureClient {
     func correctWorklog(expected: WorklogItem, replacementStart: String, replacementEnd: String?, occurredAt: String)
         async throws -> WorklogCorrectionResult
     { throw unsupported() }
-    func moveCandidates(sourceTaskID: String, query: String) async throws -> [WorklogMoveCandidate] {
-        tasks.filter { !$0.archived && $0.id != sourceTaskID }.map { WorklogMoveCandidate(id: $0.id, name: $0.name) }
-    }
     func searchTasks(query: String, project: SearchedProject) async throws -> [String] {
         tasks.filter { task in
             let isInProject =
@@ -605,7 +614,10 @@ private struct FixtureClient {
                 case .withoutProject: task.projectId == nil
                 case .project(let id): task.projectId == id
                 }
-            return isInProject && (query.isEmpty || task.name.localizedCaseInsensitiveContains(query))
+            let project = projects.items.first { $0.id == task.projectId }
+            return !task.archived && isInProject
+                && (query.isEmpty || task.name.localizedCaseInsensitiveContains(query)
+                    || project?.name.lowercased().hasPrefix(query.lowercased()) == true)
         }.map(\.id)
     }
     func moveWorklog(expected: WorklogItem, destinationTaskID: String) async throws -> WorklogMoveResult {

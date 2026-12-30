@@ -35,7 +35,6 @@ nonisolated public protocol TrackerClient: Sendable {
         expected: WorklogItem, replacementStart: String, replacementEnd: String?,
         occurredAt: String
     ) async throws -> WorklogCorrectionResult
-    func moveCandidates(sourceTaskID: String, query: String) async throws -> [WorklogMoveCandidate]
     /// The IDs of the active tasks in `project` that match `query`: equal names first, then other matching names, then,
     /// with `.any`, the tasks found through their project's name, each by recent activity
     /// (ADR 0009, ADR 0074, ADR 0075).

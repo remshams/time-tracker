@@ -31,6 +31,7 @@ struct WorklogInspector: View {
                             .font(TextRole.detail)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
+                            .help(projectName)
                             // Lines up with the task's name.
                             .padding(.leading, IconSize.marker + Spacing.small)
                     }

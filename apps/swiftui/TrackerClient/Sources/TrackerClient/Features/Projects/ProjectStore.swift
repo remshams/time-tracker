@@ -46,6 +46,11 @@ public final class ProjectStore: ChangeGuardedStore {
         projects.first { $0.id == projectID }?.name
     }
 
+    /// The name of `task` with its project, such as "Code review · Acme", or the name alone without one.
+    public func title(of task: TaskItem) -> String {
+        [task.name, name(projectID: task.projectId)].compactMap(\.self).joined(separator: " · ")
+    }
+
     /// Creates a project and adds it to the list, so it shows even when the next reload fails. The caller reloads the
     /// task list and shows a failure.
     func create(name: String, occurredAt: String) async throws -> ProjectItem {

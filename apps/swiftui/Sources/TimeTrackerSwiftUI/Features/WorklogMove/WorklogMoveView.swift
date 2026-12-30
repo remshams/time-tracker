@@ -6,7 +6,7 @@ struct WorklogMoveSheet: View {
 
     var body: some View {
         DialogSheet(
-            title: "Move worklog", message: move.sourceTaskName, systemImage: "arrow.right.arrow.left",
+            title: "Move worklog", message: move.sourceTitle, systemImage: "arrow.right.arrow.left",
             tint: .task(id: move.original?.taskId), width: DialogSize.wideWidth, error: move.error,
             errorIdentifier: "worklog-move.error", isSubmitting: move.isSubmitting
         ) {
@@ -25,7 +25,7 @@ struct WorklogMoveSheet: View {
                 selection: Binding(
                     get: { move.selectedTaskID },
                     set: { if let taskID = $0 { move.select(taskID: taskID) } }),
-                candidates: move.candidates, isSearching: move.isSearching,
+                groups: move.destinationGroups, isSearching: move.isSearching,
                 moveSelection: { move.moveSelection(by: $0) }, submit: { move.submit() },
                 reload: move.error != nil && move.canEdit ? { move.retryCandidates() } : nil)
         } status: {

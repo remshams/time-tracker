@@ -292,13 +292,28 @@ uses = [
     "Features/Tracking",
 ]
 
-# The open dialog takes over the end of a worklog that this app stops.
+# The dialog lists the destinations below their projects in the sidebar's order. While open, it takes over the end of a
+# worklog that this app stops.
 [targets.TrackerClient.nodes."Features/WorklogMove"]
-uses = ["Features/Presentation", "Features/TaskCatalog", "Features/Tracking"]
+uses = [
+    "Features/Presentation",
+    "Features/Projects",
+    "Features/TaskCatalog",
+    "Features/TaskGroups",
+    "Features/Tracking",
+]
 
-# The open dialog takes over the end of a worklog that this app stops.
+# The dialog names the projects of the worklog's task and of the destinations. While open, it takes over the end of a
+# worklog that this app stops.
 [targets.TrackerClient.nodes."Features/WorklogSplit"]
-uses = ["Features/Presentation", "Features/TaskCatalog", "Features/Tracking", "Features/WorklogMove"]
+uses = [
+    "Features/Presentation",
+    "Features/Projects",
+    "Features/TaskCatalog",
+    "Features/TaskGroups",
+    "Features/Tracking",
+    "Features/WorklogMove",
+]
 
 [targets.TrackerClient.nodes."Shared"]
 uses = []
