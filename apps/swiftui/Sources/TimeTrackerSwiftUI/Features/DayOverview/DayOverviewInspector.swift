@@ -1,12 +1,15 @@
 import SwiftUI
 import TrackerClient
 
-/// The selected worklog in place of the totals column: its task, duration and times, and its actions. Escape or the
-/// close button returns to the totals, and the arrow keys select the previous or next worklog.
+/// The selected worklog in place of the totals column: its task and project, duration and times, and its actions.
+/// Escape or the close button returns to the totals, and the arrow keys select the previous or next worklog.
 struct WorklogInspector: View {
     let segment: DayOverviewSegment
     let day: DayOverviewDay
+    @Environment(ProjectStore.self) private var projects
     @Environment(DayOverviewStore.self) private var store
+
+    private var projectName: String? { projects.name(projectID: segment.projectId) }
 
     var body: some View {
         let format = DayOverviewFormat(store: store)
@@ -20,8 +23,18 @@ struct WorklogInspector: View {
                 CloseInspectorButton()
             }
             VStack(alignment: .leading, spacing: Spacing.small) {
-                InspectorTaskName(segment: segment, compact: false)
-                    .font(TextRole.detailEmphasis)
+                VStack(alignment: .leading, spacing: Spacing.xxSmall) {
+                    InspectorTaskName(segment: segment, compact: false)
+                        .font(TextRole.detailEmphasis)
+                    if let projectName {
+                        Text(projectName)
+                            .font(TextRole.detail)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            // Lines up with the task's name.
+                            .padding(.leading, IconSize.marker + Spacing.small)
+                    }
+                }
                 WorklogDuration(segment: segment)
                     .font(TextRole.dayTotal)
                 Text(format.worklogRange(of: segment, on: day))
@@ -29,7 +42,7 @@ struct WorklogInspector: View {
                     .foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(format.spokenWorklog(segment, on: day))
+            .accessibilityLabel(format.spokenWorklog(segment, on: day, projectName: projectName))
             .accessibilityIdentifier("day-overview.inspector.summary")
             VStack(alignment: .leading, spacing: Spacing.xxSmall) {
                 WorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.inspector") {
@@ -56,14 +69,28 @@ struct WorklogInspector: View {
 struct CompactWorklogInspector: View {
     let segment: DayOverviewSegment
     let day: DayOverviewDay
+    @Environment(ProjectStore.self) private var projects
     @Environment(DayOverviewStore.self) private var store
+
+    private var projectName: String? { projects.name(projectID: segment.projectId) }
 
     var body: some View {
         let format = DayOverviewFormat(store: store)
         // The buttons have an empty edge of their own, so a small gap is enough and leaves the name more room.
         HStack(spacing: Spacing.xSmall) {
             HStack(spacing: Spacing.small) {
-                InspectorTaskName(segment: segment, compact: true)
+                VStack(alignment: .leading, spacing: 0) {
+                    InspectorTaskName(segment: segment, compact: true)
+                    if let projectName {
+                        Text(projectName)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(projectName)
+                            // Lines up with the task's name.
+                            .padding(.leading, IconSize.marker + Spacing.xSmall)
+                    }
+                }
                 Text(format.worklogRange(of: segment, on: day))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -75,7 +102,7 @@ struct CompactWorklogInspector: View {
             }
             .font(TextRole.caption)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(format.spokenWorklog(segment, on: day))
+            .accessibilityLabel(format.spokenWorklog(segment, on: day, projectName: projectName))
             .accessibilityIdentifier("day-overview.inspector.summary")
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: Spacing.xxSmall) {
