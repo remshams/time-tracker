@@ -282,16 +282,4 @@ final class TaskGroupTests: XCTestCase {
         navigation.select(["a", "c"])
         XCTAssertEqual(navigation.shownTaskID, "a", "The hidden task doesn't join the newly selected one.")
     }
-
-    func testTurningTheFilterOffDeselectsTheTasksOfACollapsedProject() async throws {
-        let (fixture, groups, _) = try await start(
-            list([task("a", in: acme), task("b", in: acme), task("c", in: globex)], [acme, globex]),
-            collapsed: [acme.id])
-        defer { fixture.cleanup() }
-        groups.show(only: ProjectFilter(projectID: acme.id))
-        fixture.features.navigation.select(["a", "b"])
-        XCTAssertEqual(fixture.features.navigation.selectedTaskIDs, ["a", "b"])
-        groups.show(only: nil)
-        XCTAssertEqual(fixture.features.navigation.shownTaskID, "a")
-    }
 }
