@@ -565,10 +565,7 @@ fn remote_move_connection_failure_is_certain_and_does_not_write() {
     let mut writer = open_fixture(&directory.path().join("unavailable.db")).unwrap();
     let tasks = writer.application.tasks(TaskOrdering::default());
     let original = record(&mut writer, tasks[0].task.id(), 100, None);
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let endpoint = format!("http://{}", listener.local_addr().unwrap());
-    drop(listener);
-    let mut bridge = Bridge::new(Backend::remote(&endpoint).unwrap());
+    let mut bridge = Bridge::new(Backend::remote(REFUSING_ENDPOINT).unwrap());
     let failure = move_to(&mut bridge, &original, tasks[1].task.id());
     assert_eq!(failure["kind"], "unavailable");
     assert_eq!(failure["uncertain"], false);

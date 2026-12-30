@@ -426,10 +426,7 @@ fn remote_correction_connection_failure_is_certain_and_does_not_write() {
         .task
         .id();
     let original = record(&mut writer, task, 100, None);
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let endpoint = format!("http://{}", listener.local_addr().unwrap());
-    drop(listener);
-    let mut bridge = Bridge::new(Backend::remote(&endpoint).unwrap());
+    let mut bridge = Bridge::new(Backend::remote(REFUSING_ENDPOINT).unwrap());
     let failure = correct(&mut bridge, &original, 90, None);
     assert_eq!(failure["kind"], "unavailable");
     assert_eq!(failure["uncertain"], false);

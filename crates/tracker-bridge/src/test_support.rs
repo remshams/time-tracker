@@ -183,6 +183,9 @@ pub(crate) fn resource_router_state(resources: Arc<Mutex<Resources>>) -> Router 
         )
 }
 
+/// Refuses every connection. The system never hands out port 1, unlike the port of a closed listener.
+pub(crate) const REFUSING_ENDPOINT: &str = "http://127.0.0.1:1";
+
 /// Runs a router on a local port until stopped or dropped.
 pub(crate) struct Server {
     endpoint: String,

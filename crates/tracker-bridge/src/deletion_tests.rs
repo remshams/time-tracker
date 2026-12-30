@@ -287,10 +287,7 @@ fn remote_deletion_connection_failure_is_certain_and_does_not_delete() {
         .task
         .id();
     let original = record(&mut writer, task, 100, Some(200));
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let endpoint = format!("http://{}", listener.local_addr().unwrap());
-    drop(listener);
-    let mut bridge = Bridge::new(Backend::remote(&endpoint).unwrap());
+    let mut bridge = Bridge::new(Backend::remote(REFUSING_ENDPOINT).unwrap());
     let failure = delete_expected(&mut bridge, &original);
     assert_eq!(failure["kind"], "unavailable");
     assert_eq!(failure["uncertain"], false);
