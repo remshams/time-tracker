@@ -264,10 +264,8 @@ fn list(
     project: Option<ProjectId>,
 ) -> Result<Value, CliError> {
     let projects = backend.projects();
-    if let Some(id) = project
-        && !projects.iter().any(|project| project.id() == id)
-    {
-        return Err(projects::not_found(id));
+    if let Some(id) = project {
+        projects::find(projects, id)?;
     }
     let ordering = match sort {
         TaskSort::Worked => TaskOrdering::RecentlyWorked,
