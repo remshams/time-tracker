@@ -143,6 +143,8 @@ enum Control {
         hold: String,
     },
     /// Move the pointer to an element or a point
+    ///
+    /// A tooltip appears after about 1.5 seconds. `find --role HelpTag` waits for it, and only `shot` shows its text.
     Hover {
         #[command(flatten)]
         target: Target,
@@ -164,7 +166,7 @@ enum Control {
     },
     /// Type text; write `type -- -1` for text that starts with a dash
     Type { text: String },
-    /// Save a PNG of the app's windows, menus and status items
+    /// Save a PNG of the app's windows, menus, tooltips and status items
     Shot { path: PathBuf },
     /// Resize the app's window, for example 900x600
     Resize { size: String },

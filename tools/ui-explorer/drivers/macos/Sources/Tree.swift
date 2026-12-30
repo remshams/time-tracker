@@ -91,8 +91,8 @@ struct Tree {
 
     // MARK: - Picture
 
-    /// Writes the app's windows, open menus and status items at their places on a gray canvas. The rest of the desktop
-    /// never reaches the file. Another app's window in front of one of them does show.
+    /// Writes the app's windows, open menus, tooltips and status items at their places on a gray canvas. The rest of the
+    /// desktop never reaches the file. Another app's window in front of one of them does show.
     func screenshot(to path: String) throws {
         guard let screen = NSScreen.screens.first else { throw DriverError("This Mac has no screen.") }
         let image = XCUIScreen.main.screenshot().image
@@ -134,7 +134,7 @@ struct Tree {
     }
 
     private func shownFrames(_ element: any XCUIElementSnapshot) -> [CGRect] {
-        let shown: Set<XCUIElement.ElementType> = [.window, .sheet, .dialog, .popover, .menu, .statusItem]
+        let shown: Set<XCUIElement.ElementType> = [.window, .sheet, .dialog, .popover, .menu, .statusItem, .helpTag]
         let own = shown.contains(element.elementType) && !element.frame.isInfinite ? [element.frame] : []
         return own + element.children.flatMap(shownFrames)
     }

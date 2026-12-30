@@ -50,8 +50,13 @@ app.setActivationPolicy(.regular)
 let marker = Marker()
 let field = NSTextField(frame: NSRect(x: 20, y: 40, width: 160, height: 24))
 field.setAccessibilityIdentifier("field")
+// Its tooltip appears below the pointer, so a part of it lies outside the window.
+let hint = NSTextField(labelWithString: "hint")
+hint.toolTip = "This tooltip reaches out of the window."
+hint.setAccessibilityIdentifier("hint")
+hint.frame = NSRect(x: 230, y: 4, width: 50, height: 16)
 show(
     "Back", x: 200, width: 400,
     views: [button("free", x: 20, action: marker), button("covered", x: 260, action: marker)])
-show("Front", x: 400, width: 300, views: [field])
+show("Front", x: 400, width: 300, views: [field, hint])
 app.run()

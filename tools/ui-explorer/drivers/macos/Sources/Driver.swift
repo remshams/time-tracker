@@ -92,7 +92,8 @@ final class Driver: XCTestCase {
         let clipboard = Clipboard()
         defer { clipboard.restore() }
         serveCommands(folder: folder, session: session, clipboard: clipboard)
-        // Also after a crash of the supervisor. Another copy of the app belongs to somebody else and keeps running.
+        // Also after a crash of the supervisor. Another copy of the app belongs to somebody else, so this leaves it
+        // alone. XCTest still quits it if it controls it by mistake.
         if target.isRunning {
             windowSize.restore(target.app)
             target.app.terminate()

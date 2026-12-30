@@ -1,7 +1,7 @@
 #!/bin/sh
-# Checks on a real screen that the driver refuses input which would hurt: beside another copy of the app, to another app,
-# under a system dialog and under another window. Then it records a video, and must make none beside another copy of the
-# app. Takes the screen twice, for about 30 and 15 seconds. Exits with 75 when the screen isn't free.
+# Checks on a real screen that the driver shows tooltips in screenshots, and refuses input which would hurt: beside another
+# copy of the app, to another app, under a system dialog and under another window. Then it records a video, and must make
+# none beside another copy of the app. Takes the screen twice. Exits with 75 when the screen isn't free.
 set -eu
 cd "$(dirname "$0")"
 tool=$(cd ../../.. && pwd)
@@ -51,6 +51,17 @@ driver_key() {
     return 1
 }
 
+# It says who has the screen while it waits, and whether the session takes a lock that other programs share.
+start() {
+    explore start --wait 1800 2>&1 | tee "$scratch/start"
+    grep -q "ready after" "$scratch/start" || {
+        unless_busy "$(cat "$scratch/start")"
+        exit 1
+    }
+}
+
+height() { sips -g pixelHeight "$1" | sed -n 's/.*pixelHeight: //p'; }
+
 finish() {
     status=$?
     [ -z "$replay" ] || kill "$replay" 2>/dev/null || true
@@ -67,15 +78,15 @@ trap 'exit 1' INT TERM HUP
 cargo build --quiet --locked --manifest-path "$tool/Cargo.toml" --target-dir "$tool/target"
 explore build
 scratch=$(mktemp -d)
-# It says who has the screen while it waits, and whether the session takes a lock that other programs share.
-explore start --wait 1800 2>&1 | tee "$scratch/start"
-grep -q "ready after" "$scratch/start" || {
-    unless_busy "$(cat "$scratch/start")"
-    exit 1
-}
+start
 
 # Input works, so each refusal comes from its reason.
 explore steps "type hello" "expect --id field --value hello"
+# Before anything covers the hint, and after typing, because that can keep macOS from showing tooltips.
+explore steps "shot $scratch/without.png" "hover --id hint" "find --role HelpTag" "shot $scratch/with.png"
+[ "$(height "$scratch/with.png")" -gt "$(height "$scratch/without.png")" ] ||
+    fail "the screenshot lacks the part of the tooltip below the window"
+echo "A screenshot shows a tooltip."
 refuses 'Window "Front"' explore click --id covered
 # This brings the window to the front, so it comes after the refusal.
 explore steps "click --id free" "expect --id free --name clicked" "click --id covered"
