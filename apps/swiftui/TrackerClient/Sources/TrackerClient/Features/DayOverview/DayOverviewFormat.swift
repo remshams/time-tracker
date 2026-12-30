@@ -81,15 +81,17 @@ public struct DayOverviewFormat {
         "\(worklogTime(segment.worklogStart, on: day)) – \(worklogEnd(of: segment, on: day))"
     }
 
-    /// The selected worklog for VoiceOver: its task, its whole times and duration, and whether it runs or belongs to an
-    /// archived task. A running worklog reads its seconds at the last read, so VoiceOver doesn't announce a new label
-    /// every second.
-    public func spokenWorklog(_ segment: DayOverviewSegment, on day: DayOverviewDay) -> String {
+    /// The selected worklog for VoiceOver: its task and project, its whole times and duration, and whether it runs or
+    /// belongs to an archived task. A running worklog reads its seconds at the last read, so VoiceOver doesn't announce
+    /// a new label every second.
+    public func spokenWorklog(
+        _ segment: DayOverviewSegment, on day: DayOverviewDay, projectName: String?
+    ) -> String {
         var parts = [
-            segment.taskName,
+            segment.taskName, projectName,
             "\(worklogTime(segment.worklogStart, on: day)) to \(worklogEnd(of: segment, on: day))",
             spokenDuration(DayOverviewDurations.atLastRead.worklogSeconds(of: segment, in: days)),
-        ]
+        ].compactMap(\.self)
         if segment.worklogEnd == nil { parts.append("running") }
         if segment.taskArchived { parts.append("archived task") }
         return parts.joined(separator: ", ")

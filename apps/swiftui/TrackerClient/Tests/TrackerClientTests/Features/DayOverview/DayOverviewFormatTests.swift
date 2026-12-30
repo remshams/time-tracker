@@ -117,10 +117,10 @@ final class DayOverviewFormatTests: XCTestCase {
         XCTAssertEqual(format.worklogRange(of: finished, on: week[6]), "9:27 – 10:12")
         XCTAssertEqual(format.worklogRange(of: running, on: week[6]), "15:30 – now")
         XCTAssertEqual(
-            format.spokenWorklog(whole, on: week[6]),
-            "Code review, Tue 22:30 to Thu 0:40, 26 hours, 10 minutes")
+            format.spokenWorklog(whole, on: week[6], projectName: "Acme"),
+            "Code review, Acme, Tue 22:30 to Thu 0:40, 26 hours, 10 minutes")
         XCTAssertEqual(
-            format.spokenWorklog(running, on: week[6]),
+            format.spokenWorklog(running, on: week[6], projectName: nil),
             "Code review, 15:30 to now, 1 minute, running, archived task")
         XCTAssertEqual(format.worklogRange(of: segment("start", "end"), on: week[6]), "start – end")
     }
@@ -260,7 +260,7 @@ final class DayOverviewDurationsTests: XCTestCase {
             "Without the running part, its own part is all it has.")
         XCTAssertEqual(
             DayOverviewFormat(calendar: format.calendar, locale: format.locale, days: [earlierDay, today])
-                .spokenWorklog(earlierPart, on: today),
+                .spokenWorklog(earlierPart, on: today, projectName: nil),
             "Code review, Tue 23:00 to now, 11 minutes, running")
     }
 
