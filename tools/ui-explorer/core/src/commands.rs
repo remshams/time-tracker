@@ -5,14 +5,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use clap::{Args, CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::app::{self, App};
-use crate::elements::{Aim, Wanted};
+use crate::elements::Aim;
 use crate::files::expand_home;
 use crate::keys::{Key, modifiers};
 use crate::machine::Machine;
@@ -23,8 +23,10 @@ use crate::turn::{Places, Time, tool_folder};
 use crate::{Failure, Limits, Result, processes, replay, supervisor};
 
 mod step_player;
+mod target;
 
 use step_player::StepPlayer;
+use target::{Destination, Query, Target};
 
 const SETTINGS_VARIABLE: &str = "UI_EXPLORER_SETTINGS";
 /// Below this many seconds, each command says how much time is left.
@@ -144,7 +146,8 @@ enum Control {
     },
     /// Move the pointer to an element or a point
     ///
-    /// A tooltip appears after about 1.5 seconds. `find --role HelpTag` waits for it, and only `shot` shows its text.
+    /// A tooltip appears after about 1.5 seconds. `find --role HelpTag` waits for it, and only `shot` shows its text. If the
+    /// pointer already was at the element when the app started, hover over something else first.
     Hover {
         #[command(flatten)]
         target: Target,
@@ -189,66 +192,6 @@ enum Control {
         #[arg(value_enum)]
         action: AppAction,
     },
-}
-
-#[derive(Debug, Args)]
-struct Query {
-    #[command(flatten)]
-    wanted: Wanted,
-    /// Which match, from 0. `find` takes the first one without this, the mouse commands need it if several match
-    #[arg(long)]
-    nth: Option<usize>,
-    /// Seconds to wait for the element. One that can't take the click yet gets 2 seconds at most
-    #[arg(long, default_value_t = 10.0)]
-    timeout: f64,
-}
-
-#[derive(Debug, Args)]
-struct Target {
-    #[command(flatten)]
-    query: Query,
-    /// A point on the screen instead of an element, without looking what is there
-    #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
-    at: Option<String>,
-}
-
-/// Where a drag ends.
-#[derive(Debug, Args)]
-#[group(required = true, multiple = true)]
-struct Destination {
-    /// Like --role, for the element to drop on
-    #[arg(long)]
-    to_role: Option<String>,
-    #[arg(long)]
-    to_id: Option<String>,
-    #[arg(long, allow_hyphen_values = true)]
-    to_name: Option<String>,
-    #[arg(long, allow_hyphen_values = true)]
-    to_contains: Option<String>,
-    #[arg(long)]
-    to_nth: Option<usize>,
-    /// A point on the screen to drop at instead of an element
-    #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
-    to_at: Option<String>,
-}
-
-impl Destination {
-    fn target(self, timeout: f64) -> Target {
-        Target {
-            query: Query {
-                wanted: Wanted {
-                    role: self.to_role,
-                    id: self.to_id,
-                    name: self.to_name.into_iter().collect(),
-                    contains: self.to_contains,
-                    ..Wanted::default()
-                },
-                nth: self.to_nth,
-                timeout,
-            },
-            at: self.to_at,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, ValueEnum)]
@@ -639,7 +582,7 @@ fn control(app: &App, command: Control) -> Result<String> {
             hold,
         } => {
             let modifiers = modifiers(&hold)?;
-            let (x, y) = target_point(app, &target, Aim::Click)?;
+            let (x, y) = target.point(app, Aim::Click)?;
             let count = if double { 2 } else { 1 };
             let fields =
                 json!({"x": x, "y": y, "button": button, "count": count, "modifiers": modifiers});
@@ -649,20 +592,20 @@ fn control(app: &App, command: Control) -> Result<String> {
             ))
         }
         Control::Hover { target } => {
-            let (x, y) = target_point(app, &target, Aim::Point)?;
+            let (x, y) = target.point(app, Aim::Point)?;
             Ok(in_front(&app.drive("hover", json!({"x": x, "y": y}))?))
         }
         Control::Drag {
             target,
             destination,
         } => {
-            target_point(app, &target, Aim::Click)?;
+            target.point(app, Aim::Click)?;
             let destination = destination.target(target.query.timeout);
-            let to = target_point(app, &destination, Aim::Point).map_err(|failure| {
+            let to = destination.point(app, Aim::Point).map_err(|failure| {
                 failure.under("The destination, whose options begin with --to-, doesn't work:")
             })?;
             // The source can move while the destination appears, for example in a list that still loads.
-            let (x, y) = target_point(app, &target, Aim::Click)?;
+            let (x, y) = target.point(app, Aim::Click)?;
             let result = app.drive("drag", json!({"x": x, "y": y, "to": to}))?;
             Ok(format!(
                 "dragged {x:.0},{y:.0} to {:.0},{:.0}, {}",
@@ -672,7 +615,7 @@ fn control(app: &App, command: Control) -> Result<String> {
             ))
         }
         Control::Scroll { target, dx, dy } => {
-            let (x, y) = target_point(app, &target, Aim::Point)?;
+            let (x, y) = target.point(app, Aim::Point)?;
             Ok(in_front(&app.drive(
                 "scroll",
                 json!({"x": x, "y": y, "dx": dx, "dy": dy}),
@@ -757,16 +700,6 @@ fn tree(app: &App, all: bool, grep: Option<&str>, json: bool) -> Result<String> 
         lines.push(fields.to_string());
     }
     Ok(lines.join("\n"))
-}
-
-/// The point a mouse command goes to: the given one, or the center of the element.
-fn target_point(app: &App, target: &Target, aim: Aim) -> Result<(f64, f64)> {
-    if let Some(text) = &target.at {
-        return pair(text, ',')
-            .ok_or_else(|| Failure::Usage(format!("--at needs x,y, not {text:?}.")));
-    }
-    let query = &target.query;
-    app.wait_for_target(&query.wanted, query.nth, query.timeout, aim)
 }
 
 fn pair(text: &str, separator: char) -> Option<(f64, f64)> {
