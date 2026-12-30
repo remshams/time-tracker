@@ -12,9 +12,12 @@ struct CurrentConnectionSection: View {
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text(connection.statusText)
-                .foregroundStyle(.secondary)
-                .accessibilityIdentifier("connection.status")
+            // The status of the local database is its name.
+            if connection.statusText != connection.settings.mode.label {
+                Text(connection.statusText)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("connection.status")
+            }
             if let failure = connection.failure {
                 Text(failure)
                     .foregroundStyle(.secondary)
