@@ -632,10 +632,10 @@ private final class MemorySettings: ConnectionSettingsRepository {
 }
 
 private final class MemoryDefaultProject: DefaultProjectRepository {
-    private var projectID: String?
+    private let projectID: String?
     init(_ projectID: String?) { self.projectID = projectID }
     func load() -> String? { projectID }
-    func save(_ projectID: String?) { self.projectID = projectID }
+    func save(_ projectID: String?) {}
 }
 
 private final class MemoryPreferences: TrackingPreferencesRepository {
@@ -873,7 +873,8 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-since", active: fixtureActive, query: "review", since: true),
     QuickTrackScenario(name: "settings", active: fixtureActive, settings: true),
     QuickTrackScenario(
-        name: "settings-default-project", active: fixtureActive, defaultProject: projectID(2), settings: true),
+        name: "settings-default-project", active: fixtureActive, interval: .ten, defaultProject: projectID(2),
+        settings: true),
     QuickTrackScenario(name: "quick-track-since-interval-10", active: fixtureActive, query: "review", since: true, interval: .ten),
     QuickTrackScenario(name: "quick-track-since-earlier", active: fixtureActive, query: "review", since: true, earlier: 2),
     QuickTrackScenario(name: "quick-track-since-typed", active: fixtureActive, query: "review", since: true, typed: "-20"),
@@ -883,12 +884,8 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-since-typed-time", active: fixtureActive, query: "review", since: true, typed: "16:05"),
 ]
 
-/// Empty defaults, so the snapshots never show or change this Mac's settings.
-private let snapshotDefaults: UserDefaults = {
-    let name = "tt-design-snapshots"
-    UserDefaults().removePersistentDomain(forName: name)
-    return UserDefaults(suiteName: name)!
-}()
+/// Defaults of their own, so the snapshots never show this Mac's settings.
+private let snapshotDefaults = UserDefaults(suiteName: "tt-design-snapshots")!
 
 private func menuBarPreferences(_ features: TrackerFeatures) -> MenuBarPreferencesStore {
     MenuBarPreferencesStore(
