@@ -274,6 +274,18 @@ class NightlyTests(unittest.TestCase):
         self.assertEqual((run / "known/issue-1.replay").read_text(),
                          "# #1 The menu is empty\nstart\nproves expect --id a\n")
 
+    def test_a_video_that_github_would_refuse_costs_no_finding_its_issue(self):
+        text, replay, picture, video, large = (self.home / name for name in ("a.md", "a.replay", "a.png", "a.mp4",
+                                                                             "b.mp4"))
+        for file in (text, replay, picture, video, large):
+            file.write_text("content")
+        os.truncate(large, 10_000_001)
+        with mock.patch.object(self.nightly, "gh", return_value="created") as gh:
+            self.commands("report", "Title", *map(str, (text, replay, picture, video, large, self.home / "no.mp4")))
+        arguments = gh.call_args.args
+        self.assertEqual(arguments[arguments.index("--attach"):],
+                         ("--attach", str(picture.resolve()), "--attach", str(video.resolve())))
+
     def test_prepare_deletes_the_last_run_and_old_sessions(self):
         old, recent = (self.nightly.SESSIONS / name for name in ("old", "recent"))
         for folder, days in ((old, 8), (recent, 6)):

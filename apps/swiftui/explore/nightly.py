@@ -44,6 +44,8 @@ NO_BEHAVIOR = re.compile(r"(test|docs|ci|chore)[(!:]")
 LONGEST_WAIT = timedelta(days=7).total_seconds()
 SESSION_AGE = timedelta(days=7).total_seconds()
 LABEL = "exploratory-finding"
+# GitHub refuses a larger video for an account without a paid plan.
+LARGEST_VIDEO = 10_000_000
 REPLAY_BLOCK = re.compile(r"^```replay\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
@@ -60,13 +62,13 @@ def git(*arguments: str) -> str:
 
 def gh(*arguments: str) -> str:
     try:
-        result = subprocess.run(["gh", *arguments], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        result = subprocess.run(["gh", *arguments], cwd=ROOT, capture_output=True, text=True, timeout=600)
     except OSError as error:
         raise NightlyError(f"Can't run gh: {error}") from None
     except subprocess.TimeoutExpired:
         raise NightlyError(f"gh {' '.join(arguments[:2])} took too long. Look what it did first.") from None
     if result.returncode:
-        # When only a picture fails, the output names the issue that exists nevertheless.
+        # When only a picture or video fails, the output names the issue that exists nevertheless.
         raise NightlyError(f"gh {' '.join(arguments[:2])} failed: {result.stderr.strip()} {result.stdout.strip()}")
     return result.stdout.strip()
 
@@ -337,18 +339,27 @@ def prepare(charter: str, commit: str, until: str) -> None:
     write(RUN, {"charter": charter, "commit": commit, "folder": str(folder), "until": until,
                 "requested": state["requested"].get(charter)})
     print(f"Ready. The testers read {folder / 'BRIEF.md'}.\n"
-          f"For each confirmed finding: {HERE}/nightly.py report TITLE TEXT_FILE REPLAY_FILE [PICTURE ...]\n"
+          f"For each confirmed finding: {HERE}/nightly.py report TITLE TEXT_FILE REPLAY_FILE [PICTURE_OR_VIDEO ...]\n"
           f"Then: {HERE}/nightly.py finish, or finish --cut-off if the charter wasn't explored to the end.")
 
 
 # --- report and finish ----------------------------------------------------------------------------------------------
 
 
-def report(title: str, text: Path, replay: Path, pictures: list[Path]) -> None:
+def usable(attachment: Path) -> bool:
+    """A finding is worth more than its video, so one that is missing or that GitHub would refuse stays out."""
+    if attachment.suffix != ".mp4" or attachment.exists() and attachment.stat().st_size <= LARGEST_VIDEO:
+        return True
+    print(f"Left out {attachment}. It is missing or larger than {LARGEST_VIDEO // 1_000_000} MB.", file=sys.stderr)
+    return False
+
+
+def report(title: str, text: Path, replay: Path, attachments: list[Path]) -> None:
     """Opens the issue of a finding, in the form that `prepare` reads."""
     description, steps = (file.read_text(encoding="utf-8").strip() for file in (text, replay))
     body = f"{description}\n\n```replay\n{steps}\n```\n"
-    attached = [word for picture in pictures for word in ("--attach", str(picture.resolve()))]
+    attached = [word for attachment in attachments if usable(attachment)
+                for word in ("--attach", str(attachment.resolve()))]
     print(gh("issue", "create", "--label", LABEL, "--title", title, "--body", body, *attached))
 
 
@@ -437,7 +448,7 @@ def main() -> int:
     command.add_argument("title")
     command.add_argument("text", type=Path, help="a Markdown file that describes the finding")
     command.add_argument("replay", type=Path)
-    command.add_argument("pictures", nargs="*", type=Path, metavar="PICTURE")
+    command.add_argument("attachments", nargs="*", type=Path, metavar="PICTURE_OR_VIDEO")
     command = commands.add_parser("finish", help="save the explored commit, replay the open findings and clean up")
     command.add_argument("--cut-off", action="store_true", help="the exploring didn't end, so the charter stays due")
     arguments = parser.parse_args()
@@ -449,7 +460,7 @@ def main() -> int:
         elif arguments.command == "prepare":
             prepare(arguments.charter, arguments.commit, arguments.until)
         elif arguments.command == "report":
-            report(arguments.title, arguments.text, arguments.replay, arguments.pictures)
+            report(arguments.title, arguments.text, arguments.replay, arguments.attachments)
         else:
             finish(cut_off=arguments.cut_off)
     except NightlyError as error:
