@@ -51,9 +51,7 @@ pub(crate) async fn execute(
                 .iter()
                 .find(|project| project.id() == id)
                 .map(|project| project.name().clone())
-                .ok_or_else(|| {
-                    CliError::application(RepositoryError::ProjectNotFound { id }.into())
-                })?;
+                .ok_or_else(|| not_found(id))?;
             backend.rename_project(id, &current, name, now).await?
         }
     };
@@ -67,4 +65,16 @@ async fn read(backend: &mut Backend) -> Result<&[Project], CliError> {
         app.refresh_task_list().await.map_err(CliError::remote)?;
     }
     Ok(backend.projects())
+}
+
+pub(crate) fn not_found(id: ProjectId) -> CliError {
+    CliError::application(RepositoryError::ProjectNotFound { id }.into())
+}
+
+/// The name of a project from the read that also returned its tasks.
+pub(crate) fn name(projects: &[Project], id: Option<ProjectId>) -> Option<&str> {
+    projects
+        .iter()
+        .find(|project| Some(project.id()) == id)
+        .map(|project| project.name().as_str())
 }

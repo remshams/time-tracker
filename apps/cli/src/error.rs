@@ -1,5 +1,6 @@
 use serde::Serialize;
 use tracker_application::{ApplicationError, ApplicationFailureCategory, ApplicationFailureSource};
+use tracker_client::RefreshError;
 use tracker_remote::RemoteError;
 
 #[derive(Debug, thiserror::Error, Serialize)]
@@ -88,5 +89,14 @@ fn category_code(category: ApplicationFailureCategory) -> Option<&'static str> {
 impl From<ApplicationError> for CliError {
     fn from(error: ApplicationError) -> Self {
         Self::application(error)
+    }
+}
+
+impl From<RefreshError> for CliError {
+    fn from(error: RefreshError) -> Self {
+        match error {
+            RefreshError::Local(error) => Self::application(error),
+            RefreshError::Remote(error) => Self::remote(error),
+        }
     }
 }

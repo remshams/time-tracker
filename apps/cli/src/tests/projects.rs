@@ -1,3 +1,5 @@
+use std::slice;
+
 use serde_json::{Value, json};
 
 use super::remote::Server;
@@ -123,6 +125,114 @@ fn tasks_are_created_in_a_project_and_moved_between_projects_and_none() {
             assert_eq!(&moved["project_id"], project);
             assert_eq!(run(T3, &["tasks", "get", id(&task)]).unwrap(), moved);
         }
+    });
+}
+
+const HOUR_US: i64 = 3_600_000_000;
+
+/// Creates one hour each for two tasks in Globex, one of them archived, for a
+/// task without a project and, still running at 04:00, for a task in Initech.
+/// Returns the projects and the tasks in the order of their work.
+fn track_projects(run: Run) -> ([Value; 2], [Value; 4]) {
+    let globex = run(T0, &["projects", "create", "Globex"]).unwrap();
+    let initech = run(T0, &["projects", "create", "Initech"]).unwrap();
+    let create = |name: &str, project: Option<&Value>| {
+        let mut arguments = vec!["tasks", "create", name];
+        if let Some(project) = project {
+            arguments.extend(["--project", id(project)]);
+        }
+        run(T0, &arguments).unwrap()
+    };
+    let review = create("Review", Some(&globex));
+    let retired = create("Retired", Some(&globex));
+    let admin = create("Admin", None);
+    let build = create("Build", Some(&initech));
+    for (at, task) in [(T0, &review), (T1, &retired), (T2, &admin), (T3, &build)] {
+        run(at, &["tracking", "start", id(task)]).unwrap();
+    }
+    let retired = run(T3, &["tasks", "archive", id(&retired)]).unwrap();
+    ([globex, initech], [review, retired, admin, build])
+}
+
+#[test]
+fn reports_name_projects_and_add_up_their_time() {
+    on_both_backends(|run| {
+        let ([globex, initech], tasks) = track_projects(run);
+        let now = "2026-01-01T04:00:00Z";
+        let end = "2026-01-02T00:00:00Z";
+        let arguments = ["reports", "--start", T0, "--end", end, "--timezone", "UTC"];
+        let report = run(now, &arguments).unwrap();
+
+        // Rows of equal length come in the order of their task IDs.
+        let mut rows: Vec<_> = tasks
+            .iter()
+            .zip([json!("Globex"), json!("Globex"), Value::Null, json!("Initech")])
+            .map(|(task, project)| {
+                json!({"task": task, "duration_us": HOUR_US, "project_name": project})
+            })
+            .collect();
+        rows.sort_by(|one, other| id(&one["task"]).cmp(id(&other["task"])));
+        assert_eq!(
+            report,
+            json!({
+                "start": T0, "end": end, "timezone": "UTC", "as_of": now,
+                "rows": rows,
+                "total_us": 4 * HOUR_US,
+                "project_totals": [
+                    {"project_id": globex["id"], "project_name": "Globex", "duration_us": 2 * HOUR_US},
+                    {"project_id": initech["id"], "project_name": "Initech", "duration_us": HOUR_US},
+                    {"project_id": null, "project_name": null, "duration_us": HOUR_US},
+                ],
+            })
+        );
+    });
+}
+
+#[test]
+fn task_lists_name_projects_and_can_be_limited_to_one() {
+    on_both_backends(|run| {
+        let ([globex, _], _) = track_projects(run);
+        let list = |options: &[&str]| -> Vec<(String, Value)> {
+            let mut arguments = vec!["tasks", "list", "--sort", "created"];
+            arguments.extend(options);
+            let mut tasks: Vec<_> = run(T3, &arguments).unwrap()["tasks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|item| {
+                    let name = item["task"]["name"].as_str().unwrap().to_owned();
+                    (name, item["project_name"].clone())
+                })
+                .collect();
+            tasks.sort_by(|one, other| one.0.cmp(&other.0));
+            tasks
+        };
+        let named = |name: &str, project: Value| (name.to_owned(), project);
+        let review = named("Review", json!("Globex"));
+        let retired = named("Retired", json!("Globex"));
+        assert_eq!(
+            list(&[]),
+            [
+                named("Admin", Value::Null),
+                named("Build", json!("Initech")),
+                review.clone(),
+            ]
+        );
+        let globex = id(&globex);
+        assert_eq!(list(&["--project", globex]), slice::from_ref(&review));
+        assert_eq!(
+            list(&["--project", globex, "--state", "all"]),
+            [retired.clone(), review]
+        );
+        assert_eq!(
+            list(&["--project", globex, "--state", "all", "--search", "tired"]),
+            [retired]
+        );
+        assert_eq!(list(&["--project", globex, "--search", "Build"]), []);
+        assert_refused(
+            run(T3, &["tasks", "list", "--project", UNKNOWN]),
+            "Project not found",
+        );
     });
 }
 

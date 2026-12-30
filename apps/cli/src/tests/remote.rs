@@ -274,13 +274,12 @@ fn remote_rename_and_archive_act_on_a_task_another_client_renamed() {
 }
 
 #[tokio::test]
-async fn report_metadata_failure_keeps_the_existing_semantic_cli_error() {
+async fn a_report_task_that_the_server_does_not_list_is_a_remote_error() {
     use crate::backend::Backend;
     use axum::Json;
-    use axum::http::StatusCode;
     use axum::routing::get;
     use tracker_client::TrackerBackend;
-    use tracker_protocol::{ErrorCode, ErrorDto, HealthDto, ReportDto, ReportRowDto};
+    use tracker_protocol::{DailyOverviewDto, HealthDto, ReportDto, ReportRowDto};
 
     let start = Timestamp::from_second(100).unwrap();
     let end = Timestamp::from_second(300).unwrap();
@@ -297,30 +296,23 @@ async fn report_metadata_failure_keeps_the_existing_semantic_cli_error() {
             }),
         )
         .route(
-            "/v1/reports/task-totals",
+            "/v1/state/daily-overview",
             get(move || async move {
-                Json(ReportDto {
-                    start,
-                    end,
-                    now,
-                    rows: vec![ReportRowDto {
-                        task_id: task_id.to_string(),
-                        duration_us: 60_000_000,
-                    }],
-                    total_us: 60_000_000,
+                Json(DailyOverviewDto {
+                    tasks: vec![],
+                    active_worklog: None,
+                    projects: vec![],
+                    totals: ReportDto {
+                        start,
+                        end,
+                        now,
+                        rows: vec![ReportRowDto {
+                            task_id: task_id.to_string(),
+                            duration_us: 60_000_000,
+                        }],
+                        total_us: 60_000_000,
+                    },
                 })
-            }),
-        )
-        .route(
-            "/v1/tasks/{id}",
-            get(|| async {
-                (
-                    StatusCode::NOT_FOUND,
-                    Json(ErrorDto {
-                        code: ErrorCode::NotFound,
-                        message: "Report task was not found".to_owned(),
-                    }),
-                )
             }),
         );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -344,9 +336,7 @@ async fn report_metadata_failure_keeps_the_existing_semantic_cli_error() {
         .await
         .unwrap_err();
     server.abort();
-    assert_eq!(error.code, "operation_failed");
-    assert_eq!(error.exit_code, 3);
-    assert_eq!(error.message, "Report task was not found");
+    assert_eq!((error.code, error.exit_code), ("remote", 5));
 }
 
 #[test]

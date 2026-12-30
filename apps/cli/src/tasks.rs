@@ -6,27 +6,29 @@ use serde_json::{Value, json};
 use tracker_application::task_search::search_tasks;
 use tracker_application::{TaskListItem, TaskOrdering};
 use tracker_client::TrackerBackend;
-use tracker_domain::{ProjectId, TaskId, TaskName};
+use tracker_domain::{Project, ProjectId, TaskId, TaskName};
 use tracker_protocol::TaskDto;
 use tracker_remote::InactiveTaskPreview;
 
 use crate::args::{TaskSort, TaskState, Tasks};
 use crate::backend::Backend;
-use crate::{CliError, read_json};
+use crate::{CliError, projects, read_json};
 
-/// One task with its latest work start, as `tasks list` prints it.
+/// One task with its latest work start and project name, as `tasks list` prints it.
 #[derive(Serialize)]
-struct TaskItemOutput {
+struct TaskItemOutput<'a> {
     task: TaskDto,
     #[serde(with = "tracker_protocol::timestamp::optional_serde_text")]
     latest_work_start: Option<Timestamp>,
+    project_name: Option<&'a str>,
 }
 
-impl From<&TaskListItem> for TaskItemOutput {
-    fn from(item: &TaskListItem) -> Self {
+impl<'a> TaskItemOutput<'a> {
+    fn new(item: &TaskListItem, projects: &'a [Project]) -> Self {
         Self {
             task: TaskDto::from(&item.task),
             latest_work_start: item.latest_work_start,
+            project_name: projects::name(projects, item.task.project_id()),
         }
     }
 }
@@ -197,11 +199,12 @@ async fn read(backend: &mut Backend, command: Tasks, now: Timestamp) -> Result<V
             state,
             sort,
             search,
+            project,
         } => {
             if let TrackerBackend::Remote(app) = &mut backend.kind {
                 app.refresh_task_list().await.map_err(CliError::remote)?;
             }
-            list(backend, state, sort, search.as_deref())
+            list(backend, state, sort, search.as_deref(), project)
         }
         Tasks::Get { task_id } => {
             if let TrackerBackend::Remote(app) = &mut backend.kind {
@@ -258,7 +261,14 @@ fn list(
     state: TaskState,
     sort: TaskSort,
     search: Option<&str>,
+    project: Option<ProjectId>,
 ) -> Result<Value, CliError> {
+    let projects = backend.projects();
+    if let Some(id) = project
+        && !projects.iter().any(|project| project.id() == id)
+    {
+        return Err(projects::not_found(id));
+    }
     let ordering = match sort {
         TaskSort::Worked => TaskOrdering::RecentlyWorked,
         TaskSort::Updated => TaskOrdering::RecentlyUpdated,
@@ -270,10 +280,17 @@ fn list(
         TaskState::Archived => item.task.is_archived(),
         TaskState::All => true,
     });
+    if project.is_some() {
+        items.retain(|item| item.task.project_id() == project);
+    }
     if let Some(query) = search {
         items = search_tasks(items, query, |item| (&item.task, item.latest_work_start));
     }
-    Ok(json!({"tasks": items.iter().map(TaskItemOutput::from).collect::<Vec<_>>()}))
+    let tasks: Vec<_> = items
+        .iter()
+        .map(|item| TaskItemOutput::new(item, projects))
+        .collect();
+    Ok(json!({"tasks": tasks}))
 }
 
 /// Captures the eligible candidate set and backend identity for later confirmation.
