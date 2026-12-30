@@ -1,6 +1,8 @@
 import AppKit
+import SwiftUI
 
-// The app that `run` drives: a window with two buttons, and a second window in front of one of them.
+// The app that `run` drives: a window with two buttons and a text to drag, and a second window in front of one of the
+// buttons.
 
 @MainActor
 final class Marker: NSObject {
@@ -13,6 +15,23 @@ func button(_ id: String, x: CGFloat, action: Marker) -> NSButton {
     button.setAccessibilityIdentifier(id)
     button.frame = NSRect(x: x, y: 100, width: 100, height: 30)
     return button
+}
+
+/// The text goes into the basket by drag and drop.
+struct Basket: View {
+    @State private var content = "empty"
+
+    var body: some View {
+        HStack(spacing: 60) {
+            Text("apple").draggable("apple").accessibilityIdentifier("apple")
+            Text(content).frame(width: 60, height: 40).background(.quaternary)
+                .dropDestination(for: String.self) { items, _ in
+                    content = items.joined()
+                    return true
+                }
+                .accessibilityIdentifier("basket")
+        }
+    }
 }
 
 @MainActor
@@ -50,6 +69,8 @@ app.setActivationPolicy(.regular)
 let marker = Marker()
 let field = NSTextField(frame: NSRect(x: 20, y: 40, width: 160, height: 24))
 field.setAccessibilityIdentifier("field")
+let basket = NSHostingView(rootView: Basket())
+basket.frame = NSRect(x: 10, y: 20, width: 180, height: 60)
 // Its tooltip appears below the pointer, so a part of it lies outside the window.
 let hint = NSTextField(labelWithString: "hint")
 hint.toolTip = "This tooltip reaches out of the window."
@@ -57,6 +78,6 @@ hint.setAccessibilityIdentifier("hint")
 hint.frame = NSRect(x: 230, y: 4, width: 50, height: 16)
 show(
     "Back", x: 200, width: 400,
-    views: [button("free", x: 20, action: marker), button("covered", x: 260, action: marker)])
+    views: [button("free", x: 20, action: marker), button("covered", x: 260, action: marker), basket])
 show("Front", x: 400, width: 300, views: [field, hint])
 app.run()

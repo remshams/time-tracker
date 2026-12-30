@@ -29,9 +29,9 @@ struct Input {
 
     // MARK: - Pointer
 
-    func point(_ x: Double?, _ y: Double?) throws -> XCUICoordinate {
+    func point(_ x: Double?, _ y: Double?, allowsFinder: Bool = true) throws -> XCUICoordinate {
         guard let x, let y else { throw DriverError("The command needs a point.") }
-        try checkReceiver(of: CGPoint(x: x, y: y))
+        try checkReceiver(of: CGPoint(x: x, y: y), allowsFinder: allowsFinder)
         // After a key press, macOS shows no tooltips when the pointer jumps to another place at once. This move stays
         // where the pointer is, so no other element reacts to it.
         if let pointer = CGEvent(source: nil)?.location { try coordinate(pointer.x, pointer.y).hover() }
@@ -49,7 +49,7 @@ struct Input {
 
     /// Refuses a point where another app would get the input, such as the installed copy of the tested one. Only
     /// Finder's windows may, because a click on the desktop is a way to leave the tested app.
-    private func checkReceiver(of point: CGPoint) throws {
+    private func checkReceiver(of point: CGPoint, allowsFinder: Bool) throws {
         for window in ScreenWindow.all() where window.frame.contains(point) {
             if window.owner == target.pid { return }
             if window.isMenuBar {
@@ -60,7 +60,7 @@ struct Input {
                     "A window of \(dialog) lies at \(Int(point.x)),\(Int(point.y)) and would get the input.")
             }
             guard let app = NSRunningApplication(processIdentifier: window.owner) else { continue }
-            if app.bundleIdentifier == Self.finderID { return }
+            if allowsFinder, app.bundleIdentifier == Self.finderID { return }
             // Nobody but the user may answer a system dialog.
             guard
                 !window.coversADisplay || app.activationPolicy == .regular
@@ -93,6 +93,14 @@ struct Input {
                 point.click()
             }
         }
+    }
+
+    func drag(_ x: Double?, _ y: Double?, to end: CGPoint?) throws {
+        guard let end else { throw DriverError("The command needs a point to drag to.") }
+        // A drag that starts in Finder or on the desktop would move the user's files.
+        let start = try point(x, y, allowsFinder: false)
+        // Both checks come before the input, because a drag can't stop halfway.
+        start.click(forDuration: 0.1, thenDragTo: try point(end.x, end.y))
     }
 
     /// Chooses an item of the menu bar, such as `["Window", "Zoom"]`.

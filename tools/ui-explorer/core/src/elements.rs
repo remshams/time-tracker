@@ -49,7 +49,7 @@ impl Frame {
 /// What a mouse command does at an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Aim {
-    /// Hovering and scrolling also work over a disabled element.
+    /// Hovering, scrolling and dropping also work over a disabled element.
     Point,
     Click,
 }

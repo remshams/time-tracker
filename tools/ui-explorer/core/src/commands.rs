@@ -149,6 +149,16 @@ enum Control {
         #[command(flatten)]
         target: Target,
     },
+    /// Drag from an element or a point to another one, for example `drag --name Milk --to-id basket`
+    ///
+    /// The driver refuses to start on the desktop or in another app. It allows a drop on the desktop, where a window's
+    /// edge may end up, but Finder can save something else that is dropped there as a file.
+    Drag {
+        #[command(flatten)]
+        target: Target,
+        #[command(flatten)]
+        destination: Destination,
+    },
     /// Scroll with the pointer over an element or a point
     Scroll {
         #[command(flatten)]
@@ -200,6 +210,45 @@ struct Target {
     /// A point on the screen instead of an element, without looking what is there
     #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
     at: Option<String>,
+}
+
+/// Where a drag ends.
+#[derive(Debug, Args)]
+#[group(required = true, multiple = true)]
+struct Destination {
+    /// Like --role, for the element to drop on
+    #[arg(long)]
+    to_role: Option<String>,
+    #[arg(long)]
+    to_id: Option<String>,
+    #[arg(long, allow_hyphen_values = true)]
+    to_name: Option<String>,
+    #[arg(long, allow_hyphen_values = true)]
+    to_contains: Option<String>,
+    #[arg(long)]
+    to_nth: Option<usize>,
+    /// A point on the screen to drop at instead of an element
+    #[arg(long, value_name = "X,Y", allow_hyphen_values = true)]
+    to_at: Option<String>,
+}
+
+impl Destination {
+    fn target(self, timeout: f64) -> Target {
+        Target {
+            query: Query {
+                wanted: Wanted {
+                    role: self.to_role,
+                    id: self.to_id,
+                    name: self.to_name.into_iter().collect(),
+                    contains: self.to_contains,
+                    ..Wanted::default()
+                },
+                nth: self.to_nth,
+                timeout,
+            },
+            at: self.to_at,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Serialize, ValueEnum)]
@@ -602,6 +651,23 @@ fn control(app: &App, command: Control) -> Result<String> {
         Control::Hover { target } => {
             let (x, y) = target_point(app, &target, Aim::Point)?;
             Ok(in_front(&app.drive("hover", json!({"x": x, "y": y}))?))
+        }
+        Control::Drag {
+            target,
+            destination,
+        } => {
+            let (x, y) = target_point(app, &target, Aim::Click)?;
+            let destination = destination.target(target.query.timeout);
+            let to = target_point(app, &destination, Aim::Point).map_err(|failure| {
+                failure.under("The destination, whose options begin with --to-, doesn't work:")
+            })?;
+            let result = app.drive("drag", json!({"x": x, "y": y, "to": to}))?;
+            Ok(format!(
+                "dragged {x:.0},{y:.0} to {:.0},{:.0}, {}",
+                to.0,
+                to.1,
+                in_front(&result)
+            ))
         }
         Control::Scroll { target, dx, dy } => {
             let (x, y) = target_point(app, &target, Aim::Point)?;

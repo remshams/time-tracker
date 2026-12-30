@@ -40,7 +40,7 @@ An answer is one of these:
 | --- | --- |
 | `{"result": {…}}` | The command worked. |
 | `{"error": "why"}` | The command failed and the driver goes on. |
-| `{"fatal": "why"}` | Going on isn't safe. The driver sends no more input and quits without touching the app, and the session ends. |
+| `{"fatal": "why"}` | Going on isn't safe. The driver sends no more input and quits, and the session ends. The driver leaves another copy of the app alone, but the system that launched it may stop it, as XCTest does. |
 
 The core ends the session when an answer takes longer than 90 seconds.
 
@@ -61,6 +61,7 @@ top left corner of the main display.
 | `resize` | `size`, and `hook` and `default` from the app's `prepare` script | `front` |
 | `click` | `x`, `y`, `button`: `left` or `right`, `count`, `modifiers` | `front` |
 | `hover` | `x`, `y` | `front` |
+| `drag` | `x`, `y`, and `to`: the point to drop at, as `[x, y]` | `front` |
 | `scroll` | `x`, `y`, `dx`, `dy`; a negative `dy` shows what is further down | `front` |
 | `key` | `key`: a character or a name below, `modifiers`: `cmd`, `ctrl`, `alt`, `shift`, `background` and `alone` | `front` |
 | `type` | `text`, `background` | `front` |
@@ -76,6 +77,9 @@ panel is open. Even then, the driver answers `error` while an app other than the
 another copy of the tested one. Without `background`, the driver looks right before the input and answers `error` when
 another app would get the keys. While a system dialog is in front of the app, the driver answers `key` and `type` with
 `error`.
+
+The driver checks both points of a `drag` before it presses the button. It answers `error` when the drag would start in
+another app or on the desktop.
 
 `alone` is true when global shortcuts of the app would reach another copy of it too. If one runs, the driver answers
 `launch` with `fatal` before it starts anything, and `key` with `error`. It looks right before it sends the key.
