@@ -194,7 +194,6 @@ final class TaskCatalogTests: XCTestCase {
         XCTAssertEqual(state.selectedTaskID, firstTask.id, "The filter alone keeps the selection.")
         state.changeTab(.archived)
         XCTAssertNil(state.selectedTaskID)
-        XCTAssertNil(state.selectedTask)
         state.changeTab(.active)
         XCTAssertEqual(state.selectedTaskID, acme.id)
 

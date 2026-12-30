@@ -58,8 +58,8 @@ public final class NavigationStore: ChangeGuardedStore {
     }
 
     /// Changes to the tab of a task the tracker just created, expands its project and shows it. The reload before this
-    /// call may have failed; the catalog then doesn't hold the task, so the tab of `created` restores its remembered
-    /// selection or its first task, and an overview stays shown.
+    /// call may have failed; the catalog then doesn't hold the task, so the tab of `created` selects a task as in
+    /// `TaskCatalogStore.changeTab(_:)`, and an overview stays shown.
     func show(_ created: TaskItem) {
         catalog.selectTask(created)
         groups.expand(projectID: created.projectId)
