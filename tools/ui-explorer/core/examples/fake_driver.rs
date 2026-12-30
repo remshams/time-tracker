@@ -174,6 +174,9 @@ impl Driver {
                     json!({"role": "Popover", "id": "help", "frame": [0, 20, 10, 10]}),
                     json!({"role": "Button", "id": "free soon", "frame": [0, 40, 10, 10]}),
                 ];
+                // The closing dialog pushes this one down.
+                let y = if self.looks < CLOSED { 0 } else { 60 };
+                elements.push(json!({"role": "Button", "id": "pushed", "frame": [80, y, 10, 10]}));
                 if self.looks < CLOSED {
                     elements
                         .push(json!({"role": "Dialog", "id": "closing", "frame": [0, 40, 10, 10]}));

@@ -31,11 +31,13 @@ struct Input {
 
     func point(_ x: Double?, _ y: Double?, allowsFinder: Bool = true) throws -> XCUICoordinate {
         guard let x, let y else { throw DriverError("The command needs a point.") }
-        try checkReceiver(of: CGPoint(x: x, y: y), allowsFinder: allowsFinder)
-        // After a key press, macOS shows no tooltips when the pointer jumps to another place at once. This move stays
-        // where the pointer is, so no other element reacts to it.
+        // When the pointer jumps to another place right after a key press, macOS shows no tooltips for a while, also after
+        // a click or a drag. This move stays where the pointer is, so no other element reacts to it.
         if let pointer = CGEvent(source: nil)?.location { try coordinate(pointer.x, pointer.y).hover() }
-        return try coordinate(x, y)
+        let point = try coordinate(x, y)
+        // Last, because another window can open at any time.
+        try checkReceiver(of: CGPoint(x: x, y: y), allowsFinder: allowsFinder)
+        return point
     }
 
     private func coordinate(_ x: Double, _ y: Double) throws -> XCUICoordinate {
@@ -97,10 +99,10 @@ struct Input {
 
     func drag(_ x: Double?, _ y: Double?, to end: CGPoint?) throws {
         guard let end else { throw DriverError("The command needs a point to drag to.") }
-        // A drag that starts in Finder or on the desktop would move the user's files.
+        // On the desktop and in Finder, a drag would move the user's files or leave new ones.
         let start = try point(x, y, allowsFinder: false)
-        // Both checks come before the input, because a drag can't stop halfway.
-        start.click(forDuration: 0.1, thenDragTo: try point(end.x, end.y))
+        let destination = try point(end.x, end.y, allowsFinder: false)
+        start.click(forDuration: 0.1, thenDragTo: destination)
     }
 
     /// Chooses an item of the menu bar, such as `["Window", "Zoom"]`.

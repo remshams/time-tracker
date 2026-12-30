@@ -78,8 +78,8 @@ another copy of the tested one. Without `background`, the driver looks right bef
 another app would get the keys. While a system dialog is in front of the app, the driver answers `key` and `type` with
 `error`.
 
-The driver checks both points of a `drag` before it presses the button. It answers `error` when the drag would start in
-another app or on the desktop.
+The driver checks both points of a `drag` before it presses the button. It answers `error` when one of them is in another
+app or on the desktop, where a drag would move the user's files or leave new ones.
 
 `alone` is true when global shortcuts of the app would reach another copy of it too. If one runs, the driver answers
 `launch` with `fatal` before it starts anything, and `key` with `error`. It looks right before it sends the key.

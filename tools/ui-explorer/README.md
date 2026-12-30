@@ -126,8 +126,7 @@ ends the session.
   right before the launch and before it sends one of these keys. A copy that it finds then isn't waited for.
 - **Clicks that would hit something else.** Only one element may match, or `--nth` chooses one. It must be visible, in
   the window's scrolled area, and not under a sheet, menu, dialog or another window of the app. The driver also
-  refuses a point where another app's window is on top, and a drag that starts on the desktop, because it could move
-  the user's files.
+  refuses a point where another app's window is on top, and a drag from or to the desktop, where the user's files are.
 - **Keys for another app.** When another app is in front, plain keys work only while the tested app shows an element from
   `keys.receivers`.
 - **Keys under a system dialog**, such as a question about a download or a permission. `start` names an open one, and
