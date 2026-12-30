@@ -159,8 +159,8 @@ public final class TrackerFeatures {
             client: client, catalog: taskCatalog, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterWorklogWrite)
         worklogMove = WorklogMoveStore(
-            client: client, catalog: taskCatalog, tracking: tracking, gate: presentationGate,
-            reloadAfterWrite: sync.reloadAfterWorklogWrite)
+            client: client, catalog: taskCatalog, projects: projects, groups: taskGroups, tracking: tracking,
+            gate: presentationGate, reloadAfterWrite: sync.reloadAfterWorklogWrite)
         bulkTaskArchiving = BulkTaskArchivingStore(
             client: client, clock: clock, connection: connection, gate: presentationGate,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
@@ -168,7 +168,8 @@ public final class TrackerFeatures {
             client: client, rules: rules, clock: clock, catalog: taskCatalog, tracking: tracking,
             gate: presentationGate, reloadAfterWrite: sync.reloadAfterWorklogWrite)
         worklogSplit = WorklogSplitStore(
-            client: client, clock: clock, catalog: taskCatalog, tracking: tracking, gate: presentationGate,
-            displayClock: displayClock, reloadAfterWrite: sync.reloadAfterWorklogWrite)
+            client: client, clock: clock, catalog: taskCatalog, projects: projects, groups: taskGroups,
+            tracking: tracking, gate: presentationGate, displayClock: displayClock,
+            reloadAfterWrite: sync.reloadAfterWorklogWrite)
     }
 }

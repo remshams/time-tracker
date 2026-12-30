@@ -7,7 +7,7 @@ struct WorklogSplitSheet: View {
 
     var body: some View {
         DialogSheet(
-            title: "Split worklog", message: split.taskName, systemImage: "scissors",
+            title: "Split worklog", message: split.taskTitle, systemImage: "scissors",
             tint: .task(id: split.original?.taskId), width: DialogSize.wideWidth, error: split.error,
             errorIdentifier: "worklog-split.error", isSubmitting: split.isSubmitting
         ) {
@@ -92,8 +92,8 @@ private struct WorklogSplitOriginal: View {
     }
 }
 
-/// One half of the preview on one line: which half, its times, the task it belongs to and its duration. VoiceOver
-/// reads them as one line.
+/// One half of the preview on one line: which half, its times, the task it belongs to with its project, and its duration.
+/// VoiceOver reads them as one line.
 private struct WorklogSplitHalfRow: View {
     let half: WorklogSplitHalf
     let preview: WorklogSplitHalfPreview
@@ -104,17 +104,18 @@ private struct WorklogSplitHalfRow: View {
         return "\(preview.start.formatted(style)) to \(preview.end?.formatted(style) ?? "Running")"
     }
 
-    private var taskName: String { preview.taskName ?? "No task selected" }
+    private var taskTitle: String { preview.taskTitle ?? "No task selected" }
 
     var body: some View {
         HStack(spacing: Spacing.medium) {
             Text(half.title)
                 .frame(width: WorklogSplitLayout.halfTitleWidth, alignment: .leading)
-            Text(taskName)
+            // Shortened in the middle, so a long task name leaves the project readable.
+            Text(taskTitle)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .truncationMode(.tail)
-                .help("\(taskName), \(range)")
+                .truncationMode(.middle)
+                .help("\(taskTitle), \(range)")
             Spacer(minLength: Spacing.small)
             Text(range)
                 .font(TextRole.detail)
@@ -128,7 +129,7 @@ private struct WorklogSplitHalfRow: View {
         }
         .dialogInset()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(half.title), \(range), \(taskName), \(spokenDuration(preview.seconds))")
+        .accessibilityLabel("\(half.title), \(range), \(taskTitle), \(spokenDuration(preview.seconds))")
         .accessibilityIdentifier("worklog-split.preview.\(half.rawValue)")
     }
 }
@@ -138,8 +139,8 @@ private struct WorklogSplitHalfRow: View {
 private enum WorklogSplitLayout {
     /// Wide enough for "Earlier", so both halves start their task names at the same place.
     static let halfTitleWidth: CGFloat = 52
-    /// Three rows of the destination list.
-    static let destinationsHeight: CGFloat = 72
+    /// Two tasks of the destination list below their projects' headings.
+    static let destinationsHeight: CGFloat = 116
 }
 
 /// The optional move of one half: the switch, the half to move and the destination search.
@@ -181,7 +182,7 @@ private struct WorklogSplitMoveSection: View {
                 selection: Binding(
                     get: { split.selectedTaskID },
                     set: { if let taskID = $0 { split.select(taskID: taskID) } }),
-                candidates: split.candidates, isSearching: split.isSearching,
+                groups: split.destinationGroups, isSearching: split.isSearching,
                 resultsHeight: WorklogSplitLayout.destinationsHeight, moveSelection: { split.moveSelection(by: $0) },
                 submit: { split.submit() },
                 reload: split.searchError != nil && split.canEdit ? { split.retryCandidates() } : nil)

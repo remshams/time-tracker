@@ -26,7 +26,6 @@ final class FakeClient {
         case unarchive(task: String, at: String)
         case rename(task: String, expectedName: String, name: String, at: String)
         case correct(expected: WorklogItem, start: String, end: String?, at: String)
-        case candidates(source: String, query: String)
         case search(query: String, project: SearchedProject = .any)
         case move(expected: WorklogItem, destination: String)
         case split(expected: WorklogItem, at: String, move: WorklogSplitMove?, occurredAt: String)
@@ -50,7 +49,6 @@ final class FakeClient {
         case created(TaskCreationResult)
         case project(ProjectCommandResult)
         case corrected(WorklogCorrectionResult)
-        case candidates([WorklogMoveCandidate])
         case found([String])
         case moved(WorklogMoveResult)
         case divided(WorklogSplitResult)
@@ -133,7 +131,6 @@ final class FakeClient {
             }
             complete(.success(.corrected(WorklogCorrectionResult(worklog: worklog))))
         }
-        func candidates(_ values: [WorklogMoveCandidate]) { complete(.success(.candidates(values))) }
         func found(_ taskIDs: [String]) { complete(.success(.found(taskIDs))) }
         func moved(worklog: WorklogItem) {
             complete(.success(.moved(WorklogMoveResult(worklog: worklog))))
@@ -368,13 +365,6 @@ final class FakeClient {
             expected: expected, start: replacementStart, end: replacementEnd, at: occurredAt)
         guard case .corrected(let value) = try await perform(operation) else {
             throw wrongReply("correction", operation: operation)
-        }
-        return value
-    }
-    func moveCandidates(sourceTaskID: String, query: String) async throws -> [WorklogMoveCandidate] {
-        let operation = Operation.candidates(source: sourceTaskID, query: query)
-        guard case .candidates(let value) = try await perform(operation) else {
-            throw wrongReply("candidates", operation: operation)
         }
         return value
     }
@@ -743,6 +733,8 @@ let emptyTaskListResources = TaskListResources(tasks: [], active: nil)
 let emptyPage = HistoryPage(worklogs: [], nextCursor: nil, reset: false)
 let firstTask = TaskItem(id: "task-one", name: "First task", archived: false, latestStart: nil)
 let secondTask = TaskItem(id: "task-two", name: "Second task", archived: false, latestStart: nil)
+let thirdTask = TaskItem(id: "task-three", name: "Third task", archived: false, latestStart: nil)
+let fourthTask = TaskItem(id: "task-four", name: "Fourth task", archived: false, latestStart: nil)
 let archivedTask = TaskItem(id: "task-archived", name: "Archived task", archived: true, latestStart: nil)
 let activeWorklog = WorklogItem(id: "worklog-active", taskId: "task-one", start: "2024-12-31T23:59:30.000Z", end: nil)
 let oldWorklog = WorklogItem(
@@ -817,4 +809,9 @@ extension NavigationStore {
         self.init(
             catalog: catalog, groups: TaskGroupStore(catalog: catalog, projects: ProjectStore(client: FakeClient())))
     }
+}
+
+extension [WorklogDestinationGroup] {
+    /// The destinations' task IDs in the order the list shows them.
+    @MainActor var taskIDs: [String] { flatMap { $0.destinations.map(\.id) } }
 }

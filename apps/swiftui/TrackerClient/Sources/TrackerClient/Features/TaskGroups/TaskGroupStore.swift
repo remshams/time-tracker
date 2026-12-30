@@ -29,15 +29,16 @@ public final class TaskGroupStore {
     /// plain list.
     public var groups: [TaskGroup] {
         guard !projects.projects.isEmpty else { return [] }
-        let tasks = Dictionary(grouping: catalog.visibleTasks, by: \.projectId)
-        if let filter {
-            let project = projects.projects.first { $0.id == filter.projectID }
-            return [group(project, tasks: tasks[filter.projectID] ?? [])]
-        }
-        var groups = projectsByLatestStart().map { group($0, tasks: tasks[$0.id] ?? []) }
-            .filter { $0.offersNewTask || !$0.tasks.isEmpty }
-        if let own = tasks[nil] { groups.append(group(nil, tasks: own)) }
-        return groups
+        let groups = byProject(catalog.visibleTasks).map { group($0.project, tasks: $0.tasks) }
+        if let filter { return groups.filter { $0.project?.id == filter.projectID } }
+        return groups.filter { $0.offersNewTask || !$0.tasks.isEmpty }
+    }
+
+    /// `tasks` by project in the sidebar's order, the tasks without a project last. Every project is there, also
+    /// without tasks, and each one's tasks keep their order.
+    func byProject(_ tasks: [TaskItem]) -> [(project: ProjectItem?, tasks: [TaskItem])] {
+        let tasks = Dictionary(grouping: tasks, by: \.projectId)
+        return (projectsByLatestStart() + [nil]).map { ($0, tasks[$0?.id] ?? []) }
     }
 
     /// Collapses or expands `group`, if it can collapse.

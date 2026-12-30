@@ -4,7 +4,7 @@
 
 Accepted
 
-Partially superseded by [ADR 0074](0074-put-equal-names-first-in-a-task-search.md) for the order of search results, and by [ADR 0075](0075-read-a-project-after-a-hash-in-the-rust-core.md) for the search of active tasks; all other decisions remain accepted.
+Partially superseded by [ADR 0074](0074-put-equal-names-first-in-a-task-search.md) for the order of search results, and by [ADR 0075](0075-read-a-project-after-a-hash-in-the-rust-core.md) for the search of active tasks and the move and split dialogs of the macOS app; all other decisions remain accepted.
 
 ## Date
 

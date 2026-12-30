@@ -14,23 +14,26 @@ public final class WorklogMoveStore {
         }
     }
     public private(set) var original: WorklogItem?
-    public private(set) var sourceTaskName = ""
+    /// The task the worklog leaves, with its project.
+    public private(set) var sourceTitle = ""
     public private(set) var isSubmitting = false
     private var writeError: String?
 
     private let search: WorklogDestinationSearch
     private let client: any TrackerClient
     private let catalog: TaskCatalogStore
+    private let projects: ProjectStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor () async -> Void
 
     init(
-        client: any TrackerClient, catalog: TaskCatalogStore, tracking: TrackingStore,
-        gate: PresentationGate, reloadAfterWrite: @escaping @MainActor () async -> Void
+        client: any TrackerClient, catalog: TaskCatalogStore, projects: ProjectStore, groups: TaskGroupStore,
+        tracking: TrackingStore, gate: PresentationGate, reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
-        search = WorklogDestinationSearch(client: client)
+        search = WorklogDestinationSearch(client: client, catalog: catalog, projects: projects, groups: groups)
         self.catalog = catalog
+        self.projects = projects
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
         // The loop ends at the first change after the store is released.
@@ -46,7 +49,8 @@ public final class WorklogMoveStore {
     public var canSubmit: Bool { canEdit && !isSearching && selectedTaskID != nil }
 
     public var query: String { search.query }
-    public var candidates: [WorklogMoveCandidate] { search.candidates }
+    /// The matching destinations, below their projects' names while no query is typed.
+    public var destinationGroups: [WorklogDestinationGroup] { search.groups }
     public var selectedTaskID: String? { search.selectedTaskID }
     public var isSearching: Bool { search.isSearching }
     /// The failure of the last write, or of the destination search.
@@ -56,7 +60,7 @@ public final class WorklogMoveStore {
     public func open(worklog: WorklogItem) {
         guard gate.canPresent else { return }
         original = worklog
-        sourceTaskName = catalog.tasks.first { $0.id == worklog.taskId }?.name ?? "Unknown task"
+        sourceTitle = catalog.tasks.first { $0.id == worklog.taskId }.map(projects.title) ?? "Unknown task"
         search.reset()
         isPresented = true
         startSearch()

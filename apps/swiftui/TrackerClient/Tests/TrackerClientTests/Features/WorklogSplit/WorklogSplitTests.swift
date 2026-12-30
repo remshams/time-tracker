@@ -8,7 +8,6 @@ final class WorklogSplitTests: XCTestCase {
         id: "precise", taskId: firstTask.id,
         start: "2024-12-30T09:00:12.123456Z", end: "2024-12-30T10:00:45.654321Z")
     private let running = WorklogItem(id: "running", taskId: firstTask.id, start: "2024-12-31T23:30:00.000Z", end: nil)
-    private let candidate = WorklogMoveCandidate(id: secondTask.id, name: secondTask.name)
     private let resources = TaskListResources(tasks: [firstTask, secondTask], active: nil)
 
     @MainActor
@@ -28,7 +27,9 @@ final class WorklogSplitTests: XCTestCase {
     @MainActor
     private func open(_ fixture: Fixture, worklog: WorklogItem? = nil) async throws -> WorklogItem {
         let log = worklog ?? precise
-        try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: log.end == nil ? log : nil))
+        try await fixture.start(
+            TaskListResources(
+                tasks: [firstTask, secondTask, thirdTask, fourthTask], active: log.end == nil ? log : nil))
         if log.end != nil {
             fixture.features.worklogHistory.reload()
             let page = try await fixture.client.next()
@@ -42,18 +43,18 @@ final class WorklogSplitTests: XCTestCase {
 
     /// Turns the move on, answers its search and waits until the store shows the result.
     @MainActor
-    private func enableMove(_ fixture: Fixture, candidates: [WorklogMoveCandidate]? = nil) async throws {
+    private func enableMove(_ fixture: Fixture, candidates: [TaskItem]? = nil) async throws {
         fixture.worklogSplit.setMovesHalf(true)
         let search = try await fixture.client.next()
-        XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: fixture.worklogSplit.query))
+        XCTAssertEqual(search.operation, .search(query: fixture.worklogSplit.query))
         try await loadCandidates(fixture, search, candidates)
     }
 
     @MainActor
     private func loadCandidates(
-        _ fixture: Fixture, _ request: FakeClient.Request, _ values: [WorklogMoveCandidate]? = nil
+        _ fixture: Fixture, _ request: FakeClient.Request, _ values: [TaskItem]? = nil
     ) async throws {
-        request.candidates(values ?? [candidate])
+        request.found((values ?? [secondTask]).map(\.id))
         try await searchFinished(fixture)
     }
 
@@ -102,7 +103,7 @@ final class WorklogSplitTests: XCTestCase {
     @MainActor
     private func searches(_ fixture: Fixture) -> Int {
         fixture.client.operations.filter {
-            if case .candidates = $0 { return true }
+            if case .search = $0 { return true }
             return false
         }.count
     }
@@ -111,13 +112,13 @@ final class WorklogSplitTests: XCTestCase {
     private static func read(_ store: WorklogSplitStore) {
         _ = store.isPresented
         _ = store.original
-        _ = store.taskName
+        _ = store.taskTitle
         _ = store.splitAt
         _ = store.timezone
         _ = store.movesHalf
         _ = store.movedHalf
         _ = store.query
-        _ = store.candidates
+        _ = store.destinationGroups
         _ = store.selectedTaskID
         _ = store.isSearching
         _ = store.searchError
@@ -452,11 +453,11 @@ final class WorklogSplitTests: XCTestCase {
         XCTAssertEqual(preview.earlier.end, date("2024-12-30T09:30:00.000Z"))
         XCTAssertEqual(preview.earlier.seconds, 29 * 60 + 47)
         XCTAssertEqual(preview.earlier.duration, DurationText(seconds: 29 * 60 + 47))
-        XCTAssertEqual(preview.earlier.taskName, firstTask.name)
+        XCTAssertEqual(preview.earlier.taskTitle, firstTask.name)
         XCTAssertEqual(preview.later.start, date("2024-12-30T09:30:00.000Z"))
         XCTAssertEqual(preview.later.end, date(precise.end!))
         XCTAssertEqual(preview.later.seconds, 30 * 60 + 45)
-        XCTAssertEqual(preview.later.taskName, firstTask.name)
+        XCTAssertEqual(preview.later.taskTitle, firstTask.name)
 
         split.setSplitAt(date("2024-12-30T09:50:00.000Z"))
 
@@ -473,22 +474,44 @@ final class WorklogSplitTests: XCTestCase {
         let split = fixture.worklogSplit
 
         split.setMovesHalf(true)
-        XCTAssertEqual(split.preview?.earlier.taskName, firstTask.name)
-        XCTAssertNil(try XCTUnwrap(split.preview).later.taskName)
+        XCTAssertEqual(split.preview?.earlier.taskTitle, firstTask.name)
+        XCTAssertNil(try XCTUnwrap(split.preview).later.taskTitle)
         let search = try await fixture.client.next()
-        let third = WorklogMoveCandidate(id: "third", name: "Third task")
-        try await loadCandidates(fixture, search, [candidate, third])
+        try await loadCandidates(fixture, search, [secondTask, thirdTask])
 
-        XCTAssertEqual(split.preview?.earlier.taskName, firstTask.name)
-        XCTAssertEqual(split.preview?.later.taskName, secondTask.name)
-        split.select(taskID: third.id)
-        XCTAssertEqual(split.preview?.later.taskName, third.name)
+        XCTAssertEqual(split.preview?.earlier.taskTitle, firstTask.name)
+        XCTAssertEqual(split.preview?.later.taskTitle, secondTask.name)
+        split.select(taskID: thirdTask.id)
+        XCTAssertEqual(split.preview?.later.taskTitle, thirdTask.name)
         split.setMovedHalf(.earlier)
-        XCTAssertEqual(split.preview?.earlier.taskName, third.name)
-        XCTAssertEqual(split.preview?.later.taskName, firstTask.name)
+        XCTAssertEqual(split.preview?.earlier.taskTitle, thirdTask.name)
+        XCTAssertEqual(split.preview?.later.taskTitle, firstTask.name)
         split.setMovesHalf(false)
-        XCTAssertEqual(split.preview?.earlier.taskName, firstTask.name)
-        XCTAssertEqual(split.preview?.later.taskName, firstTask.name)
+        XCTAssertEqual(split.preview?.earlier.taskTitle, firstTask.name)
+        XCTAssertEqual(split.preview?.later.taskTitle, firstTask.name)
+    }
+
+    @MainActor
+    func testPreviewNamesTheProjectsOfBothTasks() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let projects = [
+            ProjectItem(id: "acme", name: "Acme", archived: false),
+            ProjectItem(id: "globex", name: "Globex", archived: false),
+        ]
+        let tasks = projects.map {
+            TaskItem(id: "\($0.id)-review", name: "Code review", archived: false, latestStart: nil, projectId: $0.id)
+        }
+        try await fixture.start(TaskListResources(tasks: tasks, projects: projects, active: nil))
+        let split = fixture.worklogSplit
+        split.open(
+            worklog: WorklogItem(id: precise.id, taskId: "acme-review", start: precise.start, end: precise.end))
+        split.setMovesHalf(true)
+        try await loadCandidates(fixture, try await fixture.client.next(), [tasks[1]])
+
+        XCTAssertEqual(split.taskTitle, "Code review · Acme")
+        XCTAssertEqual(split.preview?.earlier.taskTitle, "Code review · Acme")
+        XCTAssertEqual(split.preview?.later.taskTitle, "Code review · Globex")
     }
 
     @MainActor
@@ -498,7 +521,7 @@ final class WorklogSplitTests: XCTestCase {
         _ = try await open(fixture)
         let split = fixture.worklogSplit
 
-        XCTAssertEqual(split.taskName, firstTask.name)
+        XCTAssertEqual(split.taskTitle, firstTask.name)
         XCTAssertFalse(split.movesHalf)
         XCTAssertEqual(split.movedHalf, .later)
         XCTAssertFalse(split.isSearching)
@@ -510,13 +533,12 @@ final class WorklogSplitTests: XCTestCase {
         XCTAssertTrue(split.isSearching)
         XCTAssertFalse(split.canSubmit)
         let search = try await fixture.client.next()
-        XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: ""))
+        XCTAssertEqual(search.operation, .search(query: ""))
         split.setMovesHalf(true)
         XCTAssertEqual(searches(fixture), 1)
-        let source = WorklogMoveCandidate(id: firstTask.id, name: firstTask.name)
-        try await loadCandidates(fixture, search, [source, candidate])
+        try await loadCandidates(fixture, search, [firstTask, secondTask])
 
-        XCTAssertEqual(split.candidates, [candidate])
+        XCTAssertEqual(split.destinationGroups.taskIDs, [secondTask.id])
         XCTAssertEqual(split.selectedTaskID, secondTask.id)
         XCTAssertTrue(split.canSubmit)
     }
@@ -646,11 +668,11 @@ final class WorklogSplitTests: XCTestCase {
         split.setMovesHalf(true)
         XCTAssertNil(split.selectedTaskID)
         let latest = try await fixture.client.next()
-        XCTAssertEqual(latest.operation, .candidates(source: firstTask.id, query: "sec"))
-        older.candidates([WorklogMoveCandidate(id: "obsolete", name: "Obsolete")])
+        XCTAssertEqual(latest.operation, .search(query: "sec"))
+        older.found([thirdTask.id])
         try await fixture.replyHandled()
         XCTAssertTrue(split.isSearching)
-        XCTAssertEqual(split.candidates, [candidate])
+        XCTAssertEqual(split.destinationGroups.taskIDs, [secondTask.id])
         try await loadCandidates(fixture, latest)
         XCTAssertEqual(split.selectedTaskID, secondTask.id)
     }
@@ -664,15 +686,15 @@ final class WorklogSplitTests: XCTestCase {
         try await enableMove(fixture)
         split.setQuery("s")
         let first = try await fixture.client.next()
-        XCTAssertEqual(first.operation, .candidates(source: firstTask.id, query: "s"))
+        XCTAssertEqual(first.operation, .search(query: "s"))
         split.setQuery("se")
         let latest = try await fixture.client.next()
         split.setQuery("se")
         XCTAssertEqual(searches(fixture), 3)
-        XCTAssertEqual(split.candidates, [candidate])
+        XCTAssertEqual(split.destinationGroups.taskIDs, [secondTask.id])
         XCTAssertNil(split.selectedTaskID)
         XCTAssertFalse(split.canSubmit)
-        split.select(taskID: candidate.id)
+        split.select(taskID: secondTask.id)
         split.moveSelection(by: 1)
         XCTAssertNil(split.selectedTaskID)
         let operations = fixture.client.operations.count
@@ -683,7 +705,7 @@ final class WorklogSplitTests: XCTestCase {
         try await fixture.replyHandled()
         XCTAssertNil(split.searchError)
         XCTAssertTrue(split.isSearching)
-        XCTAssertEqual(split.candidates, [candidate])
+        XCTAssertEqual(split.destinationGroups.taskIDs, [secondTask.id])
         try await loadCandidates(fixture, latest)
         XCTAssertEqual(split.selectedTaskID, secondTask.id)
         XCTAssertTrue(split.canSubmit)
@@ -701,7 +723,7 @@ final class WorklogSplitTests: XCTestCase {
         search.fail(BridgeFailure(message: "Search unavailable"))
         try await searchFinished(fixture)
         XCTAssertEqual(split.searchError, "Search unavailable")
-        XCTAssertEqual(split.candidates, [])
+        XCTAssertEqual(split.destinationGroups.taskIDs, [])
         XCTAssertNil(split.error)
         XCTAssertFalse(split.canSubmit)
         // Editing the time keeps the search failure and its retry.
@@ -711,7 +733,7 @@ final class WorklogSplitTests: XCTestCase {
         XCTAssertNil(split.searchError)
         XCTAssertTrue(split.isSearching)
         let retry = try await fixture.client.next()
-        XCTAssertEqual(retry.operation, .candidates(source: firstTask.id, query: "missing"))
+        XCTAssertEqual(retry.operation, .search(query: "missing"))
         try await loadCandidates(fixture, retry, [])
         XCTAssertNil(split.searchError)
         XCTAssertNil(split.selectedTaskID)
@@ -754,7 +776,7 @@ final class WorklogSplitTests: XCTestCase {
         XCTAssertNil(split.error)
         XCTAssertTrue(split.isSearching)
         let retry = try await fixture.client.next()
-        XCTAssertEqual(retry.operation, .candidates(source: firstTask.id, query: ""))
+        XCTAssertEqual(retry.operation, .search(query: ""))
         try await loadCandidates(fixture, retry)
     }
 
@@ -789,11 +811,11 @@ final class WorklogSplitTests: XCTestCase {
             if failure {
                 stale.fail(BridgeFailure(message: "Stale failure"))
             } else {
-                stale.candidates([candidate])
+                stale.found([secondTask.id])
             }
             try await fixture.replyHandled()
 
-            XCTAssertEqual(split.candidates, [], "failure: \(failure)")
+            XCTAssertEqual(split.destinationGroups.taskIDs, [], "failure: \(failure)")
             XCTAssertNil(split.selectedTaskID, "failure: \(failure)")
             XCTAssertNil(split.searchError, "failure: \(failure)")
             XCTAssertFalse(split.isSearching, "failure: \(failure)")
@@ -804,11 +826,7 @@ final class WorklogSplitTests: XCTestCase {
     func testKeyboardSelectionMovesFromTheSelectedCandidateAndStopsAtTheBounds() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        let candidates = [
-            WorklogMoveCandidate(id: "destination-one", name: "First destination"),
-            WorklogMoveCandidate(id: "destination-two", name: "Second destination"),
-            WorklogMoveCandidate(id: "destination-three", name: "Third destination"),
-        ]
+        let candidates = [secondTask, thirdTask, fourthTask]
         _ = try await open(fixture)
         try await enableMove(fixture, candidates: candidates)
         let split = fixture.worklogSplit
@@ -1016,7 +1034,7 @@ final class WorklogSplitTests: XCTestCase {
         XCTAssertFalse(split.movesHalf)
         XCTAssertEqual(split.movedHalf, .later)
         XCTAssertEqual(split.query, "")
-        XCTAssertEqual(split.candidates, [])
+        XCTAssertEqual(split.destinationGroups.taskIDs, [])
         XCTAssertNil(split.selectedTaskID)
         XCTAssertFalse(split.isSearching)
         XCTAssertNil(split.searchError)
@@ -1036,9 +1054,9 @@ final class WorklogSplitTests: XCTestCase {
         let second = try await fixture.client.next()
         split.cancel()
 
-        second.candidates([candidate])
+        second.found([secondTask.id])
         try await fixture.replyHandled()
-        XCTAssertEqual(split.candidates, [])
+        XCTAssertEqual(split.destinationGroups.taskIDs, [])
         first.fail(BridgeFailure(message: "Late failure"))
         try await fixture.replyHandled()
         XCTAssertNil(split.searchError)
@@ -1116,7 +1134,7 @@ final class WorklogSplitTests: XCTestCase {
 
         fixture.worklogSplit.open(worklog: log)
 
-        XCTAssertEqual(fixture.worklogSplit.taskName, "Unknown task")
+        XCTAssertEqual(fixture.worklogSplit.taskTitle, "Unknown task")
     }
 
     @MainActor

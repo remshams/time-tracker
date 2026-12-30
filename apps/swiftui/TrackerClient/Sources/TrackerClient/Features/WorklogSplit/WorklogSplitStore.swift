@@ -16,7 +16,8 @@ public final class WorklogSplitStore: ChangeGuardedStore {
         }
     }
     public private(set) var original: WorklogItem?
-    public private(set) var taskName = ""
+    /// The worklog's task with its project.
+    public private(set) var taskTitle = ""
     public private(set) var splitAt = Date(timeIntervalSince1970: 0)
     public private(set) var timezone = TimeZone.gmt
     /// Whether one half moves to another task. The destination search runs only then.
@@ -31,17 +32,20 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     private let client: any TrackerClient
     private let clock: any TrackerClock
     private let catalog: TaskCatalogStore
+    private let projects: ProjectStore
     private let gate: PresentationGate
     private let reloadAfterWrite: @MainActor () async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, catalog: TaskCatalogStore, tracking: TrackingStore,
-        gate: PresentationGate, displayClock: DisplayClock, reloadAfterWrite: @escaping @MainActor () async -> Void
+        client: any TrackerClient, clock: any TrackerClock, catalog: TaskCatalogStore, projects: ProjectStore,
+        groups: TaskGroupStore, tracking: TrackingStore, gate: PresentationGate, displayClock: DisplayClock,
+        reloadAfterWrite: @escaping @MainActor () async -> Void
     ) {
         self.client = client
-        search = WorklogDestinationSearch(client: client)
+        search = WorklogDestinationSearch(client: client, catalog: catalog, projects: projects, groups: groups)
         self.clock = clock
         self.catalog = catalog
+        self.projects = projects
         self.gate = gate
         self.reloadAfterWrite = reloadAfterWrite
         displayClock.onTick { [weak self] in self?.refreshNow() }
@@ -55,7 +59,8 @@ public final class WorklogSplitStore: ChangeGuardedStore {
     }
 
     public var query: String { search.query }
-    public var candidates: [WorklogMoveCandidate] { search.candidates }
+    /// The matching destinations, below their projects' names while no query is typed.
+    public var destinationGroups: [WorklogDestinationGroup] { search.groups }
     public var selectedTaskID: String? { search.selectedTaskID }
     public var isSearching: Bool { search.isSearching }
     public var searchError: String? { search.error }
@@ -94,10 +99,10 @@ public final class WorklogSplitStore: ChangeGuardedStore {
         return WorklogSplitPreview(
             earlier: WorklogSplitHalfPreview(
                 start: start, end: splitAt, seconds: wholeSeconds(splitAt.timeIntervalSince(start)),
-                taskName: taskName(of: .earlier)),
+                taskTitle: taskTitle(of: .earlier)),
             later: WorklogSplitHalfPreview(
                 start: splitAt, end: end, seconds: wholeSeconds((end ?? now).timeIntervalSince(splitAt)),
-                taskName: taskName(of: .later)))
+                taskTitle: taskTitle(of: .later)))
     }
 
     /// Opens `worklog` with the times the split expects, as the history or the day overview shows it.
@@ -106,7 +111,7 @@ public final class WorklogSplitStore: ChangeGuardedStore {
             worklog.end == nil || parseTimestamp(worklog.end) != nil
         else { return }
         original = worklog
-        taskName = catalog.tasks.first { $0.id == worklog.taskId }?.name ?? "Unknown task"
+        taskTitle = catalog.tasks.first { $0.id == worklog.taskId }.map(projects.title) ?? "Unknown task"
         now = clock.now
         splitAt = defaultSplit(start: start, end: parseTimestamp(worklog.end))
         self.timezone = timezone
@@ -221,10 +226,10 @@ public final class WorklogSplitStore: ChangeGuardedStore {
         return WorklogSplitMove(half: movedHalf, destinationTaskID: selectedTaskID)
     }
 
-    /// The task `half` belongs to after the split, or `nil` while it moves and no destination is selected.
-    private func taskName(of half: WorklogSplitHalf) -> String? {
-        guard movesHalf, half == movedHalf else { return taskName }
-        return candidates.first { $0.id == selectedTaskID }?.name
+    /// The title of `half`'s task after the split, or `nil` while it moves and no destination is selected.
+    private func taskTitle(of half: WorklogSplitHalf) -> String? {
+        guard movesHalf, half == movedHalf else { return taskTitle }
+        return catalog.tasks.first { $0.id == selectedTaskID }.map(projects.title)
     }
 }
 
@@ -234,8 +239,8 @@ public struct WorklogSplitHalfPreview: Equatable, Sendable {
     /// `nil` for the half that keeps running.
     public let end: Date?
     public let seconds: Int
-    /// `nil` while the half moves and no destination is selected.
-    public let taskName: String?
+    /// The half's task with its project, or `nil` while the half moves and no destination is selected.
+    public let taskTitle: String?
 
     public var duration: DurationText { DurationText(seconds: seconds) }
 }

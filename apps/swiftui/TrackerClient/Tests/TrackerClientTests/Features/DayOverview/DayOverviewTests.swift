@@ -378,7 +378,7 @@ final class DayOverviewTests: XCTestCase {
         fixture.worklogSplit.cancel()
         fixture.worklogMove.open(worklog: selected)
         XCTAssertEqual(fixture.worklogMove.original, overnight)
-        try await fixture.client.next().candidates([])
+        try await fixture.client.next().found([])
         fixture.worklogMove.cancel()
         fixture.worklogDeletion.open(worklog: selected)
         XCTAssertEqual(fixture.worklogDeletion.taskName, firstTask.name)
@@ -420,7 +420,7 @@ final class DayOverviewTests: XCTestCase {
         fixture.worklogSplit.cancel()
         fixture.worklogMove.open(worklog: worklog)
         XCTAssertEqual(fixture.worklogMove.original, activeWorklog)
-        try await fixture.client.next().candidates([])
+        try await fixture.client.next().found([])
         fixture.worklogMove.cancel()
     }
 
@@ -565,7 +565,7 @@ final class DayOverviewTests: XCTestCase {
                 {
                     fixture.worklogMove.open(worklog: oldWorklog)
                     let candidates = try await fixture.client.next()
-                    candidates.candidates([WorklogMoveCandidate(id: secondTask.id, name: secondTask.name)])
+                    candidates.found([secondTask.id])
                     try await fixture.waitUntil("the move destination") { fixture.worklogMove.canSubmit }
                     try await self.chooseOverview(fixture)
                     fixture.worklogMove.submit()

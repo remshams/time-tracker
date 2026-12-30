@@ -305,17 +305,6 @@ nonisolated private final class RustBridge {
         }
     }
 
-    func moveCandidates(sourceTaskID: String, query: String) throws -> [WorklogMoveCandidate] {
-        guard !query.utf8.contains(0) else {
-            throw BridgeFailure(message: "Move search queries must not contain null characters.")
-        }
-        return try sourceTaskID.withCString { source in
-            try query.withCString { query in
-                try decode(tt_bridge_move_candidates(handle, source, query))
-            }
-        }
-    }
-
     func searchTasks(query: String, project: SearchedProject) throws -> [String] {
         guard !query.utf8.contains(0) else {
             throw BridgeFailure(message: "Task search queries must not contain null characters.")
@@ -528,10 +517,6 @@ actor TrackerWorker: TrackerClient, ReportClient {
 
     func dayOverview(timeZone: String, now: String) throws -> DayOverview {
         try currentBridge().dayOverview(timeZone: timeZone, now: now)
-    }
-
-    func moveCandidates(sourceTaskID: String, query: String) throws -> [WorklogMoveCandidate] {
-        try currentBridge().moveCandidates(sourceTaskID: sourceTaskID, query: query)
     }
 
     func searchTasks(query: String, project: SearchedProject) throws -> [String] {
