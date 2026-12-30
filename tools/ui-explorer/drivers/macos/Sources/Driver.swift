@@ -33,6 +33,7 @@ final class Driver: XCTestCase {
         // Input
         var x: Double?
         var y: Double?
+        var to: CGPoint?
         var button: String?
         var count: Int?
         var modifiers: [String]?
@@ -195,6 +196,8 @@ final class Driver: XCTestCase {
                 modifiers: command.modifiers ?? [])
         case "hover":
             try input.point(command.x, command.y).hover()
+        case "drag":
+            try input.drag(command.x, command.y, to: command.to)
         case "scroll":
             try input.point(command.x, command.y).scroll(byDeltaX: command.dx ?? 0, deltaY: command.dy ?? 0)
         case "key":

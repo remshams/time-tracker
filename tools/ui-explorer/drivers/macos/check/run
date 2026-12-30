@@ -1,7 +1,7 @@
 #!/bin/sh
-# Checks on a real screen that the driver shows tooltips in screenshots, and refuses input which would hurt: beside another
-# copy of the app, to another app, under a system dialog and under another window. Then it records a video, and must make
-# none beside another copy of the app. Takes the screen twice. Exits with 75 when the screen isn't free.
+# Checks on a real screen that the driver drags, shows tooltips in screenshots, and refuses input which would hurt:
+# beside another copy of the app, to another app, under a system dialog and under another window. Then it records a video,
+# and must make none beside another copy of the app. Takes the screen twice. Exits with 75 when the screen isn't free.
 set -eu
 cd "$(dirname "$0")"
 tool=$(cd ../../.. && pwd)
@@ -82,11 +82,12 @@ start
 
 # Input works, so each refusal comes from its reason.
 explore steps "type hello" "expect --id field --value hello"
+explore steps "drag --id apple --to-id basket" "expect --id basket --value apple"
 # Before anything covers the hint, and after typing, because that can keep macOS from showing tooltips.
 explore steps "shot $scratch/without.png" "hover --id hint" "find --role HelpTag" "shot $scratch/with.png"
 [ "$(height "$scratch/with.png")" -gt "$(height "$scratch/without.png")" ] ||
     fail "the screenshot lacks the part of the tooltip below the window"
-echo "A screenshot shows a tooltip."
+echo "The driver dragged, and a screenshot shows a tooltip."
 refuses 'Window "Front"' explore click --id covered
 # This brings the window to the front, so it comes after the refusal.
 explore steps "click --id free" "expect --id free --name clicked" "click --id covered"

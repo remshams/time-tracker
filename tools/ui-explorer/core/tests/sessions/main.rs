@@ -204,6 +204,20 @@ fn a_click_waits_until_its_element_is_free_and_says_why_it_cannot() {
         assert!(ran.errors.contains(reason), "{ran:?}");
         assert!((2.0..6.0).contains(&waited), "{id}: {waited}");
     }
+    let ran = computer.run(&["drag", "--id", "search", "--to-id", "covered"]);
+    assert_eq!(ran.code, 1, "{ran:?}");
+    assert!(
+        ran.errors.starts_with("The destination") && ran.errors.contains("covers it"),
+        "{ran:?}"
+    );
+    assert_eq!(
+        computer
+            .run(&["drag", "--id", "save", "--to-at", "1,1"])
+            .code,
+        1
+    );
+    assert_eq!(computer.run(&["drag", "--id", "search"]).code, 2);
+    assert_eq!(sent("drag"), 0);
     for command in ["click", "hover", "scroll"] {
         let ran = computer.run(&[command, "--name", "Delete"]);
         assert_eq!(ran.code, 1, "{command}: {ran:?}");
@@ -229,9 +243,49 @@ fn a_click_waits_until_its_element_is_free_and_says_why_it_cannot() {
         (&["click", "--at", "25,5"], "clicked 25,5, app in front"),
         (&["hover", "--id", "save"], "app in front"),
         (&["scroll", "--id", "save"], "app in front"),
+        (
+            &["drag", "--id", "search", "--to-id", "save"],
+            "dragged 5,5 to 25,5, app in front",
+        ),
+        (
+            &[
+                "drag",
+                "--at",
+                "1,2",
+                "--to-role",
+                "Button",
+                "--to-name",
+                "Delete",
+                "--to-nth",
+                "1",
+            ],
+            "dragged 1,2 to 65,5, app in front",
+        ),
+        (
+            &[
+                "drag",
+                "--id",
+                "first",
+                "--to-contains",
+                "elet",
+                "--to-nth",
+                "0",
+            ],
+            "dragged 45,5 to 45,5, app in front",
+        ),
+        (
+            &["drag", "--id", "second", "--to-at", "-3,4"],
+            "dragged 65,5 to -3,4, app in front",
+        ),
     ] {
         assert_eq!(computer.ok(words), output);
     }
+    let commands = computer.sent("default");
+    let drag = commands.iter().find(|command| command["action"] == "drag");
+    assert_eq!(
+        drag,
+        Some(&json!({"action": "drag", "x": 5.0, "y": 5.0, "to": [25.0, 5.0]}))
+    );
     computer.ok(&["end"]);
     computer.assert_clean("default");
 }
