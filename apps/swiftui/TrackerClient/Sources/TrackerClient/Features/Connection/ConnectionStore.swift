@@ -78,7 +78,7 @@ public final class ConnectionStore: ChangeGuardedStore {
         set(\.confirmed, true)
         set(\.stale, false)
         protocolBlocked = false
-        set(\.statusText, settings.mode == .local ? "Local database" : "Connected")
+        set(\.statusText, settings.mode == .local ? settings.mode.label : "Connected")
         set(\.failure, nil)
     }
 
