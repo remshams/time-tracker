@@ -53,7 +53,7 @@ public final class TrackerFeatures {
     public let taskArchiving: TaskArchivingStore
     /// The task creation dialog.
     public let taskCreation: TaskCreationStore
-    /// The menus that move tasks to another project, and the New project dialog they open.
+    /// Moves tasks to another project from the menus and by dragging, and the New project dialog.
     public let taskMove: TaskMoveStore
     /// The Projects dialog.
     public let projectManagement: ProjectManagementStore

@@ -24,5 +24,18 @@
     <string>$(TT_GIT_REVISION)</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>com.timetracker.swiftui.task</string>
+            <key>UTTypeDescription</key>
+            <string>Time Tracker task</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.data</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>

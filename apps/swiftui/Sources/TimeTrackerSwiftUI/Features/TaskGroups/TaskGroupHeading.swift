@@ -9,6 +9,8 @@ import TrackerClient
 /// other parts are hidden.
 struct TaskGroupHeading: View {
     let group: TaskGroup
+    /// Whether dragged tasks would move to this project when dropped now.
+    let isDropTarget: Bool
     @Environment(TaskGroupStore.self) private var taskGroups
     @Environment(TaskCreationStore.self) private var creation
     @Environment(TrackingStore.self) private var tracking
@@ -47,6 +49,15 @@ struct TaskGroupHeading: View {
         // The header's own inset ends further out than the rows below it.
         .padding(.trailing, Spacing.medium + Spacing.xxSmall)
         .frame(height: IconSize.largeButton)
+        .background {
+            if isDropTarget {
+                RoundedRectangle(cornerRadius: CornerRadius.medium)
+                    .fill(Color.accentColor.opacity(Emphasis.pressedTint))
+                    // As wide as the selection of a row.
+                    .padding(.leading, -Spacing.xSmall)
+                    .padding(.trailing, Spacing.small)
+            }
+        }
         .contentShape(Rectangle())
         // Otherwise ⌘A selects the headings too.
         .selectionDisabled()

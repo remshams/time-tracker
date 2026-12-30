@@ -25,14 +25,14 @@ public final class TaskGroupStore {
     }
 
     /// The current tab's groups: the project tracked last comes first, projects that were never tracked follow by
-    /// name, and the tasks without a project come last. The Active tab also has the projects without tasks. With a
-    /// filter, there is only its group, also without tasks. Empty without any project, and the sidebar then shows one
-    /// plain list.
+    /// name, and the tasks without a project come last. The Active tab also has the groups without tasks, so that
+    /// tasks can move there. With a filter, there is only its group, also without tasks. Empty without any project, and
+    /// the sidebar then shows one plain list.
     public var groups: [TaskGroup] {
         guard !projects.projects.isEmpty else { return [] }
         let groups = byProject(catalog.visibleTasks).map { group($0.project, tasks: $0.tasks) }
         if let filter { return groups.filter { $0.project?.id == filter.projectID } }
-        return groups.filter { $0.offersNewTask || !$0.tasks.isEmpty }
+        return groups.filter { !$0.tasks.isEmpty || catalog.tab == .active && $0.takesTasks }
     }
 
     /// The tasks whose rows the sidebar shows, from top to bottom.

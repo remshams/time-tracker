@@ -68,8 +68,9 @@ final class TaskGroupTests: XCTestCase {
         let empty = ProjectItem(id: "empty", name: "Empty", archived: true)
         let (fixture, groups, _) = try await start(list([task("a", in: old)], [old, empty]))
         defer { fixture.cleanup() }
-        XCTAssertEqual(shown(groups), ["Old: a"])
-        XCTAssertEqual(groups.groups.map(\.offersNewTask), [false])
+        XCTAssertEqual(shown(groups), ["Old: a", "No project: "], "Tasks can always move out of their project.")
+        XCTAssertEqual(groups.groups.map(\.offersNewTask), [false, false])
+        XCTAssertEqual(groups.groups.map(\.takesTasks), [false, true])
     }
 
     func testCollapsingHidesTheTasksAndIsSaved() async throws {
@@ -132,7 +133,7 @@ final class TaskGroupTests: XCTestCase {
         fixture.features.tracking.startTracking(taskID: "b")
         XCTAssertEqual(saved.saved, [acme.id, globex.id])
         fixture.features.navigation.showTask(id: "b")
-        XCTAssertEqual(shown(groups), ["Acme: ", "Globex: b"])
+        XCTAssertEqual(shown(groups), ["Acme: ", "Globex: b", "No project: "])
     }
 
     func testAFilterShowsOnlyItsProjectExpandedInBothTabs() async throws {
@@ -250,7 +251,7 @@ final class TaskGroupTests: XCTestCase {
         let history = try await fixture.client.next()
         history.succeed(emptyPage)
         try await fixture.settled()
-        XCTAssertEqual(shown(groups), ["Acme: a z"])
+        XCTAssertEqual(shown(groups), ["Acme: a z", "No project: "])
     }
 
     func testHidingTasksDeselectsThemUnlessOnlyOneIsSelected() async throws {

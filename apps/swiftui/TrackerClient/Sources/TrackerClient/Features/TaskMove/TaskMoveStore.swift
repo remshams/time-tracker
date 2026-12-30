@@ -5,9 +5,9 @@ import Observation
 ///
 /// Several tasks move one after the other, as one save each, and the first failure stops the rest. The task list reloads
 /// once at the end. A move expands the project in the sidebar and turns off a filter that hides it, so the tasks stay
-/// visible. The menus call `move` for a project that exists. A failure shows as an alert. `openNewProject` opens the
-/// dialog, which saves the project and then moves the tasks. The project and the moved tasks stay when a move fails, and
-/// the next try only repeats the missing moves.
+/// visible. The menus and drops in the sidebar call `move` for a project that exists. A failure shows as an alert.
+/// `openNewProject` opens the dialog, which saves the project and then moves the tasks. The project and the moved tasks
+/// stay when a move fails, and the next try only repeats the missing moves.
 ///
 /// Closing leaves the dialog's content in place, because SwiftUI renders the sheet during its dismissal animation.
 /// `openNewProject` replaces it.
@@ -16,7 +16,7 @@ public final class TaskMoveStore {
     public private(set) var isPresented = false {
         didSet { updateGate() }
     }
-    /// Why the last move from a menu failed, and how many of several tasks moved before.
+    /// Why the last move without the dialog failed, and how many of several tasks moved before.
     public private(set) var moveError: String? {
         didSet { updateGate() }
     }
@@ -51,7 +51,7 @@ public final class TaskMoveStore {
         self.reloadAfterWrite = reloadAfterWrite
     }
 
-    /// Whether the menus can move tasks: no dialog or alert shows, the connection is confirmed and no move runs.
+    /// Whether tasks can move: no dialog or alert shows, the connection is confirmed and no move runs.
     public var canMove: Bool { gate.canPresent && !isSubmitting }
 
     /// Moves `tasks` to the project `projectID`, or to none when it is `nil`, and leaves out those that are there
@@ -70,7 +70,7 @@ public final class TaskMoveStore {
         }
     }
 
-    /// Hides the error of a move from a menu.
+    /// Hides `moveError`.
     public func dismissMoveError() { moveError = nil }
 
     /// Opens the dialog that moves `tasks` to a new project.

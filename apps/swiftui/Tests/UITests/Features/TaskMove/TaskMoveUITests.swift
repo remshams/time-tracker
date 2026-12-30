@@ -81,6 +81,34 @@ final class TaskMoveUITests: TrackerUITestCase {
         XCTAssertTrue(element("task-details.task.\(first.id)").exists)
     }
 
+    func testDraggingASelectedTaskMovesAllSelectedOnesToAProjectToNoneAndToATasksProject() throws {
+        let acme = try fixture.createProject("Acme")
+        let globex = try fixture.createProject("Globex")
+        let first = try fixture.create("First", in: acme)
+        let second = try fixture.create("Second", in: acme)
+        let other = try fixture.create("Other", in: acme)
+        launch()
+        select(first)
+        XCUIElement.perform(withKeyModifiers: .command) { taskRow(second).click() }
+        XCTAssertTrue(app.staticTexts["2 tasks selected"].waitForExistence(timeout: timeout))
+
+        // Globex and No project have no tasks before the drop.
+        let drops = [
+            (element("task-sidebar.group.\(globex.id)"), globex.id), (element("task-sidebar.group.none"), nil),
+            (taskRow(other), acme.id),
+        ]
+        for (target, projectID) in drops {
+            taskRow(second).click(forDuration: 0.2, thenDragTo: target)
+            waitUntil("Only the selected tasks move") {
+                guard let tasks = try? self.fixture.tasks() else { return false }
+                let projectIDs = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0.projectID) })
+                return projectIDs == [first.id: projectID, second.id: projectID, other.id: acme.id]
+            }
+            XCTAssertTrue(app.staticTexts["2 tasks selected"].waitForExistence(timeout: timeout))
+            waitUntil("The next move is possible") { self.element("selected-tasks.move").isEnabled }
+        }
+    }
+
     /// Chooses `title` in the menu under the task's name.
     private func chooseTaskProject(_ title: String) {
         let menu = element("task-details.project")

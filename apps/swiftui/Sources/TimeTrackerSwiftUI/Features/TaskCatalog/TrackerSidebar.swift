@@ -4,16 +4,21 @@ import TrackerClient
 /// Today's summary, the Active and Archived switch, and one two-line row for each task in the tab, under a heading for
 /// each project once there is one, or only for the filtered project. When the selected task or its project changes, or
 /// its project expands, the list scrolls the task into view. ⌘-click, ⇧-click, ⇧ with the arrow keys and ⌘A select
-/// several tasks.
+/// several tasks. Dragging a selected task drags all of them, and a drop on a project's heading or on one of its tasks
+/// moves them there.
 struct TrackerSidebar: View {
     let availability: TrackingAvailability
     @Environment(TaskCatalogStore.self) private var catalog
     @Environment(TaskGroupStore.self) private var taskGroups
     @Environment(NavigationStore.self) private var navigation
+    @Environment(TaskMoveStore.self) private var move
     @FocusState private var isListFocused: Bool
     /// The rows the list highlights. The navigation may take a change only in part, for example none when ⌘-click
     /// deselects the last row, and the list redraws only a value of its own that changes back.
     @State private var highlighted: Set<String> = []
+    /// The heading or row under the dragged tasks. It holds the view and not its project, because a drag can enter the
+    /// next row before it leaves the last one.
+    @State private var dropTargetID: String?
 
     private var tabBinding: Binding<TaskTab> {
         Binding(get: { catalog.tab }, set: { catalog.changeTab($0) })
@@ -50,13 +55,19 @@ struct TrackerSidebar: View {
             ScrollViewReader { proxy in
                 List(selection: $highlighted) {
                     if groups.isEmpty {
-                        rows(catalog.visibleTasks)
+                        ForEach(catalog.visibleTasks) { row($0) }
                     } else {
                         ForEach(groups) { group in
                             Section {
-                                rows(group.visibleTasks)
+                                ForEach(group.visibleTasks) { task in
+                                    dropDestination(row(task).draggable(task), id: task.id, in: group)
+                                }
                             } header: {
-                                TaskGroupHeading(group: group)
+                                let isTargeted =
+                                    dropTargetID == group.id || group.visibleTasks.contains { $0.id == dropTargetID }
+                                dropDestination(
+                                    TaskGroupHeading(group: group, isDropTarget: isTargeted && move.canMove),
+                                    id: group.id, in: group)
                             }
                         }
                     }
@@ -100,10 +111,20 @@ struct TrackerSidebar: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func rows(_ tasks: [TaskItem]) -> some View {
-        ForEach(tasks) { task in
-            TrackerSidebarRow(task: task, availability: availability)
-                .id(task.id)
+    private func row(_ task: TaskItem) -> some View {
+        TrackerSidebarRow(task: task, availability: availability)
+            .id(task.id)
+    }
+
+    /// Lets tasks be dropped on a heading or row of `group`, unless its project is archived.
+    @ViewBuilder
+    private func dropDestination(_ view: some View, id: String, in group: TaskGroup) -> some View {
+        if group.takesTasks {
+            view.movesDroppedTasks(to: group.project?.id) { isTargeted in
+                if isTargeted { dropTargetID = id } else if dropTargetID == id { dropTargetID = nil }
+            }
+        } else {
+            view
         }
     }
 }
