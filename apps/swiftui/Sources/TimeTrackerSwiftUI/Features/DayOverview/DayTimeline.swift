@@ -140,7 +140,7 @@ private struct DayTimelineCanvas: View {
             labeledGap: TimelineMetrics.gapLabel + Spacing.xSmall)
         ZStack(alignment: .topLeading) {
             hourGrid(format, runningTimeY: running.map { y($0.endHour) })
-            bands(format)
+            bands(format, labelLanes: placement.foldLabels)
             ForEach(placement.gaps) { mark in
                 LaneColumns(lane: mark.lane, height: max(0, mark.height - Spacing.xSmall)) {
                     GapMark(gap: mark.gap, format: format)
@@ -203,19 +203,24 @@ private struct DayTimelineCanvas: View {
         }
     }
 
-    private func bands(_ format: DayOverviewFormat) -> some View {
-        ForEach(Array(timeline.parts.enumerated()), id: \.offset) { _, part in
+    private func bands(
+        _ format: DayOverviewFormat, labelLanes: [Int: DayOverviewTimeline.Lane]
+    ) -> some View {
+        ForEach(Array(timeline.parts.enumerated()), id: \.offset) { index, part in
             if case .fold(let from, let to, let untrackedSeconds) = part {
-                FoldBand(from: from, to: to, untrackedSeconds: untrackedSeconds, format: format)
-                    .frame(height: TimelineMetrics.foldHeight - Spacing.small)
-                    .padding(.leading, TimelineMetrics.gutter)
-                    .offset(y: y(from) + Spacing.xSmall)
+                FoldBand(
+                    from: from, to: to, untrackedSeconds: untrackedSeconds, format: format,
+                    labelLane: labelLanes[index] ?? .fullWidth
+                )
+                .padding(.leading, TimelineMetrics.gutter)
+                .offset(y: y(from) + Spacing.xSmall)
             }
         }
     }
 }
 
-/// Puts a block or a gap's mark into its lane. What overlaps splits the width, and the empty columns let clicks through.
+/// Puts a block, a gap's mark or a band's label into its lane. What overlaps splits the width, and the empty columns let
+/// clicks through.
 private struct LaneColumns<Content: View>: View {
     let lane: DayOverviewTimeline.Lane
     let height: CGFloat
@@ -240,14 +245,30 @@ private struct LaneColumns<Content: View>: View {
 /// VoiceOver reads the timeline from the earliest hour, even though the canvas declares the gaps before the blocks.
 private func chronologicalPriority(_ hour: Double) -> Double { -hour }
 
-/// Folded hours: the quiet hours outside the axis with their range, or long untracked time with its length.
+/// Folded hours: the quiet hours outside the axis with their range, or long untracked time with its length. The band
+/// spans the whole width, and its label moves next to a block that reaches into it.
 private struct FoldBand: View {
     let from: Double
     let to: Double
     let untrackedSeconds: Int?
     let format: DayOverviewFormat
+    let labelLane: DayOverviewTimeline.Lane
 
     var body: some View {
+        LaneColumns(lane: labelLane, height: TimelineMetrics.foldHeight - Spacing.small) {
+            label.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background {
+            ZigzagEdges()
+                .stroke(.quaternary, lineWidth: BorderWidth.hairline)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(untrackedSeconds.map(format.spokenGap) ?? "")
+        .accessibilityHidden(untrackedSeconds == nil)
+        .accessibilitySortPriority(chronologicalPriority(from))
+    }
+
+    private var label: some View {
         HStack(spacing: Spacing.small) {
             if let untrackedSeconds {
                 Image(systemName: "moon.zzz")
@@ -259,15 +280,9 @@ private struct FoldBand: View {
         }
         .font(TextRole.caption)
         .foregroundStyle(.tertiary)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            ZigzagEdges()
-                .stroke(.quaternary, lineWidth: BorderWidth.hairline)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(untrackedSeconds.map(format.spokenGap) ?? "")
-        .accessibilityHidden(untrackedSeconds == nil)
-        .accessibilitySortPriority(chronologicalPriority(from))
+        .lineLimit(1)
+        // Next to several short worklogs in the smallest window, the lane is a little narrower than the times.
+        .minimumScaleFactor(0.7)
     }
 }
 
