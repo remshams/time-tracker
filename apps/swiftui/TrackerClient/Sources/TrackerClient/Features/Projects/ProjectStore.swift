@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// Holds every project for the whole app, sorted by name, and creates and renames them.
+/// Holds every project for the whole app, sorted by name, and the default project for new tasks. Creates and renames
+/// projects.
 ///
 /// The projects come with each task list, so `TrackerSync` writes them here together with the tasks. Views and the
 /// dialog stores read them. The list is assigned only when it changes, so an unchanged poll redraws nothing.
@@ -9,14 +10,31 @@ import Observation
 public final class ProjectStore: ChangeGuardedStore {
     /// Every project, archived ones included, because their tasks keep them.
     public private(set) var projects: [ProjectItem] = []
+    /// The saved default project, which the current data source may not have.
+    private var defaultProjectID: String?
     private let client: any TrackerClient
+    private let defaultProjectRepository: (any DefaultProjectRepository)?
 
-    init(client: any TrackerClient) {
+    init(client: any TrackerClient, defaultProjectRepository: (any DefaultProjectRepository)? = nil) {
         self.client = client
+        self.defaultProjectRepository = defaultProjectRepository
+        defaultProjectID = defaultProjectRepository?.load()
     }
 
     /// The projects that take tasks, which leaves out the archived ones.
     public var openProjects: [ProjectItem] { projects.filter(\.takesTasks) }
+
+    /// The project that new tasks go to unless the user picks another one, or `nil` for none. It is `nil` too while the
+    /// chosen project is archived or the current data source doesn't have it. The choice stays saved, so it applies
+    /// again once the project is back.
+    public var defaultProject: ProjectItem? { openProjects.first { $0.id == defaultProjectID } }
+
+    /// Changes the project that new tasks go to and saves the choice on this Mac.
+    public func setDefaultProject(id: String?) {
+        guard id != defaultProjectID else { return }
+        defaultProjectID = id
+        defaultProjectRepository?.save(id)
+    }
 
     /// The project of `task`, or `nil` without one.
     public func project(of task: TaskItem) -> ProjectItem? {

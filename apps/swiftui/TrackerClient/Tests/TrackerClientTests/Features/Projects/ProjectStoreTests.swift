@@ -74,4 +74,32 @@ final class ProjectStoreTests: XCTestCase {
         XCTAssertEqual(message, "Another project already has this name")
         XCTAssertEqual(projects.projects, [globex])
     }
+
+    func testTheDefaultProjectIsSavedAndAppliesOnlyWhileItTakesTasks() async throws {
+        let saved = MemoryDefaultProject(globex.id)
+        let fixture = Fixture(defaultProject: saved)
+        defer { fixture.cleanup() }
+        let projects = fixture.features.projects
+        XCTAssertNil(projects.defaultProject, "Nothing is loaded yet.")
+        try await fixture.start(TaskListResources(tasks: [], projects: [globex, acme, initech], active: nil))
+        XCTAssertEqual(projects.defaultProject, globex)
+        projects.setDefaultProject(id: globex.id)
+        XCTAssertEqual(saved.writes, [], "An unchanged choice isn't saved again.")
+        projects.setDefaultProject(id: acme.id)
+        XCTAssertEqual(projects.defaultProject, acme)
+
+        let archived = ProjectItem(id: acme.id, name: acme.name, archived: true)
+        for (reply, expected) in [([archived], nil), ([globex], nil), ([acme], acme)] {
+            fixture.sync.refresh()
+            let reload = try await fixture.client.next()
+            try await fixture.update("the reloaded projects") {
+                reload.succeed(TaskListResources(tasks: [], projects: reply, active: nil))
+            }
+            XCTAssertEqual(projects.defaultProject, expected)
+        }
+        XCTAssertEqual(saved.writes, [acme.id], "A project that is gone for a while stays saved.")
+        projects.setDefaultProject(id: nil)
+        XCTAssertNil(projects.defaultProject)
+        XCTAssertEqual(saved.writes, [acme.id, nil])
+    }
 }

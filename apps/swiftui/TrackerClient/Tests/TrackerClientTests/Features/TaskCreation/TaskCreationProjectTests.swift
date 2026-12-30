@@ -210,4 +210,48 @@ final class TaskCreationProjectTests: XCTestCase {
         XCTAssertEqual(fixture.taskCreation.project, .none)
         XCTAssertEqual(fixture.taskCreation.newProjectName, "")
     }
+
+    /// Opens the dialog with each filter in a tracker with `projects`, and returns the projects it chooses.
+    private func chosenProjects(
+        default id: String?, projects: [ProjectItem], filters: [ProjectFilter?]
+    ) async throws -> [TaskCreationProject] {
+        let fixture = Fixture(defaultProject: MemoryDefaultProject(id))
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [], projects: projects, active: nil))
+        return filters.map { filter in
+            fixture.features.taskGroups.show(only: filter)
+            fixture.taskCreation.open()
+            defer { fixture.taskCreation.cancel() }
+            return fixture.taskCreation.project
+        }
+    }
+
+    func testTheDialogOpensWithTheFilteredProjectOrElseTheDefault() async throws {
+        let filters = [nil, ProjectFilter(projectID: initech.id), ProjectFilter(projectID: nil)]
+        let withDefault = try await chosenProjects(default: globex.id, projects: [globex, initech], filters: filters)
+        XCTAssertEqual(withDefault, [.existing(globex.id), .existing(initech.id), .none])
+        let withoutDefault = try await chosenProjects(default: nil, projects: [globex, initech], filters: filters)
+        XCTAssertEqual(withoutDefault, [.none, .existing(initech.id), .none])
+    }
+
+    func testAMissingOrArchivedProjectIsNotChosen() async throws {
+        let archived = ProjectItem(id: globex.id, name: globex.name, archived: true)
+        let filters = [nil, ProjectFilter(projectID: globex.id)]
+        for projects in [[initech], [initech, archived]] {
+            let chosen = try await chosenProjects(default: globex.id, projects: projects, filters: filters)
+            XCTAssertEqual(chosen, [.none, .none])
+        }
+        let filtered = try await chosenProjects(
+            default: initech.id, projects: [initech, archived], filters: [ProjectFilter(projectID: globex.id)])
+        XCTAssertEqual(filtered, [.none], "The default doesn't replace the filtered project.")
+    }
+
+    func testAProjectHeadingChoosesItsProjectInsteadOfTheDefaultAndTheFilter() async throws {
+        let fixture = Fixture(defaultProject: MemoryDefaultProject(globex.id))
+        defer { fixture.cleanup() }
+        try await fixture.start(TaskListResources(tasks: [], projects: [globex, initech], active: nil))
+        fixture.features.taskGroups.show(only: ProjectFilter(projectID: globex.id))
+        fixture.taskCreation.open(projectID: initech.id)
+        XCTAssertEqual(fixture.taskCreation.project, .existing(initech.id))
+    }
 }

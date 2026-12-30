@@ -91,6 +91,12 @@ public protocol CollapsedGroupsRepository {
     func save(_ groups: Set<String>)
 }
 
+/// Remembers the ID of the project that new tasks go to, or `nil` for none.
+public protocol DefaultProjectRepository {
+    func load() -> String?
+    func save(_ projectID: String?)
+}
+
 public protocol SwitchTimeIntervalRepository {
     func load() -> SwitchTimeInterval
     func save(_ interval: SwitchTimeInterval)

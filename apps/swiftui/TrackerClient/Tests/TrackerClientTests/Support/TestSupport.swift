@@ -617,6 +617,7 @@ final class Fixture {
         lastTrackedTasks: (any LastTrackedTaskRepository)? = nil,
         taskOrder: (any TaskOrderRepository)? = nil,
         collapsedGroups: (any CollapsedGroupsRepository)? = nil,
+        defaultProject: (any DefaultProjectRepository)? = nil,
         switchTimeInterval: (any SwitchTimeIntervalRepository)? = nil
     ) {
         reportsEnabled = reports
@@ -627,7 +628,7 @@ final class Fixture {
         features = TrackerFeatures(
             client: client, rules: rules, clock: clock, scheduler: scheduler, settings: settings,
             trackingPreferences: preferences, lastTrackedTasks: lastTrackedTasks, taskOrder: taskOrder,
-            collapsedGroups: collapsedGroups, switchTimeInterval: switchTimeInterval,
+            collapsedGroups: collapsedGroups, defaultProject: defaultProject, switchTimeInterval: switchTimeInterval,
             reports: reports ? client : nil, calendar: calendar)
     }
 
@@ -774,6 +775,14 @@ final class MemoryCollapsedGroups: CollapsedGroupsRepository {
         saved = groups
         saves += 1
     }
+}
+
+final class MemoryDefaultProject: DefaultProjectRepository {
+    private(set) var saved: String?
+    private(set) var writes: [String?] = []
+    init(_ projectID: String? = nil) { saved = projectID }
+    func load() -> String? { saved }
+    func save(_ projectID: String?) { saved = projectID; writes.append(projectID) }
 }
 
 final class MemoryTaskOrder: TaskOrderRepository {
