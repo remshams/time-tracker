@@ -39,7 +39,8 @@ $E find --role Button --contains "Stop tracking" --timeout 5
 $E find --id quick-track.search --gone
 $E click --role StaticText --name "Support inbox"
 $E click --id menu.status --button right   # or --double, --hold cmd, --at 500,300
-$E hover --contains "Start tracking"
+$E hover --contains "Start tracking"       # its tooltip needs a moment, see `hover --help`
+$E drag --name "Support inbox" --to-name Website  # the app has nothing to drop yet
 $E scroll --id day-overview.timeline --dy -300    # negative shows what is further down
 $E key ctrl+alt+space                      # keys: a 7 return escape tab space backspace delete up down left right
 $E key cmd+a backspace                     # home end pageup pagedown; modifiers cmd ctrl alt shift
@@ -100,9 +101,9 @@ Good to know:
 - A full `tree` is long. Write it to a file and search there, or use `tree --grep`.
 - After `click` or `key` the app may still work, so read the result with `find`, which waits up to 10 seconds, and not
   with an immediate `cli`.
-- If several elements match a `click`, `hover` or `scroll`, it fails and lists them. An open task's name, for example, is
-  in the sidebar and in the header, and some buttons contain a text with their own name. Add `--id` or `--role`, or
-  choose one with `--nth`.
+- If several elements match a `click`, `hover`, `drag` or `scroll`, it fails and lists them. An open task's name, for
+  example, is in the sidebar and in the header, and some buttons contain a text with their own name. Add `--id` or
+  `--role`, or choose one with `--nth`.
 - `click` goes to the center of the element's frame. On a wide row the center can hit something else than you meant. Use
   `--at` then, with the numbers after @ in the tree.
 - Quick Track's rows have the value `Highlighted`. For its header, look at the Stop button, `quick-track.stop`.
@@ -110,8 +111,8 @@ Good to know:
 - Some things are only in the screenshot: a date picker's date and time, the hour labels, folds without a gap length,
   colors and anything cut off. Check the picker with a screenshot before you save.
 - Times are in the en_US format with AM and PM, whatever the Mac uses. `cli` prints and takes UTC.
-- Tooltips, dragging, VoiceOver, several displays, sleep and the screen lock are out of reach. A locked screen would
-  stop the other jobs on the Mac.
+- VoiceOver, several displays, sleep and the screen lock are out of reach. A locked screen would stop the other jobs on
+  the Mac.
 
 ## What the automated tests cover
 

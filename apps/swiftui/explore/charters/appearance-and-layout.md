@@ -10,8 +10,9 @@ colors.
 Not a bug:
 
 - Two tasks can have the same color.
-- A long name is cut off with "…" where a tooltip has the full one. The tool can't show tooltips, so look for `.help`,
-  or `toolTip` in the menu, in the code.
+- A long name is cut off with "…" where a tooltip has the full one. To see it, `hover` over the name, wait
+  with `find --role HelpTag`, and take a `shot`, because the tree doesn't have its text. Sidebar rows often show none,
+  for a reason nobody knows yet. Then look for `.help` in the code.
 - The window and the menu show tasks as `H:MM:SS`. Project headings, the total next to the menu bar icon and narrow
   views show `H:MM`.
 - A right-click in the toolbar opens a menu only on the tracking pill, and the buttons always show only icons.
