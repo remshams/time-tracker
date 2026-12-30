@@ -66,7 +66,7 @@ Validation errors appear inline. Save is disabled during submission. The app rel
 
 Use the archive button in the task header, or right-click an active task and choose Archive task. Confirm the task name before archiving. Its worklog history stays available in Archived. Stop tracking before archiving the running task; Rust also rejects archiving if another client starts its timer while the confirmation is open.
 
-In Archived, use the task header or context menu to Unarchive task. Unarchiving runs immediately and does not start tracking. Both actions keep the current tab and preserve selection when changing another task. If the selected task leaves the tab, the app selects a remaining task. The restored task is remembered for the next switch to Active.
+In Archived, use the task header or context menu to Unarchive task. Unarchiving runs immediately and does not start tracking. Both actions keep the current tab and preserve selection when changing another task. If the selected task leaves the tab, the app selects a remaining task. While the sidebar shows only one project, that is a task of this project, or none if the tab has none. The same applies when you switch between Active and Archived. The restored task is remembered for the next switch to Active.
 
 The command captures the clicked task, action, and timestamp and sends them without reading first. Archive also sends the confirmed task name, so Rust rejects it if another client renamed the task. Errors appear in the task action dialog, and the task list reloads after success or failure. If the server times out on both attempts, the dialog says that the change could not be confirmed; check the reloaded archive state before trying again.
 
