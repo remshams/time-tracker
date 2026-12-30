@@ -552,7 +552,7 @@ private slots:
             const BridgeReply reply =
                 await([&](const Done &done) { gateway.testConnection({true, url}, alwaysAnswered(done)); });
             QVERIFY(!reply.ok);
-            QVERIFY2(reply.error.contains("invalid tracker endpoint"), qPrintable(reply.error));
+            QVERIFY2(reply.error.contains("Enter the full server address"), qPrintable(reply.error));
         }
     }
 
