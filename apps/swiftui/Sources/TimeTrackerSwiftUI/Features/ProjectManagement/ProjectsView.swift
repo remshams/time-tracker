@@ -10,7 +10,8 @@ struct ProjectsSheet: View {
         // the dismissal.
         DialogSheet(
             title: "Projects", message: "Each task can belong to one project.", systemImage: "folder",
-            width: DialogSize.wideWidth, isBusy: management.isSubmitting || management.renamedProject != nil
+            width: DialogSize.wideWidth, isSubmitting: management.isSubmitting,
+            isEditingInPlace: management.renamedProject != nil
         ) {
             NewProjectField()
             ProjectList()

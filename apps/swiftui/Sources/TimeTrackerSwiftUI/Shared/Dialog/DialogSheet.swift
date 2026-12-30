@@ -39,8 +39,10 @@ enum DialogSize {
 /// one-line message, then the content and an optional error, then a footer with the progress at the leading
 /// edge and large capsule buttons at the trailing edge.
 ///
-/// The caller keeps the identifiers, keyboard shortcuts and disabled states on the controls it passes in. `isBusy`
-/// stops a swipe or Escape from dismissing the sheet, while a request runs or a field in it is being edited in place.
+/// The caller keeps the identifiers, keyboard shortcuts and disabled states on the controls it passes in. While
+/// `isSubmitting`, the content takes no keys and clicks, and a swipe or Escape doesn't dismiss the sheet. The caller
+/// disables only its buttons then, because a disabled field loses the focus, and the user couldn't type the correction
+/// after a refused save.
 struct DialogSheet<Content: View, Status: View, Actions: View>: View {
     let title: String
     let message: String
@@ -52,7 +54,9 @@ struct DialogSheet<Content: View, Status: View, Actions: View>: View {
     var hasBoxes = true
     var error: String? = nil
     var errorIdentifier = ""
-    let isBusy: Bool
+    let isSubmitting: Bool
+    /// Whether a field is being edited in place, so that Escape must not dismiss the sheet.
+    var isEditingInPlace = false
     @ViewBuilder let content: Content
     @ViewBuilder let status: Status
     @ViewBuilder let actions: Actions
@@ -70,6 +74,8 @@ struct DialogSheet<Content: View, Status: View, Actions: View>: View {
                 }
             }
             .environment(\.dialogInset, hasBoxes ? Spacing.medium : 0)
+            .allowsHitTesting(!isSubmitting)
+            .onKeyPress(phases: .all) { _ in isSubmitting ? .handled : .ignored }
             .padding(.horizontal, Spacing.xLarge)
             .padding(.vertical, Spacing.large)
             Divider()
@@ -88,7 +94,7 @@ struct DialogSheet<Content: View, Status: View, Actions: View>: View {
             .padding(.vertical, Spacing.large)
         }
         .frame(width: width)
-        .interactiveDismissDisabled(isBusy)
+        .interactiveDismissDisabled(isSubmitting || isEditingInPlace)
     }
 }
 

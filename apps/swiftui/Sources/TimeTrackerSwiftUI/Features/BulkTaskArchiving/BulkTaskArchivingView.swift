@@ -7,7 +7,7 @@ struct BulkTaskArchivingSheet: View {
     var body: some View {
         DialogSheet(
             title: "Archive inactive tasks", message: "Archive tasks with no recent work or changes.",
-            systemImage: "archivebox", width: DialogSize.wideWidth, isBusy: archiving.isSubmitting
+            systemImage: "archivebox", width: DialogSize.wideWidth, isSubmitting: archiving.isSubmitting
         ) {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 HStack {
@@ -15,7 +15,6 @@ struct BulkTaskArchivingSheet: View {
                     TextField("Days", text: Binding(get: { archiving.daysText }, set: { archiving.setDays($0) }))
                         .frame(width: 100)
                         .textFieldStyle(.roundedBorder)
-                        .disabled(archiving.isSubmitting)
                         .accessibilityLabel("Inactivity period in days")
                         .accessibilityIdentifier("bulk-archive.days")
                     Text("days")
