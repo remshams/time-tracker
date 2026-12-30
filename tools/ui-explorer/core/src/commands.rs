@@ -151,8 +151,8 @@ enum Control {
     },
     /// Drag from an element or a point to another one, for example `drag --name Milk --to-id basket`
     ///
-    /// The driver refuses to start on the desktop or in another app. It allows a drop on the desktop, where a window's
-    /// edge may end up, but Finder can save something else that is dropped there as a file.
+    /// Both ends must lie in the app's own windows or menus. The driver refuses the desktop too, because a drag there
+    /// would move the user's files or leave new ones.
     Drag {
         #[command(flatten)]
         target: Target,
@@ -656,11 +656,13 @@ fn control(app: &App, command: Control) -> Result<String> {
             target,
             destination,
         } => {
-            let (x, y) = target_point(app, &target, Aim::Click)?;
+            target_point(app, &target, Aim::Click)?;
             let destination = destination.target(target.query.timeout);
             let to = target_point(app, &destination, Aim::Point).map_err(|failure| {
                 failure.under("The destination, whose options begin with --to-, doesn't work:")
             })?;
+            // The source can move while the destination appears, for example in a list that still loads.
+            let (x, y) = target_point(app, &target, Aim::Click)?;
             let result = app.drive("drag", json!({"x": x, "y": y, "to": to}))?;
             Ok(format!(
                 "dragged {x:.0},{y:.0} to {:.0},{:.0}, {}",

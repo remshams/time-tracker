@@ -1,8 +1,8 @@
 #!/bin/sh
 # Checks on a real screen that the driver drags, shows tooltips in screenshots, and refuses input which would hurt:
 # beside another copy of the app, to another app, under a system dialog and under another window. Then it kills the
-# supervisor, and the driver must quit the app. Last it records a video, and must make none beside another copy of the app.
-# Takes the screen three times. Exits with 75 when the screen isn't free.
+# supervisor, and the driver must quit the app. Last it records a video, and must make none beside another copy of the
+# app. Takes the screen three times. Exits with 75 when the screen isn't free.
 set -eu
 cd "$(dirname "$0")"
 tool=$(cd ../../.. && pwd)
@@ -52,9 +52,16 @@ driver_key() {
     return 1
 }
 
+# The seconds that the next turn may wait. All of them together wait half an hour, because mac-checks.py stops this script
+# some time after that. A minute is always left for the break between two turns.
+patience() {
+    seconds=$((deadline - $(date +%s)))
+    echo $((seconds > 60 ? seconds : 60))
+}
+
 # It says who has the screen while it waits, and whether the session takes a lock that other programs share.
 start() {
-    explore start --wait 1800 2>&1 | tee "$scratch/start"
+    explore start --wait "$(patience)" 2>&1 | tee "$scratch/start"
     grep -q "ready after" "$scratch/start" || {
         unless_busy "$(cat "$scratch/start")"
         exit 1
@@ -79,12 +86,13 @@ trap 'exit 1' INT TERM HUP
 cargo build --quiet --locked --manifest-path "$tool/Cargo.toml" --target-dir "$tool/target"
 explore build
 scratch=$(mktemp -d)
+deadline=$(($(date +%s) + 1800))
 start
 
 # Input works, so each refusal comes from its reason.
 explore steps "type hello" "expect --id field --value hello"
 explore steps "drag --id apple --to-id basket" "expect --id basket --value apple"
-# Before anything covers the hint, and after typing, because that can keep macOS from showing tooltips.
+# After the typing, because a key press can keep macOS from showing tooltips.
 explore steps "shot $scratch/without.png" "hover --id hint" "find --role HelpTag" "shot $scratch/with.png"
 [ "$(height "$scratch/with.png")" -gt "$(height "$scratch/without.png")" ] ||
     fail "the screenshot lacks the part of the tooltip below the window"
@@ -149,8 +157,8 @@ echo "The driver quit the app after somebody killed the supervisor."
 
 # No compiler notices when macOS stops loading the recorder into the app. The second replay gets another copy of the app
 # during the recording, which macOS would show in the video too.
-printf 'start --wait 1800\nkey a\n' >"$scratch/video-$$.replay"
-printf 'start --wait 1800\nexpect-fail find --id nothing --timeout 5\n' >"$scratch/copied-$$.replay"
+printf 'start --wait %s\nkey a\n' "$(patience)" >"$scratch/video-$$.replay"
+printf 'start --wait %s\nexpect-fail find --id nothing --timeout 5\n' "$(patience)" >"$scratch/copied-$$.replay"
 recorded=$(dirname "$folder")/replay-video-$$
 copied=$(dirname "$folder")/replay-copied-$$
 explore replay --video "$scratch"/video-*.replay "$scratch"/copied-*.replay >"$scratch/output" 2>&1 &

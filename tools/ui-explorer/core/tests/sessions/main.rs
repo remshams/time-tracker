@@ -291,6 +291,17 @@ fn a_click_waits_until_its_element_is_free_and_says_why_it_cannot() {
 }
 
 #[test]
+fn a_drag_starts_where_its_source_is_once_the_destination_is_free() {
+    let computer = Computer::new("obstacles");
+    computer.ok(&["start"]);
+    assert_eq!(
+        computer.ok(&["drag", "--id", "pushed", "--to-id", "free soon"]),
+        "dragged 85,65 to 5,45, app in front"
+    );
+    computer.ok(&["end"]);
+}
+
+#[test]
 fn plain_keys_never_go_to_another_app_but_global_shortcuts_do() {
     let computer = Computer::new("good");
     computer.ok(&["start"]);
