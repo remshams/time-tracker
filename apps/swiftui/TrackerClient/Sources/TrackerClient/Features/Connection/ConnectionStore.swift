@@ -11,14 +11,14 @@ import Observation
 public final class ConnectionStore: ChangeGuardedStore {
     public private(set) var settings: ConnectionSettings
     public private(set) var statusText = "Connecting"
+    /// Why the last connection change was rejected. It says nothing about the current connection; `failure` does.
     public private(set) var message: String?
     public private(set) var changing = false
     public private(set) var stale = true
     public private(set) var confirmed = false
     /// Why the tracker can't be reached: the last failed task list, or the last read that failed because the tracker is
     /// unavailable or speaks another protocol. Panels such as the history and the day overview show it when they have no
-    /// error of their own. The next task list clears it. Unlike `message`, a rejected connection change doesn't replace
-    /// it.
+    /// error of their own. The next task list clears it.
     public private(set) var failure: String?
     /// Whether the tracker can't be reached, unlike `stale`, which also holds while the first task list loads.
     public var isUnavailable: Bool { failure != nil }
@@ -58,7 +58,10 @@ public final class ConnectionStore: ChangeGuardedStore {
     /// while the Mac sleeps or while a refresh runs.
     public func refresh() { refreshTaskList() }
 
-    func beginChange() { set(\.changing, true) }
+    func beginChange() {
+        set(\.message, nil)
+        set(\.changing, true)
+    }
 
     func endChange() { set(\.changing, false) }
 
@@ -70,13 +73,12 @@ public final class ConnectionStore: ChangeGuardedStore {
     func acceptConnection(_ settings: ConnectionSettings) { set(\.settings, settings) }
 
     /// Marks the connection as confirmed and current after the tracker sent a task list: lifts an
-    /// incompatible-server block, shows the connected status and clears the message.
+    /// incompatible-server block, shows the connected status and clears the failure.
     func acceptTaskList() {
         set(\.confirmed, true)
         set(\.stale, false)
         protocolBlocked = false
         set(\.statusText, settings.mode == .local ? "Local database" : "Connected")
-        set(\.message, nil)
         set(\.failure, nil)
     }
 
@@ -85,7 +87,6 @@ public final class ConnectionStore: ChangeGuardedStore {
         set(\.stale, true)
         protocolBlocked = (failure as? BridgeFailure)?.kind == "protocol"
         set(\.statusText, protocolBlocked ? "Incompatible server" : "Unavailable")
-        set(\.message, failure.localizedDescription)
         set(\.failure, failure.localizedDescription)
         connectionFailed()
     }

@@ -548,7 +548,7 @@ final class WorklogCorrectionTests: XCTestCase {
         try await fixture.settled()
 
         XCTAssertTrue(fixture.features.connection.stale)
-        XCTAssertEqual(fixture.features.connection.message, "Server offline")
+        XCTAssertEqual(fixture.features.connection.failure, "Server offline")
         XCTAssertEqual(fixture.worklogCorrection.error, "Overlap")
         XCTAssertEqual(fixture.worklogCorrection.start, draft)
         XCTAssertTrue(fixture.worklogCorrection.canSubmit)

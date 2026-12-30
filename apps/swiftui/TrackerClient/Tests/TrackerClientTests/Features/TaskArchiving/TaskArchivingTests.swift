@@ -386,7 +386,7 @@ final class TaskArchivingTests: XCTestCase {
         } until: {
             fixture.features.connection.stale
         }
-        XCTAssertEqual(fixture.features.connection.message, "Server offline")
+        XCTAssertEqual(fixture.features.connection.failure, "Server offline")
         XCTAssertTrue(fixture.taskArchiving.isPresented)
         XCTAssertEqual(fixture.taskArchiving.error, "Archive rejected")
         XCTAssertTrue(fixture.taskArchiving.canSubmit)

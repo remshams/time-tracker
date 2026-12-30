@@ -252,7 +252,7 @@ final class HistoryTests: XCTestCase {
         XCTAssertTrue(fixture.features.connection.stale)
         XCTAssertFalse(fixture.canStartSelectedTask)
         XCTAssertEqual(fixture.features.connection.statusText, "Incompatible server")
-        XCTAssertEqual(fixture.features.connection.message, "Unsupported history version")
+        XCTAssertEqual(fixture.features.connection.failure, "Unsupported history version")
         XCTAssertNil(fixture.scheduler.poll)
     }
 
@@ -331,7 +331,7 @@ final class HistoryTests: XCTestCase {
         XCTAssertTrue(fixture.features.connection.stale)
         XCTAssertFalse(fixture.canStartSelectedTask)
         XCTAssertEqual(fixture.features.connection.statusText, "Unavailable")
-        XCTAssertEqual(fixture.features.connection.message, "Server unavailable")
+        XCTAssertEqual(fixture.features.connection.failure, "Server unavailable")
 
         fixture.sync.refresh()
         let refresh = try await fixture.client.next()

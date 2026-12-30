@@ -15,8 +15,8 @@ struct CurrentConnectionSection: View {
             Text(connection.statusText)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("connection.status")
-            if let message = connection.message {
-                Text(message)
+            if let failure = connection.failure {
+                Text(failure)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

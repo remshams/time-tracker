@@ -143,7 +143,7 @@ final class ConnectionTests: XCTestCase {
 
         XCTAssertEqual(fixture.features.connection.settings, serverSettings)
         XCTAssertEqual(fixture.features.connection.statusText, "Unavailable")
-        XCTAssertEqual(fixture.features.connection.message, "Server offline")
+        XCTAssertEqual(fixture.features.connection.failure, "Server offline")
         XCTAssertEqual(fixture.features.menuSources.read().runningTaskName, "Waiting for tracker state")
         XCTAssertNil(fixture.features.tracking.elapsedSeconds)
         XCTAssertTrue(fixture.features.connection.stale)
@@ -284,7 +284,7 @@ final class ConnectionTests: XCTestCase {
         fixture.scheduler.poll?.fire()
         try await fixture.client.next().fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
         try await fixture.settled()
-        XCTAssertEqual(probes.changed(), ["statusText", "message", "stale"])
+        XCTAssertEqual(probes.changed(), ["statusText", "stale", "failure"])
         XCTAssertEqual(fixture.features.connection.statusText, "Unavailable")
         fixture.scheduler.poll?.fire()
         try await fixture.client.next().fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
@@ -293,9 +293,9 @@ final class ConnectionTests: XCTestCase {
         fixture.scheduler.poll?.fire()
         try await fixture.client.next().succeed(resources)
         try await fixture.settledAfterHistoryReload()
-        XCTAssertEqual(probes.changed(), ["statusText", "message", "stale"])
+        XCTAssertEqual(probes.changed(), ["statusText", "stale", "failure"])
         XCTAssertEqual(fixture.features.connection.statusText, "Connected")
-        XCTAssertNil(fixture.features.connection.message)
+        XCTAssertNil(fixture.features.connection.failure)
     }
 
     @MainActor
@@ -314,12 +314,12 @@ final class ConnectionTests: XCTestCase {
 
         let accepted = Task { await fixture.features.connection.connect(serverSettings) }
         let request = try await fixture.client.next()
-        XCTAssertEqual(probes.changed(), ["changing"])
+        XCTAssertEqual(probes.changed(), ["message", "changing"])
         request.succeed(TaskListResources(tasks: [firstTask], active: nil))
         try await fixture.client.next().succeed(emptyPage)
         let didConnect = try await fixture.taskValue(accepted)
         XCTAssertTrue(didConnect)
-        XCTAssertEqual(probes.changed(), ["settings", "statusText", "message", "changing"])
+        XCTAssertEqual(probes.changed(), ["settings", "statusText", "changing"])
         XCTAssertEqual(fixture.features.connection.settings, serverSettings)
         XCTAssertEqual(fixture.features.connection.statusText, "Connected")
     }
@@ -338,6 +338,7 @@ final class ConnectionProbes {
             ("changing", ObservationProbe { _ = store.changing }),
             ("stale", ObservationProbe { _ = store.stale }),
             ("confirmed", ObservationProbe { _ = store.confirmed }),
+            ("failure", ObservationProbe { _ = store.failure }),
         ]
     }
 

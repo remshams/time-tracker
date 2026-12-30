@@ -77,7 +77,7 @@ enum ViewReads {
         _ = features.tracking.error
         _ = features.connection.settings
         _ = features.connection.statusText
-        _ = features.connection.message
+        _ = features.connection.failure
         _ = features.connection.changing
         _ = features.trackingAutomation.enabled
     }
