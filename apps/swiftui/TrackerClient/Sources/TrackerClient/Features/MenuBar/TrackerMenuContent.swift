@@ -21,6 +21,8 @@ public struct TrackerMenuContent: Equatable {
     public let connectionSettings: ConnectionSettings
     public let connectionStatusText: String
     public let isStale: Bool
+    /// Whether the menu shows a state that the tracker confirmed before it became unavailable.
+    public let showsLastConfirmedState: Bool
     public let runningTaskName: String
     public let runningProjectName: String?
     public let autoPauseStatusText: String?
@@ -41,6 +43,7 @@ public struct TrackerMenuContent: Equatable {
         connectionSettings = inputs.connectionSettings
         connectionStatusText = inputs.connectionStatusText
         isStale = inputs.isStale
+        showsLastConfirmedState = inputs.isStale && inputs.isConfirmed
         runningTaskName = inputs.runningTaskName
         runningProjectName = inputs.runningProjectName
         autoPauseStatusText = inputs.autoPauseStatusText
@@ -97,7 +100,9 @@ public struct TrackerMenuLabelContent: Equatable {
         indicator = TaskIndicator(
             taskID: inputs.active?.taskId ?? lastTrackedTaskID,
             isRunning: inputs.active != nil, isStale: inputs.isStale)
-        if inputs.isStale {
+        if !inputs.isConfirmed {
+            status = "Tracking status unavailable"
+        } else if inputs.isStale {
             let name = lastTrackedTask?.name ?? Self.unavailableTaskName(lastTrackedTaskID)
             status =
                 name.map { "Tracking status unavailable. Last confirmed task: \($0)" }

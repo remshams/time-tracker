@@ -8,6 +8,8 @@ nonisolated public struct TrackerMenuInputs: Equatable, Sendable {
     public var connectionSettings: ConnectionSettings
     public var connectionStatusText: String
     public var isStale: Bool
+    /// Whether the tracker sent its state since the app started.
+    public var isConfirmed: Bool
     public var tasks: [TaskItem]
     public var projects: [ProjectItem]
     public var active: WorklogItem?
@@ -70,6 +72,7 @@ public struct TrackerMenuSources: Sendable {
             connectionSettings: connection.settings,
             connectionStatusText: connection.statusText,
             isStale: connection.stale,
+            isConfirmed: connection.confirmed,
             tasks: catalog.tasks,
             projects: projects.projects,
             active: tracking.active,

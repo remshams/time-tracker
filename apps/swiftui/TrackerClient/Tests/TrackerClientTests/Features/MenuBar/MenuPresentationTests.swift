@@ -253,7 +253,7 @@ final class MenuPresentationTests: XCTestCase {
         let menu = MenuHarness(fixture, showDailyTotal: true)
         let observer = menu.observer
         XCTAssertFalse(observer.label.indicator.isRunning)
-        XCTAssertEqual(observer.label.status, "Tracking status unavailable. No task tracked yet")
+        XCTAssertEqual(observer.label.status, "Tracking status unavailable")
         XCTAssertEqual(observer.label.totalText, "-")
         XCTAssertEqual(observer.label.spokenTotal, "-")
         XCTAssertEqual(observer.content.totalText.text, "Unavailable")
@@ -275,6 +275,38 @@ final class MenuPresentationTests: XCTestCase {
         XCTAssertEqual(observer.content, content)
         XCTAssertEqual(labelChanges, 0)
         XCTAssertEqual(valueChanges, 0)
+    }
+
+    @MainActor
+    func testOutageNamesTheLastConfirmedStateOnlyOnceThereIsOne() async throws {
+        let repository = MemoryLastTrackedTasks()
+        repository.save(taskID: firstTask.id, for: serverSettings)
+        let fixture = Fixture(saved: serverSettings, lastTrackedTasks: repository)
+        defer { fixture.cleanup() }
+        fixture.sync.start()
+        let open = try await fixture.client.next()
+        open.fail(BridgeFailure(message: "Server unavailable", kind: "unavailable"))
+        try await fixture.settled()
+        let unconfirmed = fixture.features.menuSources.read()
+        XCTAssertTrue(TrackerMenuContent(unconfirmed).isStale)
+        XCTAssertFalse(TrackerMenuContent(unconfirmed).showsLastConfirmedState)
+        XCTAssertEqual(
+            TrackerMenuLabelContent(unconfirmed, showDailyTotal: false).status, "Tracking status unavailable",
+            "The task remembered from an earlier start of the app has no name before the first answer.")
+
+        fixture.scheduler.poll?.fire()
+        try await fixture.client.next().succeed(emptyTaskListResources)
+        try await fixture.settled()
+        XCTAssertFalse(TrackerMenuContent(fixture.features.menuSources.read()).showsLastConfirmedState)
+
+        fixture.scheduler.poll?.fire()
+        try await fixture.client.next().fail(BridgeFailure(message: "Server unavailable", kind: "unavailable"))
+        try await fixture.settled()
+        let confirmed = fixture.features.menuSources.read()
+        XCTAssertTrue(TrackerMenuContent(confirmed).showsLastConfirmedState)
+        XCTAssertEqual(
+            TrackerMenuLabelContent(confirmed, showDailyTotal: false).status,
+            "Tracking status unavailable. Last confirmed task: Unavailable task")
     }
 
     @MainActor
