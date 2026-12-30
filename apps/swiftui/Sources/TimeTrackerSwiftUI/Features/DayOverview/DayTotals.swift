@@ -121,7 +121,7 @@ private struct TaskTotalRow: View {
 }
 
 /// The totals in a narrow detail: one entry per task, or per project once there is one, on a line under the day strip.
-/// Names shorten to fit the line, and when the entries still don't fit, the line scrolls sideways.
+/// Names shorten to fit the line but stay readable, and when the entries still don't fit, the line scrolls sideways.
 struct CompactTotals: View {
     let day: DayOverviewDay
     @Environment(ProjectStore.self) private var projects
@@ -163,7 +163,9 @@ private struct CompactTaskTotal: View {
         HStack(spacing: Spacing.xSmall) {
             Circle().fill(color).frame(width: IconSize.marker, height: IconSize.marker)
             // The line has no room for the archived tag, so the tooltip says it.
-            Text(total.taskName).lineLimit(1).truncationMode(.tail)
+            ShortenedToFit(readableWidth: DayOverviewMetrics.compactName) {
+                Text(total.taskName).lineLimit(1).truncationMode(.tail)
+            }
             Text(DurationText(seconds: seconds).hoursAndMinutes)
                 .monospacedDigit()
                 .fontWeight(.semibold)

@@ -15,6 +15,7 @@ enum DayOverviewMetrics {
     /// The dots that stand for a project's tasks in the narrow totals, which has no room for more.
     static let compactDots = 3
     static let compactDotOverlap: CGFloat = 4
-    /// A project's name in the narrow totals keeps at least this width.
-    static let compactName: CGFloat = 40
+    /// A longer name of a task or project in the narrow totals keeps at least this width, about eight letters. Three
+    /// tasks still fit the smallest window.
+    static let compactName: CGFloat = 56
 }
