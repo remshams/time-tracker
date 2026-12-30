@@ -801,8 +801,8 @@ CI has no macOS job for a pull request. Before the merge, an agent runs
 app, runs three UI smoke tests and the layout check, and reports the commit status
 `Mac checks`, which `main` requires
 ([ADR 0065](adr/0065-check-the-macos-app-on-the-mac-mini.md)). For a change to
-`tools/ui-explorer`, it checks what the tool's macOS driver refuses. A change that can't
-affect the app or the driver gets the status without a run.
+`tools/ui-explorer`, it checks what the tool's macOS driver refuses and that it records a
+video. A change that can't affect the app or the driver gets the status without a run.
 
 All
 Rust and Swift mutants ([ADR 0062](adr/0062-run-every-mutation-test-at-night.md)) and
@@ -818,6 +818,9 @@ For exploratory testing of the macOS app, an agent drives the real app with
 [`tools/ui-explorer`](../../tools/ui-explorer/README.md) and records bugs as replays.
 The tool is no part of Time Tracker: it is a Cargo workspace of its own whose Rust core
 runs the sessions, and a separate Xcode project that clicks, types and reads the screen.
+For a video of a replay, that project loads a small library into the tested app, which
+then records only itself
+([ADR 0076](adr/0076-record-videos-from-inside-the-tested-app.md)).
 [`apps/swiftui/explore`](../../apps/swiftui/explore/README.md) connects Time Tracker to
 it with settings, test data and the test charters. On a Mac with several projects, a
 settings file of that Mac tells the tool to take the same screen lock as the native UI
