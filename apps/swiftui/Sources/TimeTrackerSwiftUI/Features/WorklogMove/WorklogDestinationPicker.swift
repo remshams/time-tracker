@@ -11,7 +11,6 @@ struct WorklogDestinationPicker: View {
     @Binding var selection: String?
     let candidates: [WorklogMoveCandidate]
     let isSearching: Bool
-    let isEnabled: Bool
     var resultsHeight = DialogSize.listHeight
     let moveSelection: (Int) -> Void
     let submit: () -> Void
@@ -29,7 +28,6 @@ struct WorklogDestinationPicker: View {
                         .disableAutocorrection(true)
                         .focused($searchFocused)
                         .accessibilityIdentifier("\(identifier).search")
-                        .disabled(!isEnabled)
                         .onKeyPress(.upArrow) {
                             moveSelection(-1)
                             return .handled
@@ -86,7 +84,7 @@ struct WorklogDestinationPicker: View {
                     }
                     .listStyle(.plain)
                     .scrollContentBackground(.hidden)
-                    .disabled(!isEnabled || isSearching)
+                    .disabled(isSearching)
                     .onChange(of: selection) { _, taskID in
                         if let taskID { proxy.scrollTo(taskID) }
                     }

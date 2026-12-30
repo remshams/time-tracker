@@ -8,7 +8,7 @@ struct WorklogMoveSheet: View {
         DialogSheet(
             title: "Move worklog", message: move.sourceTaskName, systemImage: "arrow.right.arrow.left",
             tint: .task(id: move.original?.taskId), width: DialogSize.wideWidth, error: move.error,
-            errorIdentifier: "worklog-move.error", isBusy: move.isSubmitting
+            errorIdentifier: "worklog-move.error", isSubmitting: move.isSubmitting
         ) {
             if let original = move.original, let start = parseTimestamp(original.start) {
                 WorklogSpanPanel(start: start, end: parseTimestamp(original.end), taskID: original.taskId)
@@ -25,7 +25,7 @@ struct WorklogMoveSheet: View {
                 selection: Binding(
                     get: { move.selectedTaskID },
                     set: { if let taskID = $0 { move.select(taskID: taskID) } }),
-                candidates: move.candidates, isSearching: move.isSearching, isEnabled: move.canEdit,
+                candidates: move.candidates, isSearching: move.isSearching,
                 moveSelection: { move.moveSelection(by: $0) }, submit: { move.submit() },
                 reload: move.error != nil && move.canEdit ? { move.retryCandidates() } : nil)
         } status: {

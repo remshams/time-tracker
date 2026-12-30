@@ -9,7 +9,7 @@ struct WorklogSplitSheet: View {
         DialogSheet(
             title: "Split worklog", message: split.taskName, systemImage: "scissors",
             tint: .task(id: split.original?.taskId), width: DialogSize.wideWidth, error: split.error,
-            errorIdentifier: "worklog-split.error", isBusy: split.isSubmitting
+            errorIdentifier: "worklog-split.error", isSubmitting: split.isSubmitting
         ) {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 DialogRow("Split at") {
@@ -39,7 +39,6 @@ struct WorklogSplitSheet: View {
                     .dialogNote()
                 }
             }
-            .disabled(!split.canEdit)
 
             if let preview = split.preview {
                 WorklogSplitHalfRow(half: .earlier, preview: preview.earlier, timezone: split.timezone)
@@ -174,7 +173,6 @@ private struct WorklogSplitMoveSection: View {
                 .accessibilityIdentifier("worklog-split.move")
             }
         }
-        .disabled(!split.canEdit)
 
         if split.movesHalf {
             WorklogDestinationPicker(
@@ -183,7 +181,7 @@ private struct WorklogSplitMoveSection: View {
                 selection: Binding(
                     get: { split.selectedTaskID },
                     set: { if let taskID = $0 { split.select(taskID: taskID) } }),
-                candidates: split.candidates, isSearching: split.isSearching, isEnabled: split.canEdit,
+                candidates: split.candidates, isSearching: split.isSearching,
                 resultsHeight: WorklogSplitLayout.destinationsHeight, moveSelection: { split.moveSelection(by: $0) },
                 submit: { split.submit() },
                 reload: split.searchError != nil && split.canEdit ? { split.retryCandidates() } : nil)

@@ -18,6 +18,8 @@ struct TaskNameSheet<Fields: View>: View {
     let isSubmitting: Bool
     let canSubmit: Bool
     let error: String?
+    /// Whether the last save was refused because of the name. The name then takes the focus.
+    var isNameRefused = false
     let cancel: () -> Void
     let submit: () -> Void
     @ViewBuilder let fields: Fields
@@ -26,7 +28,7 @@ struct TaskNameSheet<Fields: View>: View {
     var body: some View {
         DialogSheet(
             title: title, message: message, systemImage: systemImage, tint: tint, error: error,
-            errorIdentifier: "\(identifier).error", isBusy: isSubmitting
+            errorIdentifier: "\(identifier).error", isSubmitting: isSubmitting
         ) {
             DialogSection(field: $nameFocused) {
                 TextField(fieldTitle, text: $name, prompt: Text(fieldTitle))
@@ -35,11 +37,11 @@ struct TaskNameSheet<Fields: View>: View {
                     .disableAutocorrection(true)
                     .focused($nameFocused)
                     .accessibilityIdentifier("\(identifier).input")
-                    .disabled(isSubmitting || isNameFixed)
+                    .disabled(isNameFixed)
             } footer: {
                 if let footer { Text(footer) }
             }
-            fields.disabled(isSubmitting)
+            fields
         } status: {
             DelayedProgressIndicator(
                 isBusy: isSubmitting, title: progressTitle,
@@ -56,5 +58,6 @@ struct TaskNameSheet<Fields: View>: View {
                 .disabled(!canSubmit)
         }
         .onAppear { nameFocused = true }
+        .onChange(of: isNameRefused) { if isNameRefused { nameFocused = true } }
     }
 }

@@ -12,7 +12,7 @@ struct TaskArchivingSheet: View {
             message: isUnarchiving ? "Return it to the active tasks." : "Move it out of the active tasks.",
             systemImage: isUnarchiving ? "tray.and.arrow.up" : "archivebox", tint: .task(id: archiving.taskID),
             hasBoxes: false, error: archiving.error, errorIdentifier: "task-archive.error",
-            isBusy: archiving.isSubmitting
+            isSubmitting: archiving.isSubmitting
         ) {
             VStack(alignment: .leading, spacing: Spacing.small) {
                 Text(archiving.taskName)

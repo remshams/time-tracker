@@ -8,7 +8,7 @@ struct WorklogDeletionSheet: View {
         DialogSheet(
             title: "Delete worklog", message: deletion.taskName, systemImage: "trash", tint: .destructive,
             width: DialogSize.wideWidth, hasBoxes: false, error: deletion.error,
-            errorIdentifier: "worklog-deletion.error", isBusy: deletion.isSubmitting
+            errorIdentifier: "worklog-deletion.error", isSubmitting: deletion.isSubmitting
         ) {
             if let original = deletion.original, let start = parseTimestamp(original.start) {
                 WorklogSpanPanel(start: start, end: parseTimestamp(original.end), taskID: original.taskId)
