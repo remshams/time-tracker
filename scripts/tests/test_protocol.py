@@ -82,7 +82,7 @@ class ProtocolTests(unittest.TestCase):
         self.write(ROUTE_SOURCE, ROUTES)
         self.write(HANDLER_SOURCE, HANDLERS)
         self.write("README.md", "Both run the same protocol version.\n")
-        self.write("docs/deployment.md", "Protocol 7 adds tasks.\n")
+        self.write(PROTOCOL.UPGRADE_NOTES, "Protocol 7 adds tasks.\n")
         PROTOCOL.pin(self.root, "main")
         self.git("init", "--quiet", "--initial-branch=main")
         self.git("add", "--all")
@@ -147,6 +147,7 @@ class ProtocolTests(unittest.TestCase):
 
     def test_a_raised_version_passes_once_pinned_and_covers_later_changes_of_the_branch(self):
         self.replace(PROTOCOL.VERSION_SOURCE, "VERSION: u32 = 7", "VERSION: u32 = 8")
+        self.write(PROTOCOL.UPGRADE_NOTES, "Protocol 8 changes tasks.\n")
         self.assertIn("pins version 7, but VERSION is 8", self.problems())
         for old in ("    Archive,\n", "    #[serde(default)]\n"):
             self.replace(PROTOCOL.VERSION_SOURCE, old, "")
@@ -201,13 +202,20 @@ fn router() -> Router {
             self.problems()
 
     def test_only_the_upgrade_notes_name_a_version(self):
-        self.write(PROTOCOL.HISTORY, "Protocol 4 removes fields.\n")
-        self.git("add", "--all")
-        self.assertEqual(self.problems(), "")
         for text in ("Servers require protocol 7.", "Servers require `/v1` protocol version 7.", "A protocol-7 client."):
             with self.subTest(text):
                 self.write("README.md", text + "\n")
                 self.assertIn("README.md:1: ", self.problems())
+
+    def test_the_upgrade_notes_do_not_collect_versions(self):
+        self.write(PROTOCOL.UPGRADE_NOTES, "Protocol 7 adds tasks.\nProtocol 6 removes the revision.\n")
+        problems = self.problems()
+        self.assertIn(f'{PROTOCOL.UPGRADE_NOTES}:2: "Protocol 6" isn\'t the current version. Replace', problems)
+        self.assertNotIn(f"{PROTOCOL.UPGRADE_NOTES}:1:", problems)
+
+    def test_the_upgrade_notes_name_the_current_version(self):
+        self.write(PROTOCOL.UPGRADE_NOTES, "Update everything together.\n")
+        self.assertIn(f"{PROTOCOL.UPGRADE_NOTES} doesn't name protocol 7.", self.problems())
 
 
 if __name__ == "__main__":
