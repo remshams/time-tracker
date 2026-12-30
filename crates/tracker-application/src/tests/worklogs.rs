@@ -786,15 +786,18 @@ fn move_candidates_exclude_source_and_archived_tasks_and_preserve_identity_and_n
         id: destination.id(),
         name: "Build release".to_owned(),
     }];
-    assert_eq!(move_candidates_for_tasks(&items, source.id(), ""), expected);
     assert_eq!(
-        move_candidates_for_tasks(&items, source.id(), "bRe"),
+        move_candidates_for_tasks(&items, &[], source.id(), ""),
         expected
     );
-    assert!(move_candidates_for_tasks(&items, source.id(), "rB").is_empty());
-    assert!(move_candidates_for_tasks(&items, source.id(), "zz").is_empty());
+    assert_eq!(
+        move_candidates_for_tasks(&items, &[], source.id(), "bRe"),
+        expected
+    );
+    assert!(move_candidates_for_tasks(&items, &[], source.id(), "rB").is_empty());
+    assert!(move_candidates_for_tasks(&items, &[], source.id(), "zz").is_empty());
     assert_eq!(items, before);
-    assert!(move_candidates_for_tasks(&[], source.id(), "").is_empty());
+    assert!(move_candidates_for_tasks(&[], &[], source.id(), "").is_empty());
 }
 
 #[test]
@@ -815,7 +818,7 @@ fn move_candidates_order_latest_update_or_work_before_creation_and_identity() {
     })
     .collect::<Vec<_>>();
     assert_eq!(
-        move_candidates_for_tasks(&items, source.id(), "")
+        move_candidates_for_tasks(&items, &[], source.id(), "")
             .into_iter()
             .map(|candidate| candidate.name)
             .collect::<Vec<_>>(),
@@ -829,32 +832,12 @@ fn move_candidates_order_latest_update_or_work_before_creation_and_identity() {
         ],
     );
     assert_eq!(
-        move_candidates_for_tasks(&items, source.id(), "Recent")
+        move_candidates_for_tasks(&items, &[], source.id(), "Recent")
             .into_iter()
             .map(|candidate| candidate.name)
             .collect::<Vec<_>>(),
         ["Most recent work", "Most recent update"],
     );
-}
-
-#[test]
-fn move_candidates_match_unicode_lowercase_expansion_and_never_read_storage() {
-    let source = task(1, "Source");
-    let destination = task(2, "İssue");
-    let repository = MemoryRepository::with_tasks(vec![source.clone(), destination.clone()]);
-    let application = TrackerApplication::load(repository.clone()).unwrap();
-    repository.0.borrow_mut().fail_reads = true;
-    let expected = vec![MoveCandidate {
-        id: destination.id(),
-        name: "İssue".to_owned(),
-    }];
-    assert_eq!(
-        application.move_candidates(source.id(), "i\u{307}s"),
-        expected
-    );
-    assert_eq!(application.move_candidates(source.id(), "İs"), expected);
-    assert!(application.move_candidates(source.id(), "İz").is_empty());
-    assert_eq!(application.move_candidates(source.id(), ""), expected);
 }
 
 #[test]

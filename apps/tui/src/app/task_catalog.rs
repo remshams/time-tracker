@@ -213,6 +213,7 @@ mod tests {
         let destinations = |catalog: &TaskCatalog| {
             tracker_application::move_candidates_for_tasks(
                 &catalog.move_candidate_tasks(),
+                &[],
                 source_id,
                 "bt",
             )

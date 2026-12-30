@@ -97,7 +97,8 @@ impl MoveDraft {
     }
 
     fn refilter(&mut self) {
-        self.results = move_candidates_for_tasks(&self.tasks, self.worklog.task_id(), &self.query);
+        self.results =
+            move_candidates_for_tasks(&self.tasks, &[], self.worklog.task_id(), &self.query);
         self.selected = (!self.results.is_empty()).then_some(0);
     }
 }

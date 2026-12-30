@@ -279,3 +279,32 @@ fn a_search_finds_tasks_through_their_project_unless_one_is_picked() {
     assert_eq!(search_in(Some(globex), "code glo"), []);
     assert_eq!(search_in(None, ""), [globe]);
 }
+
+#[test]
+fn move_candidates_found_through_their_project_follow_the_names_without_the_source() {
+    let (_, mut application, globex, _) = with_projects();
+    let mut create = |task: &str, project, seconds| {
+        application
+            .create_task_in_project(task_name(task), project, at(seconds))
+            .unwrap()
+            .id()
+    };
+    let source = create("Code review", Some(globex), 50);
+    let mail = create("Mail", Some(globex), 40);
+    let notes = create("Release notes", Some(globex), 10);
+    let globe = create("Globe drawing", None, 5);
+    let done = create("Old mail", Some(globex), 6);
+    application.archive_task(done, at(60)).unwrap();
+    let items = application.tasks(TaskOrdering::RecentlyWorked);
+    let found = |query| {
+        move_candidates_for_tasks(&items, application.projects(), source, query)
+            .into_iter()
+            .map(|candidate| candidate.id)
+            .collect::<Vec<_>>()
+    };
+
+    // The name match comes first although it is the oldest task.
+    assert_eq!(found("glo"), [globe, mail, notes]);
+    assert_eq!(found("code glo"), []);
+    assert_eq!(found(""), [mail, notes, globe]);
+}

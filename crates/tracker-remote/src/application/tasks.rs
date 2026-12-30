@@ -4,10 +4,10 @@ use tracker_protocol::timestamp::format_with_offset;
 
 use super::{
     ApplicationError, ArchiveInactiveTasksRequest, CreateTaskRequest, HashMap, InactiveTaskPreview,
-    InactiveTaskPreviewDto, InactivityPeriod, Method, MoveCandidate, MutationResultDto,
-    RemoteApplication, RemoteError, RemoteFailureKind, RemoteSession, Task, TaskChangeRequest,
-    TaskId, TaskListItem, TaskName, TaskOrdering, TaskResourceDto, Timestamp, canonical,
-    decode_task_item, map_application_error, protocol_failure, task_result,
+    InactiveTaskPreviewDto, InactivityPeriod, Method, MutationResultDto, RemoteApplication,
+    RemoteError, RemoteFailureKind, RemoteSession, Task, TaskChangeRequest, TaskId, TaskListItem,
+    TaskName, TaskOrdering, TaskResourceDto, Timestamp, canonical, decode_task_item,
+    map_application_error, protocol_failure, task_result,
 };
 
 /// Task protocol operations and confirmed task observations.
@@ -22,14 +22,6 @@ impl TasksClient {
         let mut items = self.task_items().to_vec();
         ordering.sort_items(&mut items);
         items
-    }
-
-    pub(super) fn move_candidates(
-        &self,
-        source_task_id: TaskId,
-        query: &str,
-    ) -> Vec<MoveCandidate> {
-        tracker_application::move_candidates_for_tasks(self.task_items(), source_task_id, query)
     }
 
     pub(super) fn search_active_tasks(
@@ -241,10 +233,6 @@ impl TasksClient {
 impl RemoteApplication {
     pub fn tasks(&self, ordering: TaskOrdering) -> Vec<TaskListItem> {
         self.tasks.tasks(ordering)
-    }
-
-    pub fn move_candidates(&self, source_task_id: TaskId, query: &str) -> Vec<MoveCandidate> {
-        self.tasks.move_candidates(source_task_id, query)
     }
 
     pub fn search_active_tasks(&self, query: &str, searched: SearchedProject) -> Vec<TaskId> {
