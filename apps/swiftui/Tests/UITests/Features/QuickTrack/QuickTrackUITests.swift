@@ -191,6 +191,19 @@ final class QuickTrackUITests: TrackerUITestCase {
         XCTAssertEqual(finder.state, .runningForeground, "Starting a task must leave the other app in front.")
     }
 
+    func testClosingOverADialogKeepsTheCursorInItsField() throws {
+        launch()
+        openCreation()
+        let name = element("task-name.input")
+        name.typeText("ABCD")
+        app.typeKey(.leftArrow, modifierFlags: [])
+        openQuickTrack()
+        app.typeKey(.escape, modifierFlags: [])
+        waitForQuickTrackToClose()
+        app.typeKey("x", modifierFlags: [])
+        waitUntil("The next key goes to the cursor's place in the name") { name.value as? String == "ABCxD" }
+    }
+
     func testClickingOutsideCloses() throws {
         _ = try fixture.create("Planning")
         launch()
