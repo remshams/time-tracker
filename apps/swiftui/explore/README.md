@@ -85,12 +85,19 @@ server with another protocol version.
 
 - Only one fault works at a time. A new one replaces the one before and lets the requests go on that it holds. The output
   says so, unless the old fault had done its job. Restarting the server drops the fault too.
-- The app repeats an unanswered write once, so use `--times 2` to let a write fail for good.
+- The app waits 5 seconds for an answer. If a write got none, it repeats the write once, but never a read. So use
+  `--times 2` with `drop-after` to let it get no answer at all, although the server did the write.
+- `hold-before` and `hold-after` with `--times 2` give no answer either if you release nothing for 10 seconds. With
+  `hold-before`, the server hasn't done the write then. It still does if `fault release` or another fault comes within
+  the 25 seconds, and never gets the request otherwise.
+- The 503 of `fail` is an answer, so the app doesn't repeat the write. Use `--times 1`, the default, because a second
+  fault would hit the user's next try.
 - The app asks for the version only when it connects, and once more after a mismatch. To see its message about two
   versions, use `fault invalid-protocol GET /v1/health --times 2` and then `app restart`.
 
 Good to know:
 
+- A full `tree` is long. Write it to a file and search there, or use `tree --grep`.
 - After `click` or `key` the app may still work, so read the result with `find`, which waits up to 10 seconds, and not
   with an immediate `cli`.
 - If several elements match a `click`, `hover` or `scroll`, it fails and lists them. An open task's name, for example, is
