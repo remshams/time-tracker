@@ -11,7 +11,7 @@ One session object held the state of every feature in the macOS app, and a secon
 - A store sends its own requests right away and disables only its own controls meanwhile.
 - `TrackerSync` runs what spans features: polling, sleep and wake, and connection changes. It also sends the one request for the task list and today's totals, because the answer goes to all stores, in a fixed order.
 - A store calls another store directly when that forms no cycle. It reaches `TrackerSync` through a closure that `TrackerFeatures` passes, because a direct call would form one.
-- Stores assign a value only when it changed, because Observation reports equal assignments too. They keep derived values stored, because a computed one redraws its readers after every change of its inputs.
+- Stores assign a value only when it changed, because Observation reports equal assignments too. They store texts and totals that follow the clock, because computed ones redraw their readers on every tick.
 - `DisplayClock` is the one timer for running times, `PresentationGate` the one rule for whether a dialog can open, and `ReloadRule` the one rule for reloading worklogs.
 
 ## Rejected alternatives

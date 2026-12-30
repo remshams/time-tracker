@@ -37,7 +37,7 @@ nonisolated public protocol TrackerClient: Sendable {
     ) async throws -> WorklogCorrectionResult
     /// The IDs of the active tasks in `project` that match `query`: equal names first, then other matching names, then,
     /// with `.any`, the tasks found through their project's name, each by recent activity
-    /// (`search_tasks` in the Rust core).
+    /// (`search_active_tasks_in` in the Rust core).
     func searchTasks(query: String, project: SearchedProject) async throws -> [String]
     func moveWorklog(expected: WorklogItem, destinationTaskID: String) async throws -> WorklogMoveResult
     func splitWorklog(expected: WorklogItem, splitAt: String, move: WorklogSplitMove?, occurredAt: String) async throws
