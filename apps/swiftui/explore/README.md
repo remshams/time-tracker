@@ -40,7 +40,7 @@ $E find --id quick-track.search --gone
 $E click --role StaticText --name "Support inbox"
 $E click --id menu.status --button right   # or --double, --hold cmd, --at 500,300
 $E hover --contains "Start tracking"       # its tooltip needs a moment, see `hover --help`
-$E drag --name "Support inbox" --to-name Website  # the app has nothing to drop yet
+$E drag --role StaticText --name "Support inbox" --to-at 900,500  # or --to-name; the app takes no drop yet
 $E scroll --id day-overview.timeline --dy -300    # negative shows what is further down
 $E key ctrl+alt+space                      # keys: a 7 return escape tab space backspace delete up down left right
 $E key cmd+a backspace                     # home end pageup pagedown; modifiers cmd ctrl alt shift
