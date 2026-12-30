@@ -1,8 +1,10 @@
+use clap::CommandFactory;
 use tracker_application::{ApplicationError, ApplicationFailureCategory, RepositoryError};
 use tracker_domain::{ProjectId, TaskId, WorklogId};
 use tracker_remote::RemoteError;
 
 use crate::CliError;
+use crate::args::Cli;
 
 #[test]
 fn error_classes_keep_input_semantic_storage_and_remote_failures_distinct() {
@@ -16,6 +18,7 @@ fn error_classes_keep_input_semantic_storage_and_remote_failures_distinct() {
     assert_eq!(storage.message, "storage failed");
     let worklog = WorklogId::generate();
     let task = TaskId::generate();
+    let help = Cli::command().render_help().to_string();
     for (error, code) in [
         (
             ApplicationError::worklog_not_found(worklog),
@@ -57,8 +60,19 @@ fn error_classes_keep_input_semantic_storage_and_remote_failures_distinct() {
             RepositoryError::TaskNotFound { id: task }.into(),
             "operation_failed",
         ),
+        (
+            ApplicationError::semantic_failure(
+                ApplicationFailureCategory::DailyNoteChanged,
+                "stale",
+            ),
+            "daily_note_changed",
+        ),
         (ApplicationError::TrackingStateChanged, "operation_failed"),
     ] {
+        assert!(
+            help.contains(code),
+            "Add {code} to the error codes in args.rs."
+        );
         let cli = CliError::application(error);
         assert_eq!(cli.exit_code, 3);
         assert_eq!(cli.code, code);

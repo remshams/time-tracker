@@ -11,10 +11,13 @@ use tracker_domain::{NoteDate, ProjectId, TaskId, WorklogId};
 #[command(
     name = "tt-cli",
     version,
-    about = "Time Tracker commands for scripts and agents"
+    about = "Time Tracker commands for scripts and agents",
+    after_help = "Error codes: invalid_input, operation_failed, storage, remote, worklog_not_found, worklog_changed, \
+                  worklog_history_changed, worklog_overlap, active_worklog, active_task, inactive_candidates_changed, \
+                  daily_note_changed, task_changed, project_changed. A server reports the last two as operation_failed."
 )]
 pub struct Cli {
-    /// Use an explicit SQLite database instead of the TUI's default database.
+    /// Use an explicit SQLite database instead of the TUI's default database. Its folder must exist.
     #[arg(long, global = true, conflicts_with = "server")]
     pub db: Option<PathBuf>,
     /// Use a tracker server, with no local database fallback.
@@ -91,9 +94,12 @@ pub enum Notes {
 
 #[derive(Debug, Subcommand)]
 pub enum Tasks {
+    /// List tasks with their project_id.
     List {
+        /// Which tasks to list.
         #[arg(long, value_enum, default_value = "active")]
         state: TaskState,
+        /// Newest first by last work, last change or creation. A search ignores it.
         #[arg(long, value_enum, default_value = "worked")]
         sort: TaskSort,
         /// Case-insensitive subsequence search. Equal names come first, then recent activity.
@@ -103,25 +109,21 @@ pub enum Tasks {
         #[arg(long)]
         project: Option<ProjectId>,
     },
-    Get {
-        task_id: TaskId,
-    },
+    /// Show one task.
+    Get { task_id: TaskId },
+    /// Create a task. Several tasks can have the same name.
     Create {
         name: String,
         /// Create the task in this project. Without it, the task has no project.
         #[arg(long)]
         project: Option<ProjectId>,
     },
-    Rename {
-        task_id: TaskId,
-        name: String,
-    },
-    Archive {
-        task_id: TaskId,
-    },
-    Restore {
-        task_id: TaskId,
-    },
+    /// Rename a task.
+    Rename { task_id: TaskId, name: String },
+    /// Archive a task.
+    Archive { task_id: TaskId },
+    /// Make an archived task active again, with its worklogs.
+    Restore { task_id: TaskId },
     /// Move a task, and with it all its time, to a project or out of its project.
     SetProject {
         task_id: TaskId,
@@ -133,7 +135,7 @@ pub enum Tasks {
     },
     /// Preview tasks inactive for more than 14 days. Keep the returned token.
     PreviewInactive,
-    /// Archive exactly the previously previewed candidate set.
+    /// Archive the previewed tasks. A server archives those that qualify when the command runs.
     ArchiveInactive {
         /// JSON token from preview-inactive, or @PATH containing that token.
         #[arg(long)]
@@ -170,13 +172,13 @@ pub enum TaskSort {
 
 #[derive(Debug, Subcommand)]
 pub enum Tracking {
+    /// Show the running worklog and its elapsed seconds.
     Status,
     /// Start or switch atomically. Starting the active task leaves it running.
-    Start {
-        task_id: TaskId,
-    },
+    Start { task_id: TaskId },
     /// Stop only the expected timer. Repeating a stop while idle is safe.
     Stop {
+        /// The running worklog's ID from `status`. Another running worklog is a conflict.
         #[arg(long)]
         expected_active: WorklogId,
     },
@@ -184,6 +186,7 @@ pub enum Tracking {
 
 #[derive(Debug, Args)]
 pub struct ExpectedTimes {
+    /// The start you read before. Another stored start is a conflict.
     #[arg(long, value_parser = timestamp)]
     pub expected_start: Timestamp,
     /// RFC3339 timestamp with offset, or 'running' for an active worklog.
@@ -198,12 +201,14 @@ pub struct EndTimestamp(pub Option<Timestamp>);
 pub enum Worklogs {
     /// Read one page of up to 50 rows, including archived tasks.
     List {
+        /// Only the worklogs of this task.
         #[arg(long)]
         task: Option<TaskId>,
         /// JSON next_cursor from the preceding page.
         #[arg(long)]
         cursor: Option<String>,
     },
+    /// Change the start or end. A running worklog keeps running.
     Correct {
         worklog_id: WorklogId,
         #[command(flatten)]
@@ -215,16 +220,20 @@ pub enum Worklogs {
         #[arg(long, value_parser = end_timestamp)]
         end: Option<EndTimestamp>,
     },
+    /// Move a worklog to another active task. Its times stay.
     Move {
         worklog_id: WorklogId,
         destination_task: TaskId,
+        /// The task you read before. Another stored task is a conflict.
         #[arg(long)]
         expected_task: TaskId,
         #[command(flatten)]
         expected: ExpectedTimes,
     },
+    /// Delete a completed worklog.
     Delete {
         worklog_id: WorklogId,
+        /// The task you read before. Another stored task is a conflict.
         #[arg(long)]
         expected_task: TaskId,
         #[command(flatten)]
