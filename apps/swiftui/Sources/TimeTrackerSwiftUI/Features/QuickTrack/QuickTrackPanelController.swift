@@ -17,6 +17,8 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
     private let hostingView: QuickTrackHostingView
     /// The top edge of the visible dialog while it shows. The dialog grows and shrinks downward from here.
     private var top: CGFloat = 0
+    /// What had the focus in Time Tracker's other windows before the panel opened.
+    private var previousFocus: [WindowFocus] = []
 
     init(store: QuickTrackStore) {
         self.store = store
@@ -49,6 +51,8 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
         // Like Spotlight, the dialog sits a little above the middle of the screen.
         top = visible.maxY - visible.height * QuickTrackLayout.topOffsetRatio
         fitToContent(on: visible)
+        // Over another app, none of them is the key window, but SwiftUI takes the focus from their fields as well.
+        previousFocus = NSApplication.shared.windows.filter { $0 !== panel }.compactMap(WindowFocus.init)
         panel.orderFrontRegardless()
         panel.makeKey()
     }
@@ -56,6 +60,8 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
     private func hide() {
         guard panel.isVisible else { return }
         panel.orderOut(nil)
+        previousFocus.forEach { $0.restore() }
+        previousFocus = []
     }
 
     private func fitToContent(on visible: NSRect? = nil) {
@@ -101,6 +107,38 @@ final class QuickTrackPanelController: NSObject, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) {
         // A click outside the dialog or a switch to another app takes the key status away.
         store.close()
+    }
+}
+
+/// The view that has the focus in a window, and the selected text if it is a text field. SwiftUI takes the focus from a
+/// dialog's field when the panel becomes the key window, and doesn't give it back.
+private struct WindowFocus {
+    private weak var window: NSWindow?
+    private weak var view: NSView?
+    private let selection: NSRange?
+
+    init?(_ window: NSWindow) {
+        self.window = window
+        if let editor = window.firstResponder as? NSTextView, editor.isFieldEditor {
+            // The window shares one editor between its text fields, so the field is the editor's delegate.
+            view = editor.delegate as? NSView
+            selection = editor.selectedRange()
+        } else {
+            view = window.firstResponder as? NSView
+            selection = nil
+        }
+        guard view != nil else { return nil }
+    }
+
+    /// Does nothing if a view has the focus, for example after a click on it.
+    func restore() {
+        guard let window, let view, view.window === window, window.firstResponder === window,
+            window.makeFirstResponder(view), let selection,
+            // The text can be shorter by now, for example after a save emptied the field.
+            let editor = (view as? NSTextField)?.currentEditor(), selection.upperBound <= editor.string.utf16.count
+        else { return }
+        // A text field selects its whole text when it gets the focus, so the next key would replace it.
+        editor.selectedRange = selection
     }
 }
 
