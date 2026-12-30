@@ -236,8 +236,9 @@ uses = []
 [targets.TrackerClient.nodes."Features/TaskCopying"]
 uses = ["Features/DailyTotals", "Features/TaskCatalog", "Features/Tracking"]
 
+# The dialog opens with the project that the sidebar is filtered by.
 [targets.TrackerClient.nodes."Features/TaskCreation"]
-uses = ["Features/Presentation", "Features/Projects", "Features/TaskEditing"]
+uses = ["Features/Presentation", "Features/Projects", "Features/TaskEditing", "Features/TaskGroups"]
 
 [targets.TrackerClient.nodes."Features/TaskEditing"]
 uses = []

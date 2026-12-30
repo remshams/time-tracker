@@ -78,13 +78,14 @@ public final class TrackerFeatures {
         lastTrackedTasks: (any LastTrackedTaskRepository)? = nil,
         taskOrder: (any TaskOrderRepository)? = nil,
         collapsedGroups: (any CollapsedGroupsRepository)? = nil,
+        defaultProject: (any DefaultProjectRepository)? = nil,
         switchTimeInterval: (any SwitchTimeIntervalRepository)? = nil,
         reports: (any ReportClient)? = nil, calendar: Calendar = .autoupdatingCurrent
     ) {
         // Ticks while the app shows a running worklog's time. The stores and the sync that use it hold it.
         let displayClock = DisplayClock(scheduler: scheduler)
         taskCatalog = TaskCatalogStore(orderRepository: taskOrder)
-        projects = ProjectStore(client: client)
+        projects = ProjectStore(client: client, defaultProjectRepository: defaultProject)
         taskGroups = TaskGroupStore(catalog: taskCatalog, projects: projects, repository: collapsedGroups)
         navigation = NavigationStore(catalog: taskCatalog, groups: taskGroups)
         connection = ConnectionStore(settings: settings.load() ?? .local)
@@ -132,8 +133,9 @@ public final class TrackerFeatures {
         quickTrack = QuickTrackStore(
             client: client, rules: rules, clock: clock, calendar: calendar,
             sources: QuickTrackSources(
-                catalog: taskCatalog, groups: taskGroups, connection: connection, tracking: tracking,
-                dailyTotals: dailyTotals, automation: trackingAutomation, availability: trackingAvailability),
+                catalog: taskCatalog, projects: projects, groups: taskGroups, connection: connection,
+                tracking: tracking, dailyTotals: dailyTotals, automation: trackingAutomation,
+                availability: trackingAvailability),
             taskCopying: taskCopying, tracking: tracking, projects: projects, groups: taskGroups,
             switchTimeIntervalRepository: switchTimeInterval,
             reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
@@ -145,7 +147,7 @@ public final class TrackerFeatures {
             client: client, clock: clock, catalog: taskCatalog, groups: taskGroups, tracking: tracking,
             gate: presentationGate, reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         taskCreation = TaskCreationStore(
-            client: client, clock: clock, projects: projects, gate: presentationGate,
+            client: client, clock: clock, projects: projects, groups: taskGroups, gate: presentationGate,
             showTask: navigation.show(_:), reloadAfterWrite: sync.reloadAfterTaskWrite(then:))
         taskMove = TaskMoveStore(
             client: client, clock: clock, catalog: taskCatalog, projects: projects, groups: taskGroups,

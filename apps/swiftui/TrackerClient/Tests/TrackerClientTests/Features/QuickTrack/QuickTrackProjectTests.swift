@@ -22,9 +22,9 @@ final class QuickTrackProjectTests: XCTestCase {
 
     /// Opens the dialog with `tasks` and answers the empty search in the given order.
     private func opened(
-        _ tasks: [TaskItem], active: WorklogItem? = nil, projects: [ProjectItem]? = nil
+        _ tasks: [TaskItem], active: WorklogItem? = nil, projects: [ProjectItem]? = nil, defaultProject: String? = nil
     ) async throws -> (Fixture, QuickTrackStore) {
-        let fixture = Fixture()
+        let fixture = Fixture(defaultProject: MemoryDefaultProject(defaultProject))
         fixture.rules.taskQueryAnswer = { [unowned self] request in
             let parts = request.text.split(separator: "#", omittingEmptySubsequences: false).map(String.init)
             return TaskQueryAnswer(
@@ -269,5 +269,44 @@ final class QuickTrackProjectTests: XCTestCase {
         store.setQuery(" fix #1 ")
         try await answer(fixture, .search(query: "fix #1"), with: [])
         XCTAssertEqual(store.content.createName, "fix #1")
+    }
+
+    func testANewTaskGoesToTheDefaultProjectWhileTheTextPicksNone() async throws {
+        let (fixture, store) = try await opened([mail, acmeReview], defaultProject: acme.id)
+        defer { fixture.cleanup() }
+        fixture.features.taskGroups.show(only: ProjectFilter(projectID: globex.id))
+        store.setQuery("mail")
+        try await answer(fixture, .search(query: "mail"), with: [mail.id])
+        XCTAssertNil(store.content.createName, "The default doesn't limit which tasks have the name already.")
+
+        matches["none"] = [nil]
+        for (text, search, project) in [
+            ("notes #glo", SearchedProject.project(globex.id), "Globex"),
+            ("notes #none", .withoutProject, "No project"),
+            ("notes #", .any, "Acme"),
+        ] {
+            store.setQuery(text)
+            try await answer(fixture, .search(query: "notes", project: search), with: [])
+            XCTAssertEqual(store.content.createProjectText, project, text)
+        }
+        store.setQuery("notes")
+        try await answer(fixture, .search(query: "notes"), with: [])
+        XCTAssertEqual(store.content.createProjectText, "Acme")
+        XCTAssertEqual(store.content.highlight, .create)
+        store.activate()
+        let creation = try await fixture.client.next()
+        XCTAssertEqual(
+            creation.operation, .create(name: "notes", project: acme.id, at: formatTimestamp(fixture.clock.now)))
+    }
+
+    func testAMissingOrArchivedDefaultProjectCreatesATaskWithoutOne() async throws {
+        let archived = ProjectItem(id: acme.id, name: acme.name, archived: true)
+        for projects in [[globex], [globex, archived]] {
+            let (fixture, store) = try await opened([mail], projects: projects, defaultProject: acme.id)
+            defer { fixture.cleanup() }
+            store.setQuery("notes")
+            try await answer(fixture, .search(query: "notes"), with: [])
+            XCTAssertEqual(store.content.createProject, .noProject)
+        }
     }
 }

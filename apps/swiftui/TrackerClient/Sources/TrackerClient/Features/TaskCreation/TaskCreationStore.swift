@@ -39,18 +39,21 @@ public final class TaskCreationStore {
     private let client: any TrackerClient
     private let clock: any TrackerClock
     private let projects: ProjectStore
+    private let groups: TaskGroupStore
     private let gate: PresentationGate
     private let showTask: @MainActor (TaskItem) -> Void
     private let reloadAfterWrite: @MainActor (_ then: () -> Void) async -> Void
 
     init(
-        client: any TrackerClient, clock: any TrackerClock, projects: ProjectStore, gate: PresentationGate,
+        client: any TrackerClient, clock: any TrackerClock, projects: ProjectStore, groups: TaskGroupStore,
+        gate: PresentationGate,
         showTask: @escaping @MainActor (TaskItem) -> Void,
         reloadAfterWrite: @escaping @MainActor (_ then: () -> Void) async -> Void
     ) {
         self.client = client
         self.clock = clock
         self.projects = projects
+        self.groups = groups
         self.gate = gate
         self.showTask = showTask
         self.reloadAfterWrite = reloadAfterWrite
@@ -61,8 +64,14 @@ public final class TaskCreationStore {
             && (project != .new || !TaskNameEditingPolicy.normalized(newProjectName).isEmpty)
     }
 
+    /// Opens the dialog with the project of the sidebar's filter chosen, or the default project without a filter.
+    public func open() {
+        guard let filter = groups.filter else { return open(projectID: projects.defaultProject?.id) }
+        open(projectID: projects.openProjects.first { $0.id == filter.projectID }?.id)
+    }
+
     /// Opens the dialog with the project `projectID` chosen, or none when it is `nil`.
-    public func open(projectID: String? = nil) {
+    public func open(projectID: String?) {
         guard gate.canPresent else { return }
         name = ""
         project = projectID.map(TaskCreationProject.existing) ?? TaskCreationProject.none

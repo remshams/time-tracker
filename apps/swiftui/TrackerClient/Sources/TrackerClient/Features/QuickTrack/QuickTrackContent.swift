@@ -62,8 +62,8 @@ public struct QuickTrackContent: Equatable, Sendable {
     /// closes.
     /// With a picked project, only that project's tasks count.
     public let createName: String?
-    /// The project of the task that the "Create and start" row creates. Return creates a new one only after the user
-    /// moved to the row.
+    /// The project of the task that the "Create and start" row creates: the picked one, or else the default project.
+    /// Return creates a new one only after the user moved to the row.
     public let createProject: QuickTrackProject
     /// Whether the create row can run now. It can't while the state is stale or a create request runs.
     public let canCreate: Bool
@@ -133,7 +133,7 @@ public struct QuickTrackContent: Equatable, Sendable {
         emptyText = inputs.isConfirmed ? Self.emptyText(query) : inputs.isUnavailable ? inputs.connectionStatusText : ""
         let name = query.taskName
         let picked = query.project?.picked
-        createProject = picked ?? .noProject
+        createProject = picked ?? inputs.defaultProject.map(QuickTrackProject.existing) ?? .noProject
         let named = inputs.tasks.filter {
             !$0.archived && $0.name.lowercased() == name.lowercased() && picked?.contains($0) ?? true
         }
