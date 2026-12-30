@@ -9,10 +9,11 @@ import Observation
 /// `TaskGroupStore` deselects those, and a tab change deselects all but the selected task.
 ///
 /// Views read the properties and change the order and tab; `TaskGroupStore` changes the filter, `NavigationStore`
-/// changes the selection when it shows a task, and `TrackerSync` writes the task list. Whether the window shows the
-/// selected task or the day overview belongs to `NavigationStore`. The store lives as long as the app, so a reopened
-/// window shows the last selection. Each property is assigned only when its value changes, so an unchanged poll redraws
-/// nothing and a change to another task leaves the selected task's readers alone.
+/// changes the selection when it shows a task, `TrackerSync` writes the task list, and `TaskMoveStore` changes the
+/// project of tasks that it moved. Whether the window shows the selected task or the day overview belongs to
+/// `NavigationStore`. The store lives as long as the app, so a reopened window shows the last selection. Each property
+/// is assigned only when its value changes, so an unchanged poll redraws nothing and a change to another task leaves
+/// the selected task's readers alone.
 @Observable
 public final class TaskCatalogStore: ChangeGuardedStore {
     /// The loaded tasks, sorted by `taskOrder`. The sidebar and the menu bar show them in this order.
