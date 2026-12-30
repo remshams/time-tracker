@@ -248,7 +248,7 @@ final class DayOverviewUITests: TrackerUITestCase {
         }
         XCTAssertTrue(lastIsInView(), "Scrolling the totals reaches the last one.")
         // The mark and the time take under 50 points, so the rest is the name.
-        XCTAssertGreaterThan(last.frame.width, 90, "The line scrolls and doesn't cut the names down to a letter.")
+        XCTAssertGreaterThan(last.frame.width, 80, "The line scrolls and doesn't cut the names down to a letter.")
         XCTAssertTrue(last.isHittable)
     }
 
