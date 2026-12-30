@@ -21,6 +21,7 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 540)
-        .connectionDraftLifecycle(connectionDraft)
+        // Outside the Form, so that scrolling a section in and out of view doesn't reset the draft.
+        .onAppear { connectionDraft.reset() }
     }
 }
