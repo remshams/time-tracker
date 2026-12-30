@@ -66,6 +66,17 @@ final class UserDefaultsCollapsedGroups: CollapsedGroupsRepository {
     func save(_ groups: Set<String>) { defaults.set(groups.sorted(), forKey: key) }
 }
 
+final class UserDefaultsDefaultProject: DefaultProjectRepository {
+    private let defaults: UserDefaults
+    private let key = "tracker.defaultProject"
+
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    func load() -> String? { defaults.string(forKey: key) }
+
+    func save(_ projectID: String?) { defaults.set(projectID, forKey: key) }
+}
+
 final class UserDefaultsSwitchTimeInterval: SwitchTimeIntervalRepository {
     private let defaults: UserDefaults
     private let key = "tracker.quickTrackSwitchTimeInterval"
