@@ -371,13 +371,11 @@ pub(crate) async fn execute_backend(
             execute_backend_worklog(application, &request).await
         }
         ApplicationRequest::ReportTotals { start, end, now } => {
-            if application.is_remote() {
+            if let TrackerBackend::Local(application) = application {
+                ApplicationOutcome::ReportTotals(application.report_totals(*start, *end, *now))
+            } else {
                 ApplicationOutcome::RemoteReportTotals(
                     execute_backend_report(application, *start, *end, *now).await,
-                )
-            } else {
-                ApplicationOutcome::ReportTotals(
-                    application.report_totals(*start, *end, *now).await,
                 )
             }
         }
