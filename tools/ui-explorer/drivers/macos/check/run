@@ -1,7 +1,8 @@
 #!/bin/sh
 # Checks on a real screen that the driver drags, shows tooltips in screenshots, and refuses input which would hurt:
-# beside another copy of the app, to another app, under a system dialog and under another window. Then it records a video,
-# and must make none beside another copy of the app. Takes the screen twice. Exits with 75 when the screen isn't free.
+# beside another copy of the app, to another app, under a system dialog and under another window. Then it kills the
+# supervisor, and the driver must quit the app. Last it records a video, and must make none beside another copy of the app.
+# Takes the screen three times. Exits with 75 when the screen isn't free.
 set -eu
 cd "$(dirname "$0")"
 tool=$(cd ../../.. && pwd)
@@ -131,6 +132,20 @@ echo "The driver refused everything it should."
 kill "$copy"
 wait "$copy" || true
 copy=
+
+# No other command may run until the app is gone, because the core cleans up too and would hide a broken driver.
+# The first session may still be cleaning up.
+explore end
+start
+case $(../copies .build/Check.app) in *process*) ;; *) fail "the app is missing in copies" ;; esac
+kill -9 "$(plutil -extract supervisor raw -o - "$folder/state.json")"
+for _ in $(seq 50); do
+    left=$(../copies .build/Check.app)
+    [ -n "$left" ] || break
+    sleep 0.1
+done
+[ -z "$left" ] || fail "the app still runs without the supervisor: $left"
+echo "The driver quit the app after somebody killed the supervisor."
 
 # No compiler notices when macOS stops loading the recorder into the app. The second replay gets another copy of the app
 # during the recording, which macOS would show in the video too.
