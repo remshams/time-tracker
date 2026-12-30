@@ -78,10 +78,11 @@ struct TrackerStatusMenuBuilder {
     ) -> [String: MenuTaskRow] {
         var taskRows: [String: MenuTaskRow] = [:]
         for entry in content.todayTasks {
+            let name = MenuTaskRow.name(of: entry, isStale: content.isStale)
             let item = addTask(
-                entry, duration: entry.durationText, help: content.totalsExplanation, content: content,
+                entry, name: name, duration: entry.durationText, help: content.totalsExplanation, content: content,
                 appearance: appearance, to: menu)
-            let row = MenuTaskRow(item: item, entry: entry, isStale: content.isStale)
+            let row = MenuTaskRow(item: item, entry: entry, name: name, isStale: content.isStale)
             taskRows[entry.id] = row
             row.setDurationFont(entry.durationText)
             menu.minimumWidth = max(menu.minimumWidth, row.reservedWidth)
@@ -106,7 +107,8 @@ struct TrackerStatusMenuBuilder {
         submenu.appearance = appearance
         submenu.autoenablesItems = false
         for entry in content.otherTasks {
-            addTask(entry, duration: nil, help: nil, content: content, appearance: appearance, to: submenu)
+            let name = MenuTaskRow.name(of: entry, isStale: content.isStale)
+            addTask(entry, name: name, duration: nil, help: nil, content: content, appearance: appearance, to: submenu)
         }
         let parent = NSMenuItem(title: "Start tracking", action: nil, keyEquivalent: "")
         parent.submenu = submenu
@@ -116,11 +118,11 @@ struct TrackerStatusMenuBuilder {
 
     @discardableResult
     private func addTask(
-        _ entry: TrackerMenuTask, duration: DurationLineText?, help: String?,
+        _ entry: TrackerMenuTask, name: MenuTaskName, duration: DurationLineText?, help: String?,
         content: TrackerMenuContent, appearance: NSAppearance, to menu: NSMenu
     ) -> NSMenuItem {
-        let title = duration.map { MenuTaskRow.title(entry, duration: $0.text) } ?? entry.task.name
         let isRunning = entry.isRunning && !content.isStale
+        let title = duration.map { MenuTaskRow.title(entry, name: name.text, duration: $0.text) } ?? name.text
         let trackingAction = entry.trackingAction(in: content).map { action -> TrackerMenuCommand.Action in
             switch action {
             case .start(let taskID): return .start(taskID)
@@ -154,16 +156,16 @@ struct TrackerStatusMenuBuilder {
         if isRunning {
             item.attributedTitle = NSAttributedString(
                 string: title,
-                attributes: [
-                    .font: NSFont.boldSystemFont(ofSize: NSFont.menuFont(ofSize: 0).pointSize)
-                ])
+                attributes: [.font: MenuTaskRow.font(of: entry, isStale: content.isStale)])
         }
         item.image = TaskDotImage.make(
             color: TaskColor.forTaskID(entry.id),
             isRunning: isRunning, appearance: appearance)
         item.preferredImageVisibility = .visible
         item.toolTip =
-            trackingAction != nil ? help : "Open the submenu to copy this task's name or time. Tracking is unavailable."
+            name.toolTip(
+                trackingAction != nil
+                    ? help : "Open the submenu to copy this task's name or time. Tracking is unavailable.")
         item.subtitle = entry.projectName
         item.setAccessibilityLabel(MenuTaskRow.spokenLabel(entry, duration: duration, isStale: content.isStale))
         return item
