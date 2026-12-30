@@ -20,7 +20,7 @@ struct WorklogInspector: View {
                 CloseInspectorButton()
             }
             VStack(alignment: .leading, spacing: Spacing.small) {
-                InspectorTaskName(segment: segment)
+                InspectorTaskName(segment: segment, compact: false)
                     .font(TextRole.detailEmphasis)
                 WorklogDuration(segment: segment)
                     .font(TextRole.dayTotal)
@@ -60,9 +60,10 @@ struct CompactWorklogInspector: View {
 
     var body: some View {
         let format = DayOverviewFormat(store: store)
-        HStack(spacing: Spacing.small) {
+        // The buttons have an empty edge of their own, so a small gap is enough and leaves the name more room.
+        HStack(spacing: Spacing.xSmall) {
             HStack(spacing: Spacing.small) {
-                InspectorTaskName(segment: segment)
+                InspectorTaskName(segment: segment, compact: true)
                 Text(format.worklogRange(of: segment, on: day))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -76,7 +77,7 @@ struct CompactWorklogInspector: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(format.spokenWorklog(segment, on: day))
             .accessibilityIdentifier("day-overview.inspector.summary")
-            Spacer(minLength: Spacing.xSmall)
+            .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: Spacing.xxSmall) {
                 WorklogActions(worklog: segment.worklog, identifierPrefix: "day-overview.inspector") {
                     Image(systemName: $0.systemImage)
@@ -93,17 +94,18 @@ struct CompactWorklogInspector: View {
     }
 }
 
-/// The task's color, its name and whether it is archived.
+/// The task's color, its name and whether it is archived. Only the wide column has room for a second line.
 private struct InspectorTaskName: View {
     let segment: DayOverviewSegment
+    let compact: Bool
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Spacing.small) {
+        HStack(alignment: .firstTextBaseline, spacing: compact ? Spacing.xSmall : Spacing.small) {
             Circle()
                 .fill(ColorRole.task(TaskColor.forTaskID(segment.taskId)))
                 .frame(width: IconSize.marker, height: IconSize.marker)
             Text(segment.taskName)
-                .lineLimit(2)
+                .lineLimit(compact ? 1 : 2)
                 .truncationMode(.tail)
             if segment.taskArchived { ArchivedTag() }
         }
