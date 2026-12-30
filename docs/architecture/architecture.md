@@ -427,7 +427,7 @@ such as `Features/WorklogCorrection` in both targets.
   decide which tracking requests are possible. `TrackingStore` starts and
   stops tracking after asking it, and `MenuBarStore` runs the status item's
   primary action through `TrackingStore`. `TrackingPill` reads the tracking,
-  catalog and connection stores and `TrackingAvailability`, starts and stops
+  catalog, project and connection stores and `TrackingAvailability`, starts and stops
   tracking through `TrackingStore`, and keeps the clicked state shown until
   the store calls back that the request ended. The app turns the display clock's
   minute ticks on and off through `MenuBarStore` while the menu bar shows the

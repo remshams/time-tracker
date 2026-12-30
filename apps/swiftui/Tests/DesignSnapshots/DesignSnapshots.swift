@@ -34,6 +34,18 @@ private let fixtureTasks: [TaskItem] = [
     TaskItem(id: "t8", name: "Old landing page", archived: true, latestStart: stamp(-40 * day), projectId: projectID(1)),
 ]
 
+/// The fixture's tasks and a second "Code review", in Globex.
+private let sameNameTasks =
+    fixtureTasks + [
+        TaskItem(
+            id: "t9", name: "Code review", archived: false, latestStart: stamp(-4 * hour), projectId: projectID(3))
+    ]
+
+/// A worklog of the task `id` that runs as long as `fixtureActive`.
+private func running(_ id: String) -> WorklogItem {
+    WorklogItem(id: worklogID(1), taskId: id, start: stamp(-1.2 * hour), end: nil)
+}
+
 private let fixtureProjects: [ProjectItem] = [
     ProjectItem(id: projectID(1), name: "Acme", archived: false),
     ProjectItem(id: projectID(2), name: "Northwind shop relaunch and customer data migration 2027", archived: false),
@@ -275,6 +287,10 @@ private let scenarios: [Scenario] = [
         name: "projects-none",
         tasks: tasksWithoutProjects,
         active: fixtureActive, select: "t1", projects: []),
+    // The pill names the project below the task: two tasks with the same name, and no project.
+    Scenario(name: "pill-same-name", tasks: sameNameTasks, active: running("t2"), select: "t2"),
+    Scenario(name: "pill-same-name-other", tasks: sameNameTasks, active: running("t9"), select: "t9"),
+    Scenario(name: "pill-no-project", tasks: sameNameTasks, active: running("t3"), select: "t3"),
     Scenario(name: "idle", tasks: fixtureTasks, active: nil, select: "t2"),
     Scenario(name: "empty", tasks: [], active: nil, select: nil),
     Scenario(name: "overview-today", tasks: fixtureTasks, active: fixtureActive, select: "t1", overviewDaysAgo: 0),
