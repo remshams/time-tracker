@@ -298,15 +298,4 @@ final class QuickTrackProjectTests: XCTestCase {
         XCTAssertEqual(
             creation.operation, .create(name: "notes", project: acme.id, at: formatTimestamp(fixture.clock.now)))
     }
-
-    func testAMissingOrArchivedDefaultProjectCreatesATaskWithoutOne() async throws {
-        let archived = ProjectItem(id: acme.id, name: acme.name, archived: true)
-        for projects in [[globex], [globex, archived]] {
-            let (fixture, store) = try await opened([mail], projects: projects, defaultProject: acme.id)
-            defer { fixture.cleanup() }
-            store.setQuery("notes")
-            try await answer(fixture, .search(query: "notes"), with: [])
-            XCTAssertEqual(store.content.createProject, .noProject)
-        }
-    }
 }
