@@ -1,13 +1,14 @@
 import SwiftUI
 import TrackerClient
 
+/// The form stays enabled while a request runs, because a disabled field loses the focus and the user couldn't type the
+/// correction after a failed one.
 struct ConnectionSettingsSection: View {
-    @Environment(ConnectionStore.self) private var connection
     @Bindable var draft: ConnectionDraftStore
 
     var body: some View {
         Section("Connection") {
-            Picker("Data source", selection: $draft.settings.mode) {
+            Picker("Data source", selection: $draft.editedSettings.mode) {
                 ForEach(ConnectionMode.allCases) { mode in
                     Text(mode.label).tag(mode)
                 }
@@ -16,7 +17,7 @@ struct ConnectionSettingsSection: View {
 
             if draft.settings.mode == .server {
                 TextField(
-                    "Server URL", text: $draft.settings.serverURL,
+                    "Server URL", text: $draft.editedSettings.serverURL,
                     prompt: Text("http://server-address:port")
                 )
                 .textFieldStyle(.roundedBorder)
@@ -29,6 +30,5 @@ struct ConnectionSettingsSection: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .disabled(draft.operationPending || connection.changing)
     }
 }

@@ -1,5 +1,5 @@
+import Foundation
 import Observation
-import SwiftUI
 import TrackerClient
 
 /// Holds the unsaved data source shown in Settings and the result of testing or adopting it.
@@ -9,8 +9,8 @@ final class ConnectionDraftStore {
     // Connection tests go straight to the client; they don't touch the stores.
     private let client: any TrackerClient
 
-    // owned-state-exception: the Settings form edits this unsaved draft through bindings; only connect adopts it.
-    var settings: ConnectionSettings
+    private(set) var settings: ConnectionSettings
+    /// Whether a connection test or change runs, also one that an earlier presentation of Settings started.
     private(set) var operationPending = false
     private(set) var resultMessage: String?
     private(set) var resultSucceeded = false
@@ -21,69 +21,70 @@ final class ConnectionDraftStore {
         settings = connection.settings
     }
 
+    /// The draft as the Settings form edits it. An edit clears the last result.
+    var editedSettings: ConnectionSettings {
+        get { settings }
+        set {
+            guard newValue != settings else { return }
+            settings = newValue
+            resultMessage = nil
+        }
+    }
+
     var missingEndpoint: Bool {
         settings.mode == .server && settings.serverURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Starts a new presentation with the current settings and no result.
+    /// Starts a new presentation with the current settings and no result. A request of the last one may still run.
     func reset() {
         settings = connection.settings
-        operationPending = false
         resultMessage = nil
-        resultSucceeded = false
     }
 
-    func clearResult() { resultMessage = nil }
-
     func testConnection() {
-        let settings = self.settings
-        operationPending = true
-        resultMessage = nil
+        guard !operationPending else { return }
+        let settings = beginRequest()
         Task {
             do {
                 try await testConnectionSettings(settings, client: self.client)
-                self.resultSucceeded = true
-                self.resultMessage = "Connection succeeded. Click Connect to use this data source."
+                self.finishRequest(
+                    for: settings, succeeded: true,
+                    message: "Connection succeeded. Click Connect to use this data source.")
             } catch {
-                self.resultSucceeded = false
-                self.resultMessage = error.localizedDescription
+                self.finishRequest(for: settings, succeeded: false, message: error.localizedDescription)
             }
-            self.operationPending = false
         }
     }
 
+    /// Switches to the draft. The draft then shows the settings in use, also when it was edited meanwhile.
     func connect() {
-        let settings = self.settings
+        guard !operationPending else { return }
+        let settings = beginRequest()
+        Task {
+            if await self.connection.connect(settings) {
+                self.settings = self.connection.settings
+                self.finishRequest(
+                    for: self.settings, succeeded: true,
+                    message: "Connected. This data source will be used next time you open the app.")
+            } else {
+                self.finishRequest(
+                    for: settings, succeeded: false,
+                    message: self.connection.message ?? "Could not connect. Please try again.")
+            }
+        }
+    }
+
+    private func beginRequest() -> ConnectionSettings {
         operationPending = true
         resultMessage = nil
-        Task {
-            let succeeded = await self.connection.connect(settings)
-            self.resultSucceeded = succeeded
-            self.resultMessage =
-                self.resultSucceeded
-                ? "Connected. This data source will be used next time you open the app."
-                : self.connection.message ?? "Could not connect. Please try again."
-            self.operationPending = false
-        }
+        return settings
     }
-}
 
-extension View {
-    /// Resets the draft when Settings appears.
-    /// Apply it outside the Form so scrolling sections in and out of view does not reset the draft.
-    func connectionDraftLifecycle(_ draft: ConnectionDraftStore) -> some View {
-        modifier(ConnectionDraftLifecycle(draft: draft))
-    }
-}
-
-private struct ConnectionDraftLifecycle: ViewModifier {
-    let draft: ConnectionDraftStore
-    @Environment(ConnectionStore.self) private var connection
-
-    func body(content: Content) -> some View {
-        content
-            .onAppear { draft.reset() }
-            .onChange(of: draft.settings) { _, _ in draft.clearResult() }
-            .onChange(of: connection.settings) { _, settings in draft.settings = settings }
+    /// Shows the result of a request, unless the draft has changed since: the result says nothing about the new one.
+    private func finishRequest(for settings: ConnectionSettings, succeeded: Bool, message: String) {
+        operationPending = false
+        guard settings == self.settings else { return }
+        resultSucceeded = succeeded
+        resultMessage = message
     }
 }
