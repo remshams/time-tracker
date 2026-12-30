@@ -241,6 +241,16 @@ Its limits:
 - An open or save panel may be in the video and show the names of folders on this computer.
 - The clipboard gets its old content back when the session ends normally, but not when somebody kills the driver.
 
+## Why it works this way
+
+- **The core is in Rust, not Python.** The time limits, the cleanup after a crash and the message formats must not break.
+- **The driver is a separate program**, so the core can run its tests without a screen. Only a session with the real
+  driver notices when the two drift apart.
+- **Each replay file gets its own app and data**, because one run must not change the result of the next.
+- **The app records its own video.** It may end up in a public issue, so it must not show another window. A separate
+  recorder could show one, and needs a permission that macOS asks for again, also at night. XCTest records the whole
+  screen, and screenshots miss the moments in which the driver clicks or types.
+
 ## Work on the tool
 
 ```sh
