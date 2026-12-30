@@ -32,7 +32,7 @@ struct TaskSettingsSection: View {
                 )
             ) {
                 Text("No project").tag(String?.none)
-                Divider()
+                if !projects.openProjects.isEmpty { Divider() }
                 ForEach(projects.openProjects) { project in
                     Text(project.name).tag(String?.some(project.id))
                 }
