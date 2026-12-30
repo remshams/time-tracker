@@ -12,6 +12,7 @@ struct TaskCreationSheet: View {
             ), actionTitle: "Create",
             progressTitle: "Creating task...", isSubmitting: creation.isSubmitting,
             canSubmit: creation.canSubmit, error: creation.error,
+            isNameRefused: creation.refusedField == .name,
             cancel: creation.cancel, submit: creation.submit
         ) {
             DialogRow("Project") { TaskCreationProjectPicker() }
@@ -43,7 +44,7 @@ private struct TaskCreationProjectPicker: View {
     }
 }
 
-/// The name of the project that Create saves before the task. It takes the focus when it appears.
+/// The name of the project that Create saves before the task. It takes the focus when it appears and when it is refused.
 private struct NewProjectNameField: View {
     @Environment(TaskCreationStore.self) private var creation
     @FocusState private var isFocused: Bool
@@ -62,5 +63,6 @@ private struct NewProjectNameField: View {
             .accessibilityIdentifier("task-creation.project-name")
         }
         .onAppear { isFocused = true }
+        .onChange(of: creation.refusedField) { if creation.refusedField == .newProjectName { isFocused = true } }
     }
 }

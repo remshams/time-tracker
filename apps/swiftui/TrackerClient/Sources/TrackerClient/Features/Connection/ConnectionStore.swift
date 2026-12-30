@@ -96,7 +96,7 @@ public final class ConnectionStore: ChangeGuardedStore {
     /// blocks polling. Other failures leave the connection alone. The bridge never marks a read failure as uncertain.
     func recordReadFailure(_ failure: Error) {
         guard let bridgeFailure = failure as? BridgeFailure,
-            bridgeFailure.kind == "unavailable" || bridgeFailure.kind == "protocol"
+            bridgeFailure.isConnectionFailure
         else { return }
         recordFailure(failure)
     }

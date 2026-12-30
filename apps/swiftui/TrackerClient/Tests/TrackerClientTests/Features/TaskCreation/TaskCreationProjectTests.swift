@@ -107,6 +107,7 @@ final class TaskCreationProjectTests: XCTestCase {
         XCTAssertEqual(
             fixture.taskCreation.error,
             #"The project "Initech" was created, but the task wasn't. Server offline"#)
+        XCTAssertEqual(fixture.taskCreation.refusedField, .name, "The project's field, which had the focus, is gone.")
         XCTAssertEqual(fixture.taskCreation.name, "Planning")
         XCTAssertEqual(fixture.taskCreation.project, .existing(initech.id))
         XCTAssertEqual(fixture.taskCreation.newProjectName, "")
@@ -120,6 +121,7 @@ final class TaskCreationProjectTests: XCTestCase {
         XCTAssertEqual(retry.operation, .create(name: "Planning", project: initech.id, at: later))
         try await fail(retry, BridgeFailure(message: "Rejected"), projects: [globex, initech], in: fixture)
         XCTAssertEqual(fixture.taskCreation.error, "Rejected", "Only the first try created the project.")
+        XCTAssertNil(fixture.taskCreation.refusedField, "The chosen project can be the reason too.")
     }
 
     func testAnUnconfirmedTaskAfterItsNewProjectIsNotReportedAsMissing() async throws {
@@ -152,6 +154,7 @@ final class TaskCreationProjectTests: XCTestCase {
         let first = try await fixture.client.next()
         try await fail(first, BridgeFailure(message: taken), projects: [globex], in: fixture)
         XCTAssertEqual(fixture.taskCreation.error, taken)
+        XCTAssertEqual(fixture.taskCreation.refusedField, .newProjectName)
         XCTAssertEqual(fixture.taskCreation.name, "Planning")
         XCTAssertEqual(fixture.taskCreation.project, .new)
         XCTAssertEqual(fixture.taskCreation.newProjectName, "globex")
@@ -161,6 +164,7 @@ final class TaskCreationProjectTests: XCTestCase {
         XCTAssertEqual(fixture.taskCreation.error, taken, "An unchanged name keeps the message.")
         fixture.taskCreation.setNewProjectName("Globex 2")
         XCTAssertNil(fixture.taskCreation.error)
+        XCTAssertNil(fixture.taskCreation.refusedField)
         fixture.taskCreation.submit()
         let second = try await fixture.client.next()
         try await fail(second, BridgeFailure(message: taken), projects: [globex], in: fixture)
@@ -188,6 +192,7 @@ final class TaskCreationProjectTests: XCTestCase {
         XCTAssertEqual(
             fixture.taskCreation.error,
             "Could not confirm the change. Check the reloaded data before trying again. Response lost")
+        XCTAssertNil(fixture.taskCreation.refusedField, "An outage doesn't refuse the name.")
         XCTAssertEqual(fixture.taskCreation.project, .new)
         XCTAssertEqual(fixture.features.projects.openProjects, [globex, initech])
         XCTAssertFalse(

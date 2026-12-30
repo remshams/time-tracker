@@ -216,6 +216,8 @@ nonisolated public struct BridgeFailure: LocalizedError, Sendable {
     public var kind: String
     public var uncertain: Bool
     public var errorDescription: String? { message }
+    /// Whether the tracker is unavailable or speaks another protocol, unlike a tracker that answered with a refusal.
+    var isConnectionFailure: Bool { kind == "unavailable" || kind == "protocol" }
 
     public init(message: String, kind: String = "general", uncertain: Bool = false) {
         self.message = message
