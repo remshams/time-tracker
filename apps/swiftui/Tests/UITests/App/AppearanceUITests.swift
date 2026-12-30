@@ -73,6 +73,8 @@ final class AppearanceUITests: TrackerUITestCase {
             return !list.exists || !list.isHittable
         }
         XCTAssertTrue(app.buttons["Stop tracking"].isHittable)
+        // The last toolbar button of the sidebar is the first that macOS moves into the » menu.
+        XCTAssertTrue(app.buttons["bulk-archive.open"].isHittable)
         let restore = trackerWindow.buttons["Show Sidebar"]
         XCTAssertTrue(restore.waitForExistence(timeout: timeout))
         restore.click()
