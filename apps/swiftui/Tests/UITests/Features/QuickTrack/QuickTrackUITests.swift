@@ -127,11 +127,7 @@ final class QuickTrackUITests: TrackerUITestCase {
         let picker = element("settings.switch-time-interval")
         XCTAssertTrue(picker.waitForExistence(timeout: timeout))
         XCTAssertEqual(picker.value as? String, "Every 15 minutes")
-        picker.click()
-        let item = app.menuItems["Every 10 minutes"].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: timeout))
-        item.click()
-        waitUntil("Settings selects 10 minutes") { picker.value as? String == "Every 10 minutes" }
+        chooseSetting("Every 10 minutes", in: "settings.switch-time-interval")
         relaunch()
         openSettings()
         XCTAssertEqual(element("settings.switch-time-interval").value as? String, "Every 10 minutes")

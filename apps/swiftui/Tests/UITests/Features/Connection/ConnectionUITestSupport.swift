@@ -44,4 +44,14 @@ extension TrackerUITestCase {
         app.typeKey(",", modifierFlags: .command)
         XCTAssertTrue(element("menu.show-daily-total").waitForExistence(timeout: timeout))
     }
+
+    /// Chooses `title` in the picker `identifier` of the open Settings window.
+    func chooseSetting(_ title: String, in identifier: String) {
+        let picker = element(identifier)
+        picker.click()
+        let item = app.menuItems[title].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: timeout))
+        item.click()
+        waitUntil("Settings selects \(title)") { picker.value as? String == title }
+    }
 }

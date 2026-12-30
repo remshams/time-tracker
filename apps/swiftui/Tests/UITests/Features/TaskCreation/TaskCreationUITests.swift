@@ -66,11 +66,7 @@ final class TaskCreationUITests: TrackerUITestCase {
         let picker = element("settings.default-project")
         XCTAssertTrue(picker.waitForExistence(timeout: timeout))
         XCTAssertEqual(picker.value as? String, "No project")
-        picker.click()
-        let item = app.menuItems[project.name].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: timeout))
-        item.click()
-        waitUntil("Settings selects the project") { picker.value as? String == project.name }
+        chooseSetting(project.name, in: "settings.default-project")
         relaunch()
         openCreation()
         app.typeText("Quarterly planning")
