@@ -213,7 +213,8 @@ private func overview(endingWith latest: [OverviewPart]) -> DayOverview {
             OverviewPart(worklog: 44, taskID: "t1", start: 22.75, end: 23.5),
         ]),
         // A long worklog follows four quick switches and shares narrow lanes with them. Later, worklogs of different
-        // tasks overlap in three lanes, and a short worklog runs straight into the next one.
+        // tasks overlap in three lanes, a short worklog runs straight into the next one, and the last one reaches into the
+        // folded evening.
         overviewDay(daysAgo: 3, [
             OverviewPart(worklog: 53, taskID: "t5", start: 8.5, end: 8.5 + 2.0 / 60),
             OverviewPart(worklog: 54, taskID: "t2", start: 8.5 + 2.0 / 60, end: 8.5 + 4.0 / 60),
@@ -226,6 +227,7 @@ private func overview(endingWith latest: [OverviewPart]) -> DayOverview {
             OverviewPart(worklog: 40, taskID: "t5", start: 14, end: 16.5),
             OverviewPart(worklog: 41, taskID: "t6", start: 14.5, end: 15.5),
             OverviewPart(worklog: 34, taskID: "t4", start: 15, end: 17.5),
+            OverviewPart(worklog: 57, taskID: "t5", start: 18 - 1.0 / 60, end: 18),
         ]),
         // Gaps after worklogs that are drawn taller than their time, and an archived task among overlapping worklogs.
         overviewDay(daysAgo: 2, [

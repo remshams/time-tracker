@@ -232,6 +232,57 @@ final class DayOverviewTimelineGapTests: XCTestCase {
 }
 
 @MainActor
+final class DayOverviewTimelineFoldLabelTests: XCTestCase {
+    /// Places `segments` with bands 30 points tall. Their labels take the 18 points from 6 to 24, and a block is at
+    /// least 18 points tall.
+    private func placement(
+        _ segments: [DayOverviewSegment], gaps: [DayOverviewGap] = [], hourHeight: Double = 60
+    ) -> DayOverviewTimeline.Placement {
+        timeline(segments, gaps: gaps)
+            .placement(hourHeight: hourHeight, foldHeight: 30, minimumBlock: 18, labeledGap: 18)
+    }
+
+    func testTheLabelSitsNextToAShortBlockThatReachesIntoItsBand() async {
+        // The block's minute ends at 18:00, so 17 of its points reach into the band.
+        let placement = placement([segment("a", 17 + 59.0 / 60, 18)])
+
+        XCTAssertEqual(placement.lanes["a@2026-12-09"], DayOverviewTimeline.Lane(index: 0, count: 2))
+        XCTAssertEqual(placement.foldLabels, [0: .fullWidth, 2: DayOverviewTimeline.Lane(index: 1, count: 2)])
+    }
+
+    func testABlockThatStopsAboveTheLabelKeepsTheWholeWidth() async {
+        // 12 minutes are 12 points, so the block ends 6 points into the band, where the label starts.
+        let above = placement([segment("a", 17.8, 18)])
+        XCTAssertEqual(above.lanes["a@2026-12-09"], .fullWidth)
+        XCTAssertEqual(above.foldLabels[2], .fullWidth)
+
+        // A minute less reaches a point further.
+        let into = placement([segment("a", 17 + 49.0 / 60, 18)])
+        XCTAssertEqual(into.foldLabels[2], DayOverviewTimeline.Lane(index: 1, count: 2))
+    }
+
+    func testAShortBlockBeforeAFoldInTheMiddleOfTheDayLeavesItsLabelAlone() async {
+        // At the smallest scale, half an hour before the fold is 15 points, so the block reaches 3 points into it.
+        let night = gap(9, 13)
+        let placement = placement(
+            [segment("a", 9 - 1.0 / 3600, 9), segment("b", 13, 14)], gaps: [night], hourHeight: 30)
+
+        XCTAssertEqual(placement.foldLabels, [0: .fullWidth, 2: .fullWidth, 4: .fullWidth])
+        XCTAssertEqual(placement.lanes["a@2026-12-09"], .fullWidth)
+    }
+
+    func testAGapsMarkAndABandsLabelEachTakeTheirOwnLane() async {
+        // Both minutes leave no room below them, for the mark of 20 points and for the label.
+        let gap = gap(17 + 39.0 / 60, 17 + 59.0 / 60)
+        let placement = placement(
+            [segment("a", 17 + 38.0 / 60, 17 + 39.0 / 60), segment("b", 17 + 59.0 / 60, 18)], gaps: [gap])
+
+        XCTAssertEqual(placement.gaps.map(\.lane), [DayOverviewTimeline.Lane(index: 1, count: 2)])
+        XCTAssertEqual(placement.foldLabels, [0: .fullWidth, 2: DayOverviewTimeline.Lane(index: 1, count: 2)])
+    }
+}
+
+@MainActor
 final class DayOverviewTimelineLaneTests: XCTestCase {
     func testOverlappingSegmentsShareTheWidthAndTheOthersKeepIt() async {
         let segments = [

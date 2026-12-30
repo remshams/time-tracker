@@ -11,7 +11,7 @@ Not a bug:
 - Worklogs of different tasks may overlap. They stand side by side.
 - A worklog under 20 minutes shows only its name and project. A block with too little room leaves out its times, its
   duration or its project, but never its name. The tooltip has the times and the project.
-- A short worklog is drawn taller than its time, so it can stand beside the next worklog or gap.
+- A short worklog is drawn taller than its time, so it can stand beside the next worklog, gap or folded hours.
 - Untracked time under a minute shows no gap, and a low gap shows no length.
 - The axis shows at least 8:00 to 18:00. The hours outside it and untracked time of three hours or more fold.
 - Today opens at its latest worklog, a past day at its first.

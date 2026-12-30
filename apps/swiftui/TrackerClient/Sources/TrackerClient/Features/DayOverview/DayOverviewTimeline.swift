@@ -15,15 +15,15 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         case fold(from: Double, to: Double, untrackedSeconds: Int?)
     }
 
-    /// The column of a segment or a gap's mark among those it overlaps. Worklogs of different tasks may overlap (ADR
-    /// 0052), so the overlapping ones share the width side by side instead of covering each other.
+    /// The column of a segment, a gap's mark or a band's label among those it overlaps. Worklogs of different tasks may
+    /// overlap (ADR 0052), so the overlapping ones share the width side by side instead of covering each other.
     public struct Lane: Equatable, Sendable {
-        /// The segment's column, 0 for the leftmost.
+        /// The column, 0 for the leftmost.
         public let index: Int
-        /// How many columns its group of overlapping segments needs.
+        /// How many columns its overlapping group needs.
         public let count: Int
 
-        /// The lane of a segment that overlaps no other: the whole width.
+        /// The lane of what overlaps nothing: the whole width.
         public static let fullWidth = Lane(index: 0, count: 1)
     }
 
@@ -37,11 +37,13 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         public var id: String { gap.id }
     }
 
-    /// How the blocks and the gaps' marks share the timeline.
+    /// How the blocks, the gaps' marks and the bands' labels share the timeline.
     public struct Placement: Equatable, Sendable {
         /// Each segment's lane by its key.
         public let lanes: [String: Lane]
         public let gaps: [GapMark]
+        /// The lane of each band's label by the band's index in `parts`.
+        public let foldLabels: [Int: Lane]
     }
 
     /// Untracked time this long folds, keeping `foldMargin` hours of it to scale on each side.
@@ -153,13 +155,16 @@ public struct DayOverviewTimeline: Equatable, Sendable {
         return min(maximum, max(minimum, fitted.rounded(.down)))
     }
 
-    /// Places the blocks and the gaps' marks, for blocks drawn with `hourHeight` points per hour, `foldHeight` points
-    /// per band and at least `minimumBlock` points tall. A short block drawn taller than its time counts as overlapping
-    /// the next one, so the next one doesn't cover it.
+    /// Places the blocks, the gaps' marks and the bands' labels, for blocks drawn with `hourHeight` points per hour,
+    /// `foldHeight` points per band and at least `minimumBlock` points tall. A short block drawn taller than its time
+    /// counts as overlapping the next one, so the next one doesn't cover it.
     ///
     /// Such a block also reaches into the gap after it, whose mark then starts below the block. When that leaves less
     /// than the `labeledGap` points a mark needs to show its length, the mark takes a lane next to the block instead. A
     /// gap too low for its length keeps its whole mark, partly behind the block.
+    ///
+    /// A band's label sits in the band's middle and also needs `labeledGap` points. It takes a lane next to a short
+    /// block that reaches that far into the band.
     public func placement(
         hourHeight: Double, foldHeight: Double, minimumBlock: Double, labeledGap: Double
     ) -> Placement {
@@ -177,7 +182,12 @@ public struct DayOverviewTimeline: Equatable, Sendable {
                 gap: gap, span: hasRoomBelow ? below : whole, needsLane: !hasRoomBelow && whole.height >= labeledGap
             )
         }
-        let lanes = Self.lanes(of: blocks + marks.filter(\.needsLane).map(\.span))
+        let labels = parts.enumerated().compactMap { index, part -> (part: Int, span: Span)? in
+            guard case .fold(let from, _, _) = part else { return nil }
+            let top = y(from) + (foldHeight - labeledGap) / 2
+            return (index, Span(top: top, bottom: top + labeledGap))
+        }
+        let lanes = Self.lanes(of: blocks + marks.filter(\.needsLane).map(\.span) + labels.map(\.span))
         var markLanes = lanes.dropFirst(blocks.count)
         return Placement(
             lanes: Dictionary(uniqueKeysWithValues: zip(segments.map(\.key), lanes)),
@@ -185,7 +195,8 @@ public struct DayOverviewTimeline: Equatable, Sendable {
                 GapMark(
                     gap: mark.gap, top: mark.span.top, height: mark.span.height,
                     lane: mark.needsLane ? markLanes.removeFirst() : .fullWidth)
-            })
+            },
+            foldLabels: Dictionary(uniqueKeysWithValues: zip(labels.map(\.part), lanes.suffix(labels.count))))
     }
 
     /// A stretch of the timeline in points from its top.
