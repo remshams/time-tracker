@@ -3,13 +3,17 @@ import XCTest
 
 @MainActor
 final class MemoryLastTrackedTasks: LastTrackedTaskRepository {
-    var tasks: [String: String] = [:]
-    var writes: [(String, String)] = []
+    var tasks: [String: LastTrackedTask] = [:]
+    var writes: [LastTrackedTask] = []
 
-    func load(for settings: ConnectionSettings) -> String? { tasks[settings.trackingIdentityKey] }
+    func load(for settings: ConnectionSettings) -> LastTrackedTask? { tasks[settings.trackingIdentityKey] }
+    func save(_ task: LastTrackedTask, for settings: ConnectionSettings) {
+        tasks[settings.trackingIdentityKey] = task
+        writes.append(task)
+    }
+    /// Saves a task that was recorded from a list without starts.
     func save(taskID: String, for settings: ConnectionSettings) {
-        tasks[settings.trackingIdentityKey] = taskID
-        writes.append((settings.trackingIdentityKey, taskID))
+        save(LastTrackedTask(taskID: taskID, latestStarts: [:]), for: settings)
     }
 }
 
@@ -135,14 +139,14 @@ final class StatusItemTests: XCTestCase {
     func testIdleStartupInfersLatestValidStartAndBreaksDateTiesByID() {
         let repository = MemoryLastTrackedTasks()
         let state = MenuBarStore(repository: repository, settings: .local)
-        let earlier = TaskItem(id: "earlier", name: "Earlier", archived: false, latestStart: "2024-12-30T12:00:00.000Z")
+        let earlier = TaskItem(id: "a", name: "Earlier", archived: false, latestStart: "2024-12-30T12:00:00.000Z")
         let latest = TaskItem(id: "latest", name: "Latest", archived: true, latestStart: "2024-12-31T12:00:00.000Z")
         let tied = TaskItem(id: "aaa", name: "Tied", archived: false, latestStart: latest.latestStart)
         let invalid = TaskItem(id: "invalid", name: "Invalid", archived: false, latestStart: "invalid")
         state.acceptTaskList(
             TaskListResources(tasks: [earlier, latest, tied, invalid, firstTask], active: nil), settings: .local)
         XCTAssertEqual(state.lastTrackedTaskID, tied.id)
-        XCTAssertEqual(repository.writes.last?.1, tied.id)
+        XCTAssertEqual(repository.writes.last?.taskID, tied.id)
     }
 
     @MainActor
@@ -158,7 +162,7 @@ final class StatusItemTests: XCTestCase {
             latestStart: "2024-12-31T12:00:00.000Z")
         state.acceptTaskList(TaskListResources(tasks: [previous, newer], active: nil), settings: serverSettings)
         XCTAssertEqual(state.lastTrackedTaskID, secondTask.id)
-        XCTAssertEqual(repository.load(for: serverSettings), secondTask.id)
+        XCTAssertEqual(repository.load(for: serverSettings)?.taskID, secondTask.id)
         let tied = TaskItem(id: "aaa", name: "Tied", archived: false, latestStart: newer.latestStart)
         state.acceptTaskList(TaskListResources(tasks: [previous, newer, tied], active: nil), settings: serverSettings)
         XCTAssertEqual(state.lastTrackedTaskID, secondTask.id, "Equal timestamps must not replace a known last task.")
@@ -176,6 +180,36 @@ final class StatusItemTests: XCTestCase {
             latestStart: "2024-12-31T12:00:00.000Z")
         state.acceptTaskList(TaskListResources(tasks: [firstTask, newer], active: nil), settings: .local)
         XCTAssertEqual(state.lastTrackedTaskID, secondTask.id)
+    }
+
+    @MainActor
+    func testStoppedTaskStaysLastTrackedAlthoughAnotherOneHasALaterStart() {
+        func task(_ item: TaskItem, _ time: String) -> TaskItem {
+            TaskItem(id: item.id, name: item.name, archived: false, latestStart: "2024-12-31T\(time):00.000Z")
+        }
+        let repository = MemoryLastTrackedTasks()
+        let state = MenuBarStore(repository: repository, settings: .local)
+        let other = task(secondTask, "10:00")
+        let stopped = [task(firstTask, "06:00"), other]
+        state.acceptTaskList(TaskListResources(tasks: stopped, active: activeWorklog), settings: .local)
+        state.acceptTaskList(TaskListResources(tasks: stopped, active: nil), settings: .local)
+        XCTAssertEqual(state.lastTrackedTaskID, firstTask.id)
+
+        let movedBack = [task(firstTask, "05:00"), other]
+        state.acceptTaskList(TaskListResources(tasks: movedBack, active: nil), settings: .local)
+        XCTAssertEqual(state.lastTrackedTaskID, firstTask.id, "A correction after the stop tracks nothing new.")
+
+        let shortened = [task(firstTask, "05:00"), task(secondTask, "09:00")]
+        state.acceptTaskList(TaskListResources(tasks: shortened, active: nil), settings: .local)
+        XCTAssertEqual(state.lastTrackedTaskID, firstTask.id, "An earlier start is no new tracking.")
+
+        let restarted = MenuBarStore(repository: repository, settings: .local)
+        restarted.acceptTaskList(TaskListResources(tasks: shortened, active: nil), settings: .local)
+        XCTAssertEqual(restarted.lastTrackedTaskID, firstTask.id, "A restart of the app tracks nothing.")
+
+        let tracked = [task(firstTask, "05:00"), task(secondTask, "11:00")]
+        restarted.acceptTaskList(TaskListResources(tasks: tracked, active: nil), settings: .local)
+        XCTAssertEqual(restarted.lastTrackedTaskID, secondTask.id, "Another client tracked this task meanwhile.")
     }
 
     @MainActor
@@ -226,7 +260,7 @@ final class StatusItemTests: XCTestCase {
     func testNoPreviousDeletedAndArchivedTasksOpenMenuWithoutWrites() async throws {
         for remembered in [nil, "deleted-task", archivedTask.id] {
             let repository = MemoryLastTrackedTasks()
-            repository.tasks[ConnectionSettings.local.trackingIdentityKey] = remembered
+            if let remembered { repository.save(taskID: remembered, for: .local) }
             let fixture = Fixture(lastTrackedTasks: repository)
             defer { fixture.cleanup() }
             try await fixture.start(TaskListResources(tasks: [firstTask, archivedTask], active: nil))
@@ -327,8 +361,8 @@ final class StatusItemTests: XCTestCase {
         try await fixture.settled()
         XCTAssertEqual(fixture.features.menuBar.lastTrackedTaskID, secondTask.id)
         XCTAssertEqual(fixture.features.menuBar.menuPrimaryAction, .start(taskID: secondTask.id))
-        XCTAssertEqual(repository.tasks[ConnectionSettings.local.trackingIdentityKey], firstTask.id)
-        XCTAssertEqual(repository.tasks[serverSettings.trackingIdentityKey], secondTask.id)
+        XCTAssertEqual(repository.load(for: .local)?.taskID, firstTask.id)
+        XCTAssertEqual(repository.load(for: serverSettings)?.taskID, secondTask.id)
     }
 
     @MainActor

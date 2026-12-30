@@ -24,7 +24,7 @@ public extension ConnectionSettings {
 public final class MenuBarStore: ChangeGuardedStore {
     public private(set) var lastTrackedTaskID: String?
     private let repository: (any LastTrackedTaskRepository)?
-    @ObservationIgnored private var remembered: [String: String] = [:]
+    @ObservationIgnored private var remembered: [String: LastTrackedTask] = [:]
     private let connection: ConnectionStore
     private let catalog: TaskCatalogStore
     private let tracking: TrackingStore
@@ -49,7 +49,7 @@ public final class MenuBarStore: ChangeGuardedStore {
         self.displayClock = displayClock
         let settings = connection.settings
         let saved = repository?.load(for: settings)
-        lastTrackedTaskID = saved
+        lastTrackedTaskID = saved?.taskID
         remembered[settings.trackingIdentityKey] = saved
     }
 
@@ -88,52 +88,42 @@ public final class MenuBarStore: ChangeGuardedStore {
     /// while no window or menu is open. The app turns this on while the menu bar shows the daily total.
     public func setClockEnabled(_ enabled: Bool) { displayClock.setMenuBarTotalShown(enabled) }
 
-    /// Takes in a loaded task list: records the running task, or else the most recently tracked one, as the last
-    /// tracked task and saves it for the tracker that `settings` point to.
+    /// Takes in a loaded task list: records the running task, or else the last tracked one, and saves it for the tracker
+    /// that `settings` point to.
     func acceptTaskList(_ resources: TaskListResources, settings: ConnectionSettings) {
         let key = settings.trackingIdentityKey
         let stored = remembered[key] ?? repository?.load(for: settings)
-        let latest = resources.tasks.compactMap { task -> (String, Date)? in
-            guard let start = parseTimestamp(task.latestStart) else { return nil }
-            return (task.id, start)
-        }.max(by: lessRecent)
-        let idleTaskID: String?
-        if let stored {
-            if let previous = task(withID: stored, in: resources.tasks), let latest,
-                isNewer(latest.1, than: previous)
-            {
-                idleTaskID = latest.0
-            } else {
-                idleTaskID = stored
-            }
-        } else {
-            idleTaskID = latest?.0
-        }
-        let taskID = resources.active?.taskId ?? idleTaskID
+        let taskID = resources.active?.taskId ?? Self.idleTaskID(in: resources.tasks, stored: stored)
         set(\.lastTrackedTaskID, taskID)
         guard let taskID else { return }
-        if stored != taskID { repository?.save(taskID: taskID, for: settings) }
-        remembered[key] = taskID
+        let starts = resources.tasks.compactMap { task in task.latestStart.map { (task.id, $0) } }
+        let recorded = LastTrackedTask(
+            taskID: taskID, latestStarts: Dictionary(starts, uniquingKeysWith: { first, _ in first }))
+        if stored != recorded { repository?.save(recorded, for: settings) }
+        remembered[key] = recorded
     }
 
-    private func lessRecent(_ left: (String, Date), _ right: (String, Date)) -> Bool {
-        if sameStart(left.1, right.1) { return largerTaskID(left.0, right.0) }
-        return left.1 < right.1
-    }
-
-    private func sameStart(_ left: Date, _ right: Date) -> Bool { left == right }
-
-    private func largerTaskID(_ left: String, _ right: String) -> Bool { left > right }
-
-    private func task(withID id: String, in tasks: [TaskItem]) -> TaskItem? {
-        for task in tasks {
-            if task.id == id { return task }
+    /// The last tracked task while nothing runs. The stored one stays, unless another task got a later start than in the
+    /// list before, for example because another client tracked it, and that start is also later than the stored task's.
+    /// A later start than the stored task's alone proves nothing, because the start of a worklog can be moved back.
+    private static func idleTaskID(in tasks: [TaskItem], stored: LastTrackedTask?) -> String? {
+        let previous = tasks.first { $0.id == stored?.taskID }
+        if let stored, previous == nil { return stored.taskID }
+        let tracked = tasks.filter {
+            isLater($0.latestStart, than: stored?.latestStarts[$0.id])
+                && isLater($0.latestStart, than: previous?.latestStart)
         }
-        return nil
+        return tracked.max(by: isLessRecent)?.id ?? stored?.taskID
     }
 
-    private func isNewer(_ latest: Date, than previous: TaskItem) -> Bool {
-        guard let previousStart = parseTimestamp(previous.latestStart) else { return true }
-        return latest > previousStart
+    private static func isLessRecent(_ left: TaskItem, _ right: TaskItem) -> Bool {
+        if left.latestStart == right.latestStart { return left.id > right.id }
+        return isLater(right.latestStart, than: left.latestStart)
+    }
+
+    /// Whether `start` is a time after `other`, or a time at all when `other` is none.
+    private static func isLater(_ start: String?, than other: String?) -> Bool {
+        guard let start = parseTimestamp(start) else { return false }
+        return parseTimestamp(other).map { start > $0 } ?? true
     }
 }

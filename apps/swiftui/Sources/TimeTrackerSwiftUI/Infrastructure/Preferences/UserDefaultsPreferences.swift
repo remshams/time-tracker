@@ -93,17 +93,26 @@ final class UserDefaultsSwitchTimeInterval: SwitchTimeIntervalRepository {
 final class UserDefaultsLastTrackedTasks: LastTrackedTaskRepository {
     private let defaults: UserDefaults
     private let key = "tracker.lastTrackedTasks"
+    private let startsKey = "tracker.lastTrackedTaskStarts"
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
-    func load(for settings: ConnectionSettings) -> String? {
-        defaults.dictionary(forKey: key)?[settings.trackingIdentityKey] as? String
+    func load(for settings: ConnectionSettings) -> LastTrackedTask? {
+        let connection = settings.trackingIdentityKey
+        guard let taskID = defaults.dictionary(forKey: key)?[connection] as? String else { return nil }
+        let latestStarts = defaults.dictionary(forKey: startsKey)?[connection] as? [String: String]
+        return LastTrackedTask(taskID: taskID, latestStarts: latestStarts ?? [:])
     }
 
-    func save(taskID: String, for settings: ConnectionSettings) {
-        var tasks = defaults.dictionary(forKey: key) ?? [:]
-        tasks[settings.trackingIdentityKey] = taskID
-        defaults.set(tasks, forKey: key)
+    func save(_ task: LastTrackedTask, for settings: ConnectionSettings) {
+        save(task.taskID, forKey: key, settings: settings)
+        save(task.latestStarts, forKey: startsKey, settings: settings)
+    }
+
+    private func save(_ value: Any, forKey key: String, settings: ConnectionSettings) {
+        var values = defaults.dictionary(forKey: key) ?? [:]
+        values[settings.trackingIdentityKey] = value
+        defaults.set(values, forKey: key)
     }
 }
 

@@ -16,7 +16,9 @@ Not a bug, in the menu bar:
 - An archived task in Today can't be started. Its submenu only copies its name and time.
 - A left click on the icon stops the running task or starts the last tracked one. If that one is archived or gone, it
   opens the menu. It does nothing during a request or an outage.
-- The last tracked task is saved for each server and for the local database.
+- The last tracked task is saved for each server and for the local database. It stays when its worklog is deleted.
+  Another task replaces it when that task's latest start moves later and is then after the remembered
+  task's, also by a correction.
 - A rounded duration goes to the nearest 15 minutes, so it can be `0m`.
 
 Not a bug, in Quick Track:
