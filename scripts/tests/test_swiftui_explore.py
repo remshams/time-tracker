@@ -24,7 +24,9 @@ SPEC.loader.exec_module(time_tracker)
 class ToolTests(unittest.TestCase):
     def test_nothing_in_the_tool_names_time_tracker(self):
         # The tool moves to its own repository and serves other apps too.
-        own = re.compile(r"time.?tracker|tracker|worklog|quick.?track|merrylights|swiftui|\btt[-_]|remshams", re.IGNORECASE)
+        # Its check app may use SwiftUI, Apple's framework, but nothing may name the folder apps/swiftui.
+        own = re.compile(r"time.?tracker|tracker|worklog|quick.?track|merrylights|(?-i:swiftui)|\btt[-_]|remshams",
+                         re.IGNORECASE)
         files = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
                                 "tools/ui-explorer"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
         paths = [ROOT / name for name in files.split("\0") if name]
