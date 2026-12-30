@@ -94,9 +94,7 @@ public final class ConnectionStore: ChangeGuardedStore {
     /// another protocol. An unavailable tracker gets the poll that recovers the connection; a protocol mismatch
     /// blocks polling. Other failures leave the connection alone. The bridge never marks a read failure as uncertain.
     func recordReadFailure(_ failure: Error) {
-        guard let bridgeFailure = failure as? BridgeFailure,
-            bridgeFailure.isConnectionFailure
-        else { return }
+        guard (failure as? BridgeFailure)?.isConnectionFailure == true else { return }
         recordFailure(failure)
     }
 }

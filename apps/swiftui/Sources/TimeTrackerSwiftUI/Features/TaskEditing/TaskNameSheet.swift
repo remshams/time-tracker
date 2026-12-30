@@ -18,8 +18,8 @@ struct TaskNameSheet<Fields: View>: View {
     let isSubmitting: Bool
     let canSubmit: Bool
     let error: String?
-    /// Whether the last save was refused because of the name. The name then takes the focus.
-    var isNameRefused = false
+    /// Whether the name takes the focus after a failed save. A button that has it loses it while it is disabled.
+    let focusesNameAfterError: Bool
     let cancel: () -> Void
     let submit: () -> Void
     @ViewBuilder let fields: Fields
@@ -58,6 +58,6 @@ struct TaskNameSheet<Fields: View>: View {
                 .disabled(!canSubmit)
         }
         .onAppear { nameFocused = true }
-        .onChange(of: isNameRefused) { if isNameRefused { nameFocused = true } }
+        .onChange(of: focusesNameAfterError) { if focusesNameAfterError { nameFocused = true } }
     }
 }

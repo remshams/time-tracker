@@ -17,6 +17,7 @@ struct NewProjectSheet: View {
             ), actionTitle: isCreated ? "Move" : "Create and move",
             progressTitle: "Moving task...", isSubmitting: move.isSubmitting,
             canSubmit: move.canSubmit, error: move.error,
+            focusesNameAfterError: move.error != nil && !isCreated,
             cancel: move.cancel, submit: move.submit
         ) {}
     }
