@@ -17,6 +17,7 @@ Not a bug:
 - Today opens at its latest worklog, a past day at its first.
 - The running block, its needle and the untracked time move once a minute. The other durations tick every second.
 - The shortcuts for the days work only while the overview shows and no dialog is open.
+- ⌘0 gives the arrow keys to the overview. A click on Today in the sidebar doesn't.
 
 Risks: a block at the wrong place or on the wrong day, totals that don't add up, an action on another worklog than the
 selected one, a selection that survives its worklog, unreadable blocks.

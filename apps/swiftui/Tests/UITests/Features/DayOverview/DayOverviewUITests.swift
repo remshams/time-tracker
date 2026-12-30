@@ -267,6 +267,51 @@ final class DayOverviewUITests: TrackerUITestCase {
         waitUntil("Selecting a task leaves the overview") { !overview.exists }
     }
 
+    func testCommandZeroGivesTheArrowKeysToTheOverviewAlsoAcrossADayWithoutWorklogs() throws {
+        // The fixture, the overview and the test must share one local day.
+        let day = try XCTUnwrap(Calendar.current.dateInterval(of: .day, for: Date()))
+        try XCTSkipIf(
+            Date().timeIntervalSince(day.start) < 1800 || day.end.timeIntervalSince(Date()) < 300,
+            "The test doesn't run within 30 minutes after or 5 minutes before midnight.")
+        let task = try fixture.create("Overview keyboard")
+        _ = try fixture.create("Overview other task")
+        _ = try completedToday(task, duration: 600)
+        launch()
+        // The click gives the sidebar the keyboard, where an arrow key would open the other task.
+        select(task)
+
+        app.typeKey("0", modifierFlags: .command)
+        let timeline = element("day-overview.timeline")
+        waitUntil("⌘0 shows today") { timeline.exists }
+        app.typeKey(.downArrow, modifierFlags: [])
+        let summary = element("day-overview.inspector.summary")
+        waitUntil("The down arrow selects today's worklog") { summary.exists }
+
+        app.typeKey("[", modifierFlags: .command)
+        waitUntil("Yesterday has no worklogs") { self.element("day-overview.empty").exists }
+        app.typeKey("]", modifierFlags: .command)
+        waitUntil("⌘] steps back to today") { timeline.exists }
+        XCTAssertFalse(summary.exists, "Another day clears the selection.")
+        app.typeKey(.downArrow, modifierFlags: [])
+        waitUntil("The down arrow still selects today's worklog") { summary.exists }
+        app.typeKey(.escape, modifierFlags: [])
+        waitUntil("Escape clears the selection") { !summary.exists }
+
+        select(task)
+        element("today-summary.total").click()
+        waitUntil("The click shows the overview") { timeline.exists }
+        app.typeKey("0", modifierFlags: .command)
+        app.typeKey(.downArrow, modifierFlags: [])
+        waitUntil("⌘0 takes the keyboard while the overview already shows") { summary.exists }
+
+        app.typeKey("w", modifierFlags: .command)
+        waitUntil("The window closes") { !self.trackerWindow.exists }
+        showTrackerViaShortcut()
+        waitUntil("⌘0 opens the window with the overview") { timeline.exists }
+        app.typeKey(.downArrow, modifierFlags: [])
+        waitUntil("The down arrow selects today's worklog in the new window") { summary.exists }
+    }
+
     private func assertTopToBottom(_ items: [XCUIElement], in place: String, line: UInt = #line) {
         for (index, item) in items.enumerated() {
             XCTAssertTrue(item.exists, "\(place) misses action \(index + 1).", line: line)

@@ -37,13 +37,13 @@ private enum TimelineMetrics {
 /// fill the detail and shrink for a long day down to a readable height. Today opens scrolled to its latest worklog
 /// and a past day to its first one. Selecting a worklog scrolls it into view.
 ///
-/// A click on a block selects its worklog and a click on empty space clears the selection. While the timeline has the
-/// keyboard focus, the up and down arrows select the previous or next worklog and Escape clears the selection.
+/// A click on a block selects its worklog and a click on empty space clears the selection. Both give the overview the
+/// keyboard.
 struct DayTimeline: View {
     let day: DayOverviewDay
     let compact: Bool
+    let isFocused: FocusState<Bool>.Binding
     @Environment(DayOverviewStore.self) private var store
-    @FocusState private var isFocused: Bool
 
     private struct Opening: Hashable {
         let date: String
@@ -63,7 +63,7 @@ struct DayTimeline: View {
                         day: day, timeline: timeline, hourHeight: hourHeight,
                         select: { worklogID in
                             store.selectWorklog(worklogID)
-                            isFocused = true
+                            isFocused.wrappedValue = true
                         }
                     )
                     .padding(.leading, Spacing.small)
@@ -84,22 +84,6 @@ struct DayTimeline: View {
                     withAnimation(Motion.standard) { scroller.scrollTo(key) }
                 }
             }
-        }
-        .focusable()
-        .focusEffectDisabled()
-        .focused($isFocused)
-        .onKeyPress(.upArrow) {
-            store.selectAdjacentWorklog(by: -1)
-            return .handled
-        }
-        .onKeyPress(.downArrow) {
-            store.selectAdjacentWorklog(by: 1)
-            return .handled
-        }
-        .onKeyPress(.escape) {
-            guard store.selectedWorklogID != nil else { return .ignored }
-            store.selectWorklog(nil)
-            return .handled
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("day-overview.timeline")

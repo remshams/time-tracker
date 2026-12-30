@@ -10,6 +10,29 @@ final class NavigationStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testTheOverviewTakesTheFocusOnlyWhenAskedAndOnce() async {
+        let (navigation, _) = navigation()
+        XCTAssertFalse(navigation.dayOverviewAwaitsFocus)
+        navigation.showDayOverview()
+        XCTAssertFalse(navigation.dayOverviewAwaitsFocus, "A click leaves the keyboard in the sidebar.")
+
+        navigation.showDayOverview(focused: true)
+        XCTAssertTrue(navigation.dayOverviewAwaitsFocus, "The shortcut also asks while the overview shows.")
+        navigation.dayOverviewTookFocus()
+        XCTAssertFalse(navigation.dayOverviewAwaitsFocus)
+        XCTAssertTrue(navigation.showsDayOverview)
+    }
+
+    @MainActor
+    func testATaskEndsTheOverviewsRequestForTheFocus() async {
+        let (navigation, _) = navigation()
+        navigation.showDayOverview(focused: true)
+        navigation.showTask(id: secondTask.id)
+
+        XCTAssertFalse(navigation.dayOverviewAwaitsFocus)
+    }
+
+    @MainActor
     func testShowingTheOverviewHidesTheTaskAndTheTabKeepsItForLater() async {
         let (navigation, catalog) = navigation()
         navigation.showTask(id: secondTask.id)
