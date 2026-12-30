@@ -104,8 +104,8 @@ public final class TrackerFeatures {
             repository: trackingPreferences, client: client, clock: clock, tracking: tracking)
         trackingAvailability = TrackingAvailability(connection: connection, catalog: taskCatalog, tracking: tracking)
         trackingPill = TrackingPill(
-            tracking: tracking, catalog: taskCatalog, navigation: navigation, connection: connection,
-            availability: trackingAvailability)
+            tracking: tracking, catalog: taskCatalog, projects: projects, navigation: navigation,
+            connection: connection, availability: trackingAvailability)
         taskCopying = TaskCopying(catalog: taskCatalog, dailyTotals: dailyTotals, tracking: tracking)
         menuBar = MenuBarStore(
             repository: lastTrackedTasks, connection: connection, catalog: taskCatalog, tracking: tracking,

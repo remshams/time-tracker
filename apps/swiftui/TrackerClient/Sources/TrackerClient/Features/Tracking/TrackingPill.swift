@@ -11,6 +11,8 @@ public struct TrackingPillState: Equatable, Sendable {
     public let mode: Mode
     public let taskID: String
     public let name: String
+    /// The task's project, or `nil` without one.
+    public let projectName: String?
 
     public var isRunning: Bool { mode != .idle }
 
@@ -23,15 +25,15 @@ public struct TrackingPillState: Equatable, Sendable {
     /// The button's accessibility label. The native E2E tests look the button up by it.
     public var actionLabel: String { isRunning ? "Stop tracking" : "Start tracking" }
 
-    /// The tooltip, which names the action and the task.
+    /// The tooltip, which names the action, the task and its project.
     public func help(stale: Bool) -> String {
-        let action = "\(actionLabel) \(name)"
+        let action = "\(actionLabel) \([name, projectName].compactMap(\.self).joined(separator: ", "))"
         return stale ? "\(action). The connection is stale." : action
     }
 
-    /// The task name, the spoken duration while running, and the stale note.
+    /// The task name, its project, the spoken duration while running, and the stale note.
     public func accessibilityValue(stale: Bool) -> String {
-        var parts = [name]
+        var parts = [name, projectName].compactMap(\.self)
         if case .running(_, let seconds?) = mode { parts.append(spokenDuration(seconds)) }
         if stale { parts.append("connection stale") }
         return parts.joined(separator: ", ")
@@ -52,16 +54,18 @@ public final class TrackingPill {
     @ObservationIgnored public var announce: @MainActor (String) -> Void = { _ in }
     private let tracking: TrackingStore
     private let catalog: TaskCatalogStore
+    private let projects: ProjectStore
     private let navigation: NavigationStore
     private let connection: ConnectionStore
     private let availability: TrackingAvailability
 
     init(
-        tracking: TrackingStore, catalog: TaskCatalogStore, navigation: NavigationStore, connection: ConnectionStore,
-        availability: TrackingAvailability
+        tracking: TrackingStore, catalog: TaskCatalogStore, projects: ProjectStore, navigation: NavigationStore,
+        connection: ConnectionStore, availability: TrackingAvailability
     ) {
         self.tracking = tracking
         self.catalog = catalog
+        self.projects = projects
         self.navigation = navigation
         self.connection = connection
         self.availability = availability
@@ -125,13 +129,14 @@ public final class TrackingPill {
 
     private var current: TrackingPillState? {
         if let active = tracking.active {
-            let name = catalog.tasks.first { $0.id == active.taskId }?.name ?? "Unknown task"
+            let task = catalog.tasks.first { $0.id == active.taskId }
             return TrackingPillState(
                 mode: .running(worklogID: active.id, elapsedSeconds: tracking.elapsedSeconds), taskID: active.taskId,
-                name: name)
+                name: task?.name ?? "Unknown task", projectName: projects.name(projectID: task?.projectId))
         }
         guard let task = idleTask else { return nil }
-        return TrackingPillState(mode: .idle, taskID: task.id, name: task.name)
+        return TrackingPillState(
+            mode: .idle, taskID: task.id, name: task.name, projectName: projects.name(projectID: task.projectId))
     }
 
     /// The shown task while it's active, which the pill offers while nothing runs. The day overview shows none.

@@ -46,6 +46,28 @@ final class TrackingPillTests: XCTestCase {
     }
 
     @MainActor
+    func testPillNamesTheProjectOfTheRunningAndOfTheSelectedTask() async throws {
+        let acme = ProjectItem(id: "acme", name: "Acme", archived: false)
+        let review = TaskItem(
+            id: firstTask.id, name: "Code review", archived: false, latestStart: nil, projectId: acme.id)
+        for active in [activeWorklog, nil] {
+            let fixture = Fixture()
+            defer { fixture.cleanup() }
+            try await fixture.start(
+                TaskListResources(tasks: [review, secondTask], projects: [acme], active: active))
+            fixture.features.navigation.showTask(id: review.id)
+            let shown = try XCTUnwrap(fixture.features.trackingPill.shown)
+
+            XCTAssertEqual(shown.isRunning, active != nil)
+            XCTAssertEqual(shown.projectName, "Acme")
+            XCTAssertEqual(shown.help(stale: false), "\(shown.actionLabel) Code review, Acme")
+            XCTAssertEqual(
+                shown.accessibilityValue(stale: false),
+                active == nil ? "Code review, Acme" : "Code review, Acme, 30 seconds")
+        }
+    }
+
+    @MainActor
     func testNothingRunsWithoutASelectedActiveTask() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
@@ -143,7 +165,7 @@ final class TrackingPillTests: XCTestCase {
         XCTAssertNil(
             TrackingPillState(
                 mode: .running(worklogID: "worklog", elapsedSeconds: nil), taskID: "task",
-                name: "Task"
+                name: "Task", projectName: nil
             ).elapsed)
     }
 
@@ -176,7 +198,9 @@ final class TrackingPillTests: XCTestCase {
         try await fixture.settled()
         try await fixture.waitUntil("finished stop") { !pill.isInFlight }
 
-        XCTAssertEqual(pill.shown, TrackingPillState(mode: .idle, taskID: secondTask.id, name: "Second task"))
+        XCTAssertEqual(
+            pill.shown,
+            TrackingPillState(mode: .idle, taskID: secondTask.id, name: "Second task", projectName: nil))
         XCTAssertEqual(pill.taskID, secondTask.id)
         XCTAssertEqual(announcements, ["Stopped First task."])
     }

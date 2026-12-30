@@ -1,8 +1,9 @@
 import SwiftUI
 import TrackerClient
 
-/// The toolbar's one start and stop control, a glass pill: marker, task name, then the time while a task runs or
-/// "Start" while it doesn't. `TrackingPill` decides what it shows and does; this view draws it and owns the hover.
+/// The toolbar's one start and stop control, a glass pill: marker, task name with its project below, then the time
+/// while a task runs or "Start" while it doesn't. `TrackingPill` decides what it shows and does; this view draws it and
+/// owns the hover.
 ///
 /// Running and idle are one button whose content follows the pill's state, so a click never rebuilds the view and the
 /// hover survives it. The trailing slot reserves the width of the widest time, so the pill keeps its width when a
@@ -67,9 +68,9 @@ struct TrackingPillView: View {
     }
 }
 
-/// The marker, the task name, then the time or "Start". The marker is a dot while running, a hollow ring while idle and
-/// `wifi.slash` while the connection is stale. It becomes a filled disc with the action glyph while the pointer is over
-/// a control that can be clicked, or whose click is still in flight.
+/// The marker, the task name with its project below, then the time or "Start". The marker is a dot while running,
+/// a hollow ring while idle and `wifi.slash` while the connection is stale. It becomes a filled disc with the action
+/// glyph while the pointer is over a control that can be clicked, or whose click is still in flight.
 private struct TrackingPillLabel: View {
     let state: TrackingPillState
     let stale: Bool
@@ -111,18 +112,26 @@ private struct TrackingPillLabel: View {
             .animation(Motion.standard, value: state.isRunning)
             .animation(Motion.standard, value: stale)
             .animation(Motion.quick, value: isPressing)
-            Text(state.name)
-                .font(TextRole.status)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: Self.nameWidth, alignment: .leading)
-                .fixedSize(horizontal: true, vertical: false)
-                .contentTransition(.opacity)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(state.name)
+                    .font(TextRole.status)
+                    .foregroundStyle(.primary)
+                    .frame(maxWidth: Self.nameWidth, alignment: .leading)
+                if let projectName = state.projectName {
+                    Text(projectName)
+                        .font(TextRole.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: Self.nameWidth, alignment: .leading)
+                }
+            }
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .fixedSize()
+            .contentTransition(.opacity)
             TrackingPillTrailing(state: state)
         }
-        // Another task's name changes the width, which eases instead of snapping.
-        .animation(Motion.standard, value: state.name)
+        // Another task's name or project changes the width, which eases instead of snapping.
+        .animation(Motion.standard, value: [state.name, state.projectName])
     }
 }
 
