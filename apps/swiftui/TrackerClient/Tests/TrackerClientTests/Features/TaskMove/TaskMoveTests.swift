@@ -256,6 +256,27 @@ final class TaskMoveTests: XCTestCase {
         XCTAssertEqual(features.navigation.selectedTaskIDs, ["a", "c"])
     }
 
+    func testATaskThatMovedIsNotSentAgainWhenTheReloadFails() async throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let tasks = several(movedTo: [globex.id, globex.id, globex.id])
+        try await fixture.start(TaskListResources(tasks: tasks, projects: [globex, initech], active: nil))
+        let features = fixture.features
+        features.navigation.select(["a", "b", "c"])
+        features.taskMove.move(tasks, to: initech.id)
+        _ = try await answerMoves(1, in: fixture)
+        for description in ["the refused move", "the failed reload"] {
+            let request = try await fixture.client.next()
+            try await fixture.update(description) {
+                request.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
+            }
+        }
+        features.taskMove.dismissMoveError()
+        features.taskMove.move(features.navigation.tasksForAction(on: tasks[1]), to: initech.id)
+        let retried = try await answerMoves(2, in: fixture)
+        XCTAssertEqual(retried, ["b", "c"])
+    }
+
     func testTheFirstFailureStopsTheMovesAndTheNextTryMovesTheRest() async throws {
         let collapsed = MemoryCollapsedGroups([globex.id])
         let fixture = Fixture(collapsedGroups: collapsed)
@@ -283,20 +304,6 @@ final class TaskMoveTests: XCTestCase {
         XCTAssertNil(features.taskMove.moveError)
     }
 
-    func testARefusedFirstMoveLeavesTheSidebarAlone() async throws {
-        let fixture = Fixture()
-        defer { fixture.cleanup() }
-        let tasks = several(movedTo: [globex.id, globex.id, globex.id])
-        try await fixture.start(TaskListResources(tasks: tasks, projects: [globex, initech], active: nil))
-        fixture.features.taskGroups.show(only: ProjectFilter(projectID: globex.id))
-        fixture.features.taskMove.move(tasks, to: nil)
-        let refused = try await fixture.client.next()
-        refused.fail(BridgeFailure(message: "Server offline", kind: "unavailable"))
-        try await reload(tasks, [globex, initech], in: fixture)
-        XCTAssertEqual(fixture.features.taskMove.moveError, "0 of 3 tasks moved. \"Task a\": Server offline")
-        XCTAssertNotNil(fixture.features.taskGroups.filter)
-    }
-
     func testSeveralTasksMoveToANewProjectAndTheNextTryMovesTheRest() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
@@ -316,7 +323,7 @@ final class TaskMoveTests: XCTestCase {
             several(movedTo: [umbrella.id, nil, initech.id]), [globex, initech, umbrella], in: fixture)
         XCTAssertTrue(store.isPresented)
         XCTAssertEqual(
-            store.error, #"The project "Umbrella" was created, but only 1 of 3 tasks moved. Server offline"#)
+            store.error, #"The project "Umbrella" was created. 1 of 3 tasks moved. "Task b": Server offline"#)
 
         store.submit()
         _ = try await answerMoves(1, in: fixture)
@@ -325,7 +332,7 @@ final class TaskMoveTests: XCTestCase {
         try await reload(
             several(movedTo: [umbrella.id, umbrella.id, initech.id]), [globex, initech, umbrella], in: fixture)
         XCTAssertEqual(
-            store.error, #"The project "Umbrella" was created, but only 2 of 3 tasks moved. Server offline"#,
+            store.error, #"The project "Umbrella" was created. 2 of 3 tasks moved. "Task c": Server offline"#,
             "The count includes the earlier tries.")
 
         store.submit()

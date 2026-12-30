@@ -216,10 +216,6 @@ final class TaskGroupTests: XCTestCase {
                 }
                 let reload = try await fixture.client.next()
                 XCTAssertEqual(reload.operation, .refresh(.local))
-                try await fixture.update("the reload") {
-                    reload.succeed(
-                        list([task("a", in: acme), task("b", in: globex), task("c", in: nil)], [acme, globex]))
-                }
                 XCTAssertEqual(saved.saved, fails ? collapsed : [acme.id])
             }
         }

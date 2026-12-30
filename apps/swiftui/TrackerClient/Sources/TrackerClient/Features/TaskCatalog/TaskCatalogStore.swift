@@ -101,11 +101,6 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         updateDerivedValues()
     }
 
-    /// Deselects the tasks selected together that aren't in `taskIDs`. One task selected alone stays selected.
-    func keepSelectedTogether(_ taskIDs: Set<String>) {
-        selectTogether(jointlySelectedTaskIDs.intersection(taskIDs))
-    }
-
     func rememberRestoredTask(_ taskID: String) {
         guard tasks.contains(where: { $0.id == taskID && !$0.archived }) else { return }
         activeSelection = taskID
@@ -120,6 +115,20 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         archivedSelection = nil
         set(\.jointlySelectedTaskIDs, [])
         set(\.selectedTaskID, nil)
+        updateDerivedValues()
+    }
+
+    /// Shows the saved moves of `taskIDs` to the project `projectID` even when the next reload fails, so another try
+    /// doesn't send them again.
+    func acceptMove(of taskIDs: Set<String>, to projectID: String?) {
+        set(
+            \.tasks,
+            tasks.map { task in
+                guard taskIDs.contains(task.id) else { return task }
+                return TaskItem(
+                    id: task.id, name: task.name, archived: task.archived, latestStart: task.latestStart,
+                    projectId: projectID)
+            })
         updateDerivedValues()
     }
 

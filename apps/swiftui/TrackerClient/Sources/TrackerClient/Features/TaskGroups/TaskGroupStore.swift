@@ -84,7 +84,10 @@ public final class TaskGroupStore {
         if let filter, filter.projectID != projectID { show(only: nil) }
     }
 
-    private func deselectHiddenTasks() { catalog.keepSelectedTogether(Set(shownTasks.map(\.id))) }
+    /// Deselects the hidden ones of the tasks selected together. One task selected alone stays selected.
+    private func deselectHiddenTasks() {
+        catalog.selectTogether(catalog.jointlySelectedTaskIDs.intersection(shownTasks.map(\.id)))
+    }
 
     private func update(_ groups: Set<String>) {
         guard groups != collapsed else { return }
