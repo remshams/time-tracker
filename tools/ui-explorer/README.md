@@ -266,8 +266,8 @@ drivers/macos/build
 the wrong app. It needs no screen, and runs on Linux too.
 
 `drivers/macos/check/run` drives a tiny app of its own with the real driver. It checks drag and drop, a tooltip in a
-screenshot, what the driver refuses, that it quits the app after somebody killed the supervisor, and the video. It needs
-a Mac and the screen for about a minute. Run it after a change to the driver or the core.
+screenshot, what the driver refuses, that it quits the app after somebody killed the supervisor, and the video. It takes
+about a minute on a Mac, half of it with the screen. Run it after a change to the driver or the core.
 
 Be careful with mutation tests. The tool stops processes by their path, and a mutant can make a path match too much.
 `.cargo/mutants.toml` leaves out the worst ones. Still, run cargo-mutants on `processes.rs`, `settings.rs`,

@@ -29,15 +29,19 @@ struct Input {
 
     // MARK: - Pointer
 
-    func point(_ x: Double?, _ y: Double?, allowsFinder: Bool = true) throws -> XCUICoordinate {
+    func point(_ x: Double?, _ y: Double?) throws -> XCUICoordinate {
         guard let x, let y else { throw DriverError("The command needs a point.") }
-        // When the pointer jumps to another place right after a key press, macOS shows no tooltips for a while, also after
-        // a click or a drag. This move stays where the pointer is, so no other element reacts to it.
-        if let pointer = CGEvent(source: nil)?.location { try coordinate(pointer.x, pointer.y).hover() }
+        try moveInPlace()
         let point = try coordinate(x, y)
         // Last, because another window can open at any time.
-        try checkReceiver(of: CGPoint(x: x, y: y), allowsFinder: allowsFinder)
+        try checkReceiver(of: CGPoint(x: x, y: y), allowsFinder: true)
         return point
+    }
+
+    /// When the pointer jumps to another place right after a key press, macOS shows no tooltips for a while, also after a
+    /// click or a drag. This move stays where the pointer is, so no other element reacts to it.
+    private func moveInPlace() throws {
+        if let pointer = CGEvent(source: nil)?.location { try coordinate(pointer.x, pointer.y).hover() }
     }
 
     private func coordinate(_ x: Double, _ y: Double) throws -> XCUICoordinate {
@@ -98,10 +102,12 @@ struct Input {
     }
 
     func drag(_ x: Double?, _ y: Double?, to end: CGPoint?) throws {
-        guard let end else { throw DriverError("The command needs a point to drag to.") }
+        guard let x, let y, let end else { throw DriverError("The command needs two points.") }
+        try moveInPlace()
+        let start = try coordinate(x, y)
+        let destination = try coordinate(end.x, end.y)
         // On the desktop and in Finder, a drag would move the user's files or leave new ones.
-        let start = try point(x, y, allowsFinder: false)
-        let destination = try point(end.x, end.y, allowsFinder: false)
+        for point in [CGPoint(x: x, y: y), end] { try checkReceiver(of: point, allowsFinder: false) }
         start.click(forDuration: 0.1, thenDragTo: destination)
     }
 
