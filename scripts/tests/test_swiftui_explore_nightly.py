@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -301,7 +302,8 @@ class LibraryTests(unittest.TestCase):
             explore.parent.mkdir(parents=True)
             explore.write_text(f"#!/bin/sh\necho \"$1\" >> '{root}/calls'\n[ \"$1\" != click ]\n")
             explore.chmod(0o755)
-            setup = f"UI_EXPLORER_SESSION=a N='{root}' R='{root}'; . '{EXPLORE / 'nightly-lib.sh'}'\n"
+            setup = (f"UI_EXPLORER_SESSION=a EXPLORE_NOTES='{root}/new/notes' EXPLORE_CHECKOUT='{root}'\n"
+                     f". '{EXPLORE / 'nightly-lib.sh'}'\n")
             code = subprocess.run(["zsh", "-f", "-c", setup + script], capture_output=True).returncode
             return code, (root / "calls").read_text().split()
 
@@ -314,6 +316,12 @@ class LibraryTests(unittest.TestCase):
     def test_a_shell_that_started_no_session_ends_none(self):
         # It would end the one of a script that runs in the background.
         self.assertEqual(self.calls("active_worklog"), (0, ["cli"]))
+
+    def test_a_script_cannot_overwrite_a_variable_of_the_library_by_accident(self):
+        # A tester's own X once replaced the path of the tool, and the session kept the screen.
+        assigned = re.findall(r"^(?:export )?(\w+)=", (EXPLORE / "nightly-lib.sh").read_text(), re.MULTILINE)
+        short = {name for name in assigned if not name.startswith(("EXPLORE_", "UI_EXPLORER_"))}
+        self.assertEqual(short, set(), "Begin the names with EXPLORE_")
 
 
 if __name__ == "__main__":

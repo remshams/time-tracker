@@ -16,11 +16,12 @@ Other testers and jobs share the screen, so plan a session before you take it:
   `end`. Read the output and the pictures after `end`, then decide what the next script tries. Keep the scripts in your
   folder.
 - `start` can wait for the screen. Run the script in the background, and read code or write the next script meanwhile.
-- The run's `lib.sh` gives you `e`, which logs each command, and helpers for tasks and worklogs. It ends the session when
-  your script stops, also after an error, so never run two scripts with the same session name at once:
+- The run's `lib.sh` gives you `e`, which logs each command, and helpers for projects, tasks and worklogs. It ends
+  the session when your script stops, also after an error, so never run two scripts with the same session name at once,
+  and set no EXIT trap of your own:
 
   ```sh
-  UI_EXPLORER_SESSION=c1 N=<your folder>; . <the run's folder>/lib.sh
+  UI_EXPLORER_SESSION=c1 EXPLORE_NOTES=<your folder>; . <the run's folder>/lib.sh
   e start --seed workday
   ```
 

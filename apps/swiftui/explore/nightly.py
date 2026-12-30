@@ -297,7 +297,8 @@ def write_findings(folder: Path, findings: list[dict]) -> None:
 
 def write_brief(folder: Path, state: dict, charter: str, commit: str, until: str) -> None:
     changed = charter_changes(state, charter, commit)
-    library = f"export UI_EXPLORER_UNTIL={until}\nR='{CHECKOUT}'\n. \"$R/{HERE}/nightly-lib.sh\"\n"
+    library = (f"export UI_EXPLORER_UNTIL={until}\nEXPLORE_CHECKOUT='{CHECKOUT}'\n"
+               f". \"$EXPLORE_CHECKOUT/{HERE}/nightly-lib.sh\"\n")
     (folder / "lib.sh").write_text(library, encoding="utf-8")
     (folder / "BRIEF.md").write_text(f"""\
 # Exploratory run of {date.today()}: {charter}
