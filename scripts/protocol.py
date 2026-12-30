@@ -25,9 +25,9 @@ ROUTE_SOURCES = "crates/tracker-server/src"
 # The bodies are in tracker-protocol, and the server's handlers declare the query parameters.
 TYPE_SOURCES = ("crates/tracker-protocol/src", ROUTE_SOURCES)
 PIN = "crates/tracker-protocol/wire.json"
-# Its upgrade notes describe what earlier versions changed, so they name versions.
-HISTORY = "docs/deployment.md"
-DOC_VERSION = re.compile(r"\bprotocol(?: version)?[ -]v?\d+\b", re.IGNORECASE)
+# Its upgrade notes say what the current version needs, so it names that one.
+UPGRADE_NOTES = "docs/deployment.md"
+DOC_VERSION = re.compile(r"\bprotocol(?: version)?[ -]v?(\d+)\b", re.IGNORECASE)
 
 COMMENT = re.compile(r'("(?:[^"\\]|\\.)*")|//[^\n]*')
 ROUTE = re.compile(r"\.route(?=\()")
@@ -170,19 +170,34 @@ def kept_version(root: Path, main: str) -> str | None:
     current, before = wire(root), pin_on_main(root, main)
     if before and current["version"] <= before["version"] and (changes := differences(before, current)):
         return (f"The HTTP API changed ({', '.join(changes)}), but the protocol version is still "
-                f"{current['version']}. Raise VERSION in {VERSION_SOURCE} to {before['version'] + 1}, describe the "
-                "change in docs/deployment.md and run `python3 scripts/protocol.py pin`.")
+                f"{current['version']}. Raise VERSION in {VERSION_SOURCE} to {before['version'] + 1}, replace "
+                f"the note in {UPGRADE_NOTES} with what the upgrade needs and run `python3 scripts/protocol.py pin`.")
     return None
 
 
 def doc_versions(root: Path) -> list[str]:
     names = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "*.md"], capture_output=True, text=True,
                            check=True).stdout.split("\0")
-    return [f"{name}:{number}: \"{match[0]}\" goes stale with the next version. Write \"the same protocol version\" or "
-            f"link docs/deployment.md, which names the versions."
-            for name in names if name and not name.startswith(HISTORY) and (root / name).is_file()
-            for number, line in enumerate((root / name).read_text(encoding="utf-8").split("\n"), 1)
-            for match in DOC_VERSION.finditer(line)]
+    current = str(version((root / VERSION_SOURCE).read_text(encoding="utf-8")))
+    found = []
+    notes = (root / UPGRADE_NOTES).read_text(encoding="utf-8")
+    if current not in {match[1] for match in DOC_VERSION.finditer(notes)}:
+        found.append(f"{UPGRADE_NOTES} doesn't name protocol {current}. Say there what an upgrade to it needs.")
+    for name in names:
+        if not (root / name).is_file():
+            continue
+        for number, line in enumerate((root / name).read_text(encoding="utf-8").split("\n"), 1):
+            for match in DOC_VERSION.finditer(line):
+                if name == UPGRADE_NOTES and match[1] == current:
+                    continue
+                if name != UPGRADE_NOTES:
+                    advice = (f"goes stale with the next version. Write \"the same protocol version\" or link "
+                              f"{UPGRADE_NOTES}, which names the version.")
+                else:
+                    advice = (f"isn't the current version. Replace the note with what an upgrade to protocol {current} "
+                              "needs. Git keeps the old one.")
+                found.append(f"{name}:{number}: \"{match[0]}\" {advice}")
+    return found
 
 
 def problems(root: Path, main: str) -> list[str]:
