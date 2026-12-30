@@ -211,8 +211,8 @@ Keep a log of what you tried, so the gaps are visible as well as the findings. F
 Report as findings only what you reproduced. List oddities that you saw once separately. End with what you covered
 without a finding and what you couldn't reach.
 
-Write a [replay file](../../../tools/ui-explorer/README.md#replays) for each finding, with `proves` before the step that
-shows the bug. [selftest.replay](selftest.replay) is an example, and it checks the tool itself after a change.
+Write a replay file for each finding, with `proves` before the step that shows the bug. `replay --help` describes the
+format. [selftest.replay](selftest.replay) is an example, and it checks the tool itself after a change.
 
 ```sh
 $E replay ~/.cache/agent-tmp/my-notes/*.replay    # all in one command, so they share the turns on the screen

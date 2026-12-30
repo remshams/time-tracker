@@ -63,7 +63,11 @@ enum Command {
     /// Wait for the screen and start the app with new data. Takes --wait and --idle; the app gets the other options
     ///
     /// --wait SECONDS ends the wait for the screen and for another copy of the app to quit, by default after 3600.
-    /// --idle SECONDS ends the session when no command came for so long, by default 150.
+    /// --idle SECONDS ends the session when no command came for so long, by default 150. Run this in the background if
+    /// your shell has a time limit, because it can wait long.
+    ///
+    /// With the variable UI_EXPLORER_UNTIL=04:00, the screen is free at 04:00, and no session starts that could last
+    /// longer.
     Start {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         options: Vec<String>,
@@ -291,7 +295,7 @@ impl Explorer {
             .collect();
         Line::command()
             .after_help(format!(
-                "Commands of this app:\n{}\n\nExit codes: 1 the command failed, 2 it is wrong, 3 no session runs.",
+                "Commands of this app:\n{}\n\nExit codes: 1 the command failed and the session goes on, 2 it is wrong, 3 no session runs.",
                 of_app.join("\n")
             ))
             .try_get_matches_from(std::iter::once("explore".into()).chain(words))
