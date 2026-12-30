@@ -40,7 +40,8 @@ Other testers and jobs share the screen, so plan a session before you take it:
   first, for example with `ffmpeg`, because everybody can see it. If one picture shows the problem, take only that. If
   there is no video, report the finding without it.
 - Avoid fixed dates and times of day in a replay, because later runs repeat it. Its file name has no spaces.
-- First check that neither the app's README nor an ADR decided the behavior that way.
+- First check that nobody decided the behavior that way: in "Not a bug" of any charter, the README, an ADR or a comment
+  in the code.
 - Be strict with the severity, and say how likely a daily user meets the problem: often, occasionally, rarely.
 - Note each problem with the tool itself with the exact command and its output.
 - "Found nothing here" is a good result.
