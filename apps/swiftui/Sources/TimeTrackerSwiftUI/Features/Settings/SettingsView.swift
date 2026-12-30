@@ -11,12 +11,13 @@ struct SettingsView: View {
     var body: some View {
         Form {
             ConnectionSettingsSection(draft: connectionDraft)
+            // Return in the server address connects, so the result must show next to the field.
+            ConnectionActionsSection(draft: connectionDraft)
             TrackingSettingsSection()
             TaskSettingsSection()
             QuickTrackSettingsSection()
             MenuBarSettingsSection()
             GlobalShortcutSettingsSection()
-            ConnectionActionsSection(draft: connectionDraft)
             CurrentConnectionSection()
         }
         .formStyle(.grouped)
