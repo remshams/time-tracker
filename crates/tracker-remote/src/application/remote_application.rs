@@ -2,7 +2,7 @@
 //! shared connection, task-list read and recovery after writes. The operations
 //! of each area are in that area's file.
 
-use super::decoding::TaskListState;
+use super::decoding::{TaskListState, validate_report_tasks};
 use super::projects::ProjectsClient;
 use super::{
     ApplicationError, RemoteError, RemoteFailureKind, RemoteSession, ReportsClient,
@@ -77,6 +77,7 @@ impl RemoteApplication {
             active_worklog: dto.active_worklog,
             projects: dto.projects,
         })
+        .and_then(|state| validate_report_tasks(&dto.totals, &state.items).map(|()| state))
         .map_err(|error| self.session.record_error(error))?;
         self.adopt_task_list(state);
         self.reports.adopt(dto.totals);

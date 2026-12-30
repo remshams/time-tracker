@@ -393,7 +393,7 @@ async fn task_list_totals_refreshes_publish_together_and_keep_confirmed_resource
         atomic::{AtomicUsize, Ordering},
     };
     use tracker_domain::{TaskId, TrackingState};
-    use tracker_protocol::{ReportDto, TaskDto, WorklogDto};
+    use tracker_protocol::{ReportDto, ReportRowDto, TaskDto, WorklogDto};
     let mode = Arc::new(AtomicUsize::new(0));
     let reads = Arc::new(AtomicUsize::new(0));
     let response_mode = mode.clone();
@@ -442,8 +442,16 @@ async fn task_list_totals_refreshes_publish_together_and_keep_confirmed_resource
                         } else {
                             at
                         },
-                        rows: vec![],
-                        total_us: if mode == 5 { 1 } else { 0 },
+                        // Mode 8 reports time for a task that the list lacks.
+                        rows: if mode == 8 {
+                            vec![ReportRowDto {
+                                task_id: TaskId::generate().to_string(),
+                                duration_us: 1,
+                            }]
+                        } else {
+                            vec![]
+                        },
+                        total_us: if mode == 5 || mode == 8 { 1 } else { 0 },
                     },
                     projects: vec![],
                 })
@@ -469,7 +477,7 @@ async fn task_list_totals_refreshes_publish_together_and_keep_confirmed_resource
     assert_eq!(confirmed.start, at);
     assert_eq!(confirmed.end, at + SignedDuration::from_hours(1));
     assert_eq!(confirmed.now, at);
-    for invalid_mode in [1, 2, 3, 5, 6, 7] {
+    for invalid_mode in [1, 2, 3, 5, 6, 7, 8] {
         mode.store(invalid_mode, Ordering::SeqCst);
         let before = reads.load(Ordering::SeqCst);
         client
