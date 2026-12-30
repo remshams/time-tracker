@@ -101,7 +101,20 @@ public protocol SwitchTimeIntervalRepository {
     func save(_ interval: SwitchTimeInterval)
 }
 
+/// The task that the menu bar remembers as last tracked, and what it compares the next task list with.
+nonisolated public struct LastTrackedTask: Equatable, Sendable {
+    public let taskID: String
+    /// Each task's `latestStart` in the task list that this was recorded from. A later one counts as new
+    /// tracking. Empty while none was saved yet.
+    public let latestStarts: [String: String]
+
+    public init(taskID: String, latestStarts: [String: String]) {
+        self.taskID = taskID
+        self.latestStarts = latestStarts
+    }
+}
+
 public protocol LastTrackedTaskRepository {
-    func load(for settings: ConnectionSettings) -> String?
-    func save(taskID: String, for settings: ConnectionSettings)
+    func load(for settings: ConnectionSettings) -> LastTrackedTask?
+    func save(_ task: LastTrackedTask, for settings: ConnectionSettings)
 }

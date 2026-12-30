@@ -157,10 +157,12 @@ final class MenuBarUITests: TrackerUITestCase {
     }
 
     func testPrimaryClickStopsAndRestartsRememberedTaskAcrossRelaunch() throws {
-        let task = try fixture.create("Remembered task")
+        let now = Date()
+        let task = try fixture.create("Remembered task", at: now.addingTimeInterval(-7_200))
+        let other = try fixture.create("Task with a later start", at: now.addingTimeInterval(-7_200))
+        _ = try fixture.completed(other, start: now.addingTimeInterval(-600), end: now.addingTimeInterval(-300))
+        _ = try fixture.start(task, at: now.addingTimeInterval(-3_600))
         launch()
-        select(task)
-        app.buttons["Start tracking"].click()
         assertRunning(task)
         let first = try XCTUnwrap(fixture.activeWorklog())
         statusButton.click()
