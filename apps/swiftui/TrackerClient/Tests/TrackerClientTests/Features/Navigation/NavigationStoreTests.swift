@@ -137,7 +137,7 @@ final class NavigationStoreTests: XCTestCase {
     }
 
     @MainActor
-    func testTheOverviewAndATabChangeKeepOnlyOneOfSeveralSelectedTasks() async {
+    func testTheOverviewATabChangeAndAnotherConnectionDeselectSeveralTasks() async {
         let (navigation, catalog) = navigation()
         navigation.showTask(id: secondTask.id)
         navigation.select([firstTask.id, secondTask.id])
@@ -152,6 +152,10 @@ final class NavigationStoreTests: XCTestCase {
         XCTAssertEqual(navigation.destination, .task(archivedTask))
         catalog.changeTab(.active)
         XCTAssertEqual(navigation.destination, .task(secondTask), "The task that was selected first comes back.")
+
+        navigation.select([firstTask.id, secondTask.id])
+        catalog.acceptConnection()
+        XCTAssertEqual(navigation.selectedTaskIDs, [], "Another connection has other tasks.")
     }
 
     @MainActor
