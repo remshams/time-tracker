@@ -14,6 +14,7 @@ Not a bug:
   or `toolTip` in the menu, in the code.
 - The window and the menu show tasks as `H:MM:SS`. Project headings, the total next to the menu bar icon and narrow
   views show `H:MM`.
+- A right-click in the toolbar opens a menu only on the tracking pill, and the buttons always show only icons.
 
 Risks: text that overlaps, is clipped or lacks contrast, a button pushed out of view, a dialog larger than its window, a
 layout that jumps when a message or a spinner appears, two places that show the same thing differently.
