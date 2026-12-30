@@ -1,15 +1,16 @@
 import Foundation
 import Observation
 
-/// Groups the sidebar's tasks by project and holds which groups are collapsed and the project filter, for the whole app.
+/// Groups the sidebar's tasks by project, holds which groups are collapsed and turns the project filter on and off, for
+/// the whole app.
 ///
 /// The tasks come from `TaskCatalogStore` and the projects from `ProjectStore`. The collapsed groups are saved on this
 /// Mac and apply to both tabs. The IDs of another connection's projects stay saved, so switching back restores them.
-/// The filter applies to both tabs and isn't saved.
+/// `TaskCatalogStore` holds the filter, because it selects only tasks that the filter shows.
 @Observable
 public final class TaskGroupStore {
     /// The only project the sidebar shows, or `nil` for all.
-    public private(set) var filter: ProjectFilter?
+    public var filter: ProjectFilter? { catalog.filter }
     private var collapsed: Set<String>
     private let catalog: TaskCatalogStore
     private let projects: ProjectStore
@@ -50,7 +51,7 @@ public final class TaskGroupStore {
     public func collapseAll() { update(collapsed.union(groups.filter(\.canCollapse).map(\.id))) }
 
     /// Shows only the filter's project, or all projects when it is `nil`.
-    public func show(only filter: ProjectFilter?) { self.filter = filter }
+    public func show(only filter: ProjectFilter?) { catalog.setFilter(filter) }
 
     /// Expands the group of the project `projectID`, or of the tasks without a project when it is `nil`, and turns off
     /// a filter that hides it, so a task that was just shown, moved or created is visible.
@@ -63,9 +64,6 @@ public final class TaskGroupStore {
     func clearFilter(hiding projectID: String?) {
         if let filter, filter.projectID != projectID { show(only: nil) }
     }
-
-    /// Drops the filter, because its project belongs to the previous connection.
-    func acceptConnection() { show(only: nil) }
 
     private func update(_ groups: Set<String>) {
         guard groups != collapsed else { return }

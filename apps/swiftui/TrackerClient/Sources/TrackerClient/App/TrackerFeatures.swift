@@ -114,8 +114,7 @@ public final class TrackerFeatures {
             dailyTotals: dailyTotals, menuBar: menuBar, automation: trackingAutomation,
             availability: trackingAvailability)
         sync = TrackerSync(
-            client: client, reports: reports, scheduler: scheduler, catalog: taskCatalog, groups: taskGroups,
-            projects: projects,
+            client: client, reports: reports, scheduler: scheduler, catalog: taskCatalog, projects: projects,
             history: worklogHistory, dayOverview: dayOverview, connection: connection, tracking: tracking,
             dailyTotals: dailyTotals, menuBar: menuBar, automation: trackingAutomation, settings: settings,
             displayClock: displayClock)

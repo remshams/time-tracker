@@ -151,6 +151,60 @@ final class TaskCatalogTests: XCTestCase {
     }
 
     @MainActor
+    func testATaskThatLeavesTheTabIsReplacedOnlyByOneThatTheFilterShows() async {
+        // The other project's tasks come first in both tabs.
+        for (project, other) in [("acme", nil), (nil, "acme")] as [(String?, String?)] {
+            let state = TaskCatalogStore()
+            func load(archived: Set<String>) {
+                let tasks = ["a", "b", "x", "y"].map { id in
+                    TaskItem(
+                        id: id, name: id, archived: archived.contains(id), latestStart: nil,
+                        projectId: ["x", "y"].contains(id) ? project : other)
+                }
+                XCTAssertFalse(state.acceptTaskList(tasks, previousActive: nil, active: nil))
+            }
+            load(archived: ["b"])
+            state.setFilter(ProjectFilter(projectID: project))
+            XCTAssertTrue(state.switchSelection(to: "y"))
+
+            load(archived: ["b", "y"])
+            XCTAssertEqual(state.selectedTaskID, "x")
+            load(archived: ["b", "x", "y"])
+            XCTAssertNil(state.selectedTaskID)
+
+            XCTAssertTrue(state.changeTab(.archived))
+            XCTAssertEqual(state.selectedTaskID, "x")
+            load(archived: ["b", "y"])
+            XCTAssertEqual(state.selectedTaskID, "y")
+            load(archived: ["b"])
+            XCTAssertNil(state.selectedTaskID)
+        }
+    }
+
+    @MainActor
+    func testATabForgetsARememberedTaskThatTheFilterHides() async {
+        let state = TaskCatalogStore()
+        let acme = TaskItem(id: "acme-task", name: "Z", archived: false, latestStart: nil, projectId: "acme")
+        XCTAssertFalse(state.acceptTaskList([firstTask, archivedTask, acme], previousActive: nil, active: nil))
+        state.changeTab(.archived)
+        state.changeTab(.active)
+        XCTAssertEqual(state.selectedTaskID, firstTask.id)
+
+        state.setFilter(ProjectFilter(projectID: "acme"))
+        XCTAssertEqual(state.selectedTaskID, firstTask.id, "The filter alone keeps the selection.")
+        state.changeTab(.archived)
+        XCTAssertNil(state.selectedTaskID)
+        XCTAssertNil(state.selectedTask)
+        state.changeTab(.active)
+        XCTAssertEqual(state.selectedTaskID, acme.id)
+
+        state.changeTab(.archived)
+        state.setFilter(nil)
+        XCTAssertEqual(state.selectedTaskID, archivedTask.id, "The tab selects a task as soon as it shows one.")
+        XCTAssertEqual(state.selectedTask, archivedTask)
+    }
+
+    @MainActor
     func testTabAndSelectionChangesReportOnlyWhenTheyChangeSomething() async {
         let state = TaskCatalogStore()
         XCTAssertFalse(state.acceptTaskList([firstTask, secondTask, archivedTask], previousActive: nil, active: nil))
