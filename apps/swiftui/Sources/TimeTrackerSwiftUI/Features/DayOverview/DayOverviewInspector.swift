@@ -66,7 +66,7 @@ struct WorklogInspector: View {
 }
 
 /// The selected worklog in a narrow detail: one line under the day strip in place of the task totals, with the actions
-/// as icons.
+/// as icons. A project adds a second line below the task's name.
 struct CompactWorklogInspector: View {
     let segment: DayOverviewSegment
     let day: DayOverviewDay
