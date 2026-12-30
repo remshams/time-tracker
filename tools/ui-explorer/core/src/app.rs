@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use crate::elements::{Aim, Screen, Wanted};
 use crate::keys::Key;
 use crate::limits::is_over;
-use crate::session::{LAUNCHED, Prepared, Session};
+use crate::session::{LAUNCHED, Prepared, Session, VIDEO};
 use crate::settings::{FOLDER_VARIABLE, Settings};
 use crate::{Failure, Limits, Result, processes};
 
@@ -36,6 +36,7 @@ impl App<'_> {
                 "arguments": prepared.arguments,
                 "environment": prepared.environment,
                 "alone": !self.settings.keys.global.is_empty(),
+                "video": self.session.options()?.video.then(|| self.session.file(VIDEO)),
             }),
         )?;
         self.check_process(&launched)?;
@@ -53,6 +54,13 @@ impl App<'_> {
                 })?;
         }
         Ok(())
+    }
+
+    /// Ends the recording since the last launch and returns its file.
+    pub fn finish_video(&self) -> Result<String> {
+        let video = self.session.file(VIDEO);
+        self.drive("video", json!({"video": video}))?;
+        Ok(video.display().to_string())
     }
 
     /// Sets the size of the app's window, or its default size. None when the app has no hook for it.

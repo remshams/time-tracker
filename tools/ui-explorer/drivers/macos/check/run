@@ -1,13 +1,14 @@
 #!/bin/sh
 # Checks on a real screen that the driver refuses input which would hurt: beside another copy of the app, to another app,
-# under a system dialog and under another window. Takes a turn on the screen of about 30 seconds. Exits with 75 when the
-# screen isn't free.
+# under a system dialog and under another window. Then it records a video, and must make none beside another copy of the
+# app. Takes the screen twice, for about 30 and 15 seconds. Exits with 75 when the screen isn't free.
 set -eu
 cd "$(dirname "$0")"
 tool=$(cd ../../.. && pwd)
 copy=
 dialog=
-started=
+replay=
+scratch=
 export UI_EXPLORER_SETTINGS="$PWD/explorer.toml" UI_EXPLORER_SESSION="check-$$"
 folder=$HOME/.cache/ui-explorer/driver-check/$UI_EXPLORER_SESSION
 
@@ -16,6 +17,11 @@ explore() { "$tool/target/debug/ui-explorer" "$@"; }
 fail() {
     echo "FAILED: $1. Logs: $folder" >&2
     exit 1
+}
+
+# Ends this script when the output says that the screen wasn't free.
+unless_busy() {
+    case $1 in *"still taken"* | *"No session starts now"* | *"another copy of the app runs"*) exit 75 ;; esac
 }
 
 # Passes when the command fails and says why. Another reason would prove nothing.
@@ -47,10 +53,11 @@ driver_key() {
 
 finish() {
     status=$?
+    [ -z "$replay" ] || kill "$replay" 2>/dev/null || true
     [ -z "$copy" ] || kill "$copy" 2>/dev/null || true
     [ -z "$dialog" ] || kill "$dialog" 2>/dev/null || true
     explore end >/dev/null 2>&1 || true
-    rm -f "$started"
+    [ -z "$scratch" ] || rm -r "$scratch"
     [ $status -ne 0 ] || rm -rf "$folder"
 }
 trap finish EXIT
@@ -59,11 +66,11 @@ trap 'exit 1' INT TERM HUP
 # With the folder, because a CARGO_TARGET_DIR of the caller would leave an old program here.
 cargo build --quiet --locked --manifest-path "$tool/Cargo.toml" --target-dir "$tool/target"
 explore build
-started=$(mktemp)
+scratch=$(mktemp -d)
 # It says who has the screen while it waits, and whether the session takes a lock that other programs share.
-explore start --wait 1800 2>&1 | tee "$started"
-grep -q "ready after" "$started" || {
-    case $(cat "$started") in *"still taken"* | *"No session starts now"* | *"another copy of the app runs"*) exit 75 ;; esac
+explore start --wait 1800 2>&1 | tee "$scratch/start"
+grep -q "ready after" "$scratch/start" || {
+    unless_busy "$(cat "$scratch/start")"
     exit 1
 }
 
@@ -108,3 +115,39 @@ case $(../copies .build/Check.app) in *"process $copy, "*) ;; *) fail "the other
 explore app stop
 refuses "The session ends: another copy of the app runs" explore app start
 echo "The driver refused everything it should."
+
+kill "$copy"
+wait "$copy" || true
+copy=
+
+# No compiler notices when macOS stops loading the recorder into the app. The second replay gets another copy of the app
+# during the recording, which macOS would show in the video too.
+printf 'start --wait 1800\nkey a\n' >"$scratch/video-$$.replay"
+printf 'start --wait 1800\nexpect-fail find --id nothing --timeout 5\n' >"$scratch/copied-$$.replay"
+recorded=$(dirname "$folder")/replay-video-$$
+copied=$(dirname "$folder")/replay-copied-$$
+explore replay --video "$scratch"/video-*.replay "$scratch"/copied-*.replay >"$scratch/output" 2>&1 &
+replay=$!
+while kill -0 "$replay" 2>/dev/null && [ ! -s "$copied/launched" ]; do sleep 0.1; done
+.build/copy/Check.app/Contents/MacOS/Check &
+copy=$!
+wait "$replay" || true
+replay=
+kill "$copy"
+wait "$copy" || true
+copy=
+output=$(cat "$scratch/output")
+[ -s "$recorded/video.mp4" ] || {
+    unless_busy "$output"
+    fail "the replay recorded no video: $output"
+}
+[ ! -e "$copied/video.mp4" ] || fail "a video may show another copy of the app: $copied/video.mp4"
+case $output in
+    *"no video: Another copy of the app ran"*) ;;
+    *)
+        unless_busy "$output"
+        fail "the replay didn't refuse a video beside another copy of the app: $output"
+        ;;
+esac
+rm -r "$recorded" "$copied"
+echo "The driver recorded a video, and none beside another copy of the app."

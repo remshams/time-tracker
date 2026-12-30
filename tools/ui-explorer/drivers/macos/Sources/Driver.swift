@@ -22,6 +22,8 @@ final class Driver: XCTestCase {
         var environment: [String: String]?
         // `launch` and `key`
         var alone: Bool?
+        // `launch` and `video`
+        var video: String?
         // `front`
         var other: Bool?
         // `menu`
@@ -50,10 +52,11 @@ final class Driver: XCTestCase {
     private var windowSize = WindowSize()
     /// What XCTest reported during the current command. A failed command must not end the session.
     nonisolated(unsafe) private var issues: [String] = []
+    nonisolated(unsafe) private var isRecording = false
 
     nonisolated override func record(_ issue: XCTIssue) {
         let text = issue.compactDescription
-        if Self.isAboutXcodeItself(text) {
+        if Self.isAboutXcodeItself(text) || isRecording && Self.isAboutRecordingBadge(text) {
             print("Ignored: \(text)")
         } else {
             issues.append(text)
@@ -64,6 +67,12 @@ final class Driver: XCTestCase {
     nonisolated private static func isAboutXcodeItself(_ issue: String) -> Bool {
         issue.hasPrefix(
             "[Internal] Thread running at User-interactive quality-of-service class waiting on a lower QoS thread")
+    }
+
+    /// macOS shows a badge in the title bar of a recorded window. In a narrow window, macOS complains about its size,
+    /// and XCTest reports that like a problem of the app.
+    nonisolated private static func isAboutRecordingBadge(_ issue: String) -> Bool {
+        issue.hasPrefix("Invalid view geometry: ")
     }
 
     func testDriveSession() throws {
@@ -132,7 +141,12 @@ final class Driver: XCTestCase {
                     reason: "another copy of the app runs and would react to the same global shortcuts: \(copy). Quit it "
                         + "first. If you are an agent, ask the user before you quit a copy that you didn't start")
             }
-            return ["pid": Int(try target.launch(command.arguments ?? [], command.environment ?? [:]))]
+            var environment = command.environment ?? [:]
+            isRecording = command.video != nil
+            if let path = command.video {
+                environment.merge(Video(path: path).environment()) { $1 }
+            }
+            return ["pid": Int(try target.launch(command.arguments ?? [], environment))]
         case "clipboard":
             if let text = clipboard.copiedText() { return ["text": text] }
             // A crash must not look like an app that copied nothing.
@@ -153,6 +167,10 @@ final class Driver: XCTestCase {
         case "screenshot":
             guard let path = command.path else { throw DriverError("The command needs a file.") }
             try Tree(target.app).screenshot(to: path)
+            return [:]
+        case "video":
+            guard let path = command.video else { throw DriverError("The command needs a file.") }
+            try Video(path: path).finish()
             return [:]
         case "front":
             let other = command.other == true

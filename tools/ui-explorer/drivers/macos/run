@@ -23,7 +23,9 @@ replace SystemAttachmentLifetime -string keepNever
 replace TestTimeoutsEnabled -bool NO
 
 status=0
-TEST_RUNNER_UI_EXPLORER_FOLDER=$session xcodebuild -xctestrun "$configuration" \
+TEST_RUNNER_UI_EXPLORER_FOLDER=$session \
+    TEST_RUNNER_UI_EXPLORER_RECORDER=$PWD/.build/Recorder.dylib \
+    xcodebuild -xctestrun "$configuration" \
     -destination platform=macOS,arch=arm64 -resultBundlePath "$session/driver.xcresult" \
     test-without-building || status=$?
 rm -rf "$session/driver.xcresult"

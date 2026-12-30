@@ -141,6 +141,19 @@ impl Driver {
                     .expect("a picture");
                 json!({"result": {}})
             }
+            ("no video", "video") => json!({"error": "macOS refused"}),
+            // The recording takes longer than the rest of the turn.
+            (_, "video") if self.folder.ends_with("replay-slow-video") => {
+                while !self.folder.join("end").exists() {
+                    std::thread::sleep(POLL);
+                }
+                json!({"error": "the session ended"})
+            }
+            (_, "video") => {
+                std::fs::write(command["video"].as_str().expect("a path"), "video")
+                    .expect("a video");
+                json!({"result": {}})
+            }
             // Leaves the app busy.
             (_, "scroll") => {
                 self.busy = command["dy"].as_f64().map_or(0, |times| times as u32);

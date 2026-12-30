@@ -1,6 +1,5 @@
 //! The command line.
 
-use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -17,12 +16,15 @@ use crate::elements::{Aim, Wanted};
 use crate::files::expand_home;
 use crate::keys::{Key, modifiers};
 use crate::machine::Machine;
-use crate::replay::Player;
 use crate::session::{Options, Phase, SESSION_VARIABLE, SUPERVISE, Session, State, now};
 use crate::settings::Settings;
 use crate::shared_turn::SharedTurn;
 use crate::turn::{Places, Time, tool_folder};
 use crate::{Failure, Limits, Result, processes, replay, supervisor};
+
+mod step_player;
+
+use step_player::StepPlayer;
 
 const SETTINGS_VARIABLE: &str = "UI_EXPLORER_SETTINGS";
 /// Below this many seconds, each command says how much time is left.
@@ -86,6 +88,9 @@ enum Command {
         /// Leave each session running after its file, until its time is over
         #[arg(long)]
         keep: bool,
+        /// Record a video of the app for each file
+        #[arg(long, conflicts_with = "keep")]
+        video: bool,
     },
     /// The folder is the session's. It only tells the process apart from those of other sessions.
     #[command(name = SUPERVISE, hide = true)]
@@ -305,7 +310,7 @@ impl Explorer {
         let app = self.app(session);
         match command {
             Command::Build => self.build(),
-            Command::Start { options } => self.start(session, options, None),
+            Command::Start { options } => self.start(session, options, None, false),
             Command::End => self.end(session),
             Command::Status => status(session),
             Command::Steps { steps } => {
@@ -313,10 +318,11 @@ impl Explorer {
                     explorer: self,
                     session: session.clone(),
                     shared: None,
+                    video: false,
                 };
                 replay::run_steps(&steps, &player)
             }
-            Command::Replay { files, keep } => {
+            Command::Replay { files, keep, video } => {
                 let turn = SharedTurn::default();
                 // A session that stays open can't pass the screen on.
                 let shared = (!keep).then_some(&turn);
@@ -325,6 +331,7 @@ impl Explorer {
                         explorer: self,
                         session: Session::new(&self.sessions, &format!("replay-{name}"))?,
                         shared,
+                        video,
                     })
                 });
                 turn.close();
@@ -373,9 +380,11 @@ impl Explorer {
         session: &Session,
         options: Vec<String>,
         shared: Option<&SharedTurn>,
+        video: bool,
     ) -> Result<String> {
         let mut options = start_options(options, &self.settings.path)?;
         options.shares_turn = shared.is_some();
+        options.video = video;
         options.waits_for_copies = !shared.is_some_and(SharedTurn::gave_up_on_a_copy);
         // Only here and in the supervisor, so a mistake in the file never keeps `end` from working.
         let machine = Machine::load(&self.home)?;
@@ -500,72 +509,6 @@ fn is_news(reason: &str, reported: &mut String) -> bool {
     true
 }
 
-/// Runs steps as the command line would.
-struct StepPlayer<'a> {
-    explorer: &'a Explorer,
-    session: Session,
-    shared: Option<&'a SharedTurn>,
-}
-
-impl Player for StepPlayer<'_> {
-    fn names(&self) -> BTreeMap<String, String> {
-        let mut names = self.explorer.settings.replay_variables.clone();
-        names.insert(
-            "SESSION_DIR".into(),
-            self.session.folder.display().to_string(),
-        );
-        names
-    }
-
-    fn run(&self, words: &[String]) -> Result<String> {
-        if words.iter().take(1).any(|word| word.starts_with('-')) {
-            return Err(Failure::Usage(
-                "A step begins with its command. All steps use the same session.".into(),
-            ));
-        }
-        let line = self
-            .explorer
-            .parse(words.iter().map(OsString::from).collect())
-            .map_err(|error| usage(&error))?;
-        match line.command {
-            Command::Start { options } => self.explorer.start(&self.session, options, self.shared),
-            Command::Steps { .. } | Command::Replay { .. } => Err(Failure::Usage(
-                "`steps` and `replay` can't be a step themselves.".into(),
-            )),
-            command => self.explorer.execute(&self.session, command),
-        }
-    }
-
-    fn taken(&self) -> bool {
-        self.session.supervised().unwrap_or(false)
-    }
-
-    fn cut_off(&self) -> bool {
-        // Without the first check, the state could be an old one, because this session never began.
-        self.shared
-            .is_some_and(|shared| shared.ends_with(&self.session))
-            && self.session.state().is_ok_and(|state| state.cut_off)
-    }
-
-    fn evidence(&self) -> Vec<String> {
-        let picture = self.session.file("failure.png").display().to_string();
-        let tree = self.session.file("failure.tree");
-        let shot = self.run(&["shot".into(), picture]);
-        let lines = self
-            .run(&["tree".into(), "--all".into()])
-            .and_then(|lines| {
-                Ok(std::fs::write(&tree, lines + "\n").map(|()| tree.display().to_string())?)
-            });
-        [shot, lines]
-            .into_iter()
-            .map(|saved| match saved {
-                Ok(path) => format!("saved {path}"),
-                Err(failure) => format!("not saved: {}", failure.text()),
-            })
-            .collect()
-    }
-}
-
 /// Takes out the options of the tool and leaves those of the app.
 fn start_options(words: Vec<String>, settings: &Path) -> Result<Options> {
     let mut options = Options {
@@ -574,6 +517,7 @@ fn start_options(words: Vec<String>, settings: &Path) -> Result<Options> {
         idle: 150.0,
         shares_turn: false,
         waits_for_copies: true,
+        video: false,
         app_options: Vec::new(),
     };
     let mut words = words.into_iter();
