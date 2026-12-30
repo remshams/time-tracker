@@ -32,6 +32,13 @@ struct Input {
     func point(_ x: Double?, _ y: Double?) throws -> XCUICoordinate {
         guard let x, let y else { throw DriverError("The command needs a point.") }
         try checkReceiver(of: CGPoint(x: x, y: y))
+        // After a key press, macOS shows no tooltips when the pointer jumps to another place at once. This move stays
+        // where the pointer is, so no other element reacts to it.
+        if let pointer = CGEvent(source: nil)?.location { try coordinate(pointer.x, pointer.y).hover() }
+        return try coordinate(x, y)
+    }
+
+    private func coordinate(_ x: Double, _ y: Double) throws -> XCUICoordinate {
         // The app itself has an infinite frame, so points count from the menu bar. Taking it from the app in front
         // keeps XCTest from bringing the tested app forward for the click.
         let origin = front.menuBars.firstMatch.coordinate(withNormalizedOffset: .zero)
