@@ -3,7 +3,8 @@
 Mission: change every setting the way a curious user does, and find out whether each one takes effect in the
 sidebar, the menu bar and Quick Track, survives a restart and never says something that isn't true.
 
-Rules: [Connect to a server](../../README.md#connect-to-a-server), [Task order](../../README.md#task-order), the start of
+Rules: [Connect to a server](../../README.md#connect-to-a-server), [Task order](../../README.md#task-order),
+[Default project](../../README.md#default-project), the start of
 [Menu navigation](../../README.md#menu-navigation-and-task-actions) for the shortcuts,
 [Pause tracking](../../README.md#pause-tracking-when-the-screen-locks), and what
 [Today's totals](../../README.md#todays-totals) and [Started earlier](../../README.md#started-earlier) say about their
