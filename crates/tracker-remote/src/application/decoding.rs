@@ -56,6 +56,25 @@ pub(super) fn validate_report(dto: &ReportDto) -> Result<(), ApplicationError> {
     Ok(())
 }
 
+/// Checks that the task list read with a report has the task of every row.
+pub(super) fn validate_report_tasks(
+    report: &ReportDto,
+    items: &[TaskListItem],
+) -> Result<(), RemoteError> {
+    let listed: HashSet<_> = items.iter().map(|item| item.task.id()).collect();
+    let is_listed = |id: TaskId| listed.contains(&id);
+    if !report
+        .rows
+        .iter()
+        .all(|row| row.task_id.parse().is_ok_and(is_listed))
+    {
+        return Err(RemoteError::Protocol(
+            "report row has no listed task".into(),
+        ));
+    }
+    Ok(())
+}
+
 fn validate_active_task(
     items: &[TaskListItem],
     active: Option<&Worklog>,
