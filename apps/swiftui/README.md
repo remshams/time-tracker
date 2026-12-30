@@ -50,7 +50,7 @@ Views take spacing, corner radii, fonts, colors, opacities, icon sizes, border w
 | `apps/swiftui/check-native-ui.sh` | User journeys in the real app. `--smoke` and `--suite <test class>` run fewer tests | A Mac with a desktop session |
 | `apps/swiftui/check-native-layout.sh` | The layout of the split view and toolbar | A Mac with a desktop session |
 
-[Tests and tools](../../docs/agents/testing.md) covers coverage and mutation checks. [e2e-coverage.md](e2e-coverage.md) lists what the UI tests cover, how they work, and what somebody has to check by hand. [macOS work](../../docs/agents/macos.md) says which Mac to use.
+[Tests and tools](../../docs/agents/testing.md) covers coverage and mutation checks. [Native UI tests](ui-tests.md) describes how the UI tests work and what somebody has to check by hand. [macOS work](../../docs/agents/macos.md) says which Mac to use.
 
 [explore/README.md](explore/README.md) describes how an agent or a person drives the real app for exploratory testing.
 

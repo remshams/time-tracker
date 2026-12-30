@@ -115,8 +115,8 @@ Good to know:
 
 ## What the automated tests cover
 
-[e2e-coverage.md](../e2e-coverage.md) maps the native tests, which run every night on local data and with a server.
-They cover the main path of every feature, most of them with one worklog or two. The unit tests of `TrackerClient`
+[Native UI tests](../ui-tests.md) says how to list the native tests, which run every night on local data and with a
+server. They cover the main path of every feature, most of them with one worklog or two. The unit tests of `TrackerClient`
 cover the stores with scripted replies, and those of the Rust crates cover the rules for times, days and overlaps.
 
 What they leave open, and what you should look at:
