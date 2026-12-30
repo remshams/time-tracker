@@ -1,7 +1,7 @@
 use crate::{ClientReport, ClientReportRow, RefreshError, TrackerBackend};
 use jiff::{SignedDuration, Timestamp};
 use tracker_application::timestamps::canonical_timestamp;
-use tracker_application::{ApplicationError, ReportRow, ReportTotals};
+use tracker_application::{ApplicationError, ReportTotals};
 
 impl TrackerBackend {
     pub async fn report(
@@ -21,34 +21,6 @@ impl TrackerBackend {
                 remote_report(report)
             }
         }
-    }
-
-    /// Returns totals with their tasks. Remote rows whose task is not cached read it once.
-    pub async fn report_totals(
-        &mut self,
-        start: Timestamp,
-        end: Timestamp,
-        now: Timestamp,
-    ) -> Result<ReportTotals, ApplicationError> {
-        if let Self::Local(application) = self {
-            return application.report_totals(start, end, now);
-        }
-        let report = self.report(start, end, now).await?;
-        let mut rows = Vec::with_capacity(report.rows.len());
-        for row in report.rows {
-            let task = match self.task(row.task_id) {
-                Some(task) => task.clone(),
-                None => self.read_task(row.task_id).await?.task,
-            };
-            rows.push(ReportRow {
-                task,
-                duration: row.duration,
-            });
-        }
-        Ok(ReportTotals {
-            rows,
-            total: report.total,
-        })
     }
 
     /// Refreshes the task list together with the totals for one interval.

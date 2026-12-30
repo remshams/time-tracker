@@ -199,10 +199,6 @@ async fn selected_backends_preserve_task_tracking_history_and_report_workflows()
         assert_eq!(report.rows.len(), 1);
         assert_eq!(report.rows[0].task_id, second.id());
         assert_eq!(report.rows[0].duration, SignedDuration::from_secs(16));
-        let totals = backend.report_totals(at(0), at(40), at(35)).await.unwrap();
-        assert_eq!(totals.rows[0].task.id(), second.id());
-        assert_eq!(totals.rows[0].duration, report.rows[0].duration);
-        assert_eq!(totals.total, report.total);
         assert_eq!(
             backend
                 .refresh_task_list_with_totals(at(0), at(40), at(35))
