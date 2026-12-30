@@ -154,6 +154,26 @@ fn help_is_a_successful_parse_display_with_all_command_groups() {
 }
 
 #[test]
+fn every_command_and_option_has_help() {
+    fn check(command: &clap::Command) {
+        let name = command.get_name();
+        assert!(
+            command.get_about().is_some(),
+            "Add a doc comment to `{name}` in args.rs. docs/cli.md doesn't describe single commands."
+        );
+        for option in command.get_opts() {
+            assert!(
+                option.get_help().is_some(),
+                "Add a doc comment to --{} of `{name}` in args.rs. docs/cli.md doesn't describe single options.",
+                option.get_id()
+            );
+        }
+        command.get_subcommands().for_each(check);
+    }
+    check(&<Cli as clap::CommandFactory>::command());
+}
+
+#[test]
 fn inline_and_file_json_inputs_use_the_same_parser() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("preview.json");
