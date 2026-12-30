@@ -17,7 +17,6 @@ public final class TrackerSync {
     private let reportRequests = LatestRequest()
     private let scheduler: any TrackerScheduler
     private let catalog: TaskCatalogStore
-    private let groups: TaskGroupStore
     private let projects: ProjectStore
     private let history: WorklogHistoryStore
     private let dayOverview: DayOverviewStore
@@ -45,7 +44,7 @@ public final class TrackerSync {
 
     init(
         client: any TrackerClient, reports: (any ReportClient)?, scheduler: any TrackerScheduler,
-        catalog: TaskCatalogStore, groups: TaskGroupStore, projects: ProjectStore, history: WorklogHistoryStore,
+        catalog: TaskCatalogStore, projects: ProjectStore, history: WorklogHistoryStore,
         dayOverview: DayOverviewStore,
         connection: ConnectionStore, tracking: TrackingStore, dailyTotals: DailyTotalsStore, menuBar: MenuBarStore,
         automation: TrackingAutomationStore, settings: any ConnectionSettingsRepository, displayClock: DisplayClock
@@ -54,7 +53,6 @@ public final class TrackerSync {
         self.reports = reports
         self.scheduler = scheduler
         self.catalog = catalog
-        self.groups = groups
         self.projects = projects
         self.history = history
         self.dayOverview = dayOverview
@@ -256,7 +254,6 @@ public final class TrackerSync {
         dailyTotals.acceptConnection()
         settingsRepository.save(settings)
         catalog.acceptConnection()
-        groups.acceptConnection()
         history.acceptConnection()
         dayOverview.acceptConnection()
         tracking.acceptConnection()

@@ -1,19 +1,25 @@
 import Foundation
 import Observation
 
-/// Holds the task list in the chosen order, the Active or Archived tab, and each tab's selected task for the whole app.
+/// Holds the task list in the chosen order, the Active or Archived tab, the project filter, and each tab's selected task
+/// for the whole app.
 ///
-/// Views read the properties and change the order and tab; `NavigationStore` changes the selection when it shows a
-/// task, and `TrackerSync` writes the task list. Whether the window shows the selected task or the day overview
-/// belongs to `NavigationStore`. The store lives as long as the app, so a reopened window shows the last selection.
-/// Each property is assigned only when its value changes, so an unchanged poll redraws nothing and a change to another
+/// When the tab has to choose a task, it chooses one that the filter shows, or none. A selected task stays selected
+/// while the tab has it, also when the filter hides it.
+///
+/// Views read the properties and change the order and tab; `TaskGroupStore` changes the filter, `NavigationStore`
+/// changes the selection when it shows a task, and `TrackerSync` writes the task list. Whether the window shows the
+/// selected task or the day overview belongs to `NavigationStore`. The store lives as long as the app, so a reopened
+/// window shows the last selection. Each property is assigned only when its value changes, so an unchanged poll redraws nothing and a change to another
 /// task leaves the selected task's readers alone.
 @Observable
 public final class TaskCatalogStore: ChangeGuardedStore {
     /// The loaded tasks, sorted by `taskOrder`. The sidebar and the menu bar show them in this order.
     public private(set) var tasks: [TaskItem] = []
     public private(set) var taskOrder: TaskOrder
-    /// The current tab's selected task, also while the day overview hides it, or `nil` while the tab has none.
+    /// The only project the sidebar shows in both tabs, or `nil` for all. It isn't saved.
+    private(set) var filter: ProjectFilter?
+    /// The current tab's selected task, also while the day overview hides it, or `nil` while the tab has none to choose.
     private(set) var selectedTaskID: String?
     public private(set) var tab: TaskTab = .active
     public private(set) var visibleTasks: [TaskItem] = []
@@ -52,16 +58,26 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         switchSelection(to: task.id)
     }
 
-    /// Switches to `newTab`, which restores its remembered selection or its first task. Returns whether the tab
-    /// changed.
+    /// Switches to `newTab`, which restores its remembered selection, unless the filter hides it, or its first shown
+    /// task. Returns whether the tab changed.
     @discardableResult
     public func changeTab(_ newTab: TaskTab) -> Bool {
         guard tab != newTab else { return false }
         tab = newTab
-        set(\.selectedTaskID, selection(for: newTab) ?? firstTaskID(in: newTab))
+        set(\.selectedTaskID, choice(in: newTab))
         rememberSelection()
         updateDerivedValues()
         return true
+    }
+
+    /// Shows only the filter's project, or all projects when it is `nil`. Without a selected task, the tab selects the
+    /// first one it now shows.
+    func setFilter(_ newFilter: ProjectFilter?) {
+        set(\.filter, newFilter)
+        guard selectedTaskID == nil else { return }
+        set(\.selectedTaskID, choice(in: tab))
+        rememberSelection()
+        updateDerivedValues()
     }
 
     /// Selects `taskID` in the current tab. Returns whether the selection changed.
@@ -79,9 +95,11 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         activeSelection = taskID
     }
 
-    /// Forgets both tabs' selections and the loaded state for a new connection. The tab stays.
+    /// Forgets both tabs' selections, the filter, whose project belongs to the previous connection, and the loaded state
+    /// for a new connection. The tab stays.
     func acceptConnection() {
         set(\.loaded, false)
+        set(\.filter, nil)
         activeSelection = nil
         archivedSelection = nil
         set(\.selectedTaskID, nil)
@@ -98,7 +116,7 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         set(\.loaded, true)
         set(\.tasks, taskOrder.sorted(newTasks))
         if selectedTaskID.flatMap({ matchingTaskID($0, in: tab) }) == nil {
-            set(\.selectedTaskID, firstTaskID(in: tab))
+            set(\.selectedTaskID, choice(in: tab))
         }
         rememberSelection()
         updateDerivedValues()
@@ -108,10 +126,13 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         return previousTask == selectedTaskID && (previousLatest != selectedTask?.latestStart || selectedActiveChanged)
     }
 
-    private func selection(for tab: TaskTab) -> String? {
+    /// The task that `tab` selects by itself: its remembered one, or else its first. The filter hides neither.
+    private func choice(in tab: TaskTab) -> String? {
+        let shown = tasks.filter { task in
+            task.archived == (tab == .archived) && filter.map { $0.projectID == task.projectId } ?? true
+        }
         let saved = tab == .active ? activeSelection : archivedSelection
-        guard let saved else { return nil }
-        return matchingTaskID(saved, in: tab)
+        return (shown.first { $0.id == saved } ?? shown.first)?.id
     }
 
     private func matchingTaskID(_ id: String, in tab: TaskTab) -> String? {
@@ -119,10 +140,6 @@ public final class TaskCatalogStore: ChangeGuardedStore {
             if task.id == id && task.archived == (tab == .archived) { return task.id }
         }
         return nil
-    }
-
-    private func firstTaskID(in tab: TaskTab) -> String? {
-        tasks.first { $0.archived == (tab == .archived) }?.id
     }
 
     private func rememberSelection() {
