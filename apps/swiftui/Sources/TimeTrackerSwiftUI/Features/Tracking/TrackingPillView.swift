@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TrackerClient
 
@@ -38,6 +39,8 @@ struct TrackingPillView: View {
                 color: TaskColor.forTaskID(shown.taskID), inFlight: pill.isInFlight, isHovering: isHovering)
         )
         .disabled(!pill.isEnabled)
+        // Inside the context menu, or SwiftUI finds this view and not the menu at the click.
+        .overlay { ToolbarContextClick() }
         .contextMenu { Button("Show Task") { pill.showTask() } }
         .help(shown.help(stale: pill.isStale))
         .accessibilityLabel(shown.actionLabel)
@@ -190,5 +193,33 @@ private struct TrackingPillButtonStyle: ButtonStyle {
             .opacity(interactive ? 1 : Emphasis.disabled)
             .animation(Motion.quick, value: tint)
             .contentShape(Capsule())
+    }
+}
+
+/// Lets a right-click or Control-click through to the context menu of a toolbar item. `NSToolbarView` keeps these clicks
+/// for its own menu, even when that is turned off, unless the class of the view under the pointer has a `defaultMenu`.
+/// SwiftUI's views have none.
+private struct ToolbarContextClick: NSViewRepresentable {
+    func makeNSView(context: Context) -> ClickView { ClickView() }
+
+    func updateNSView(_ view: ClickView, context: Context) {}
+
+    final class ClickView: NSView {
+        override class var defaultMenu: NSMenu? { NSMenu() }
+
+        // Without a menu of its own, the view passes the click on to SwiftUI, which opens the context menu.
+        override func menu(for event: NSEvent) -> NSMenu? { nil }
+
+        // Like the button below, so a Control-click also works while another window is active.
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        // All other events belong to the button below.
+        override func hitTest(_ point: NSPoint) -> NSView? {
+            guard let event = NSApp.currentEvent,
+                event.type == .rightMouseDown
+                    || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
+            else { return nil }
+            return super.hitTest(point)
+        }
     }
 }
