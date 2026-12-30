@@ -135,17 +135,14 @@ struct WorklogHourLabels: View {
 }
 
 /// The axis's hour labels across the full width, each over its hairline. The first and last label mark the ends of
-/// the axis and stay inside it. A narrow width keeps only the ends.
+/// the axis and stay inside it. A narrow width shows fewer labels between them.
 struct WorklogHourScale: View {
     let axis: WorklogHourAxis
 
     var body: some View {
         GeometryReader { proxy in
-            let hours = axis.labeledHours
-            // A bare hour needs about 20 points, "12pm" a few more.
-            let shown = proxy.size.width / CGFloat(hours.count) < 22 ? [axis.startHour, axis.endHour] : hours
             ZStack {
-                ForEach(shown, id: \.self) { hour in
+                ForEach(axis.labeledHours(in: proxy.size.width), id: \.self) { hour in
                     let text = Text(WorklogHourAxis.label(hour))
                         .font(TextRole.duration(.caption2))
                         .foregroundStyle(.tertiary)

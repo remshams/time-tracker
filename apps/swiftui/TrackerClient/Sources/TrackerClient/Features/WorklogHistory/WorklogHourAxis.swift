@@ -8,6 +8,10 @@ import Foundation
 /// hours, and is at least `minimumSpan` hours wide. Without spans it shows 9 to 17.
 public struct WorklogHourAxis: Equatable, Sendable {
     static let minimumSpan = 8
+    /// About the widest character of a label in its small font, in points, so "10am" takes 28.
+    private static let characterWidth = 7.0
+    /// The least distance between two labels, in points.
+    private static let labelGap = 4.0
 
     public let startHour: Int
     public let endHour: Int
@@ -45,10 +49,23 @@ public struct WorklogHourAxis: Equatable, Sendable {
         (startHour + 1..<endHour).filter { $0 % step == 0 }
     }
 
-    /// The hours that get a label: both ends, and the hairlines at least a step away from them, so labels don't crowd.
-    public var labeledHours: [Int] {
-        let inner = gridHours.filter { $0 - startHour >= step && endHour - $0 >= step }
-        return [startHour] + inner + [endHour]
+    /// The hours that get a label on an axis of `width` points: both ends, whose labels stay inside the axis, and the
+    /// hairlines at least a step away from them. A hairline's label is centered on it, and left out if it would come
+    /// too close to the label before it or to the last one.
+    public func labeledHours(in width: Double, locale: Locale = .autoupdatingCurrent) -> [Int] {
+        let labelWidth = { Double(Self.label($0, locale: locale).count) * Self.characterWidth }
+        let lastLabelStart = width - labelWidth(endHour)
+        var hours = [startHour]
+        var previousLabelEnd = labelWidth(startHour)
+        for hour in gridHours where hour - startHour >= step && endHour - hour >= step {
+            let start = width * position(Double(hour)) - labelWidth(hour) / 2
+            let end = start + labelWidth(hour)
+            if start - previousLabelEnd >= Self.labelGap && lastLabelStart - end >= Self.labelGap {
+                hours.append(hour)
+                previousLabelEnd = end
+            }
+        }
+        return hours + [endHour]
     }
 
     private var step: Int {
