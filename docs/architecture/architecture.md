@@ -348,8 +348,8 @@ such as `Features/WorklogCorrection` in both targets.
   ([ADR 0026](adr/0026-use-swift-observation-for-native-presentation.md),
   [ADR 0029](adr/0029-send-native-requests-directly.md)). Views read the task
   list, tab and each tab's selected task from the observable `TaskCatalogStore`,
-  which also holds the sidebar's project filter so that it selects only tasks
-  the filter shows,
+  which also holds the sidebar's project filter, because it chooses a new
+  selection only among the tasks that the filter shows,
   the projects from `ProjectStore`, the tab's tasks per project, which projects
   are collapsed and which one the sidebar is filtered by from `TaskGroupStore`,
   whether the detail pane shows the day overview or that task from
