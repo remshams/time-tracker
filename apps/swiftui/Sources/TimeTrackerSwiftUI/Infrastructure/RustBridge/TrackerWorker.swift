@@ -320,6 +320,19 @@ nonisolated private final class RustBridge {
         }
     }
 
+    func moveCandidates(sourceTaskID: String, query: String) throws -> [String] {
+        guard !query.utf8.contains(0) else {
+            throw BridgeFailure(message: "Move search queries must not contain null characters.")
+        }
+        nonisolated struct Candidate: Decodable { let id: String }
+        let candidates: [Candidate] = try sourceTaskID.withCString { source in
+            try query.withCString { query in
+                try decode(tt_bridge_move_candidates_with_projects(handle, source, query))
+            }
+        }
+        return candidates.map(\.id)
+    }
+
     func moveWorklog(expected: WorklogItem, destinationTaskID: String) throws -> WorklogMoveResult {
         try expected.id.withCString { worklog in
             try expected.taskId.withCString { source in
@@ -521,6 +534,10 @@ actor TrackerWorker: TrackerClient, ReportClient {
 
     func searchTasks(query: String, project: SearchedProject) throws -> [String] {
         try currentBridge().searchTasks(query: query, project: project)
+    }
+
+    func moveCandidates(sourceTaskID: String, query: String) throws -> [String] {
+        try currentBridge().moveCandidates(sourceTaskID: sourceTaskID, query: query)
     }
 
     func moveWorklog(expected: WorklogItem, destinationTaskID: String) throws -> WorklogMoveResult {

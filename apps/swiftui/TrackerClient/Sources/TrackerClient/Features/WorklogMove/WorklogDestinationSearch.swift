@@ -24,8 +24,8 @@ public struct WorklogDestinationGroup: Identifiable, Equatable, Sendable {
 /// the sidebar's order. A query gives one list with the best match first, so the selected first task is the likeliest.
 ///
 /// The dialog's store owns one instance and decides when the dialog accepts edits. Every call that starts a search
-/// passes `sourceTaskID`, the task the worklog leaves, which never appears among its own destinations. A newer search
-/// and `dropReplies`, which the store calls when the dialog closes, drop the reply of a running search.
+/// passes `sourceTaskID`, the task the worklog leaves. A newer search and `dropReplies`, which the store calls when the
+/// dialog closes, drop the reply of a running search.
 @Observable
 final class WorklogDestinationSearch {
     private(set) var query = ""
@@ -98,8 +98,8 @@ final class WorklogDestinationSearch {
         error = nil
         isSearching = true
         let text = text
-        searches.start({ [client] in try await client.searchTasks(query: text, project: .any) }) {
-            [weak self] outcome in self?.finish(outcome, sourceTaskID: sourceTaskID)
+        searches.start({ [client] in try await client.moveCandidates(sourceTaskID: sourceTaskID, query: text) }) {
+            [weak self] outcome in self?.finish(outcome)
         }
     }
 
@@ -122,12 +122,12 @@ final class WorklogDestinationSearch {
     /// The query as the search gets it. The core would look for a surrounding space in the tasks' names.
     private var text: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private func finish(_ outcome: Result<[String], any Error>, sourceTaskID: String) {
+    private func finish(_ outcome: Result<[String], any Error>) {
         isSearching = false
         switch outcome {
         case .success(let values):
             let tasks = tasksByID()
-            let matches = values.filter { $0 != sourceTaskID }.compactMap { tasks[$0] }
+            let matches = values.compactMap { tasks[$0] }
             listsByProject = text.isEmpty && !projects.projects.isEmpty
             found =
                 listsByProject

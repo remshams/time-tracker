@@ -26,7 +26,7 @@ final class WorklogMoveTests: XCTestCase {
         XCTAssertEqual(fixture.worklogMove.sourceTitle, firstTask.name)
         XCTAssertTrue(fixture.worklogMove.isSearching)
         let search = try await fixture.client.next()
-        XCTAssertEqual(search.operation, .search(query: ""))
+        XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: ""))
         try await loadCandidates(fixture, search, candidates)
         return log
     }
@@ -67,7 +67,7 @@ final class WorklogMoveTests: XCTestCase {
     @MainActor
     private func searches(_ fixture: Fixture) -> Int {
         fixture.client.operations.filter {
-            if case .search = $0 { return true }
+            if case .candidates = $0 { return true }
             return false
         }.count
     }
@@ -223,13 +223,13 @@ final class WorklogMoveTests: XCTestCase {
         _ = try await open(fixture)
         fixture.worklogMove.setQuery("s")
         let first = try await fixture.client.next()
-        XCTAssertEqual(first.operation, .search(query: "s"))
+        XCTAssertEqual(first.operation, .candidates(source: firstTask.id, query: "s"))
         fixture.worklogMove.setQuery("se")
         let second = try await fixture.client.next()
-        XCTAssertEqual(second.operation, .search(query: "se"))
+        XCTAssertEqual(second.operation, .candidates(source: firstTask.id, query: "se"))
         fixture.worklogMove.setQuery("second")
         let latest = try await fixture.client.next()
-        XCTAssertEqual(latest.operation, .search(query: "second"))
+        XCTAssertEqual(latest.operation, .candidates(source: firstTask.id, query: "second"))
         XCTAssertEqual(fixture.client.maximumOutstandingRequests, 3)
         XCTAssertNil(fixture.worklogMove.selectedTaskID)
         XCTAssertFalse(fixture.worklogMove.canSubmit)
@@ -258,10 +258,10 @@ final class WorklogMoveTests: XCTestCase {
         try await fixture.start(TaskListResources(tasks: [firstTask, secondTask], active: activeWorklog))
         fixture.worklogMove.open(worklog: activeWorklog)
         let opening = try await fixture.client.next()
-        XCTAssertEqual(opening.operation, .search(query: ""))
+        XCTAssertEqual(opening.operation, .candidates(source: firstTask.id, query: ""))
         fixture.worklogMove.setQuery("latest")
         let search = try await fixture.client.next()
-        XCTAssertEqual(search.operation, .search(query: "latest"))
+        XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: "latest"))
         opening.fail(BridgeFailure(message: "Outdated failure"))
         try await fixture.replyHandled()
         XCTAssertNil(fixture.worklogMove.error)
@@ -280,7 +280,7 @@ final class WorklogMoveTests: XCTestCase {
         _ = try await open(fixture)
         fixture.worklogMove.setQuery("Another destination")
         let search = try await fixture.client.next()
-        XCTAssertEqual(search.operation, .search(query: "Another destination"))
+        XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: "Another destination"))
         fixture.worklogMove.setQuery("Another destination")
         XCTAssertEqual(searches(fixture), 2)
         XCTAssertEqual(fixture.worklogMove.destinationGroups.taskIDs, [secondTask.id])
@@ -310,7 +310,7 @@ final class WorklogMoveTests: XCTestCase {
         XCTAssertTrue(fixture.features.presentationGate.canPresent)
         fixture.worklogMove.open(worklog: activeWorklog)
         let search = try await fixture.client.next()
-        XCTAssertEqual(search.operation, .search(query: ""))
+        XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: ""))
         XCTAssertEqual(fixture.client.maximumOutstandingRequests, 2)
         try await loadCandidates(fixture, search)
         XCTAssertTrue(fixture.worklogMove.canSubmit)
@@ -334,7 +334,7 @@ final class WorklogMoveTests: XCTestCase {
         fixture.worklogMove.retryCandidates()
         XCTAssertNil(fixture.worklogMove.error)
         let retry = try await fixture.client.next()
-        XCTAssertEqual(retry.operation, .search(query: "missing"))
+        XCTAssertEqual(retry.operation, .candidates(source: firstTask.id, query: "missing"))
         try await loadCandidates(fixture, retry, [])
         XCTAssertFalse(fixture.worklogMove.isSearching)
         XCTAssertNil(fixture.worklogMove.error)
@@ -550,7 +550,7 @@ final class WorklogMoveTests: XCTestCase {
         XCTAssertNil(fixture.worklogMove.selectedTaskID)
         XCTAssertTrue(fixture.worklogMove.isSearching)
         let reopened = try await fixture.client.next()
-        XCTAssertEqual(reopened.operation, .search(query: ""))
+        XCTAssertEqual(reopened.operation, .candidates(source: firstTask.id, query: ""))
     }
 
     @MainActor
@@ -562,7 +562,7 @@ final class WorklogMoveTests: XCTestCase {
         fixture.worklogMove.open(worklog: running)
         XCTAssertEqual(fixture.worklogMove.sourceTitle, "Unknown task")
         let search = try await fixture.client.next()
-        XCTAssertEqual(search.operation, .search(query: ""))
+        XCTAssertEqual(search.operation, .candidates(source: "gone", query: ""))
     }
 
     @MainActor
@@ -604,7 +604,7 @@ final class WorklogMoveTests: XCTestCase {
         ]
         try await fixture.start(TaskListResources(tasks: tasks, projects: [acme, globex], active: nil))
         fixture.worklogMove.open(worklog: precise)
-        try await fixture.client.next().found(["inbox", "globex-review", "acme-review", firstTask.id])
+        try await fixture.client.next().found(["inbox", "globex-review", "acme-review"])
         try await searchFinished(fixture)
     }
 
@@ -639,7 +639,7 @@ final class WorklogMoveTests: XCTestCase {
         // The core would look for the space in the tasks' names and hide most of them.
         move.setQuery(" ")
         let search = try await fixture.client.next()
-        XCTAssertEqual(search.operation, .search(query: "", project: .any))
+        XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: ""))
         search.found(["inbox", "globex-review"])
         try await searchFinished(fixture)
         XCTAssertEqual(move.destinationGroups.map(\.heading), ["Initech", "No project"])
@@ -658,7 +658,7 @@ final class WorklogMoveTests: XCTestCase {
         let move = fixture.worklogMove
         move.setQuery("e")
         let search = try await fixture.client.next()
-        XCTAssertEqual(search.operation, .search(query: "e", project: .any))
+        XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: "e"))
         XCTAssertEqual(move.destinationGroups.count, 3, "The groups stay until the search answers.")
         search.found(["acme-review", "inbox", "globex-review"])
         try await searchFinished(fixture)
@@ -675,7 +675,7 @@ final class WorklogMoveTests: XCTestCase {
     func testSelectionUsesWorkerRankingAndClampsKeyboardNavigation() async throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        _ = try await open(fixture, candidates: [thirdTask, firstTask, secondTask])
+        _ = try await open(fixture, candidates: [thirdTask, secondTask])
         let move = fixture.worklogMove
         XCTAssertEqual(move.destinationGroups.taskIDs, [thirdTask.id, secondTask.id])
         XCTAssertEqual(move.destinationGroups.map(\.heading), [nil], "Without projects, the list has no headings.")
@@ -807,7 +807,7 @@ final class WorklogMoveTests: XCTestCase {
         XCTAssertEqual(fixture.worklogMove.destinationGroups.taskIDs, [])
         fixture.worklogMove.open(worklog: activeWorklog)
         let search = try await fixture.client.next()
-        XCTAssertEqual(search.operation, .search(query: ""))
+        XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: ""))
         try await loadCandidates(fixture, search)
         XCTAssertTrue(fixture.worklogMove.canSubmit)
     }

@@ -46,7 +46,7 @@ final class WorklogSplitTests: XCTestCase {
     private func enableMove(_ fixture: Fixture, candidates: [TaskItem]? = nil) async throws {
         fixture.worklogSplit.setMovesHalf(true)
         let search = try await fixture.client.next()
-        XCTAssertEqual(search.operation, .search(query: fixture.worklogSplit.query))
+        XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: fixture.worklogSplit.query))
         try await loadCandidates(fixture, search, candidates)
     }
 
@@ -103,7 +103,7 @@ final class WorklogSplitTests: XCTestCase {
     @MainActor
     private func searches(_ fixture: Fixture) -> Int {
         fixture.client.operations.filter {
-            if case .search = $0 { return true }
+            if case .candidates = $0 { return true }
             return false
         }.count
     }
@@ -533,10 +533,10 @@ final class WorklogSplitTests: XCTestCase {
         XCTAssertTrue(split.isSearching)
         XCTAssertFalse(split.canSubmit)
         let search = try await fixture.client.next()
-        XCTAssertEqual(search.operation, .search(query: ""))
+        XCTAssertEqual(search.operation, .candidates(source: firstTask.id, query: ""))
         split.setMovesHalf(true)
         XCTAssertEqual(searches(fixture), 1)
-        try await loadCandidates(fixture, search, [firstTask, secondTask])
+        try await loadCandidates(fixture, search, [secondTask])
 
         XCTAssertEqual(split.destinationGroups.taskIDs, [secondTask.id])
         XCTAssertEqual(split.selectedTaskID, secondTask.id)
@@ -668,7 +668,7 @@ final class WorklogSplitTests: XCTestCase {
         split.setMovesHalf(true)
         XCTAssertNil(split.selectedTaskID)
         let latest = try await fixture.client.next()
-        XCTAssertEqual(latest.operation, .search(query: "sec"))
+        XCTAssertEqual(latest.operation, .candidates(source: firstTask.id, query: "sec"))
         older.found([thirdTask.id])
         try await fixture.replyHandled()
         XCTAssertTrue(split.isSearching)
@@ -686,7 +686,7 @@ final class WorklogSplitTests: XCTestCase {
         try await enableMove(fixture)
         split.setQuery("s")
         let first = try await fixture.client.next()
-        XCTAssertEqual(first.operation, .search(query: "s"))
+        XCTAssertEqual(first.operation, .candidates(source: firstTask.id, query: "s"))
         split.setQuery("se")
         let latest = try await fixture.client.next()
         split.setQuery("se")
@@ -733,7 +733,7 @@ final class WorklogSplitTests: XCTestCase {
         XCTAssertNil(split.searchError)
         XCTAssertTrue(split.isSearching)
         let retry = try await fixture.client.next()
-        XCTAssertEqual(retry.operation, .search(query: "missing"))
+        XCTAssertEqual(retry.operation, .candidates(source: firstTask.id, query: "missing"))
         try await loadCandidates(fixture, retry, [])
         XCTAssertNil(split.searchError)
         XCTAssertNil(split.selectedTaskID)
@@ -776,7 +776,7 @@ final class WorklogSplitTests: XCTestCase {
         XCTAssertNil(split.error)
         XCTAssertTrue(split.isSearching)
         let retry = try await fixture.client.next()
-        XCTAssertEqual(retry.operation, .search(query: ""))
+        XCTAssertEqual(retry.operation, .candidates(source: firstTask.id, query: ""))
         try await loadCandidates(fixture, retry)
     }
 
