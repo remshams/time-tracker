@@ -622,6 +622,9 @@ private struct FixtureClient {
                     || project?.name.lowercased().hasPrefix(query.lowercased()) == true)
         }.map(\.id)
     }
+    func moveCandidates(sourceTaskID: String, query: String) async throws -> [String] {
+        try await searchTasks(query: query, project: .any).filter { $0 != sourceTaskID }
+    }
     func moveWorklog(expected: WorklogItem, destinationTaskID: String) async throws -> WorklogMoveResult {
         throw unsupported()
     }
