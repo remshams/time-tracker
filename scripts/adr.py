@@ -5,9 +5,9 @@ Two branches that each add a record take the same next number. Git merges both f
 rebase two records share a number and every "ADR NNNN" is ambiguous. `check` fails then, and also when a file name, a
 heading or a citation disagrees about a number, or when a record is too long to be read.
 
-After the rebase, `renumber` gives this branch's records the next numbers that no record ever had. It rewrites links to them everywhere,
-and "ADR NNNN" on the lines this branch changed, because the other lines cite main's record. It prints every line it
-changed. A second run changes nothing.
+After the rebase, `renumber` gives this branch's records the next numbers that no record ever had. It rewrites links to
+them everywhere, and "ADR NNNN" on the lines this branch changed, because the other lines cite main's record. It prints
+every line it changed. A second run changes nothing.
 """
 
 from __future__ import annotations
@@ -83,8 +83,9 @@ def problems(root: Path) -> list[str]:
         if not heading.startswith(f"# {name[:4]}: "):
             found.append(f"{FOLDER}/{name}:1: start the heading with \"# {name[:4]}: \"")
         if (words := len(text.split())) > WORD_LIMIT:
-            found.append(f"{FOLDER}/{name}: {words} words, but the limit is {WORD_LIMIT}. Keep the reason, what applies "
-                         "now and what was rejected. Move details into code comments, tests or the pull request.")
+            found.append(f"{FOLDER}/{name}: {words} words, but the limit is {WORD_LIMIT}. Keep the reason, what "
+                         "applies now and what was rejected. Move details into code comments, tests or the pull "
+                         "request.")
     numbers = {name[:4] for name in names}
     for path, text in texts(root).items():
         for line, content in enumerate(text.split("\n"), 1):

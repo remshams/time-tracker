@@ -8,7 +8,7 @@ On Omarchy, only the terminal UI and a bar widget were available. Nothing showed
 
 - `tt-desktop` is written in C++ and Qt Quick. QML holds layout and interaction, C++ feature stores hold the presentation state, and the domain rules stay in Rust.
 - Both desktop apps link the same `tracker-bridge`.
-- `tt-desktop` calls the bridge on one worker thread, in order, and answers on the GUI thread. Stores use the `TrackerGateway` interface, so tests can script the answers.
+- Calls that need an open bridge run on one worker thread, in order, and answer on the GUI thread. The pure worklog rules run on the GUI thread. Stores use the `TrackerGateway` interface, so tests can script the answers.
 - It covers the main window only. The bar widget shows the status and pauses tracking on screen lock.
 - Lists that views show update rows in place by a stable key. A new list on each poll would recreate the rows and close their menus.
 

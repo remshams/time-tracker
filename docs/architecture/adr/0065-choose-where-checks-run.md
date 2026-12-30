@@ -7,7 +7,7 @@ Agents waited about 40 minutes for CI after each push, mostly for macOS UI tests
 ## Decision
 
 - **Before a push**, `scripts/check.py` runs what the changes need, on the developer's machine. The pre-push hook calls it.
-- **On a pull request**, GitHub's Linux runners run the same checks, but not on drafts. Jobs for one platform run only when a path that they read changed.
+- **On a pull request**, GitHub's Linux runners run the same checks, but not on drafts. The jobs for the macOS app, its mutants and the UI explorer run only when a path that they read changed.
 - **Before a merge**, `scripts/mac-checks.py` checks the macOS app on the Mac mini and reports the status `Mac checks`, which `main` requires.
 - **At night**, GitHub runs the full macOS UI suite and all mutants on `main`. The UI suite is one job. A T3 Code task starts them, reads the results and opens issues.
 - UI tests on a shared Mac take the screen lock.
