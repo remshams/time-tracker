@@ -59,6 +59,26 @@ final class TaskCreationUITests: TrackerUITestCase {
         XCTAssertEqual(try fixture.tasks().map(\.projectID), [project.id, project.id])
     }
 
+    func testATaskGoesToTheDefaultProjectChosenInSettings() throws {
+        let project = try fixture.createProject("Globex")
+        launch()
+        openSettings()
+        let picker = element("settings.default-project")
+        XCTAssertTrue(picker.waitForExistence(timeout: timeout))
+        XCTAssertEqual(picker.value as? String, "No project")
+        picker.click()
+        let item = app.menuItems[project.name].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: timeout))
+        item.click()
+        waitUntil("Settings selects the project") { picker.value as? String == project.name }
+        relaunch()
+        openCreation()
+        app.typeText("Quarterly planning")
+        app.typeKey(.return, modifierFlags: [])
+        waitUntil("Creation in the default project closes") { !self.element("task-name.input").exists }
+        XCTAssertEqual(try fixture.tasks().map(\.projectID), [project.id])
+    }
+
     func testARefusedProjectNameTakesTheFocusForItsCorrection() throws {
         let taken = try fixture.createProject("Globex")
         launch()
