@@ -54,9 +54,9 @@ For example, `explore click --role Button --name New` does this:
 4. It sends the driver a `click` with that point.
 5. The driver checks that it still controls the right app and that no other app's window lies there. Then it clicks.
 
-`hover` and `scroll` find their element the same way, but also accept a disabled one, because pointing at it and
-scrolling over it still work. With `--at 500,300`, the core skips steps 1 to 3 and takes that point, for example to
-click a disabled button. `find` accepts several matches and prints the first one.
+`drag` finds its source like that too. `hover`, `scroll` and the destination of a `drag` also accept a disabled element.
+With `--at 500,300`, the core skips steps 1 to 3 and takes that point, for example to click a disabled button. `find`
+accepts several matches and prints the first one.
 
 The core doesn't wait for what the click changes. Use `find` for that. Commands from `[commands]` in `explorer.toml`
 never reach the driver. The core runs the app's script for them.
@@ -117,15 +117,17 @@ ends the session.
 
 - **Input to another copy of the app.** After each launch, the driver and then the core compare the path of the
   controlled process with `app` in `explorer.toml`. The driver repeats this before each command. If the path differs,
-  the session ends and sends no input. That is why an installed copy can keep running with its own data, unless the app
-  has global shortcuts.
+  the session ends and sends no input, but XCTest quits the copy that it controls, even one that ran before.
+  Normally XCTest launches the bundle at that path, so an installed copy can keep running with its own data, unless the
+  app has global shortcuts.
 - **Global shortcuts that another copy gets too.** If `explorer.toml` names them in `keys.global`, no session starts
   while another copy of the app runs. It names the copy and waits without the screen until the copy quits, up to an hour
   or `--wait`. Then it gives up, and later files of the same `replay` command look only once. The driver looks again
   right before the launch and before it sends one of these keys. A copy that it finds then isn't waited for.
 - **Clicks that would hit something else.** Only one element may match, or `--nth` chooses one. It must be visible, in
   the window's scrolled area, and not under a sheet, menu, dialog or another window of the app. The driver also
-  refuses a point where another app's window is on top.
+  refuses a point where another app's window is on top, and a drag that starts on the desktop, because it could move
+  the user's files.
 - **Keys for another app.** When another app is in front, plain keys work only while the tested app shows an element from
   `keys.receivers`.
 - **Keys under a system dialog**, such as a question about a download or a permission. `start` names an open one, and
@@ -232,10 +234,11 @@ Its limits:
 - The driver finds the order of the app's windows by comparing their frames with the list of macOS. If two windows have
   the same frame, it can't tell which one is in front, so a click on the one behind hits the other.
 - `resize` needs a hook in the app. With one, every session starts with the default size, which macOS also saves for the
-  installed copy of the app. The default size comes back at `end`, but only while the app still runs. Dragging, tooltips
-  and several displays are untested.
-- A screenshot shows the app's windows, menus and status items on gray. Another app's window in front of them is in the
-  picture too.
+  installed copy of the app. The default size comes back at `end`, but only while the app still runs. Nothing moves a
+  window back that `drag` moved.
+- Several displays are untested.
+- A screenshot shows the app's windows, menus, tooltips and status items on gray. Another app's window in front of them
+  is in the picture too.
 - A video needs an app that macOS lets load other libraries and write into the session's folder: one without the hardened
   runtime and the sandbox, such as a local debug build.
 - An open or save panel may be in the video and show the names of folders on this computer.
@@ -263,10 +266,9 @@ drivers/macos/build
 `core/tests/sessions` runs whole sessions of the real program against a fake driver that crashes, hangs or launches
 the wrong app. It needs no screen, and runs on Linux too.
 
-`drivers/macos/check/run` runs a session of the real driver with a tiny app of its own. It checks that the driver refuses
-input beside another copy of the app, plain keys for another app, keys under a system dialog, and a click under another
-window. It also checks that it records a video, but none beside another copy of the app. It needs a Mac and the screen for
-about a minute. Run it after a change to the driver or the core.
+`drivers/macos/check/run` drives a tiny app of its own with the real driver. It checks drag and drop, a tooltip in a
+screenshot, what the driver refuses, that it quits the app after somebody killed the supervisor, and the video. It needs
+a Mac and the screen for about a minute. Run it after a change to the driver or the core.
 
 Be careful with mutation tests. The tool stops processes by their path, and a mutant can make a path match too much.
 `.cargo/mutants.toml` leaves out the worst ones. Still, run cargo-mutants on `processes.rs`, `settings.rs`,
