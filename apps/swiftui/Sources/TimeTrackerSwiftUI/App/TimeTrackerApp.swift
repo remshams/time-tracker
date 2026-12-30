@@ -35,6 +35,8 @@ struct TimeTrackerApp: App {
         .defaultSize(width: 1100, height: 760)
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)
+        // Without a fixed style, a right-click in the toolbar opens macOS's menu to choose between icons and text.
+        .windowToolbarLabelStyle(fixed: .iconOnly)
         .commands { TrackerApplicationMenus(runtime: delegate.runtime) }
 
         Window("Settings", id: TrackerSceneID.settings) {
