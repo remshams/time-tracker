@@ -4,8 +4,9 @@ import TrackerClient
 /// The top of the sidebar and the day overview's destination: today's total across all tasks, one bar that splits it
 /// by task, and a readout that names the hovered or selected task and its share. Once there is a project, the bar groups
 /// the tasks by project, and the projects with the most time take the readout's place until a segment is hovered.
-/// Clicking the summary, pressing ⌘0, or pressing Space or Return while it has focus shows the day overview; clicking a
-/// segment, or pressing Space or Return on it, shows its task, on the other tab if needed.
+/// Clicking the summary, or pressing Space or Return while it has focus, shows the day overview but leaves the keyboard
+/// in the sidebar. ⌘0 also gives it to the overview. Clicking a segment, or pressing Space or Return on it, shows its
+/// task, on the other tab if needed.
 struct TodaySummary: View {
     @Environment(DailyTotalsStore.self) private var dailyTotals
     @Environment(NavigationStore.self) private var navigation

@@ -63,11 +63,15 @@ struct TrackerSidebar: View {
                 }
                 .listStyle(.sidebar)
                 .focused($isListFocused)
-                // The list takes focus when the window opens or reopens. Otherwise macOS focuses the first control of a
-                // reopened window, and with keyboard navigation on that button shows a focus ring. macOS picks that
-                // control after `onAppear`, so the list takes focus after the current update. It ignores
-                // `defaultFocus`.
-                .onAppear { Task { isListFocused = true } }
+                // The list takes focus when the window opens or reopens, unless ⌘0 opened it for the overview. Without
+                // this, macOS focuses the first control of a reopened window, and with keyboard navigation on that
+                // button shows a focus ring. macOS picks that control after `onAppear`, so the list takes focus after
+                // the current update. It ignores `defaultFocus`.
+                .onAppear {
+                    // Without tasks, the request waits for the overview, which the empty state covers.
+                    if navigation.dayOverviewAwaitsFocus, navigation.destination == .dayOverview { return }
+                    Task { isListFocused = true }
+                }
                 .accessibilityIdentifier("task-sidebar.list")
                 .contextMenu {
                     TaskContextMenu(task: nil)

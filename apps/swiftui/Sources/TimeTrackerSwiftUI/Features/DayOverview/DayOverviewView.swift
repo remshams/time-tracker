@@ -5,13 +5,20 @@ import TrackerClient
 /// and the totals column, which the selected worklog's inspector replaces. A narrow detail moves the totals or the
 /// inspector under the strip. Before the first reply it shows the load's
 /// progress or error.
+///
+/// While the overview has the keyboard focus, the up and down arrows select the previous or next worklog and Escape
+/// clears the selection. The whole overview has the focus and not the timeline, so it keeps the focus on a day without
+/// worklogs and takes it before the first reply.
 struct DayOverviewView: View {
     @Environment(DayOverviewStore.self) private var store
+    @Environment(NavigationStore.self) private var navigation
+    @FocusState private var isFocused: Bool
 
     var body: some View {
-        Group {
+        // Not a Group, which passes the focus modifiers on to each branch, so the first reply would drop the focus.
+        ZStack(alignment: .topLeading) {
             if let day = store.selectedDay {
-                DayOverviewContent(day: day)
+                DayOverviewContent(day: day, isFocused: $isFocused)
             } else if let error = store.shownError {
                 ErrorBanner(message: error, identifier: "day-overview", retry: { store.retry() })
                     .padding(Spacing.xLarge)
@@ -21,13 +28,39 @@ struct DayOverviewView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .focusable()
+        .focusEffectDisabled()
+        .focused($isFocused)
+        .onKeyPress(.upArrow) {
+            store.selectAdjacentWorklog(by: -1)
+            return .handled
+        }
+        .onKeyPress(.downArrow) {
+            store.selectAdjacentWorklog(by: 1)
+            return .handled
+        }
+        .onKeyPress(.escape) {
+            guard store.selectedWorklogID != nil else { return .ignored }
+            store.selectWorklog(nil)
+            return .handled
+        }
+        // After the current update, for the reason that the sidebar's list gives.
+        .onChange(of: navigation.dayOverviewAwaitsFocus, initial: true) { _, awaitsFocus in
+            guard awaitsFocus else { return }
+            Task {
+                isFocused = true
+                navigation.dayOverviewTookFocus()
+            }
+        }
         .accessibilityElement(children: .contain)
+        .accessibilityLabel("Day overview")
         .accessibilityIdentifier("day-overview")
     }
 }
 
 private struct DayOverviewContent: View {
     let day: DayOverviewDay
+    let isFocused: FocusState<Bool>.Binding
     @Environment(DayOverviewStore.self) private var store
 
     var body: some View {
@@ -56,7 +89,7 @@ private struct DayOverviewContent: View {
                     EmptyDay()
                 } else {
                     HStack(alignment: .top, spacing: 0) {
-                        DayTimeline(day: day, compact: compact)
+                        DayTimeline(day: day, compact: compact, isFocused: isFocused)
                         if !compact {
                             Divider()
                             Group {

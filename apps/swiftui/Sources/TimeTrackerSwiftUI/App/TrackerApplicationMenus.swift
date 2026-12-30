@@ -1,9 +1,9 @@
 import SwiftUI
 import TrackerClient
 
-/// The app's menu commands. ⌘0 shows the day overview, and opens the tracker window first when it is closed. ⌘[, ⌘]
-/// and ⌘T step through its days only while the overview is selected and no sheet shows; otherwise the items are
-/// disabled and the keys reach the focused view.
+/// The app's menu commands. ⌘0 shows the day overview and gives it the keyboard, and opens the tracker window when it is
+/// closed. ⌘[, ⌘] and ⌘T step through its days only while the overview is selected and no sheet shows; otherwise the
+/// items are disabled and the keys reach the focused view.
 struct TrackerApplicationMenus: Commands {
     let runtime: TrackerAppRuntime
     private let creation: TaskCreationStore
@@ -37,8 +37,9 @@ struct TrackerApplicationMenus: Commands {
 
         CommandGroup(before: .sidebar) {
             Button("Day Overview") {
+                // Before the window opens, so its sidebar leaves the focus to the overview.
+                navigation.showDayOverview(focused: true)
                 revealTracker()
-                navigation.showDayOverview()
             }
             .keyboardShortcut("0")
             // Only the shown overview steps its days: the empty state can hide a selected overview. A sheet over the

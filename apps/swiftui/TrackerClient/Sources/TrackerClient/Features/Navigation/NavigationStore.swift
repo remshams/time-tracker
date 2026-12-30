@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Owns what the main window's detail pane shows for the whole app: the day overview or the task that the catalog
-/// selects in the current tab.
+/// selects in the current tab. It also hands the keyboard to the overview after ⌘0.
 ///
 /// Views show the overview or a task through this store, and the task creation dialog shows a created task through it.
 /// `TaskCatalogStore` keeps each tab's selected task, and this store hides it while the overview shows. The history
@@ -21,6 +21,9 @@ public final class NavigationStore: ChangeGuardedStore {
     /// The overview stays shown across tab changes, task list reloads and connection changes, until the user shows a
     /// task.
     public private(set) var pane: Pane = .task
+    /// Whether the user asked for the overview with the keyboard and it hasn't taken the focus yet. The request waits
+    /// while the window opens or the empty state covers the overview, and ends when a task shows.
+    public private(set) var dayOverviewAwaitsFocus = false
     private let catalog: TaskCatalogStore
     private let groups: TaskGroupStore
 
@@ -45,9 +48,16 @@ public final class NavigationStore: ChangeGuardedStore {
         return .nothingSelected
     }
 
-    /// Shows the day overview. The tab keeps its selected task, which shows again when the user picks it.
-    public func showDayOverview() {
+    /// Shows the day overview. The tab keeps its selected task, which shows again when the user picks it. With
+    /// `focused`, the overview also takes the keyboard from the sidebar, even when it already shows.
+    public func showDayOverview(focused: Bool = false) {
         set(\.pane, .dayOverview)
+        set(\.dayOverviewAwaitsFocus, focused)
+    }
+
+    /// Ends the request that `showDayOverview(focused:)` made. The overview calls it when it takes the focus.
+    public func dayOverviewTookFocus() {
+        set(\.dayOverviewAwaitsFocus, false)
     }
 
     /// Changes to the task's tab, expands its project in the sidebar and shows it, as when the user picks it in the
@@ -63,6 +73,9 @@ public final class NavigationStore: ChangeGuardedStore {
     func show(_ created: TaskItem) {
         catalog.selectTask(created)
         groups.expand(projectID: created.projectId)
-        if catalog.selectedTaskID == created.id { set(\.pane, .task) }
+        if catalog.selectedTaskID == created.id {
+            set(\.pane, .task)
+            set(\.dayOverviewAwaitsFocus, false)
+        }
     }
 }
