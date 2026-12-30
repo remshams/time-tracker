@@ -2,7 +2,12 @@
 //!
 //! `code #glo` and `#glo code` both mean the task text "code" in the project
 //! Globex. The clients share these rules, so the same text means the same
-//! everywhere (ADR 0075).
+//! everywhere.
+//!
+//! A word matches only at the start of a project's word. Matching any letters,
+//! as the task search does, would let `#ace` pick Acme and put a new task into
+//! the wrong project. The text is read here and not by the search request, so
+//! the project never lags behind the typing and stays known when a search fails.
 
 use tracker_domain::{ProjectId, ProjectName};
 

@@ -1,4 +1,4 @@
-//! The times a backdated switch can happen at (ADR 0057).
+//! The times a backdated switch can happen at (ADR 0049).
 //!
 //! A user who forgot to switch tasks, for example when a meeting started,
 //! switches as of an earlier time: the running worklog stops at that time and

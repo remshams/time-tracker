@@ -15,8 +15,8 @@ use crate::{
 
 /// Selects the non-archived tasks in `searched` that match the query. Tasks
 /// whose names match come first, in search order. Without a picked project,
-/// tasks that match through the name of their project follow by recent activity
-/// (ADR 0075). An empty query selects every non-archived task in `searched`.
+/// tasks that match through the name of their project follow by recent activity.
+/// An empty query selects every non-archived task in `searched`.
 pub fn search_active_tasks_in(
     items: &[TaskListItem],
     projects: &[Project],

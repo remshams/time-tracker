@@ -27,7 +27,7 @@ All projects on a Mac share one screen and pointer, so UI tests that run at the 
   ```
 
 - After a change to `tools/ui-explorer` or `apps/swiftui/explore`, run `selftest.replay` on a Mac for agent work.
-- `scripts/mac-checks.py` runs `tools/ui-explorer/drivers/macos/check/run` when the tool changed. It checks what the driver refuses and that it records a video, but not what happens when XCTest starts the wrong copy of the app. Try that by hand after a change to `Target.swift` ([ADR 0070](../architecture/adr/0070-keep-the-exploratory-tool-in-its-own-rust-workspace.md)).
+- `scripts/mac-checks.py` runs `tools/ui-explorer/drivers/macos/check/run` when the tool changed. It checks what the driver refuses and that it records a video, but not what happens when XCTest starts the wrong copy of the app. Try that by hand after a change to `Target.swift` ([why](../../tools/ui-explorer/README.md#what-the-tool-refuses)).
 
 ## Before a PR is ready
 
@@ -37,7 +37,7 @@ All projects on a Mac share one screen and pointer, so UI tests that run at the 
 
 ## Before the merge
 
-`main` requires the commit status `Mac checks` ([ADR 0065](../architecture/adr/0065-check-the-macos-app-on-the-mac-mini.md)). `python3 scripts/mac-checks.py` sets it for the pushed head commit.
+`main` requires the commit status `Mac checks` ([ADR 0065](../architecture/adr/0065-choose-where-checks-run.md)). `python3 scripts/mac-checks.py` sets it for the pushed head commit.
 
 1. Run it last. A new commit needs a new status.
 2. If the script says that it must run on a Mac, have a delegate on one check out the commit in its own clean worktree and run it.

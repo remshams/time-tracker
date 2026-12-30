@@ -16,7 +16,7 @@ public struct DayOverviewTimeline: Equatable, Sendable {
     }
 
     /// The column of a segment, a gap's mark or a band's label among those it overlaps. Worklogs of different tasks may
-    /// overlap (ADR 0052), so the overlapping ones share the width side by side instead of covering each other.
+    /// overlap, so the overlapping ones share the width side by side instead of covering each other.
     public struct Lane: Equatable, Sendable {
         /// The column, 0 for the leftmost.
         public let index: Int

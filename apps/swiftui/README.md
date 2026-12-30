@@ -70,4 +70,4 @@ The [architecture document](../../docs/architecture/architecture.md#modules-and-
 
 ## App icon
 
-Open `AppIcon.icon` in Icon Composer to change the icon and to preview its light, dark, tinted and clear looks. The bars are worklogs in [task colors](../../docs/architecture/adr/0056-pick-task-colors-from-a-24-entry-hue-wheel.md). The orange one is the running task, so it ends under the marker, and nothing lies to the right of the marker.
+Open `AppIcon.icon` in Icon Composer to change the icon and to preview its light, dark, tinted and clear looks. The bars are worklogs in [task colors](TrackerClient/Sources/TrackerClient/Features/TaskIndicators/TaskIndicator.swift). The orange one is the running task, so it ends under the marker, and nothing lies to the right of the marker.

@@ -564,6 +564,10 @@ impl SqliteRepository {
     /// query continues in `start_us DESC, id ASC` order. A missing anchor or
     /// one outside this task requires a fresh first page. Active worklogs are
     /// included. One extra row determines whether another page follows.
+    ///
+    /// The ID alone can't order the page, because a corrected start no longer
+    /// follows the order in which the IDs were created. An offset would repeat
+    /// or skip rows when another client adds a worklog between two pages.
     pub fn worklog_page(
         &self,
         task_id: TaskId,

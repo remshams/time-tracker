@@ -1,7 +1,7 @@
 name: Native UI tests
 
 on:
-  # A T3 Code task starts this workflow on main each night (ADR 0060).
+  # A T3 Code task starts this workflow on main each night (ADR 0065).
   # Runners use UTC, and some tests skip themselves in the first 85 minutes of the day.
   # Runs the suite for a branch: gh workflow run native-ui.yml --ref <branch>
   workflow_dispatch:

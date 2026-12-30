@@ -35,12 +35,12 @@ TOKEN_LITERAL = re.compile(rf"(?:{TOKEN_ARGUMENTS})(?<![\w.])(?!0(?:\.0+)?(?![\w
 # What code_lines skips: a multiline string or block comment, which may continue on later lines, a line comment, or a
 # string that closes on its line.
 NOT_CODE = re.compile(r'"""|/\*|//|"(?:[^"\\]|\\.)*"')
-# A store drops superseded replies through LatestRequest (ADR 0050), not through its own generation or revision
+# A store drops superseded replies through LatestRequest, not through its own generation or revision
 # counter, which each store used to compare by hand and each forgot a case of.
 REQUEST_COUNTER_SCOPE = "apps/swiftui/TrackerClient/Sources/TrackerClient"
 REQUEST_COUNTER = re.compile(r"\bvar\s+(?:generation|revision)\b")
 # Each piece of shared state has one owning store, which holds it as private(set) and changes it through its own
-# methods (ADR 0054). A store's stored var that other types can read must be private(set), and other types can't
+# methods (ADR 0030). A store's stored var that other types can read must be private(set), and other types can't
 # assign a closure to it, as the task catalog's selectionChanged hook did. A line, or the comment line above it, that
 # carries "owned-state-exception: <reason>" allows one declaration.
 OWNED_STATE_SCOPES = ("apps/swiftui/Sources", "apps/swiftui/TrackerClient/Sources")
@@ -235,7 +235,7 @@ def check(*, format_files: bool, format_only: bool) -> None:
         if violations := owned_state_violations(ROOT):
             raise ValueError("keep the state private(set) in its owning store and change it through a method. If "
                              "another type must assign it, say why in a comment with \"owned-state-exception: "
-                             "<reason>\" on the line or above it (ADR 0054):\n" + "\n".join(violations))
+                             "<reason>\" on the line or above it (ADR 0030):\n" + "\n".join(violations))
         check_ui_tests()
 
 

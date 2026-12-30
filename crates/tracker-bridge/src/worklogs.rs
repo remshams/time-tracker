@@ -140,7 +140,7 @@ pub unsafe extern "C" fn tt_bridge_move_candidates(
 /// Returns identifiers of non-archived tasks matching the query, best match
 /// first, from the last confirmed task cache. `project` limits the search to
 /// the tasks of that project, or to those without one when it is empty. Null
-/// searches all, also through the names of their projects (ADR 0075).
+/// searches all, also through the names of their projects.
 ///
 /// # Safety
 /// `bridge` must be live and uniquely accessed. Strings must be null or valid

@@ -64,7 +64,7 @@ class Config:
 
 
 def node_of(relative: Path) -> str:
-    """The node of a path under a target's source folder (ADR 0034).
+    """The node of a path under a target's source folder (ADR 0045).
 
     Each folder under Features or Infrastructure is a node, every other top-level folder is
     one node, and a file at the top, such as main.cpp, belongs to App.

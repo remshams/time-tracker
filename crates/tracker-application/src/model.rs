@@ -5,7 +5,7 @@ use tracker_domain::{ActiveWorklog, ProjectId, Task, TaskId, Worklog, WorklogId}
 
 /// How the task list is ordered.
 ///
-/// The ordering rules live here once, backend-neutral, per ADR 0002:
+/// The ordering rules live here once, backend-neutral:
 /// recently worked puts the latest worklog start first and tasks without
 /// worklogs last; the alternatives are newest-first by `updated_at` and by
 /// `created_at`. Every ordering ends in a deterministic `TaskId` ascending
@@ -24,7 +24,7 @@ pub enum TaskOrdering {
 }
 
 impl TaskOrdering {
-    /// Sorts task-list items in place by this ordering, exactly per ADR 0002.
+    /// Sorts task-list items in place by this ordering.
     pub fn sort_items(self, items: &mut [TaskListItem]) {
         match self {
             TaskOrdering::RecentlyWorked => items.sort_by(|a, b| {
@@ -61,7 +61,7 @@ pub struct TaskListItem {
     pub latest_work_start: Option<Timestamp>,
 }
 
-/// The project that a search for active tasks is limited to (ADR 0075).
+/// The project that a search for active tasks is limited to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchedProject {
     /// No project is picked, so a task is also found through its project's name.

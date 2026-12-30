@@ -18,6 +18,8 @@ use crate::application_request::{
 };
 use crate::terminal::TerminalGuard;
 
+/// Redraws at a fixed rate, which is simpler than a deadline for each thing that changes with time.
+/// Input and finished requests redraw at once.
 const TICK: Duration = Duration::from_millis(250);
 const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
 const BUSY_DELAY: Duration = Duration::from_millis(100);

@@ -3,9 +3,9 @@
 Mission: find the window, dialog or menu that looks broken with somebody's real data, in light and in dark. Judge by
 screenshots, because the tree doesn't show what is cut off or unreadable.
 
-Rules: [Design tokens](../../README.md#design-tokens),
-[ADR 0040](../../../../docs/architecture/adr/0040-use-design-tokens-for-spacing-type-and-color-in-the-macos-app.md) and
-[ADR 0056](../../../../docs/architecture/adr/0056-pick-task-colors-from-a-24-entry-hue-wheel.md) for the task colors.
+Rules: [Design tokens](../../README.md#design-tokens), and `TaskColor` in
+[`TaskIndicator.swift`](../../TrackerClient/Sources/TrackerClient/Features/TaskIndicators/TaskIndicator.swift) for the task
+colors.
 
 Not a bug:
 

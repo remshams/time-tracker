@@ -8,7 +8,8 @@ namespace TaskColor {
 // deep tone. A 64-bit FNV-1a hash of the task ID picks it. The color is OKLCH with a fixed
 // chroma, and its lightness follows the appearance so that it reads on a dark and on a
 // light background. The macOS app uses the same rule, so a task has one color in both
-// apps, whatever the Omarchy theme is. The Omarchy bar widget is a separate plugin and
-// still uses an older 7-color rule, so its colors can differ.
+// apps, whatever the Omarchy theme is. A theme has too few distinct colors for tasks. The
+// Omarchy bar widget is a separate plugin and still uses an older 7-color rule, so its
+// colors can differ.
 QColor colorFor(const QString &taskId, bool dark);
 } // namespace TaskColor

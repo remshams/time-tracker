@@ -1,7 +1,7 @@
 name: Mutation tests
 
 on:
-  # A T3 Code task starts this workflow on main each night (ADR 0062).
+  # A T3 Code task starts this workflow on main each night (ADR 0065).
   # Runs the tests for a branch: gh workflow run mutations.yml --ref <branch>
   workflow_dispatch:
 

@@ -8,6 +8,9 @@ import TrackerClient
 /// It still becomes the key window, so the search field gets the typed keys. The store decides when the dialog shows;
 /// this controller follows `QuickTrackStore.isPresented` and closes the dialog when the panel loses key status, for
 /// example after a click into another app.
+///
+/// The status item's `NSMenu` can't do this: AppKit doesn't document typing into a view in a menu item, and no public API
+/// moves the highlighted item while the focus stays in a search field.
 final class QuickTrackPanelController: NSObject, NSWindowDelegate {
     private let store: QuickTrackStore
     private let panel: QuickTrackPanel

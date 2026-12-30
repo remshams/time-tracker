@@ -4,7 +4,7 @@
 //! [`group_worklog_days`](crate::worklog_days::group_worklog_days) does, and
 //! adds what the overview shows around the timeline: the gaps, the totals per
 //! task and project, the hour axis and the day facts. Clients draw the days as
-//! they come and don't split, sum or measure worklogs themselves (ADR 0052).
+//! they come and don't split, sum or measure worklogs themselves (ADR 0049).
 
 use std::collections::HashMap;
 

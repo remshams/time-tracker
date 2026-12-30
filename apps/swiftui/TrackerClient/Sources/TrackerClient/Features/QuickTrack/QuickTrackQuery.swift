@@ -66,7 +66,7 @@ struct QuickTrackQuery: Equatable {
         }
     }
 
-    /// Asks the Rust core what `text` means (ADR 0075). `projects` starts with the one that wins among equal matches.
+    /// Asks the Rust core what `text` means. `projects` starts with the one that wins among equal matches.
     /// Text the core can't read is all task name.
     @MainActor static func read(_ text: String, projects: [ProjectItem], rules: any WorklogRules) -> Self {
         let plain = Self(taskName: TaskNameEditingPolicy.normalized(text))

@@ -156,7 +156,7 @@ fn clock(at: Timestamp, timezone: &TimeZone) -> String {
 }
 
 /// Suggests and reads the times a backdated switch can happen at: the running
-/// worklog stops at that time and the chosen task starts there (ADR 0057).
+/// worklog stops at that time and the chosen task starts there (ADR 0049).
 /// Needs no open bridge.
 ///
 /// The request is JSON: `{"runningStart", "runningTaskName", "taskName",

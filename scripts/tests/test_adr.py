@@ -85,6 +85,15 @@ class AdrTests(unittest.TestCase):
         ADR.renumber(self.root, "main")
         self.assertEqual(ADR.renumber(self.root, "main"), [])
 
+    def test_renumbering_skips_the_numbers_of_deleted_records(self):
+        self.write(f"{FOLDER}/0005-gone.md", "# 0005: gone\n")
+        self.commit()
+        self.git("rm", "--quiet", f"{FOLDER}/0005-gone.md")
+        self.collide()
+        self.commit()
+        ADR.renumber(self.root, "main")
+        self.assertEqual(ADR.records(self.root), [FIRST, MAINS, "0006-use-another-clock.md"])
+
     def test_uncommitted_changes_count_as_the_branchs(self):
         self.collide()
         self.git("add", "--all")
@@ -103,6 +112,15 @@ class AdrTests(unittest.TestCase):
     def test_a_heading_with_another_number_fails(self):
         self.write(f"{FOLDER}/{FIRST}", "# 0004: keep records\n")
         self.assertIn(f'{FOLDER}/{FIRST}:1: start the heading with "# 0001: "', self.problems())
+
+    def test_a_record_over_the_word_limit_fails(self):
+        heading = "# 0001: keep records\n"
+        self.write(f"{FOLDER}/{FIRST}", heading + "word " * (ADR.WORD_LIMIT - len(heading.split())))
+        self.assertEqual(self.problems(), "")
+
+        self.write(f"{FOLDER}/{FIRST}", self.read(f"{FOLDER}/{FIRST}") + "word")
+        self.assertIn(f"{FOLDER}/{FIRST}: {ADR.WORD_LIMIT + 1} words, but the limit is {ADR.WORD_LIMIT}.",
+                      self.problems())
 
     def test_a_citation_that_goes_elsewhere_fails(self):
         for text, problem in (

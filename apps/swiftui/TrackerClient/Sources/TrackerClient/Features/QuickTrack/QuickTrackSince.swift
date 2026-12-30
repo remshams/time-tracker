@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Quick Track step that picks when the chosen task started, the time of a backdated switch (ADR 0057): Tab on a
+/// The Quick Track step that picks when the chosen task started, the time of a backdated switch (ADR 0049): Tab on a
 /// task opens it while a worklog runs, Return switches as of the chosen time.
 struct QuickTrackSinceStep: Equatable, Sendable {
     let taskID: String
@@ -41,7 +41,7 @@ struct SwitchTimesRequest: Codable, Equatable {
     let typed: String?
 }
 
-/// The Rust core's times for a backdated switch: suggestions and the instant a typed time names (ADR 0057).
+/// The Rust core's times for a backdated switch: suggestions and the instant a typed time names (ADR 0049).
 struct SwitchTimes: Codable, Equatable {
     struct Suggestion: Codable, Equatable {
         let at: String
