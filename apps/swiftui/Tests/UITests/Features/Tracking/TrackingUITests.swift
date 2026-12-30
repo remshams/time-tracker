@@ -32,6 +32,13 @@ final class TrackingUITests: TrackerUITestCase {
         XCTAssertEqual(completedFirst.id, firstLog.id)
         XCTAssertEqual(completedFirst.start, firstLog.start)
         XCTAssertEqual(completedFirst.end, secondLog.start)
+        // The switch leaves the first task selected.
+        XCTAssertTrue(element("task-details.task.\(first.id)").exists)
+        stop.rightClick()
+        let showTask = app.menuItems["Show Task"]
+        XCTAssertTrue(showTask.waitForExistence(timeout: timeout))
+        showTask.click()
+        XCTAssertTrue(element("task-details.task.\(second.id)").waitForExistence(timeout: timeout))
         app.buttons["Stop tracking"].click()
         XCTAssertTrue(app.buttons["Start tracking"].waitForExistence(timeout: timeout))
         XCTAssertNil(try fixture.activeWorklog())
