@@ -18,8 +18,8 @@ import urllib.request
 
 
 ROOT = Path(__file__).resolve().parents[1]
-REVISION = "9f6c47f2180bd4c50f67a5e014c55d8dc3d24e03"
-SHA256 = "ea906000bd18caaeaf97e5ee39e1178fd659a71054ac55b1438fcc535f3d4269"
+REVISION = "c2125526f0560e35a26f64f118b378ecec387222"
+SHA256 = "7a7dc82e74720492738125ec5faf7536d520528ef9b978b41fb2b820c32efd9a"
 URL = f"https://codeload.github.com/muter-mutation-testing/muter/tar.gz/{REVISION}"
 OUTPUT = ROOT / ".build/swift-tools"
 
