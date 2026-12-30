@@ -28,12 +28,9 @@ public final class TaskCreationStore {
     public private(set) var name = ""
     /// The chosen project, or none while it takes no tasks, for example because the connection changed while the dialog
     /// shows.
-    public private(set) var project: TaskCreationProject {
-        get {
-            guard case .existing(let id) = chosenProject else { return chosenProject }
-            return projects.openProjects.contains { $0.id == id } ? chosenProject : .none
-        }
-        set { chosenProject = newValue }
+    public var project: TaskCreationProject {
+        guard case .existing(let id) = chosenProject else { return chosenProject }
+        return projects.openProjects.contains { $0.id == id } ? chosenProject : .none
     }
     private var chosenProject = TaskCreationProject.none
     public private(set) var newProjectName = ""
@@ -83,7 +80,7 @@ public final class TaskCreationStore {
     public func open(projectID: String?) {
         guard gate.canPresent else { return }
         name = ""
-        project = projectID.map(TaskCreationProject.existing) ?? TaskCreationProject.none
+        chosenProject = projectID.map(TaskCreationProject.existing) ?? TaskCreationProject.none
         newProjectName = ""
         error = nil
         isPresented = true
@@ -97,7 +94,7 @@ public final class TaskCreationStore {
 
     public func setProject(_ value: TaskCreationProject) {
         guard isPresented, !isSubmitting, value != project else { return }
-        project = value
+        chosenProject = value
         error = nil
     }
 
@@ -137,7 +134,7 @@ public final class TaskCreationStore {
                 await reloadAfterWrite { self.showTask(created) }
             } catch {
                 if let createdProject {
-                    project = .existing(createdProject.id)
+                    chosenProject = .existing(createdProject.id)
                     newProjectName = ""
                     // The field for the new project's name, which can have the focus, is gone.
                     refusedField = .name
