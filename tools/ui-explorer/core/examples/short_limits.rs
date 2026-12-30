@@ -1,4 +1,4 @@
-//! The program with shorter limits, for the tests in `tests/sessions.rs`. The real one takes no other limits.
+//! The program with shorter limits, for the tests in `tests/sessions`. The real one takes no other limits.
 
 use std::process::ExitCode;
 use std::time::Duration;

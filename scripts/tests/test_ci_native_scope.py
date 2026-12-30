@@ -172,7 +172,7 @@ class NativeScopeTests(unittest.TestCase):
 
     def test_the_linux_tests_of_the_tool_skip_the_check_of_the_macos_driver(self):
         self.write("tools/ui-explorer/core/examples/fake_driver.rs", "// changed\n")
-        self.write("tools/ui-explorer/core/tests/sessions.rs", "// changed\n")
+        self.write("tools/ui-explorer/core/tests/sessions/main.rs", "// changed\n")
         self.commit("Change the Linux tests of the tool")
         required, reason = self.scope(check="ui_explorer_driver")
         self.assertFalse(required, reason)

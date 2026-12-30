@@ -1,4 +1,4 @@
-//! A driver without a screen, for the tests in `tests/sessions.rs`. Its app is this same program at another path.
+//! A driver without a screen, for the tests in `tests/sessions`. Its app is this same program at another path.
 //!
 //! The first argument says how it misbehaves, the second is the session folder.
 

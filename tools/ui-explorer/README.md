@@ -263,7 +263,7 @@ cargo test
 drivers/macos/build
 ```
 
-`core/tests/sessions.rs` runs whole sessions of the real program against a fake driver that crashes, hangs or launches
+`core/tests/sessions` runs whole sessions of the real program against a fake driver that crashes, hangs or launches
 the wrong app. It needs no screen, and runs on Linux too.
 
 `drivers/macos/check/run` runs a session of the real driver with a tiny app of its own. It checks that the driver refuses
