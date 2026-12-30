@@ -356,15 +356,12 @@ mod tests {
         assert_eq!(requests[0], requests[1]);
     }
 
-    fn closed_endpoint() -> String {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        format!("http://{}/", listener.local_addr().unwrap())
-    }
+    /// Refuses every connection. The system never hands out port 1, unlike the port of a closed listener.
+    const REFUSING_ENDPOINT: &str = "http://127.0.0.1:1/";
 
     #[tokio::test]
     async fn a_write_refused_on_both_attempts_never_reached_the_server() {
-        let endpoint = closed_endpoint();
-        let transport = Transport::new(&endpoint).unwrap();
+        let transport = Transport::new(REFUSING_ENDPOINT).unwrap();
         let delivery: Delivery<serde_json::Value> = transport
             .write(
                 Method::POST,
@@ -380,7 +377,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_write_that_fails_before_encoding_never_reached_the_server() {
-        let transport = Transport::new(&closed_endpoint()).unwrap();
+        let transport = Transport::new(REFUSING_ENDPOINT).unwrap();
         let body = HashMap::from([((1, 2), 3)]);
         let delivery: Delivery<serde_json::Value> = transport
             .write(Method::POST, transport.url("v1/tasks"), &body)
