@@ -34,6 +34,21 @@ final class MenuBarUITests: TrackerUITestCase {
         dismissStatusMenu()
     }
 
+    func testQuickTrackShortcutDoesNothingWhileTheMenuIsOpen() throws {
+        _ = try fixture.create("Planning")
+        launch()
+        openStatusMenu()
+        // Space alone would choose the highlighted item.
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(" ", modifierFlags: [.control, .option])
+        app.typeKey("t", modifierFlags: [.control, .option])
+        waitUntil("The Open menu shortcut still closes the menu") { !self.app.menuItems["Open Time Tracker"].exists }
+        // If the shortcut from before still opened Quick Track now, this one would close it.
+        openQuickTrack()
+        quickTrackSearch.typeText("plan")
+        waitUntil("Quick Track stays open") { self.quickTrackSearch.value as? String == "plan" }
+    }
+
     func testShortcutOpensMenuOverAnotherAppWithoutActivatingTimeTracker() throws {
         let task = try fixture.create("Background task")
         launch()
