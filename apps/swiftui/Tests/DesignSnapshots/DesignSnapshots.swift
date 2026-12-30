@@ -256,6 +256,8 @@ private struct Scenario {
     var collapsed: Set<String> = []
     /// Shows only this project's tasks in the sidebar.
     var filter: ProjectFilter? = nil
+    /// The saved default project.
+    var defaultProject: String? = nil
     /// Fails the history and day overview reads as an unreachable tracker would, so the panels show their error.
     var readsFail = false
 }
@@ -318,6 +320,12 @@ private let scenarios: [Scenario] = [
             features.taskCreation.setName("Quarterly planning")
             features.taskCreation.setProject(.existing(projectID(2)))
         }),
+    Scenario(
+        name: "sheet-task-new-default", tasks: fixtureTasks, active: fixtureActive, select: "t1",
+        sheet: { features in
+            features.taskCreation.open()
+            features.taskCreation.setName("Quarterly planning")
+        }, defaultProject: projectID(1)),
     Scenario(
         name: "sheet-task-new-first", tasks: [], active: nil, select: nil,
         sheet: { $0.taskCreation.open() }),
@@ -623,6 +631,13 @@ private final class MemorySettings: ConnectionSettingsRepository {
     func save(_ settings: ConnectionSettings) {}
 }
 
+private final class MemoryDefaultProject: DefaultProjectRepository {
+    private var projectID: String?
+    init(_ projectID: String?) { self.projectID = projectID }
+    func load() -> String? { projectID }
+    func save(_ projectID: String?) { self.projectID = projectID }
+}
+
 private final class MemoryPreferences: TrackingPreferencesRepository {
     func load() -> TrackingPreferences { TrackingPreferences() }
     func save(_ preferences: TrackingPreferences) {}
@@ -664,7 +679,8 @@ private func render(_ scenario: Scenario, appearance: NSAppearance.Name, size: N
     client.overview = scenario.overview
     let features = TrackerFeatures(
         client: client, rules: RustWorklogRules(), clock: FixedClock(), scheduler: RunLoopTrackerScheduler(),
-        settings: MemorySettings(), trackingPreferences: MemoryPreferences(), reports: client, calendar: fixtureCalendar)
+        settings: MemorySettings(), trackingPreferences: MemoryPreferences(),
+        defaultProject: MemoryDefaultProject(scenario.defaultProject), reports: client, calendar: fixtureCalendar)
     let runtime = TrackerAppRuntime(features: features)
     features.sync.start()
     features.sync.setWindowVisible(true)
@@ -801,7 +817,9 @@ private struct QuickTrackScenario {
     var projects = fixtureProjects
     /// Presses Return after the moves.
     var submits = false
-    /// Renders the Quick Track section of Settings instead of the dialog.
+    /// The saved default project.
+    var defaultProject: String? = nil
+    /// Renders the Settings window instead of the dialog.
     var settings = false
 }
 
@@ -833,6 +851,11 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-unavailable", active: fixtureActive, outage: true),
     QuickTrackScenario(name: "quick-track-create", active: nil, query: "Quarterly planning"),
     QuickTrackScenario(
+        name: "quick-track-create-default", active: nil, query: "Quarterly planning", defaultProject: projectID(1)),
+    QuickTrackScenario(
+        name: "quick-track-create-default-long", active: nil,
+        query: "Prepare the quarterly planning workshop for the whole team", defaultProject: projectID(2)),
+    QuickTrackScenario(
         name: "quick-track-no-projects", active: fixtureActive, tasks: tasksWithoutProjects, projects: []),
     QuickTrackScenario(
         name: "quick-track-projects-many", active: nil, tasks: manyProjectTasks,
@@ -848,7 +871,9 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
         name: "quick-track-project-task-failed", active: fixtureActive, query: "release notes #Initech", moves: [true],
         submits: true),
     QuickTrackScenario(name: "quick-track-since", active: fixtureActive, query: "review", since: true),
-    QuickTrackScenario(name: "quick-track-settings", active: fixtureActive, interval: .ten, settings: true),
+    QuickTrackScenario(name: "settings", active: fixtureActive, settings: true),
+    QuickTrackScenario(
+        name: "settings-default-project", active: fixtureActive, defaultProject: projectID(2), settings: true),
     QuickTrackScenario(name: "quick-track-since-interval-10", active: fixtureActive, query: "review", since: true, interval: .ten),
     QuickTrackScenario(name: "quick-track-since-earlier", active: fixtureActive, query: "review", since: true, earlier: 2),
     QuickTrackScenario(name: "quick-track-since-typed", active: fixtureActive, query: "review", since: true, typed: "-20"),
@@ -857,6 +882,20 @@ private let quickTrackScenarios: [QuickTrackScenario] = [
     QuickTrackScenario(name: "quick-track-since-overlap", active: fixtureActive, query: "inbox", since: true),
     QuickTrackScenario(name: "quick-track-since-typed-time", active: fixtureActive, query: "review", since: true, typed: "16:05"),
 ]
+
+/// Empty defaults, so the snapshots never show or change this Mac's settings.
+private let snapshotDefaults: UserDefaults = {
+    let name = "tt-design-snapshots"
+    UserDefaults().removePersistentDomain(forName: name)
+    return UserDefaults(suiteName: name)!
+}()
+
+private func menuBarPreferences(_ features: TrackerFeatures) -> MenuBarPreferencesStore {
+    MenuBarPreferencesStore(
+        preferences: UserDefaultsMenuBarPreferences(defaults: snapshotDefaults),
+        menu: TrackerMenuPresentationObserver(sources: features.menuSources, showDailyTotal: true),
+        menuBar: features.menuBar)
+}
 
 /// Renders the Quick Track dialog in a borderless offscreen window over a plain backdrop, which stands in for the
 /// app below it.
@@ -868,7 +907,9 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
     client.readsFail = scenario.outage
     let features = TrackerFeatures(
         client: client, rules: RustWorklogRules(), clock: FixedClock(), scheduler: RunLoopTrackerScheduler(),
-        settings: MemorySettings(), trackingPreferences: MemoryPreferences(), reports: client, calendar: Calendar(identifier: .gregorian))
+        settings: MemorySettings(), trackingPreferences: MemoryPreferences(),
+        defaultProject: MemoryDefaultProject(scenario.defaultProject), reports: client,
+        calendar: Calendar(identifier: .gregorian))
     features.sync.start()
     spinRunLoop(0.5)
     features.quickTrack.open()
@@ -889,11 +930,16 @@ private func renderQuickTrack(_ scenario: QuickTrackScenario, appearance: NSAppe
     let dialog: AnyView =
         scenario.settings
         ? AnyView(
-            Form { QuickTrackSettingsSection() }
-                .formStyle(.grouped)
-                .frame(width: 540)
+            SettingsView(connection: features.connection, client: client)
+                .environment(features.connection)
+                .environment(features.trackingAutomation)
+                .environment(features.taskCatalog)
+                .environment(features.projects)
                 .environment(features.quickTrack)
-                .padding(Spacing.xxLarge))
+                .environment(menuBarPreferences(features))
+                .environment(
+                    GlobalShortcutsStore(preferences: UserDefaultsGlobalShortcutPreferences(defaults: snapshotDefaults))
+                ))
         : AnyView(QuickTrackView(store: features.quickTrack))
     let root = dialog
         .background(Color(nsColor: .windowBackgroundColor))
