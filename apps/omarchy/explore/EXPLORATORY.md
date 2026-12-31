@@ -92,14 +92,14 @@ A change made through `cli` shows up after the next poll or `r`.
 
 ## What the automated tests cover
 
-The unit tests in `apps/omarchy/tests` drive each C++ store with a scripted gateway, so store logic is
-covered well, but only a few load real views. The E2E tests drive the main actions on tasks and worklogs,
-mostly by keyboard and always on the local database. List them with
-`grep -n "def test_" apps/omarchy/e2e/test_desktop.py`. `sweep.py` runs by hand, not in CI.
+Unit tests in `apps/omarchy/tests` drive the C++ stores with a scripted gateway, and a few load real
+views. E2E tests drive the main task and worklog actions, on the local database and mostly by keyboard.
+List them with `grep -n "def test_" apps/omarchy/e2e/test_desktop.py`. `sweep.py` runs by hand.
 
-Nothing automated covers the settings dialog, server mode in the real app, outages and recovery, changes
-from another client, most uses of the mouse, running worklogs in the dialogs, long or unusual names,
-quitting, and what only a screenshot shows, such as cut-off text and overlap.
+Mostly tests below the user interface cover the settings dialog, server mode, outages, changes from
+another client, long or unusual names, running worklogs in dialogs, and quitting. Nothing automated
+covers most mouse use, the keyboard after most dialogs close, the footer hints while a timer runs, and
+most of what only a screenshot shows, such as cut-off text and overlap.
 
 ## Charters
 
