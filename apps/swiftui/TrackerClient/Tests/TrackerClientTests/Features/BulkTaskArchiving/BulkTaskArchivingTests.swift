@@ -408,8 +408,7 @@ final class BulkTaskArchivingTests: XCTestCase {
             reload.succeed(resources)
         }
         XCTAssertTrue(fixture.bulkTaskArchiving.isPresented)
-        XCTAssertEqual(
-            fixture.bulkTaskArchiving.error, "Preview is outdated Refresh the preview before trying again.")
+        XCTAssertEqual(fixture.bulkTaskArchiving.error, "Preview is outdated")
         XCTAssertNil(fixture.bulkTaskArchiving.archivedCount)
         XCTAssertFalse(fixture.bulkTaskArchiving.canSubmit)
         XCTAssertTrue(fixture.bulkTaskArchiving.tasks.isEmpty)
@@ -441,8 +440,7 @@ final class BulkTaskArchivingTests: XCTestCase {
         }
         XCTAssertEqual(
             fixture.bulkTaskArchiving.error,
-            "Could not confirm the change. Check the reloaded data before trying again. Response lost"
-                + " Refresh the preview before trying again.")
+            "Could not confirm the change. Check the reloaded data before trying again. Response lost")
         XCTAssertFalse(fixture.bulkTaskArchiving.canSubmit)
         XCTAssertTrue(fixture.bulkTaskArchiving.tasks.isEmpty)
     }
@@ -712,8 +710,7 @@ final class BulkTaskArchivingTests: XCTestCase {
             fixture.features.connection.stale
         }
         XCTAssertEqual(fixture.features.connection.failure, "Offline")
-        XCTAssertEqual(
-            fixture.bulkTaskArchiving.error, "Archive rejected Refresh the preview before trying again.")
+        XCTAssertEqual(fixture.bulkTaskArchiving.error, "Archive rejected")
         fixture.bulkTaskArchiving.refresh()
         let preview = try await fixture.client.next()
         XCTAssertEqual(preview.operation, .inactivePreview(days: 14, at: "2025-01-01T00:00:00.000Z"))
