@@ -96,7 +96,11 @@ private struct RefreshPreviewButton: View {
 /// The tasks the archive would move, or the error, the empty state or the result in the same place, so the sheet
 /// keeps its size.
 private struct BulkArchivePreview: View {
+    /// A longer project name is shortened to this width before the task's name wraps.
+    private static let readableProject: CGFloat = 96
+
     @Environment(BulkTaskArchivingStore.self) private var archiving
+    @Environment(ProjectStore.self) private var projects
 
     var body: some View {
         if let error = archiving.error {
@@ -128,9 +132,16 @@ private struct BulkArchivePreview: View {
                             // Inactive tasks neither run nor have time today.
                             TaskIndicatorView(taskID: task.id, isRunning: false, hasTimeToday: false)
                             Text(task.name)
-                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
                                 .accessibilityIdentifier("bulk-archive.candidate.\(task.id)")
+                                .layoutPriority(1)
+                            Spacer(minLength: Spacing.small)
+                            if let projectName = projects.name(projectID: task.projectId) {
+                                ShortenedToFit(readableWidth: Self.readableProject) {
+                                    Text(projectName).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                                }
+                                .help(projectName)
+                            }
                         }
                         .padding(.vertical, Spacing.small)
                     }
