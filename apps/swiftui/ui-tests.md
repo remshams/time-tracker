@@ -34,20 +34,18 @@ Suites and their helpers follow the app's `App`, `Features` and `Infrastructure`
 
 ## Check by hand
 
-No test covers these. Note the macOS version, the app's revision, the steps and the stored worklogs.
+Tests cover parts of some of these, for example with simulated events. What is listed here is left for a person. Note the macOS version, the app's revision, the steps and the stored worklogs.
 
 - Lock and unlock the screen with the pause setting on and off. The locked time doesn't count while it is on.
 - Lock, sleep, wake while locked, and start another timer from elsewhere before the unlock.
 - Sleep and wake with the pause setting off.
 - Several displays, and a menu bar that hides itself.
-- Change the keyboard layout while a global shortcut is saved.
 - A real change of the day, and of daylight saving time.
-- Readability and control sizes in every macOS appearance.
+- Readability in every macOS appearance.
 - Drag the window's borders and the sidebar's edge, and use full screen.
-- Cut, copy, paste, select all, undo and redo in the task name and server URL fields.
-- Reopen the closed window through Spotlight. The File menu has no New Window command.
-- Keep a task's submenu open for 15 seconds while tracking runs. The times advance and the highlighted entry stays selected.
-- Long task names and server URLs in the menu.
+- Cut, copy, paste, undo and redo in the task name and server URL fields.
+- Keep a task's submenu open for 15 seconds while tracking runs. The highlighted entry stays selected.
+- Long task names in the menu.
 - The scroll positions of the task list and the history after several polls.
 - A failed Unarchive after the window was closed opens the window with the error.
 - A slow connection. The window stays responsive while the history loads.

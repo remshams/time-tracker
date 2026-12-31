@@ -11,7 +11,7 @@ The macOS UI suite had grown to 258 cases. Many checked a rule that a unit test 
 - A rule of the Rust core that must hold for every input gets a property test. Its seed is fixed, so a pull request never fails because of an old bug, and mutation tests give the same result twice. The apps get none, because their rules come from the core.
 - A task mutates the production files that it changed. For Rust, that includes the files that changed tests exercise. The nightly run covers every mutant.
 
-Nothing tests that a view is still connected to its store's rule, such as a disabled button.
+Few tests check that a view still follows its store's rule, such as a disabled button.
 
 ## Rejected alternatives
 
