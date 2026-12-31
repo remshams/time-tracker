@@ -88,7 +88,7 @@ public final class BulkTaskArchivingStore {
             do {
                 archivedCount = try await client.archiveInactiveTasks(preview: preview).archivedCount
             } catch {
-                self.error = "\(writeFailure(error).localizedDescription) Refresh the preview before trying again."
+                self.error = writeFailure(error).localizedDescription
             }
             self.preview = nil
             isSubmitting = false
