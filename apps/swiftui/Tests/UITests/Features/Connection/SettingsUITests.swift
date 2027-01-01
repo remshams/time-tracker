@@ -55,9 +55,12 @@ final class SettingsUITests: TrackerUITestCase {
         waitUntil("A click on a switch ends the recording") { recorder.value as? String == "⌃⌥T" }
         recorder.click()
         XCTAssertEqual(recorder.value as? String, "Press shortcut...")
-        // The menu bar's clicks don't reach the app's event monitor.
         app.menuBars.menuBarItems["File"].click()
-        app.menuItems["Close"].click()
+        waitUntil("Opening a menu ends the recording") { recorder.value as? String == "⌃⌥T" }
+        app.typeKey(.escape, modifierFlags: [])
+        recorder.click()
+        XCTAssertEqual(recorder.value as? String, "Press shortcut...")
+        app.windows.containing(.any, identifier: "connection.mode").firstMatch.buttons[XCUIIdentifierCloseWindow].click()
         waitUntil("Settings closes") { !recorder.exists }
         openSettings()
         XCTAssertEqual(element("global-shortcut.open-menu").value as? String, "⌃⌥T")

@@ -81,17 +81,18 @@ final class ShortcutRecorderButton: NSButton {
             ) { [weak self] event in
                 let captured = MainActor.assumeIsolated {
                     guard let self else { return false }
-                    if event.type != .keyDown {
-                        if !self.contains(event) { self.finishRecording() }
-                        return false
-                    }
-                    return self.window === event.window && self.capture(event)
+                    if event.type == .keyDown { return self.window === event.window && self.capture(event) }
+                    if !self.contains(event) { self.finishRecording() }
+                    return false
                 }
                 return captured ? nil : event
             }
             // A closed window keeps its first responder, so the recording would go on when it opens again.
             NotificationCenter.default.addObserver(
                 self, selector: #selector(finishRecording), name: NSWindow.didResignKeyNotification, object: window)
+            // The monitor doesn't see clicks in the menu bar.
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(finishRecording), name: NSMenu.didBeginTrackingNotification, object: nil)
         }
         updateTitle()
     }
@@ -149,6 +150,7 @@ final class ShortcutRecorderButton: NSButton {
         if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
         eventMonitor = nil
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSMenu.didBeginTrackingNotification, object: nil)
         updateTitle()
     }
 
