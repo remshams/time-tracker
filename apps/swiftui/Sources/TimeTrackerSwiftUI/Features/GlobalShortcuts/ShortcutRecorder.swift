@@ -74,8 +74,9 @@ final class ShortcutRecorderButton: NSButton {
     private func startRecording() {
         isRecording = true
         if eventMonitor == nil {
-            // Capture before Settings buttons handle Return or Escape equivalents. SwiftUI's controls don't take the
-            // focus, so a click on one wouldn't end the recording by itself.
+            // Capture keys before Settings buttons handle Return or Escape equivalents. End the recording after a click
+            // elsewhere, because SwiftUI's controls don't take the focus. The monitor doesn't see clicks in other apps
+            // or the menu bar, so the notifications cover those.
             eventMonitor = NSEvent.addLocalMonitorForEvents(
                 matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
             ) { [weak self] event in
@@ -87,10 +88,8 @@ final class ShortcutRecorderButton: NSButton {
                 }
                 return captured ? nil : event
             }
-            // A closed window keeps its first responder, so the recording would go on when it opens again.
             NotificationCenter.default.addObserver(
                 self, selector: #selector(finishRecording), name: NSWindow.didResignKeyNotification, object: window)
-            // The monitor doesn't see clicks in the menu bar.
             NotificationCenter.default.addObserver(
                 self, selector: #selector(finishRecording), name: NSMenu.didBeginTrackingNotification, object: nil)
         }

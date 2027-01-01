@@ -58,6 +58,13 @@ final class SettingsUITests: TrackerUITestCase {
         app.menuBars.menuBarItems["File"].click()
         waitUntil("Opening a menu ends the recording") { recorder.value as? String == "⌃⌥T" }
         app.typeKey(.escape, modifierFlags: [])
+        waitUntil("The File menu closes") { !self.app.menuItems["Close"].isHittable }
+        recorder.click()
+        XCTAssertEqual(recorder.value as? String, "Press shortcut...")
+        XCUIApplication(bundleIdentifier: "com.apple.finder").activate()
+        waitUntil("Finder comes to the front") { self.app.state == .runningBackground }
+        app.activate()
+        waitUntil("Switching to another app ends the recording") { recorder.value as? String == "⌃⌥T" }
         recorder.click()
         XCTAssertEqual(recorder.value as? String, "Press shortcut...")
         app.windows.containing(.any, identifier: "connection.mode").firstMatch.buttons[XCUIIdentifierCloseWindow].click()
