@@ -89,6 +89,10 @@ final class SettingsUITests: TrackerUITestCase {
         dismissStatusMenu()
         openSettings()
         XCTAssertTrue(error.waitForExistence(timeout: timeout), "Closing the menu keeps the Quick Track error.")
+        app.typeKey("w", modifierFlags: .command)
+        waitUntil("Settings closes") { !error.exists }
+        openSettings()
+        XCTAssertTrue(error.waitForExistence(timeout: timeout), "Opening Settings again keeps the Quick Track error.")
         let openMenu = element("global-shortcut.open-menu")
         openMenu.click()
         app.typeKey("y", modifierFlags: [.control, .option])
