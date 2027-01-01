@@ -48,6 +48,8 @@ struct TaskGroupHeading: View {
         .padding(.trailing, Spacing.medium + Spacing.xxSmall)
         .frame(height: IconSize.largeButton)
         .contentShape(Rectangle())
+        // Otherwise ⌘A selects the headings too.
+        .selectionDisabled()
         .onHover { isHovered = $0 }
         .onTapGesture(perform: toggle)
         .contextMenu {

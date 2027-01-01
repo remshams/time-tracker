@@ -20,7 +20,7 @@ public final class TrackerFeatures {
     /// The navigation, the move, the archiving, Quick Track and the tracking make sure that a task they show, move,
     /// restore, create or start isn't hidden by that filter.
     public let taskGroups: TaskGroupStore
-    /// Views read what the detail pane shows here and show the day overview or a task.
+    /// Views read what the detail pane shows here and show the day overview, a task or several selected ones.
     public let navigation: NavigationStore
     /// Views read the shown task's worklog pages and the history panel's state here, retry and load older pages;
     /// the store loads the first page when a task shows and when the sync asks it to.
@@ -53,7 +53,7 @@ public final class TrackerFeatures {
     public let taskArchiving: TaskArchivingStore
     /// The task creation dialog.
     public let taskCreation: TaskCreationStore
-    /// The menus that move a task to another project, and the New project dialog they open.
+    /// The menus that move tasks to another project, and the New project dialog they open.
     public let taskMove: TaskMoveStore
     /// The Projects dialog.
     public let projectManagement: ProjectManagementStore

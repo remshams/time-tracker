@@ -81,6 +81,7 @@ private struct TrackerDetail: View {
             case .noTasks: EmptyTasksView()
             case .dayOverview: DayOverviewView()
             case .task(let task): TaskDetails(task: task)
+            case .tasks(let tasks): SelectedTasksView(tasks: tasks)
             case .nothingSelected: NoTaskSelected()
             }
         }

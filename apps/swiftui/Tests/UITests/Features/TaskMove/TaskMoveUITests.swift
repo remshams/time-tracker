@@ -46,6 +46,41 @@ final class TaskMoveUITests: TrackerUITestCase {
         waitForText("task-details.project", containing: "No project")
     }
 
+    func testSelectedTasksMoveTogetherThroughTheContextMenu() throws {
+        let acme = try fixture.createProject("Acme")
+        let globex = try fixture.createProject("Globex")
+        let first = try fixture.create("First", in: acme)
+        let second = try fixture.create("Second", in: globex)
+        let other = try fixture.create("Other", in: acme)
+        launch()
+        select(first)
+        XCUIElement.perform(withKeyModifiers: .command) { taskRow(second).click() }
+        XCTAssertTrue(app.staticTexts["2 tasks selected"].waitForExistence(timeout: timeout))
+
+        taskRow(second).rightClick()
+        let submenu = app.menuItems["Move 2 tasks to project"]
+        XCTAssertTrue(submenu.waitForExistence(timeout: timeout))
+        submenu.hover()
+        let choice = submenu.menuItems["No project"]
+        XCTAssertTrue(choice.waitForExistence(timeout: timeout))
+        choice.click()
+        waitUntil("Only the selected tasks move") {
+            guard let tasks = try? self.fixture.tasks() else { return false }
+            let projectIDs = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0.projectID) })
+            return projectIDs == [first.id: nil, second.id: nil, other.id: acme.id]
+        }
+        XCTAssertTrue(app.staticTexts["2 tasks selected"].waitForExistence(timeout: timeout))
+
+        // ⌘-click deselects one, and the last one stays selected in the list and in the detail pane.
+        XCUIElement.perform(withKeyModifiers: .command) { taskRow(second).click() }
+        waitUntil("The other task shows") { self.element("task-details.task.\(first.id)").exists }
+        XCUIElement.perform(withKeyModifiers: .command) { taskRow(first).click() }
+        waitUntil("The list keeps the shown task selected") {
+            self.taskSidebar.outlineRows.allElementsBoundByIndex.filter(\.isSelected).count == 1
+        }
+        XCTAssertTrue(element("task-details.task.\(first.id)").exists)
+    }
+
     /// Chooses `title` in the menu under the task's name.
     private func chooseTaskProject(_ title: String) {
         let menu = element("task-details.project")

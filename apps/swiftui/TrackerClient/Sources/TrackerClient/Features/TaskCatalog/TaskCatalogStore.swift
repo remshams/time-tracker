@@ -1,17 +1,19 @@
 import Foundation
 import Observation
 
-/// Holds the task list in the chosen order, the Active or Archived tab, the project filter, and each tab's selected
-/// task for the whole app.
+/// Holds the task list in the chosen order, the Active or Archived tab, the project filter, each tab's selected task,
+/// and the tasks the user selected together, for the whole app.
 ///
 /// When the tab has to choose a task, it chooses one that the filter shows, or none. A selected task stays selected
-/// while the tab has it, also when the filter hides it.
+/// while the tab has it, also when the filter hides it. Several selected tasks last only until some of them are hidden:
+/// `TaskGroupStore` deselects those, and a tab change deselects all but the selected task.
 ///
 /// Views read the properties and change the order and tab; `TaskGroupStore` changes the filter, `NavigationStore`
-/// changes the selection when it shows a task, and `TrackerSync` writes the task list. Whether the window shows the
-/// selected task or the day overview belongs to `NavigationStore`. The store lives as long as the app, so a reopened
-/// window shows the last selection. Each property is assigned only when its value changes, so an unchanged poll redraws
-/// nothing and a change to another task leaves the selected task's readers alone.
+/// changes the selection when it shows a task, `TrackerSync` writes the task list, and `TaskMoveStore` changes the
+/// project of tasks that it moved. Whether the window shows the selected task or the day overview belongs to
+/// `NavigationStore`. The store lives as long as the app, so a reopened window shows the last selection. Each property
+/// is assigned only when its value changes, so an unchanged poll redraws nothing and a change to another task leaves
+/// the selected task's readers alone.
 @Observable
 public final class TaskCatalogStore: ChangeGuardedStore {
     /// The loaded tasks, sorted by `taskOrder`. The sidebar and the menu bar show them in this order.
@@ -22,6 +24,9 @@ public final class TaskCatalogStore: ChangeGuardedStore {
     /// The current tab's selected task, also while the day overview hides it, or `nil` while there is none to
     /// choose.
     private(set) var selectedTaskID: String?
+    /// The tasks the user selected together in the current tab, `selectedTaskID` among them. Empty unless there are at
+    /// least two.
+    private(set) var jointlySelectedTaskIDs: Set<String> = []
     public private(set) var tab: TaskTab = .active
     public private(set) var visibleTasks: [TaskItem] = []
     private(set) var selectedTask: TaskItem?
@@ -75,14 +80,26 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         if selectedTaskID == nil { chooseTask() }
     }
 
-    /// Selects `taskID` in the current tab. Returns whether the selection changed.
+    /// Selects only `taskID` in the current tab. Returns whether the selection changed.
     @discardableResult
     func switchSelection(to taskID: String?) -> Bool {
-        guard selectedTaskID != taskID, tabHolds(taskID) else { return false }
-        selectedTaskID = taskID
+        guard selectedTaskID != taskID || !jointlySelectedTaskIDs.isEmpty, tabHolds(taskID) else { return false }
+        set(\.jointlySelectedTaskIDs, [])
+        set(\.selectedTaskID, taskID)
         rememberSelection()
         updateDerivedValues()
         return true
+    }
+
+    /// Selects those of `taskIDs` that the current tab has. Only one selects just that task, and none leaves just the
+    /// selected task. The selected task stays the same while it is among them.
+    func selectTogether(_ taskIDs: Set<String>) {
+        let held = tasks.map(\.id).filter { taskIDs.contains($0) && tabHolds($0) }
+        set(\.jointlySelectedTaskIDs, held.count > 1 ? Set(held) : [])
+        guard let first = held.first, !held.contains(where: { $0 == selectedTaskID }) else { return }
+        selectedTaskID = first
+        rememberSelection()
+        updateDerivedValues()
     }
 
     func rememberRestoredTask(_ taskID: String) {
@@ -97,7 +114,22 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         set(\.filter, nil)
         activeSelection = nil
         archivedSelection = nil
+        set(\.jointlySelectedTaskIDs, [])
         set(\.selectedTaskID, nil)
+        updateDerivedValues()
+    }
+
+    /// Shows the saved moves of `taskIDs` to the project `projectID` even when the next reload fails, so another try
+    /// doesn't send them again.
+    func acceptMove(of taskIDs: Set<String>, to projectID: String?) {
+        set(
+            \.tasks,
+            tasks.map { task in
+                guard taskIDs.contains(task.id) else { return task }
+                return TaskItem(
+                    id: task.id, name: task.name, archived: task.archived, latestStart: task.latestStart,
+                    projectId: projectID)
+            })
         updateDerivedValues()
     }
 
@@ -110,6 +142,7 @@ public final class TaskCatalogStore: ChangeGuardedStore {
         let previousLatest = selectedTask?.latestStart
         set(\.loaded, true)
         set(\.tasks, taskOrder.sorted(newTasks))
+        selectTogether(jointlySelectedTaskIDs)
         if tabHolds(selectedTaskID) {
             rememberSelection()
             updateDerivedValues()
@@ -129,6 +162,7 @@ public final class TaskCatalogStore: ChangeGuardedStore {
                 && (filter == nil || filter == ProjectFilter(projectID: task.projectId))
         }
         let remembered = tab == .active ? activeSelection : archivedSelection
+        set(\.jointlySelectedTaskIDs, [])
         set(\.selectedTaskID, (shown.first { $0.id == remembered } ?? shown.first)?.id)
         rememberSelection()
         updateDerivedValues()

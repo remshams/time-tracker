@@ -3,20 +3,20 @@ import TrackerClient
 
 /// Today's summary, the Active and Archived switch, and one two-line row for each task in the tab, under a heading for
 /// each project once there is one, or only for the filtered project. When the selected task or its project changes, or
-/// its project expands, the list scrolls the task into view.
+/// its project expands, the list scrolls the task into view. ⌘-click, ⇧-click, ⇧ with the arrow keys and ⌘A select
+/// several tasks.
 struct TrackerSidebar: View {
     let availability: TrackingAvailability
     @Environment(TaskCatalogStore.self) private var catalog
     @Environment(TaskGroupStore.self) private var taskGroups
     @Environment(NavigationStore.self) private var navigation
     @FocusState private var isListFocused: Bool
+    /// The rows the list highlights. The navigation may take a change only in part, for example none when ⌘-click
+    /// deselects the last row, and the list redraws only a value of its own that changes back.
+    @State private var highlighted: Set<String> = []
 
     private var tabBinding: Binding<TaskTab> {
         Binding(get: { catalog.tab }, set: { catalog.changeTab($0) })
-    }
-
-    private var selectionBinding: Binding<String?> {
-        Binding(get: { navigation.shownTaskID }, set: { if let taskID = $0 { navigation.showTask(id: taskID) } })
     }
 
     /// The task the list keeps in view, and the group that shows its row. A collapsed group shows none, so expanding it
@@ -48,7 +48,7 @@ struct TrackerSidebar: View {
             .padding(.bottom, Spacing.xSmall)
 
             ScrollViewReader { proxy in
-                List(selection: selectionBinding) {
+                List(selection: $highlighted) {
                     if groups.isEmpty {
                         rows(catalog.visibleTasks)
                     } else {
@@ -62,6 +62,12 @@ struct TrackerSidebar: View {
                     }
                 }
                 .listStyle(.sidebar)
+                .onChange(of: highlighted) {
+                    guard highlighted != navigation.selectedTaskIDs else { return }
+                    navigation.select(highlighted)
+                    highlighted = navigation.selectedTaskIDs
+                }
+                .onChange(of: navigation.selectedTaskIDs, initial: true) { highlighted = navigation.selectedTaskIDs }
                 .focused($isListFocused)
                 // The list takes focus when the window opens or reopens, unless ⌘0 opened it for the overview. Without
                 // this, macOS focuses the first control of a reopened window, and with keyboard navigation on that
