@@ -30,6 +30,9 @@ final class GlobalShortcutsStore {
 
     func resetShortcuts() { setShortcuts(.defaults, retry: true) }
 
+    /// Forgets the error of a refused change. The error of a saved shortcut that macOS can't register stays.
+    func clearValidationError() { reportValidationError(nil) }
+
     private func setShortcuts(_ candidate: GlobalShortcuts, retry: Bool) {
         if let error = candidate.validationError {
             reportValidationError(error)
