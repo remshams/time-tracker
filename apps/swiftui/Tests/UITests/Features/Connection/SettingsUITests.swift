@@ -45,6 +45,24 @@ final class SettingsUITests: TrackerUITestCase {
         dismissStatusMenu()
     }
 
+    func testAClickElsewhereOrClosingSettingsEndsTheShortcutRecording() throws {
+        launch()
+        openSettings()
+        let recorder = element("global-shortcut.open-menu")
+        recorder.click()
+        XCTAssertEqual(recorder.value as? String, "Press shortcut...")
+        element("menu.show-daily-total").click()
+        waitUntil("A click on a switch ends the recording") { recorder.value as? String == "⌃⌥T" }
+        recorder.click()
+        XCTAssertEqual(recorder.value as? String, "Press shortcut...")
+        // The menu bar's clicks don't reach the app's event monitor.
+        app.menuBars.menuBarItems["File"].click()
+        app.menuItems["Close"].click()
+        waitUntil("Settings closes") { !recorder.exists }
+        openSettings()
+        XCTAssertEqual(element("global-shortcut.open-menu").value as? String, "⌃⌥T")
+    }
+
     func testShortcutRegistrationConflictKeepsPreviousBinding() throws {
         app.launchEnvironment["TT_UI_TEST_CONFLICT_KEY"] = "y"
         launch()
