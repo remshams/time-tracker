@@ -130,6 +130,11 @@ final class SettingsUITests: TrackerUITestCase {
             (error.value as? String ?? error.label).contains("Open Quick Track and Open menu use the same shortcut"))
         XCTAssertEqual(element("global-shortcut.quick-track").value as? String, "⌃⌥Space")
         XCTAssertEqual(element("global-shortcut.open-menu").value as? String, "⌃⌥T")
+        app.typeKey("w", modifierFlags: .command)
+        waitUntil("Settings closes") { !error.exists }
+        openSettings()
+        XCTAssertTrue(element("global-shortcut.quick-track").exists)
+        XCTAssertFalse(error.exists, "Settings opens without the error of an earlier try.")
     }
 
     func testShortcutsStopAtOnceWhenTheKeyboardLayoutLacksTheirKeys() throws {
