@@ -74,16 +74,30 @@ final class ShortcutRecorderButton: NSButton {
     private func startRecording() {
         isRecording = true
         if eventMonitor == nil {
-            // Capture before Settings buttons handle Return or Escape equivalents.
-            eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            // Capture before Settings buttons handle Return or Escape equivalents. SwiftUI's controls don't take the
+            // focus, so a click on one wouldn't end the recording by itself.
+            eventMonitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+            ) { [weak self] event in
                 let captured = MainActor.assumeIsolated {
-                    guard let self, self.window === event.window else { return false }
-                    return self.capture(event)
+                    guard let self else { return false }
+                    if event.type != .keyDown {
+                        if !self.contains(event) { self.finishRecording() }
+                        return false
+                    }
+                    return self.window === event.window && self.capture(event)
                 }
                 return captured ? nil : event
             }
+            // A closed window keeps its first responder, so the recording would go on when it opens again.
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(finishRecording), name: NSWindow.didResignKeyNotification, object: window)
         }
         updateTitle()
+    }
+
+    private func contains(_ event: NSEvent) -> Bool {
+        event.window === window && bounds.contains(convert(event.locationInWindow, from: nil))
     }
 
     override func keyDown(with event: NSEvent) {
@@ -125,7 +139,7 @@ final class ShortcutRecorderButton: NSButton {
         return true
     }
 
-    private func finishRecording() {
+    @objc private func finishRecording() {
         stopRecording()
         if window?.firstResponder === self { window?.makeFirstResponder(nil) }
     }
@@ -134,6 +148,7 @@ final class ShortcutRecorderButton: NSButton {
         isRecording = false
         if let eventMonitor { NSEvent.removeMonitor(eventMonitor) }
         eventMonitor = nil
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
         updateTitle()
     }
 
